@@ -38,11 +38,11 @@ def item_dict(
     """An entry of the Operations panel; ``progress`` is the running download's (done, total),
     ``connecting`` whether it still waits for the connection opened for it,
     ``memory_progress`` the (done, total) octets its current load control wrote of its memory."""
-    from editor_gui.plugins.project.program_queue import OperationState
-    from editor_gui.plugins.project.ui.program_queue import (
+    from editor_gui.plugins.project.operation_labels import (
         operation_text,
         state_text,
     )
+    from editor_gui.plugins.project.program_queue import OperationState
 
     run = item.script
     question = item.full_download_question
@@ -124,7 +124,7 @@ def register(mcp: FastMCP, ctx: McpContext) -> None:
         plugin = _plugin()
 
         def _read() -> dict[str, Any]:
-            from editor_gui.plugins.project.ui.program_queue import bus_operation_text
+            from editor_gui.plugins.project.operation_labels import bus_operation_text
 
             progress = ctx.api.connection.busy_progress
             operation = plugin.unqueued_bus_operation()

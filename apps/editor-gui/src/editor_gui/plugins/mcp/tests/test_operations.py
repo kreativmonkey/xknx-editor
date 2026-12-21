@@ -108,6 +108,10 @@ async def test_operations_show_the_queue_and_the_bus_operation(tmp_path: Path) -
             "progress": [3, 20],
         }
         connection.end_operation()
+        assert connection.begin_operation("recover", "verify")
+        state = await _data(client, "connection_operations")
+        assert state["bus_operation"]["text"] == "Recover Project from Bus"
+        connection.end_operation()
 
         assert await _data(client, "connection_clear_operations_history") == {
             "cleared": 2

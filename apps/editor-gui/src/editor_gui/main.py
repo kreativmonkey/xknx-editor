@@ -124,10 +124,10 @@ from editor_gui.plugins.project.knxproj_manufacturer import (
     catalog_export_sources,
     collect_manufacturer_bundle,
 )
+from editor_gui.plugins.project.operation_labels import bus_operation_text
 from editor_gui.plugins.project.plugin_export import binary_data_for_export
 from editor_gui.plugins.project.space_text import space_type_name
 from editor_gui.plugins.project.strings import S as PROJECT_S
-from editor_gui.plugins.project.ui.program_queue import bus_operation_text
 from editor_gui.plugins.recover import RecoverPlugin
 from editor_gui.plugins.signing import SigningPlugin
 from editor_gui.plugins.timeline import TimelinePlugin

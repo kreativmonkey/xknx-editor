@@ -9,6 +9,7 @@ from typing import Any, cast
 
 import pytest
 
+from editor_gui.plugins.project.operation_labels import operation_text, state_text
 from editor_gui.plugins.project.plugin import ProjectPlugin
 from editor_gui.plugins.project.program_queue import (
     OperationState,
@@ -16,7 +17,6 @@ from editor_gui.plugins.project.program_queue import (
     QueueItem,
 )
 from editor_gui.plugins.project.strings import S
-from editor_gui.plugins.project.ui.program_queue import operation_text, state_text
 
 
 def _done(result: Any = None) -> Future[Any]:

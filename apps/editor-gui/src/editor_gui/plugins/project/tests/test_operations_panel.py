@@ -11,15 +11,13 @@ from typing import Any
 import pytest
 from imgui_bundle import imgui
 
+from editor_gui.plugins.project.operation_labels import bus_operation_text
 from editor_gui.plugins.project.plugin import (
     ProjectPlugin,
     _unqueued,  # pyright: ignore[reportPrivateUsage]
 )
 from editor_gui.plugins.project.strings import S
-from editor_gui.plugins.project.ui.program_queue import (
-    ProgramQueuePanel,
-    bus_operation_text,
-)
+from editor_gui.plugins.project.ui.program_queue import ProgramQueuePanel
 from editor_gui.strings import set_locale
 from editor_gui.widgets.tabs import forget_shown_tab_bars
 from xknxeditor.download.scope import PartialDownload
@@ -322,8 +320,8 @@ def test_test_programming_without_a_bus_connection_is_not_queued() -> None:
 
 
 def test_a_test_names_its_scope_and_reads_while_it_runs() -> None:
+    from editor_gui.plugins.project.operation_labels import operation_text, state_text
     from editor_gui.plugins.project.program_queue import OperationState, QueueItem
-    from editor_gui.plugins.project.ui.program_queue import operation_text, state_text
     from xknxeditor.download.scope import DownloadScope
 
     item = QueueItem(
@@ -339,8 +337,8 @@ def test_a_test_names_its_scope_and_reads_while_it_runs() -> None:
 
 
 def test_a_running_operation_waiting_for_its_connection_shows_connecting() -> None:
+    from editor_gui.plugins.project.operation_labels import state_text
     from editor_gui.plugins.project.program_queue import OperationState, QueueItem
-    from editor_gui.plugins.project.ui.program_queue import state_text
 
     item = QueueItem(node_id=1, address="1.1.5", name="Dimmer", scope=None)
     item.state = OperationState.RUNNING
@@ -414,8 +412,8 @@ def test_a_partial_download_queues_what_the_device_needs() -> None:
 
 def test_an_ended_bus_operation_goes_to_the_history() -> None:
     from editor_gui.plugins.connection.service import ConnectionService
+    from editor_gui.plugins.project.operation_labels import operation_text, state_text
     from editor_gui.plugins.project.program_queue import OperationState, ProgramQueue
-    from editor_gui.plugins.project.ui.program_queue import operation_text, state_text
 
     connection = ConnectionService()
     plugin = ProjectPlugin.__new__(ProjectPlugin)
