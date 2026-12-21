@@ -22,7 +22,8 @@ from editor_gui.plugins.monitor.records import (
     MonitorRecord,
     RecordKind,
 )
-from editor_gui.plugins.monitor.statistics import StatisticsView, compute
+from editor_gui.plugins.monitor.statistics import compute
+from editor_gui.plugins.monitor.statistics_view import StatisticsView
 
 
 def _raw(
