@@ -20,7 +20,8 @@ def measure_links(root: Path, devices: int, links: int) -> dict[str, int | float
     from editor_gui.plugins.catalog.tests.test_delete_product import (
         _project_with_device,  # pyright: ignore[reportPrivateUsage]
     )
-    from editor_gui.plugins.project.tests.test_bulk_undo import _plugin  # pyright: ignore[reportPrivateUsage]
+    from editor_gui.plugins.logger.service import LogService
+    from editor_gui.plugins.project.object_linking import MassLinker
 
     catalog, project, product_id = _project_with_device(root)
     try:
@@ -47,7 +48,7 @@ def measure_links(root: Path, devices: int, links: int) -> dict[str, int | float
             if ga is None:
                 raise RuntimeError("Could not create group address")
             pairs.append((objects[i % len(objects)], ga))
-        plugin = _plugin(project)
+        linker = MassLinker(project, LogService())
         pid = root / "editor.pid"
         pid.write_text(str(os.getpid()), encoding="ascii")
         recorder = Recorder(pid)
@@ -72,7 +73,7 @@ def measure_links(root: Path, devices: int, links: int) -> dict[str, int | float
         try:
             with recorder.phase("Link All"):
                 start = perf_counter()
-                linked, errors = plugin._ml_link_ga_co(pairs)  # pyright: ignore[reportPrivateUsage]
+                linked, errors = linker.link_existing(pairs)
                 grouped = perf_counter()
                 current = project.devices
                 end = perf_counter()

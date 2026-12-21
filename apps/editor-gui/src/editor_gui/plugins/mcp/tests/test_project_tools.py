@@ -290,7 +290,7 @@ async def test_extended_copy_of_building_parts_lines_and_group_addresses(
         )
 
 
-async def test_group_addresses_shift_create_and_mass_link(tmp_path: Path) -> None:
+async def test_group_addresses_shift_and_create(tmp_path: Path) -> None:
     mcp, project = _server(tmp_path)
     async with Client(mcp) as client:
         await _data(client, "project_new", path=str(tmp_path / "p.xknx"))
@@ -304,7 +304,6 @@ async def test_group_addresses_shift_create_and_mass_link(tmp_path: Path) -> Non
         assert project.get_group_address(ga).address == "1/1/5"
 
         source = await _device(client, "1.1.30")
-        target = await _device(client, "1.1.31")
         objects = [
             co["ref_id"]
             for co in (await _data(client, "project_list_com_objects", node_id=source))[
@@ -333,21 +332,36 @@ async def test_group_addresses_shift_create_and_mass_link(tmp_path: Path) -> Non
             com_object_ref_ids=["nope"],
         )
 
+
+async def test_link_com_objects_without_plugin(tmp_path: Path) -> None:
+    mcp, project = _server(tmp_path, with_plugin=False)
+    async with Client(mcp) as client:
+        await _data(client, "project_new", path=str(tmp_path / "p.xknx"))
+        source = await _device(client, "1.1.30")
+        target = await _device(client, "1.1.31")
+        objects = [
+            co["ref_id"]
+            for co in (await _data(client, "project_list_com_objects", node_id=source))[
+                "items"
+            ]
+            if co["linkable"]
+        ]
         linked = await _data(
             client,
             "project_link_com_objects",
             pairs=[
                 {
                     "source_node_id": source,
-                    "source_com_object_ref_id": objects[2],
+                    "source_com_object_ref_id": ref,
                     "target_node_id": target,
-                    "target_com_object_ref_id": objects[2],
-                    "address": "3/0/1",
-                    "name": "Pair",
+                    "target_com_object_ref_id": ref,
+                    "address": f"3/0/{i}",
+                    "name": f"Pair {i}",
                 }
+                for i, ref in enumerate(objects[:2], 1)
             ],
         )
-        assert linked == {"linked": 1, "errors": []}
+        assert linked == {"linked": 2, "errors": []}
         links = (await _data(client, "project_list_links"))["items"]
         pair = {
             link["node_id"]
@@ -355,6 +369,8 @@ async def test_group_addresses_shift_create_and_mass_link(tmp_path: Path) -> Non
             if project.get_group_address(link["group_address_id"]).address == "3/0/1"
         }
         assert pair == {source, target}
+        await _data(client, "project_undo")
+        assert not project.group_addresses
         await _error(
             client,
             "project_link_com_objects",

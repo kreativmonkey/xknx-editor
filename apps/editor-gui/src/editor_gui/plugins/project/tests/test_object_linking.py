@@ -1,11 +1,14 @@
 """Pair rollback and batch undo through the Mass Linker on a real project."""
 
+from unittest.mock import Mock
+
 import pytest
 
 from editor_gui.device import ComObject
+from editor_gui.plugins.project.object_linking import MassLinker
 from editor_gui.plugins.project.service import ProjectService
 
-from .test_bulk_undo import _hold_io_lock, _plugin
+from .test_bulk_undo import _hold_io_lock
 from .test_bulk_undo import proj as proj
 
 
@@ -40,13 +43,13 @@ def test_failed_pair_restores_history_links_and_group_ranges(
         return real_link(co_id, ga_id, is_sending=is_sending)
 
     monkeypatch.setattr(proj, "link_com_object_to_ga", link)
-    plugin = _plugin(proj)
+    linker = MassLinker(proj, Mock())
     pairs = [(source, target, "2/2/1", "Failed pair")]
     if failure == "exception":
         with pytest.raises(RuntimeError, match="link error"):
-            plugin.mass_link_objects(pairs)
+            linker.link_pairs(pairs)
     else:
-        assert plugin.mass_link_objects(pairs) == (
+        assert linker.link_pairs(pairs) == (
             0,
             ["Failed pair: link failed, rolled back"],
         )
@@ -85,7 +88,7 @@ def test_successful_pairs_share_one_undo_and_keep_the_existing_sender(
         return real_link(co_id, ga_id, is_sending=is_sending)
 
     monkeypatch.setattr(proj, "link_com_object_to_ga", link)
-    result = _plugin(proj).mass_link_objects(
+    result = MassLinker(proj, Mock()).link_pairs(
         [
             (source, target, "2/1/1", "First"),
             (source, target, "3/1/1", "Rejected"),
@@ -129,7 +132,9 @@ def test_rejected_pair_leaves_no_address_while_importing(
     monkeypatch.setattr(proj, "link_com_object_to_ga", lambda *args, **kwargs: None)
 
     with _hold_io_lock(proj):
-        result = _plugin(proj).mass_link_objects([(source, target, "2/2/1", "Pair")])
+        result = MassLinker(proj, Mock()).link_pairs(
+            [(source, target, "2/2/1", "Pair")]
+        )
 
     assert result == (0, ["Pair: link failed, rolled back"])
     assert [ga.address for ga in proj.group_addresses] == ["1/1/1"]

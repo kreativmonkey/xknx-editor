@@ -39,7 +39,7 @@ from editor_gui.plugins.project.ga_name_template import (
     render_name_template,
 )
 from editor_gui.plugins.project.medium_text import medium_error_text
-from editor_gui.plugins.project.object_linking import link_object_pairs
+from editor_gui.plugins.project.object_linking import MassLinker
 from editor_gui.plugins.project.online_runner import OnlineButtonRunner
 from editor_gui.plugins.project.paste import (
     PasteError,
@@ -675,12 +675,13 @@ class ProjectPlugin:
             on_jump_to=self._handle_jump_to,
         )
 
+        linker = MassLinker(api.project, api.log)
         self._mass_linker_panel = MassLinkerPanel(
             get_devices=lambda: api.project.devices,
             get_range_tree=api.project.get_group_range_tree,
             is_open=lambda: api.project.is_open,
-            on_link_ga_co=self._ml_link_ga_co,
-            on_link_co_co=self.mass_link_objects,
+            on_link_ga_co=linker.link_existing,
+            on_link_co_co=linker.link_pairs,
             get_selected_node_id=self._selected_node_id,
             group_style=lambda: api.project.group_address_style,
             get_links_for_co=api.project.get_links_for_com_object,
@@ -2429,61 +2430,6 @@ class ProjectPlugin:
         # sub-number for fakes that predate the has_subtype flag.
         has_subtype = getattr(dpt, "has_subtype", bool(dpt.minor))
         return f"DPST-{dpt.major}-{dpt.minor}" if has_subtype else f"DPT-{dpt.major}"
-
-    @_one_undo_step(lambda n: S.ML_LINK_GA_CO_DONE(n).format(count=n), structural=False)
-    def _ml_link_ga_co(self, pairs: list[tuple[Any, int]]) -> tuple[int, list[str]]:
-        """Mass Linker: link each (com-object, existing group-address id) pair. The first group
-        address a com-object links to becomes its sending address."""
-        count = 0
-        errors: list[str] = []
-        link_state: dict[int, tuple[set[int], bool]] = {}
-        for co, ga_id in pairs:
-            if co.db_id is None:
-                errors.append(f"{co.name}: no persistent id")
-                continue
-            if co.db_id not in link_state:
-                existing = self._api.project.get_links_for_com_object(co.db_id)
-                link_state[co.db_id] = (
-                    {link.group_address_id for link in existing},
-                    any(link.is_sending for link in existing),
-                )
-            linked_addresses, has_sender = link_state[co.db_id]
-            if ga_id in linked_addresses:
-                errors.append(f"{co.name}: already linked")
-                continue
-            # First *sending* link only: keep an existing sender rather than adding a second.
-            link_id = self._api.project.link_com_object_to_ga(
-                co.db_id, ga_id, is_sending=not has_sender
-            )
-            if link_id is None:
-                errors.append(f"{co.name}: link failed")
-                continue
-            linked_addresses.add(ga_id)
-            if not has_sender:
-                link_state[co.db_id] = (linked_addresses, True)
-            count += 1
-        self._api.log.info(
-            "mass link object->GA", plugin="project", linked=count, errors=len(errors)
-        )
-        return count, errors
-
-    @_one_undo_step(lambda n: S.ML_LINK_CO_CO_DONE(n).format(count=n), structural=False)
-    def mass_link_objects(
-        self,
-        specs: list[tuple[ComObject, ComObject, str, str]],
-    ) -> tuple[int, list[str]]:
-        """Mass Linker: for each (source, target, address, name) spec, create the group address and
-        link both objects to it (source sending, target receiving). ``address`` (a group-address
-        string, or empty for auto) and ``name`` are resolved per pair by the panel (first-free
-        suggestion + editable override), matching the bulk linker's object<->object tab."""
-        count, errors = link_object_pairs(self._api.project, specs)
-        self._api.log.info(
-            "mass link object<->object",
-            plugin="project",
-            linked=count,
-            errors=len(errors),
-        )
-        return count, errors
 
     @_one_undo_step(lambda n: S.TOOLS_COPY_DONE(n).format(count=n))
     def tools_extended_copy(

@@ -2,8 +2,7 @@
 # pyright: reportUnusedFunction=false
 """MCP tools for the actions of the Tools window (extended copy, replace device, shifting
 individual and group addresses, comparing projects), the bulk creation of group addresses for a
-device's group objects and the Mass Linker. They run the project plugin's own implementations,
-so they behave exactly as in the GUI."""
+device's group objects and the Mass Linker. They run the same operations as the GUI."""
 
 from __future__ import annotations
 
@@ -26,6 +25,7 @@ from editor_gui.plugins.project.extended_copy import (
     copy_options_error_text,
 )
 from editor_gui.plugins.project.extended_copy import pages as copy_pages
+from editor_gui.plugins.project.object_linking import MassLinker
 from xknxeditor.vendor.mdt.display_text import (
     DISPLAYS,
     fit,
@@ -1182,10 +1182,10 @@ def register(mcp: FastMCP, ctx: McpContext) -> None:
         {source_node_id | source_device_address, source_com_object_ref_id, target_node_id |
         target_device_address, target_com_object_ref_id, address?, name?}: each device by its
         node_id OR its individual address (like "1.0.30"), address (in the project's style) or
-        empty for the next free one, name or empty for the source object's name. Each step is
+        empty for the next free one, name or empty for the source object's name. The batch is
         undoable with project_undo. Returns {linked, errors}."""
         require_project(ctx)
-        plugin = _plugin()
+        linker = MassLinker(project, ctx.api.log)
 
         def _link() -> dict[str, Any]:
             specs: list[tuple[Any, Any, str, str]] = []
@@ -1220,7 +1220,7 @@ def register(mcp: FastMCP, ctx: McpContext) -> None:
                         str(pair.get("name") or ""),
                     )
                 )
-            return _result(*plugin.mass_link_objects(specs), key="linked")
+            return _result(*linker.link_pairs(specs), key="linked")
 
         return ctx.run_locked(_link, timeout=300.0)
 

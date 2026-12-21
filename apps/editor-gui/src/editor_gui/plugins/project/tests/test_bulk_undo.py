@@ -16,6 +16,7 @@ import pytest
 
 from editor_gui.plugins.catalog.tests.test_delete_product import _project_with_device
 from editor_gui.plugins.project.extended_copy import ExtendedCopyOptions, General
+from editor_gui.plugins.project.object_linking import MassLinker
 from editor_gui.plugins.project.plugin import ProjectPlugin
 from editor_gui.plugins.project.service import ProjectService
 
@@ -56,7 +57,7 @@ def test_link_all_keeps_device_cache_and_is_undone_in_one_step(
     sync_product_data = Mock()
     monkeypatch.setattr(proj, "_sync_product_data", sync_product_data)
 
-    count, errors = _plugin(proj)._ml_link_ga_co(  # pyright: ignore[reportPrivateUsage]
+    count, errors = MassLinker(proj, Mock()).link_existing(
         [(co, ga) for co, ga in zip(objects, gas, strict=True)]
     )
     assert (count, errors) == (2, [])
@@ -79,7 +80,7 @@ def test_mass_linking_two_objects_keeps_device_cache(proj: ProjectService) -> No
         co for co in devices[0].get_visible_com_objects() if co.db_id is not None
     ][:2]
 
-    assert _plugin(proj).mass_link_objects([(src, dst, "", "Link")]) == (1, [])
+    assert MassLinker(proj, Mock()).link_pairs([(src, dst, "", "Link")]) == (1, [])
     assert proj.devices is devices
     assert len(proj.group_addresses) == 1
     assert _linked(proj, [src, dst]) == 2
