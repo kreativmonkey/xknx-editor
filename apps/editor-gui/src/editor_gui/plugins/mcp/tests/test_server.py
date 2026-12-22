@@ -8,11 +8,14 @@ run inline instead of on a real imgui thread), and drive the tools through FastM
 from __future__ import annotations
 
 import io
+import subprocess
+import sys
 import threading
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, TypeVar
+from textwrap import dedent
+from typing import TYPE_CHECKING, Any, TypeVar
 
 import pytest
 from fastmcp import Client
@@ -21,7 +24,6 @@ from xknx.dpt import DPTBinary
 from xknx.telegram import GroupAddress, IndividualAddress, Telegram
 from xknx.telegram.apci import DeviceDescriptorRead, GroupValueWrite
 
-from editor_gui import __version__, build_info, feedback
 from editor_gui.plugins.base import API_VERSION, Logger, PluginAPI
 from editor_gui.plugins.catalog.service import CatalogService
 from editor_gui.plugins.connection.service import ConnectionService
@@ -32,6 +34,9 @@ from editor_gui.plugins.mcp.server import build_server
 from editor_gui.plugins.monitor.records import MonitorRecord, RecordKind
 from editor_gui.plugins.monitor.service import MonitorKind, MonitorService
 from editor_gui.plugins.project.service import ProjectService
+
+if TYPE_CHECKING:
+    from editor_gui.plugins.connection.plugin import ConnectionState
 
 T = TypeVar("T")
 
@@ -44,9 +49,12 @@ _FIXTURE = (
 class _StubConnectionPlugin:
     """Stand-in for ConnectionPlugin so connection tools register without a real bus."""
 
-    from editor_gui.plugins.connection.plugin import ConnectionState
+    @property
+    def state(self) -> ConnectionState:
+        from editor_gui.plugins.connection.plugin import ConnectionState
 
-    state = ConnectionState.DISCONNECTED
+        return ConnectionState.DISCONNECTED
+
     connected = False
     controller_ip = "127.0.0.1"
     multicast_group = "224.0.23.12"
@@ -108,8 +116,45 @@ async def _data(client: Client, tool: str, /, **args: Any) -> Any:
     return result.data
 
 
+def test_server_without_imgui(tmp_path: Path) -> None:
+    """Search settings and read a new project without loading the editor panels."""
+    code = """
+        import asyncio
+        import sys
+        from pathlib import Path
+        sys.modules["imgui_bundle"] = None
+
+        from fastmcp import Client
+        from editor_gui.plugins.mcp.server import build_server
+        from editor_gui.plugins.mcp.tests.test_server import _build_ctx, _data
+        from editor_gui.settings_model import Setting, SettingsModel, SettingsPage
+
+        async def run():
+            ctx = _build_ctx(Path.cwd())
+            setting = Setting("language", lambda: "Language", "text", get=lambda: "en")
+            page = SettingsPage("general", lambda: "General", [setting])
+            ctx.settings = SettingsModel(lambda: [page])
+            server = build_server(ctx)
+            async with Client(server) as client:
+                found = await _data(client, "settings_get", query="general lang")
+                assert found["pages"][0]["settings"][0]["value"] == "en"
+                path = str(Path.cwd() / "p.xknx")
+                await _data(client, "project_new", path=path)
+                result = await _data(client, "project_status")
+                assert result == {"open": True, "path": path}
+                ctx.api.project.close()
+
+        asyncio.run(run())
+    """
+    subprocess.run(
+        [sys.executable, "-c", dedent(code)], cwd=tmp_path, check=True, timeout=300
+    )
+
+
 @pytest.mark.skipif(not _FIXTURE.exists(), reason="knxprod fixture missing")
 async def test_full_edit_flow(tmp_path: Path) -> None:
+    from editor_gui import __version__, build_info, feedback
+
     mcp, _project = _build(tmp_path)
     async with Client(mcp) as client:
         # New project.
@@ -1869,8 +1914,11 @@ async def test_network_statistics_reuses_cold_samples(
 
     async with Client(build_server(ctx)) as client:
         assert (await _data(client, "network_statistics"))["total"] == 1
-        monkeypatch.setattr(records, "decode_cemi", unexpected_decode)
-        assert (await _data(client, "network_statistics"))["total"] == 1
+        with monkeypatch.context() as patch:
+            patch.setattr(records, "decode_cemi", unexpected_decode)
+            assert (await _data(client, "network_statistics"))["total"] == 1
+        log.append(MonitorRecord(RecordKind.TELEGRAM, 102, raw))
+        assert (await _data(client, "network_statistics"))["total"] == 2
 
 
 async def test_network_statistics_aggregates(tmp_path: Path) -> None:
