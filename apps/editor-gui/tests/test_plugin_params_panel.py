@@ -13,7 +13,11 @@ from typing import ClassVar
 
 import editor_gui.plugins.project.ui.plugin_params_panel as ppp
 import pytest
-from editor_gui.plugin_params import PluginParameter, PluginSectionView
+from editor_gui.plugin_params import (
+    CollectionBinding,
+    PluginParameter,
+    PluginSectionView,
+)
 from editor_gui.plugins.project.ui.plugin_params_panel import (
     PluginParamsPanel,
     _default_label,
@@ -680,3 +684,36 @@ def test_a_refused_text_left_with_tab_shows_its_reason(context: None) -> None:
     errors: dict[int, str] = {}
     assert _type_and_leave("p", imgui.Key.tab, errors) == []
     assert errors == {_StubDevice.node_id: "L: text longer than 30 characters"}
+
+
+def test_remove_uses_the_filtered_item_after_reordering(
+    context: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    removed: list[str] = []
+    panel = PluginParamsPanel(
+        _on_edit=lambda *_: None,
+        _on_remove_item=lambda _, __, item_id: removed.append(item_id),
+    )
+    section = PluginSectionView(
+        "Sensors",
+        [
+            PluginParameter("a", "", "#17: Hall", "", "", "Sensors", 0, False),
+            PluginParameter("b", "", "#3: Kitchen", "", "", "Sensors", 1, False),
+            PluginParameter("c", "hall", "", "", "", "Sensors", 2, False),
+        ],
+        CollectionBinding("SensorList", "Sensors", needs_name=False),
+    )
+    monkeypatch.setattr(imgui, "button", lambda label: True)
+    for _ in range(2):
+        section.parameters.reverse()
+        imgui.new_frame()
+        imgui.set_next_window_size(imgui.ImVec2(600, 400))
+        imgui.begin("Parameters")
+        panel._render_collection_section(
+            _StubDevice(),
+            section,
+            _filter_rows(section, "hall"),  # type: ignore[arg-type]
+        )
+        imgui.end()
+        imgui.end_frame()
+    assert removed == ["17", "17"]
