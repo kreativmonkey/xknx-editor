@@ -20,6 +20,7 @@ from xknxeditor.namespaces import detect_version
 from xknxeditor.namespaces.intermediate.knx import Knx
 from xknxeditor.prod import parse_cache
 from xknxeditor.prod.application import Application, parse_application_xml
+from xknxeditor.prod.archive import Archive
 from xknxeditor.prod.data import to_ir
 from xknxeditor.prod.parser_v2.dynamic import DynamicTreeBuilder, DynamicUI
 
@@ -353,3 +354,39 @@ def _programs(knx: Any) -> Iterator[Any]:
     for manufacturer in knx.manufacturer_data.manufacturer:
         if manufacturer.application_programs is not None:
             yield from manufacturer.application_programs.application_program
+
+
+@pytest.mark.parametrize("cycle", [False, True])
+def test_a_schema_object_prevents_the_write(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, cycle: bool
+) -> None:
+    from xknxeditor.namespaces.files.v23.knx import Knx as SchemaKnx
+
+    entry = tmp_path / "entry.pkl"
+    first = Loose(None)
+    if cycle:
+        first.value = first  # force the fallback before reaching the schema object
+    parse_cache._write_entry(entry, [first, SchemaKnx()])  # pyright: ignore[reportPrivateUsage]
+    assert not list(tmp_path.iterdir())
+    assert "entry.pkl" in caplog.text
+    assert "xknxeditor.namespaces.files.v23.knx.Knx" in caplog.text
+
+
+def test_the_sample_products_and_projects_can_be_cached(tmp_path: Path) -> None:
+    """Also cover the complete master data and applications shipped in archives."""
+
+    def check(xml: bytes) -> None:
+        hit = parse_cache.cached_parse(xml, detect_version(xml), tmp_path)
+        assert hit.path is not None and hit.path.exists()
+
+    packages = _FIXTURES.parents[2]
+    check((packages / "download/tests/fixtures/systemb_application.xml").read_bytes())
+    for path in [
+        *_FIXTURES.glob("*.knxprod"),
+        *packages.glob("proj/tests/fixtures/*.knxproj"),
+    ]:
+        with Archive(path, require_catalog=False) as archive:
+            check(archive.get_master_xml())
+            for manufacturer in archive.manufacturer_ids:
+                for xml in archive.get_application_xmls(manufacturer).values():
+                    check(xml)

@@ -30,6 +30,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 from operator import attrgetter
 from pathlib import Path
+from types import FunctionType
 from typing import IO, TYPE_CHECKING, Any, cast
 
 from xknxeditor.namespaces import (
@@ -201,7 +202,23 @@ def _compact_class(cls: type[Any]) -> tuple[tuple[str, ...], _Getter] | None:
     return found
 
 
-class _CompactPickler(pickle.Pickler):
+class _SchemaReference(pickle.PicklingError):
+    pass
+
+
+class _CachePickler(pickle.Pickler):
+    """Reading a cache entry must not import a schema's entire model."""
+
+    def reducer_override(self, obj: object) -> Any:
+        # Pickle visits the class itself once, even for enums and compact layouts.
+        if isinstance(obj, (type, FunctionType)) and obj.__module__.startswith(
+            "xknxeditor.namespaces.files."
+        ):
+            raise _SchemaReference(f"{obj.__module__}.{obj.__qualname__}")
+        return NotImplemented
+
+
+class _CompactPickler(_CachePickler):
     """Writes the objects of this package's classes (see _compact_class) compactly (see
     _restore), everything else as pickle does."""
 
@@ -214,7 +231,7 @@ class _CompactPickler(pickle.Pickler):
         cls = type(obj)
         compact = _compact_class(cls)
         if compact is None:
-            return NotImplemented
+            return super().reducer_override(obj)
         slots, get = compact
         names = slots
         try:
@@ -238,16 +255,23 @@ def _write_entry(path: Path, entry: object) -> None:
     never sees a partly written entry, and to the file as it goes, so the pickled bytes are
     never in memory beside the parse."""
     partial = path.with_name(f"{path.name}.{os.getpid()}.tmp")
-    with partial.open("wb") as file:
-        try:
-            _CompactPickler(file).dump(entry)
-        except RecursionError:
-            # A reference cycle through objects written compactly: each object is made from its
-            # values, so one in a cycle would need itself first (the IR and the trees have
-            # none). Written as pickle does, which makes an object before its values.
-            file.seek(0)
-            file.truncate()
-            pickle.dump(entry, file, protocol=pickle.HIGHEST_PROTOCOL)
+    try:
+        with partial.open("wb") as file:
+            try:
+                _CompactPickler(file).dump(entry)
+            except RecursionError:
+                # A reference cycle through objects written compactly: each object is made from its
+                # values, so one in a cycle would need itself first (the IR and the trees have
+                # none). Written as pickle does, which makes an object before its values.
+                file.seek(0)
+                file.truncate()
+                _CachePickler(file, protocol=pickle.HIGHEST_PROTOCOL).dump(entry)
+    except _SchemaReference as exc:
+        logger.error(
+            "Refusing parse cache entry %s referencing schema class %s", path, exc
+        )
+        partial.unlink(missing_ok=True)
+        return
     partial.replace(path)
 
 

@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from xknxeditor.namespaces import SUPPORTED_VERSIONS
 from xknxeditor.prod import master, parse_cache
 
 _MASTER = (
@@ -47,10 +48,14 @@ def test_without_a_cache_directory_nothing_is_written(tmp_path: Path) -> None:
     assert list(tmp_path.iterdir()) == []
 
 
-def test_a_cached_master_needs_no_model_of_its_schema_version(tmp_path: Path) -> None:
-    """Every start reads the cached master: an entry naming a class of ``files.v23`` would import
+@pytest.mark.parametrize("version", sorted(SUPPORTED_VERSIONS))
+def test_a_cached_master_needs_no_model_of_its_schema_version(
+    tmp_path: Path, version: str
+) -> None:
+    """Every start reads the cached master. A reference to a schema class would import
     all of that model's modules with it."""
-    parsed = master.parse_master_xml(_MASTER_WITH_PROCEDURES, tmp_path)
+    xml = _MASTER_WITH_PROCEDURES.replace(b"/23", f"/{version}".encode())
+    parsed = master.parse_master_xml(xml, tmp_path)
     assert parsed.raw is not None and parsed.raw.mask_versions is not None
     procedures = (
         parsed.raw.mask_versions.mask_version[0]
