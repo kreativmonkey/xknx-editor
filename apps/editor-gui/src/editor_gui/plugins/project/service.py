@@ -8468,8 +8468,14 @@ class ProjectService:
         p = self._svc.project(self._pid)
         return loads(p.import_notes)
 
+    @io_guarded(lambda: None)
+    @revision_cached
     def next_free_group_address(self) -> str | None:
-        """The next unused group address, style-formatted (e.g. ``"0/0/2"``); None if no project."""
+        """The next unused group address in project style, or None if closed or busy.
+
+        Finding the first gap scans all addresses. Share only the formatted suggestion
+        between the link dialog and MCP until the next edit. Creation allocates afresh.
+        """
         if self._pid is None:
             return None
         from xknxeditor.proj.core.addressing import format_ga

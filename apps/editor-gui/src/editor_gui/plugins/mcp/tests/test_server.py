@@ -1719,6 +1719,62 @@ def _hold_project_lock(ctx: McpContext) -> Iterator[None]:
         worker.join(5.0)
 
 
+async def test_next_free_group_address_reuses_the_read_until_an_edit(
+    tmp_path: Path,
+) -> None:
+    ctx = _build_ctx(tmp_path)
+    project = ctx.api.project
+    project.new(tmp_path / "p.xknx")
+    tool = "project_next_free_group_address"
+    async with Client(build_server(ctx)) as client:
+        assert await _data(client, tool) == {"address": "0/0/1"}
+        with patch.object(
+            project._svc, "next_free_group_address", side_effect=AssertionError
+        ):
+            assert project.next_free_group_address() == "0/0/1"
+            assert await _data(client, tool) == {"address": "0/0/1"}
+            with _hold_project_lock(ctx):
+                assert project.next_free_group_address() is None
+                with pytest.raises(Exception, match="project busy"):
+                    await client.call_tool(tool, {})
+
+        await _data(client, "project_create_group_address", address="0/0/1")
+        assert await _data(client, tool) == {"address": "0/0/2"}
+        await _data(client, "project_undo")
+        assert await _data(client, tool) == {"address": "0/0/1"}
+        await _data(client, "project_redo")
+        assert await _data(client, tool) == {"address": "0/0/2"}
+    project.close()
+
+
+def test_next_free_group_address_after_project_changes(tmp_path: Path) -> None:
+    project = _build_ctx(tmp_path).api.project
+    first = tmp_path / "first.xknx"
+    export = tmp_path / "addresses.xml"
+    project.new(first)
+    address_id = project.create_group_address("0/0/1")
+    assert address_id is not None
+    assert project.next_free_group_address() == "0/0/2"
+    project.export_ga_export(export)
+
+    project.new(tmp_path / "second.xknx")
+    assert project.create_group_address("0/0/3") == address_id
+    assert project.next_free_group_address() == "0/0/1"
+    project.import_group_addresses(export)
+    assert project.next_free_group_address() == "0/0/2"
+    project.create_group_address("0/0/2")
+    assert project.next_free_group_address() == "0/0/4"
+
+    project.open(first)
+    assert project.next_free_group_address() == "0/0/2"
+    project.remove_group_address(address_id)
+    assert project.next_free_group_address() == "0/0/1"
+    project.import_ga_export(export, tmp_path / "imported.xknx")
+    assert project.next_free_group_address() == "0/0/2"
+    project.close()
+    assert project.next_free_group_address() is None
+
+
 async def test_mutation_rejected_while_project_locked(tmp_path: Path) -> None:
     """A project mutation must reject with 'project busy' while a background worker holds io_lock."""
     ctx = _build_ctx(tmp_path)
