@@ -38,6 +38,7 @@ from editor_gui.plugins.connection.configured import (
     host_valid,
     parse_fields,
     parse_parameter,
+    split_endpoint,
     unique_name,
 )
 from editor_gui.plugins.connection.configured_ui import (
@@ -194,16 +195,6 @@ def _progmode_label_width() -> float:
         S.PROGMODE_HARDWARE,
         minimum=160.0,
     )
-
-
-def split_endpoint(address: str) -> tuple[str, int]:
-    """The host and port of an interface address as entered: ``host`` (port 3671) or
-    ``host:port``."""
-    text = address.strip()
-    host, colon, port = text.rpartition(":")
-    if colon and host and ":" not in host and port.isdigit() and 0 < int(port) < 65536:
-        return host, int(port)
-    return text, DEFAULT_GATEWAY_PORT
 
 
 def join_endpoint(host: str, port: int) -> str:
@@ -1545,8 +1536,8 @@ class ConnectionPlugin:
             self._api.connection.set_connection(self._xknx, asyncio.get_running_loop())
             # Connected only now: the interface's APDU length query above can take seconds on
             # a slow link, and a caller seeing the state must find the connection in place.
-            self._state = ConnectionState.CONNECTED
             self._api.connection.link_info = self._link_info()
+            self._state = ConnectionState.CONNECTED
             usb_address = (
                 self._usb_info.individual_address
                 if self._usb_info is not None

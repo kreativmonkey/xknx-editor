@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any, Literal
 from fastmcp.exceptions import ToolError
 
 from editor_gui.plugins.mcp.context import McpContext, make_tool
-from editor_gui.plugins.mcp.tools.connection import connect_and_wait
+from editor_gui.plugins.mcp.tools.connection import start_connect
 
 if TYPE_CHECKING:
     from fastmcp import FastMCP
@@ -232,10 +232,18 @@ def register(mcp: FastMCP, ctx: McpContext) -> None:
     ) -> dict[str, Any]:
         """Connect through a configured connection, found by ``index`` OR ``name``, as the
         Gateway menu does (with its protocol; Automatic: TCP when a scanned gateway at that
-        address offers it, else UDP). Waits until connected or failed.
-        Disconnect first if a connection is active."""
+        address offers it, else UDP). Reuses the open tunnel to the same host and port if its
+        protocol matches. Disconnect first to change interfaces. Waits until connected or failed."""
 
-        def start() -> None:
-            conn.connect_to_configured(conn.configured_connections[_find(index, name)])
+        def selected() -> ConfiguredConnection:
+            return conn.configured_connections[_find(index, name)]
 
-        return connect_and_wait(ctx, start, timeout)
+        def matches() -> bool:
+            connection = selected()
+            return ctx.api.connection.connected_to_tunnel(
+                connection.host, connection.port, connection.protocol
+            )
+
+        return start_connect(
+            ctx, timeout, lambda: conn.connect_to_configured(selected()), matches
+        )
