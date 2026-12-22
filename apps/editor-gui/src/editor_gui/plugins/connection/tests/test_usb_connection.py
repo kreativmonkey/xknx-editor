@@ -1075,11 +1075,14 @@ class TestConnectionTypeSetting:
         assert plugin._connection_type is ConnectionType.TUNNELING_TCP
         assert setting.get() == "tunneling_tcp"
 
-    def test_locked_while_connected_through_usb(self) -> None:
+    @pytest.mark.parametrize(
+        "state", [ConnectionState.CONNECTED, ConnectionState.DISCONNECTING]
+    )
+    def test_locked_while_connected_through_usb(self, state: ConnectionState) -> None:
         plugin = _plugin()
         plugin._usb_target = UsbTarget.of(_DEVICE)
         setting = self._setting(plugin)
-        plugin._state = ConnectionState.CONNECTED
+        plugin._state = state
         assert setting.read_only()
         assert setting.get() == "usb" and "usb" in dict(setting.choices())
         setting.set("routing")
@@ -1257,3 +1260,25 @@ def test_a_gateway_without_a_name_shows_its_address() -> None:
     assert gateway_label(GatewayDescriptor("192.168.16.103", 3671, name="")) == (
         "192.168.16.103"
     )
+
+
+def test_closing_connection_offers_no_picker(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    plugin = _plugin()
+    plugin._state = ConnectionState.DISCONNECTING
+    plugin.open_settings = None
+    plugin._render_gateway_picker = lambda **kwargs: pytest.fail(
+        "offered a connection while closing"
+    )
+    monkeypatch.setattr(plugin_module.imgui, "separator", lambda: None)
+    monkeypatch.setattr(plugin_module.imgui, "menu_item", lambda *args: (False, False))
+    plugin.render_menu()
+
+
+async def test_restore_cannot_reopen_a_closing_connection() -> None:
+    plugin = _plugin()
+    plugin._state = ConnectionState.DISCONNECTING
+    plugin._connect_async = lambda: pytest.fail("reopened while closing")
+    await plugin._restore_connection()
+    assert plugin.state == ConnectionState.DISCONNECTING

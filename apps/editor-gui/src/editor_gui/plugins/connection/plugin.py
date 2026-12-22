@@ -2438,7 +2438,7 @@ class ConnectionPlugin:
 
     async def _restore_connection(self) -> None:
         """Reconnect the normal connection to the same gateway."""
-        if self._state in (ConnectionState.CONNECTING, ConnectionState.CONNECTED):
+        if not self._state.can_connect:
             return
         self._state = ConnectionState.CONNECTING
         self._error_message = None
@@ -3329,7 +3329,7 @@ class ConnectionPlugin:
                 imgui.text_wrapped(self._error_message)
             imgui.separator()
             self._render_gateway_picker(retry_label=S.MENU_RETRY)
-        else:
+        elif self._state.can_connect:
             self._render_gateway_picker(retry_label=S.MENU_CONNECT)
         imgui.separator()
         if imgui.menu_item(S.MENU_CONFIGURED_CONNECTIONS, "", False)[0]:
@@ -3534,6 +3534,11 @@ class ConnectionPlugin:
 
     @property
     def _connection_open(self) -> bool:
+        return not self._state.can_connect
+
+    @property
+    def _can_reopen(self) -> bool:
+        # A settings change must not undo a disconnect.
         return self._state in (ConnectionState.CONNECTING, ConnectionState.CONNECTED)
 
     def _connection_type_choices(self) -> list[tuple[str, str]]:
@@ -3646,7 +3651,7 @@ class ConnectionPlugin:
         or once the running bus operation has ended. Not a connection through a USB interface or
         the bus monitor, nor one opened for operations."""
         if (
-            not self._connection_open
+            not self._can_reopen
             or self._usb_target is not None
             or self._operation_open
             or self._operation_pending is not None
@@ -3741,7 +3746,7 @@ class ConnectionPlugin:
                 ) = restore
             self._log.info("connecting through the gateway set in the settings again")
         self._project_bus = wanted
-        if self._connection_open:
+        if self._can_reopen:
             if self._usb_target is not None or wanted is None:
                 # back to a USB interface, or anywhere else: closed and opened anew
                 self._session += 1
