@@ -13,7 +13,7 @@ from xknx.knxip.knxip_enum import KNXMedium
 from xknx.telegram import IndividualAddress
 
 from editor_gui.plugins.connection.ip_server import IpServerSettings, OpenTunnel
-from editor_gui.plugins.connection.plugin import ConnectionState
+from editor_gui.plugins.connection.service import ConnectionState
 from editor_gui.plugins.connection.usb import UsbTarget
 from editor_gui.plugins.connection.xknx_usb import (
     USBDeviceInfo,
@@ -55,6 +55,10 @@ class _UsbConnection:
         self.usb_info: USBInterfaceInfo | None = None
         self.connect_requests: list[str] = []
         self.usb_local_device = False
+
+    def disconnect(self) -> None:
+        self.state = ConnectionState.DISCONNECTED
+        self.connected = False
 
     def scan(self) -> None:
         pass
@@ -513,3 +517,21 @@ async def test_the_knxnet_ip_server(tmp_path: Path) -> None:
             "individual_address": "1.0.240",
         }
     ]
+
+
+async def test_manage_usb_without_the_connection_panel(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import sys
+
+    monkeypatch.setitem(sys.modules, "editor_gui.plugins.connection.plugin", None)
+    conn = _UsbConnection()
+    conn.state = ConnectionState.ERROR
+    async with Client(_server(tmp_path, conn)) as client:
+        await _data(client, "connection_connect_usb", timeout=1)
+        status = await _data(client, "connection_status")
+        closed = await _data(client, "connection_disconnect")
+        reopened = await _data(client, "connection_connect_usb", timeout=1)
+    assert status["connection_type"] == "usb"
+    assert closed["state"] == "disconnected"
+    assert reopened["connected"]
