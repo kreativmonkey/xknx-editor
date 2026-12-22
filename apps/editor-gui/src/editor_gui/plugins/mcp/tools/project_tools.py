@@ -2,8 +2,7 @@
 # pyright: reportUnusedFunction=false
 """MCP tools for the actions of the Tools window (extended copy, replace device, shifting
 individual and group addresses, comparing projects), the bulk creation of group addresses for a
-device's group objects and the Mass Linker. They run the project plugin's own implementations,
-so they behave exactly as in the GUI."""
+device's group objects and the Mass Linker. They run the same operations as the GUI."""
 
 from __future__ import annotations
 
@@ -26,6 +25,7 @@ from editor_gui.plugins.project.extended_copy import (
     copy_options_error_text,
 )
 from editor_gui.plugins.project.extended_copy import pages as copy_pages
+from editor_gui.plugins.project.object_linking import MassLinker
 from xknxeditor.vendor.mdt.display_text import (
     DISPLAYS,
     fit,
@@ -1178,14 +1178,15 @@ def register(mcp: FastMCP, ctx: McpContext) -> None:
     @tool("write")
     def project_link_com_objects(pairs: list[dict[str, Any]]) -> dict[str, Any]:
         """The Mass Linker's object-to-object links: for each pair create a group address and
-        link both group objects to it, the source sending and the target receiving. Each pair is
+        link both group objects to it, preserving existing sending addresses. Each pair is
         {source_node_id | source_device_address, source_com_object_ref_id, target_node_id |
         target_device_address, target_com_object_ref_id, address?, name?}: each device by its
         node_id OR its individual address (like "1.0.30"), address (in the project's style) or
-        empty for the next free one, name or empty for the source object's name. Each step is
-        undoable with project_undo. Returns {linked, errors}."""
+        empty for the next free one, name or empty for the source object's name. Duplicate explicit
+        addresses and self-pairs are skipped. A failed write rolls back the entire batch.
+        Undo all successful links with one project_undo. Returns {linked, errors}."""
         require_project(ctx)
-        plugin = _plugin()
+        linker = MassLinker(project, ctx.api.log)
 
         def _link() -> dict[str, Any]:
             specs: list[tuple[Any, Any, str, str]] = []
@@ -1220,7 +1221,7 @@ def register(mcp: FastMCP, ctx: McpContext) -> None:
                         str(pair.get("name") or ""),
                     )
                 )
-            return _result(*plugin.mass_link_objects(specs), key="linked")
+            return _result(*linker.link_pairs(specs), key="linked")
 
         return ctx.run_locked(_link, timeout=300.0)
 

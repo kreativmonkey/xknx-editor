@@ -1,18 +1,14 @@
-"""Tests for the Mass Linker: the pure target-assignment helpers and the plugin's link
-orchestration.
-
-The orchestration methods live on ``ProjectPlugin`` but only touch ``self._api.project`` and
-``self._api.log``; we build the plugin via ``__new__`` (skipping the heavy panel-wiring
-``__init__``) and inject fakes, so the linking logic is exercised without a real project/DB.
-"""
+"""Mass Linker assignment helpers and batch operations."""
 
 from __future__ import annotations
 
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from types import SimpleNamespace
+from unittest.mock import Mock
 
+from editor_gui.plugins.project.object_linking import MassLinker
 from editor_gui.plugins.project.plugin import ProjectPlugin
-from editor_gui.plugins.project.tests._undo import recording_plugin as _plugin
 from editor_gui.plugins.project.ui.mass_linker import (
     MassLinkerPanel,
     _FlatGa,  # pyright: ignore[reportPrivateUsage]
@@ -75,18 +71,15 @@ def _co(db_id, name="obj", major=1, minor=1):
 
 @dataclass
 class FakeProject:
+    def one_undo_step(self, label, *, atomic, structural):
+        return nullcontext()
+
     # links hold objects with .com_object_id/.group_address_id/.is_sending, like the real service.
     links: list = field(default_factory=list)
     created: list[tuple[str | None, str]] = field(default_factory=list)
     dpts: list[tuple[int, str]] = field(default_factory=list)
     removed: list[int] = field(default_factory=list)
     _next_ga: int = 100
-
-    def rollback_on_error(self, *, group: bool):
-        from contextlib import nullcontext
-
-        assert group
-        return nullcontext()
 
     @property
     def group_address_style(self) -> GroupAddressStyle:
@@ -136,8 +129,8 @@ def test_dpt_token():
 
 def test_link_ga_co_pairs_and_first_is_sending():
     proj = FakeProject()
-    plugin = _plugin(proj)
-    count, errors = plugin._ml_link_ga_co([(_co(1), 10), (_co(2), 11)])
+    linker = MassLinker(proj, Mock())
+    count, errors = linker.link_existing([(_co(1), 10), (_co(2), 11)])
     assert count == 2
     assert errors == []
     # Each com-object's first link is its sending address.
@@ -146,7 +139,9 @@ def test_link_ga_co_pairs_and_first_is_sending():
 
 def test_link_ga_co_skips_objects_without_db_id():
     proj = FakeProject()
-    count, errors = _plugin(proj)._ml_link_ga_co([(_co(None), 10), (_co(3), 11)])
+    count, errors = MassLinker(proj, Mock()).link_existing(
+        [(_co(None), 10), (_co(3), 11)]
+    )
     assert count == 1
     assert len(errors) == 1
     assert proj.link_tuples == [(3, 11, True)]
@@ -157,7 +152,7 @@ def test_link_ga_co_skips_objects_without_db_id():
 
 def test_link_co_co_creates_ga_sets_dpt_links_both():
     proj = FakeProject()
-    count, errors = _plugin(proj).mass_link_objects(
+    count, errors = MassLinker(proj, Mock()).link_pairs(
         [(_co(1, "src", 1, 1), _co(2, "tgt"), "", "src->tgt")]
     )
     assert count == 1
@@ -173,14 +168,14 @@ def test_link_co_co_creates_ga_sets_dpt_links_both():
 def test_link_ga_co_skips_already_linked():
     proj = FakeProject()
     proj.link_com_object_to_ga(1, 10, is_sending=True)  # pre-existing link
-    count, errors = _plugin(proj)._ml_link_ga_co([(_co(1), 10)])
+    count, errors = MassLinker(proj, Mock()).link_existing([(_co(1), 10)])
     assert count == 0
     assert any("already linked" in e for e in errors)
 
 
 def test_link_co_co_rejects_self_pair():
     proj = FakeProject()
-    count, errors = _plugin(proj).mass_link_objects([(_co(1), _co(1), "", "x")])
+    count, errors = MassLinker(proj, Mock()).link_pairs([(_co(1), _co(1), "", "x")])
     assert count == 0
     assert any("itself" in e for e in errors)
     assert proj.created == []
@@ -188,7 +183,7 @@ def test_link_co_co_rejects_self_pair():
 
 def test_link_co_co_uses_per_pair_address_and_name():
     proj = FakeProject()
-    _plugin(proj).mass_link_objects(
+    MassLinker(proj, Mock()).link_pairs(
         [(_co(1), _co(2), "1/1/1", "a"), (_co(3), _co(4), "1/1/2", "b")]
     )
     assert proj.created == [("1/1/1", "a"), ("1/1/2", "b")]
@@ -196,7 +191,9 @@ def test_link_co_co_uses_per_pair_address_and_name():
 
 def test_link_co_co_empty_address_is_auto():
     proj = FakeProject()
-    count, errors = _plugin(proj).mass_link_objects([(_co(1, "obj"), _co(2), "", "")])
+    count, errors = MassLinker(proj, Mock()).link_pairs(
+        [(_co(1, "obj"), _co(2), "", "")]
+    )
     assert count == 1
     assert errors == []
     assert proj.created == [
@@ -206,7 +203,7 @@ def test_link_co_co_empty_address_is_auto():
 
 def test_link_co_co_skips_duplicate_address_in_batch():
     proj = FakeProject()
-    count, errors = _plugin(proj).mass_link_objects(
+    count, errors = MassLinker(proj, Mock()).link_pairs(
         [(_co(1), _co(2), "1/1/1", "a"), (_co(3), _co(4), "1/1/1", "b")]
     )
     assert count == 1  # only the first; the duplicate is skipped, not half-applied

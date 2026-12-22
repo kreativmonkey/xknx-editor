@@ -290,7 +290,7 @@ async def test_extended_copy_of_building_parts_lines_and_group_addresses(
         )
 
 
-async def test_group_addresses_shift_create_and_mass_link(tmp_path: Path) -> None:
+async def test_group_addresses_shift_and_create(tmp_path: Path) -> None:
     mcp, project = _server(tmp_path)
     async with Client(mcp) as client:
         await _data(client, "project_new", path=str(tmp_path / "p.xknx"))
@@ -304,7 +304,6 @@ async def test_group_addresses_shift_create_and_mass_link(tmp_path: Path) -> Non
         assert project.get_group_address(ga).address == "1/1/5"
 
         source = await _device(client, "1.1.30")
-        target = await _device(client, "1.1.31")
         objects = [
             co["ref_id"]
             for co in (await _data(client, "project_list_com_objects", node_id=source))[
@@ -333,34 +332,131 @@ async def test_group_addresses_shift_create_and_mass_link(tmp_path: Path) -> Non
             com_object_ref_ids=["nope"],
         )
 
-        linked = await _data(
+
+async def test_link_com_objects_without_plugin(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from editor_gui import web
+    from editor_gui.web.server import WebHub
+
+    ctx = _build_ctx(tmp_path)
+    project = ctx.api.project
+    async with Client(build_server(ctx)) as client:
+        await _data(client, "project_new", path=str(tmp_path / "p.xknx"))
+        source = await _device(client, "1.1.30")
+        target = await _device(client, "1.1.31")
+        objects = [
+            co["ref_id"]
+            for co in (await _data(client, "project_list_com_objects", node_id=source))[
+                "items"
+            ]
+            if co["linkable"]
+        ]
+        pairs = [
+            {
+                "source_node_id": source,
+                "source_com_object_ref_id": ref,
+                "target_node_id": target,
+                "target_com_object_ref_id": ref,
+                "address": f"3/0/{i}",
+                "name": f"Pair {i}",
+            }
+            for i, ref in enumerate(objects[:2], 1)
+        ]
+        linked = await _data(client, "project_link_com_objects", pairs=pairs)
+        assert linked == {"linked": 2, "errors": []}
+
+        def snapshot() -> set[tuple[int, str, str, bool]]:
+            addresses = {ga.id: ga.address for ga in project.group_addresses}
+            return {
+                (
+                    device.node_id,
+                    co.id,
+                    addresses[link.group_address_id],
+                    link.is_sending,
+                )
+                for device in project.devices
+                for co in device.get_visible_com_objects()
+                if co.db_id is not None
+                for link in project.get_links_for_com_object(co.db_id)
+            }
+
+        links = snapshot()
+        assert {item[:3] for item in links} == {
+            (node, ref, f"3/0/{i}")
+            for node in (source, target)
+            for i, ref in enumerate(objects[:2], 1)
+        }
+        await _data(client, "project_undo")
+        assert not project.group_addresses and not snapshot()
+        await _data(client, "project_redo")
+        assert snapshot() == links
+        await _data(client, "project_undo")
+
+        # Both modes bind the same panel callback. Compare the persisted links, including senders.
+        for hub in (None, WebHub(tmp_path)):
+            monkeypatch.setattr(web, "active_hub", hub)
+            panel = ProjectPlugin(ctx.api)._mass_linker_panel  # pyright: ignore[reportPrivateUsage]
+            src, dst = project.devices
+            specs = []
+            for i, ref in enumerate(objects[:2], 1):
+                left, right = src.find_com_object(ref), dst.find_com_object(ref)
+                assert left is not None and right is not None
+                specs.append((left, right, f"3/0/{i}", f"Pair {i}"))
+            assert panel._on_link_co_co(specs) == (2, [])  # pyright: ignore[reportPrivateUsage]
+            assert snapshot() == links
+            assert project.undo()
+            assert not project.group_addresses and not snapshot()
+
+        await _error(
             client,
             "project_link_com_objects",
-            pairs=[
-                {
-                    "source_node_id": source,
-                    "source_com_object_ref_id": objects[2],
-                    "target_node_id": target,
-                    "target_com_object_ref_id": objects[2],
-                    "address": "3/0/1",
-                    "name": "Pair",
-                }
-            ],
+            "no group object",
+            pairs=[pairs[0], dict(pairs[1], target_com_object_ref_id="missing")],
         )
-        assert linked == {"linked": 1, "errors": []}
-        links = (await _data(client, "project_list_links"))["items"]
-        pair = {
-            link["node_id"]
-            for link in links
-            if project.get_group_address(link["group_address_id"]).address == "3/0/1"
-        }
-        assert pair == {source, target}
+        assert not project.group_addresses and not snapshot()
         await _error(
             client,
             "project_link_com_objects",
             "needs source_node_id",
             pairs=[{"source_node_id": source}],
         )
+
+
+async def test_mass_link_rolls_back_on_locked_target(tmp_path: Path) -> None:
+    mcp, project = _server(tmp_path)
+    async with Client(mcp) as client:
+        await _data(client, "project_new", path=str(tmp_path / "p.xknx"))
+        source = await _device(client)
+        first = await _device(client)
+        locked = await _device(client)
+        ref = next(
+            co["ref_id"]
+            for co in (await _data(client, "project_list_com_objects", node_id=source))[
+                "items"
+            ]
+            if co["linkable"]
+        )
+        project.set_programming_guard(lambda n: "busy" if n in (None, locked) else None)
+        history = project.history()
+        await _error(
+            client,
+            "project_link_com_objects",
+            "busy",
+            pairs=[
+                dict(
+                    source_node_id=source,
+                    source_com_object_ref_id=ref,
+                    target_node_id=node,
+                    target_com_object_ref_id=ref,
+                    name=name,
+                )
+                for node, name in [(first, "First"), (locked, "Locked")]
+            ],
+        )
+        assert not (await _data(client, "project_list_links"))["items"]
+        assert not project.group_addresses
+        assert project.history() == history
 
 
 async def test_history_steps_carry_their_time(tmp_path: Path) -> None:

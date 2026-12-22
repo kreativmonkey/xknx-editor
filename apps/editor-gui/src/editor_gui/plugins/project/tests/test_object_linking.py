@@ -1,11 +1,14 @@
 """Pair rollback and batch undo through the Mass Linker on a real project."""
 
+from unittest.mock import Mock
+
 import pytest
 
 from editor_gui.device import ComObject
+from editor_gui.plugins.project.object_linking import MassLinker
 from editor_gui.plugins.project.service import ProjectService
 
-from .test_bulk_undo import _hold_io_lock, _plugin
+from .test_bulk_undo import _hold_io_lock
 from .test_bulk_undo import proj as proj
 
 
@@ -40,13 +43,13 @@ def test_failed_pair_restores_history_links_and_group_ranges(
         return real_link(co_id, ga_id, is_sending=is_sending)
 
     monkeypatch.setattr(proj, "link_com_object_to_ga", link)
-    plugin = _plugin(proj)
+    linker = MassLinker(proj, Mock())
     pairs = [(source, target, "2/2/1", "Failed pair")]
     if failure == "exception":
         with pytest.raises(RuntimeError, match="link error"):
-            plugin.mass_link_objects(pairs)
+            linker.link_pairs(pairs)
     else:
-        assert plugin.mass_link_objects(pairs) == (
+        assert linker.link_pairs(pairs) == (
             0,
             ["Failed pair: link failed, rolled back"],
         )
@@ -64,7 +67,7 @@ def test_failed_pair_restores_history_links_and_group_ranges(
 
 
 def test_successful_pairs_share_one_undo_and_keep_the_existing_sender(
-    proj: ProjectService, monkeypatch: pytest.MonkeyPatch
+    proj: ProjectService,
 ) -> None:
     source, target = _pair(proj)
     assert source.db_id is not None and target.db_id is not None
@@ -73,26 +76,13 @@ def test_successful_pairs_share_one_undo_and_keep_the_existing_sender(
     assert proj.link_com_object_to_ga(source.db_id, sender, is_sending=True) is not None
     # The project treats an object's first assignment as its sender by default.
     assert proj.link_com_object_to_ga(target.db_id, sender, is_sending=True) is not None
-    real_link = proj.link_com_object_to_ga
-    target_calls = 0
-
-    def link(co_id: int, ga_id: int, *, is_sending: bool = False) -> int | None:
-        nonlocal target_calls
-        if co_id == target.db_id:
-            target_calls += 1
-            if target_calls == 2:
-                return None
-        return real_link(co_id, ga_id, is_sending=is_sending)
-
-    monkeypatch.setattr(proj, "link_com_object_to_ga", link)
-    result = _plugin(proj).mass_link_objects(
+    result = MassLinker(proj, Mock()).link_pairs(
         [
             (source, target, "2/1/1", "First"),
-            (source, target, "3/1/1", "Rejected"),
             (source, target, "3/1/1", "Second"),
         ]
     )
-    assert result == (2, ["Rejected: link failed, rolled back"])
+    assert result == (2, [])
 
     def check_linked() -> None:
         new_addresses = {ga.id: ga for ga in proj.group_addresses if ga.id != sender}
@@ -129,9 +119,49 @@ def test_rejected_pair_leaves_no_address_while_importing(
     monkeypatch.setattr(proj, "link_com_object_to_ga", lambda *args, **kwargs: None)
 
     with _hold_io_lock(proj):
-        result = _plugin(proj).mass_link_objects([(source, target, "2/2/1", "Pair")])
+        result = MassLinker(proj, Mock()).link_pairs(
+            [(source, target, "2/2/1", "Pair")]
+        )
 
     assert result == (0, ["Pair: link failed, rolled back"])
     assert [ga.address for ga in proj.group_addresses] == ["1/1/1"]
     assert proj.history() == history
     assert not proj.redo()
+
+
+@pytest.mark.parametrize("existing", [False, True])
+def test_second_write_failure_restores_whole_batch(
+    proj: ProjectService, monkeypatch: pytest.MonkeyPatch, existing: bool
+) -> None:
+    source, target = _pair(proj)
+    assert source.db_id is not None and target.db_id is not None
+    ga = proj.create_group_address("1/1/1", "Keep")
+    assert ga is not None
+    assert proj.create_group_address("1/1/2", "Redo me") is not None
+    assert proj.undo()
+    history = proj.history()
+    real_link = proj.link_com_object_to_ga
+    calls = 0
+
+    def link(co_id: int, ga_id: int, *, is_sending: bool = False) -> int | None:
+        nonlocal calls
+        calls += 1
+        if calls == (2 if existing else 4):
+            return None
+        return real_link(co_id, ga_id, is_sending=is_sending)
+
+    monkeypatch.setattr(proj, "link_com_object_to_ga", link)
+    linker = MassLinker(proj, Mock())
+    if existing:
+        count, errors = linker.link_existing([(source, ga), (target, ga)])
+    else:
+        count, errors = linker.link_pairs(
+            [(source, target, "2/1/1", "First"), (source, target, "2/1/2", "Second")]
+        )
+    assert proj.history() == history
+    assert [g.id for g in proj.group_addresses] == [ga]
+    assert not proj.get_links_for_com_object(source.db_id)
+    assert not proj.get_links_for_com_object(target.db_id)
+    assert count == 0 and errors
+    assert proj.redo()
+    assert {g.name for g in proj.group_addresses} == {"Keep", "Redo me"}
