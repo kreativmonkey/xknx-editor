@@ -1,0 +1,287 @@
+"""Verify the split against a Git revision: uv run scripts/check_service_move.py BASE."""
+
+import ast
+import dis
+import inspect
+import subprocess
+import sys
+from collections import Counter
+from pathlib import Path
+from types import CodeType, FunctionType, ModuleType
+from typing import Any
+
+from split_project_service import HELPERS, MEMBERS, MIXINS, PACKAGE
+
+SERVICE = Path("apps/editor-gui/src/editor_gui/plugins/project/service.py")
+MODULE = "editor_gui.plugins.project.service"
+
+
+def segment(lines: list[str], node: ast.stmt) -> str:
+    first = min([node.lineno, *(d.lineno for d in getattr(node, "decorator_list", []))])
+    return "".join(lines[first - 1 : node.end_lineno])
+
+
+def check_declared(cls: ast.ClassDef) -> None:
+    (block,) = cls.body
+    assert isinstance(block, ast.If) and not block.orelse
+    assert isinstance(block.test, ast.Name) and block.test.id == "TYPE_CHECKING"
+    for item in block.body:
+        if isinstance(item, ast.AnnAssign):
+            assert item.value is None
+        else:
+            assert isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef))
+            (body,) = item.body
+            assert isinstance(body, ast.Expr) and isinstance(body.value, ast.Constant)
+            assert body.value.value is Ellipsis
+
+
+def check_headers(source: str, expected: dict[str, list[str]]) -> None:
+    for node in ast.parse(source).body:
+        if not isinstance(node, ast.ClassDef) or node.name not in expected:
+            continue
+        bases = expected.pop(node.name)
+        node.body = [ast.Pass()]
+        header = ast.parse(f"class {node.name}({', '.join(bases)}): pass").body[0]
+        assert ast.dump(node) == ast.dump(header), (
+            f"Unexpected class header: {ast.unparse(node)}"
+        )
+
+
+def global_names(code: CodeType) -> set[str]:
+    # co_names also contains attributes and imports, so select actual global lookups.
+    names = {
+        str(op.argval)
+        for op in dis.get_instructions(code)
+        if op.opname in {"LOAD_GLOBAL", "LOAD_NAME", "LOAD_FROM_DICT_OR_GLOBALS"}
+    }
+    for const in code.co_consts:
+        if isinstance(const, CodeType):
+            names.update(global_names(const))
+    return names
+
+
+def check_bindings(
+    old: Any,
+    new: Any,
+    node: ast.FunctionDef | ast.AsyncFunctionDef,
+    equivalents: dict[str, tuple[Any, Any]],
+) -> None:
+    if inspect.ismethod(old) and inspect.ismethod(new):
+        old, new = old.__func__, new.__func__
+    old, new = inspect.unwrap(old), inspect.unwrap(new)
+    assert isinstance(old, FunctionType) and isinstance(new, FunctionType), node.name
+    names = global_names(old.__code__)
+    assert names == global_names(new.__code__), node.name
+    defaults = [*node.args.defaults, *node.args.kw_defaults]
+    for expr in defaults:
+        if expr is not None:
+            names.update(n.id for n in ast.walk(expr) if isinstance(n, ast.Name))
+    missing = object()
+    for key in sorted(names):
+        before = old.__globals__.get(key, old.__builtins__.get(key, missing))
+        after = new.__globals__.get(key, new.__builtins__.get(key, missing))
+        assert before is not missing, (node.name, key, "missing global")
+        if before is after:
+            continue
+        assert (
+            key in equivalents
+            and before is equivalents[key][0]
+            and after is equivalents[key][1]
+        ), f"{node.name}: global {key} changed from {before!r} to {after!r}"
+    params = inspect.signature(new).parameters
+    for param, spec in inspect.signature(old).parameters.items():
+        value = spec.default
+        current = params[param].default
+        assert (
+            value is current
+            or (
+                isinstance(value, FunctionType)
+                and isinstance(current, FunctionType)
+                and value.__name__ == current.__name__ == "<lambda>"
+                and value.__code__.co_code == current.__code__.co_code
+                and value.__code__.co_consts == current.__code__.co_consts
+            )
+            or any(value is a and current is b for a, b in equivalents.values())
+            or (
+                type(value) in (str, bytes, int, float, tuple, frozenset)
+                and type(value) is type(current)
+                and value == current
+            )
+        ), (node.name, param, "default")
+
+
+def check_runtime(original: str) -> None:
+    from editor_gui.plugins.project import service
+
+    base = ModuleType(MODULE + "_before")
+    base.__package__ = service.__package__
+    base.__file__ = str(SERVICE)
+    sys.modules[base.__name__] = base
+    exec(compile(original, str(SERVICE), "exec"), vars(base))
+    helpers = {
+        key: PACKAGE if group == "__init__" else f"{PACKAGE}.{group}"
+        for group, keys in HELPERS.items()
+        for key in keys
+    }
+    owners = {
+        key: MIXINS.get(group, "ProjectService")
+        for group, keys in MEMBERS.items()
+        for key in keys
+    }
+    tree = ast.parse(original)
+    lines = original.splitlines(keepends=True)
+    equivalents: dict[str, tuple[Any, Any]] = {
+        "__name__": (base.__name__, service.__name__)
+    }
+    for item in tree.body:
+        if isinstance(item, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            key = item.name
+            module = helpers.get(key, MODULE)
+            value = vars(sys.modules[module])[key]
+            assert value.__module__ == module and value.__name__ == key, key
+            equivalents[key] = (vars(base)[key], value)
+        elif isinstance(item, (ast.Assign, ast.AnnAssign)):
+            target = item.targets[0] if isinstance(item, ast.Assign) else item.target
+            if isinstance(target, ast.Name):
+                key = target.id
+                value = vars(sys.modules[helpers.get(key, MODULE)])[key]
+                before = vars(base)[key]
+                if key == "_HISTORY_LABELS":
+                    assert before.keys() == value.keys()
+                    for event, fn in before.items():
+                        assert value[event].__name__ == fn.__name__, event
+                        assert value[event].__code__.co_code == fn.__code__.co_code, (
+                            event
+                        )
+                else:
+                    assert type(before) is type(value) and before == value, key
+                equivalents[key] = (before, value)
+    for item in tree.body:
+        if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            check_bindings(*equivalents[item.name], item, equivalents)
+        if not isinstance(item, ast.ClassDef) or item.name != "ProjectService":
+            continue
+        for node in item.body:
+            if isinstance(node, ast.Assign):
+                name = ast.unparse(node.targets[0])
+            else:
+                assert isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+                name = node.name
+            matches = [
+                cls
+                for cls in service.ProjectService.__mro__
+                if cls is not object and name in vars(cls)
+            ]
+            assert len(matches) == 1 and matches[0].__name__ == owners[name], (
+                name,
+                matches,
+            )
+            owner = matches[0]
+            text = segment(lines, node)
+            if isinstance(node, ast.Assign):
+                assert text in inspect.getsource(owner)
+                continue
+            old = getattr(base.ProjectService, name)
+            new = getattr(owner, name)
+            if isinstance(new, property):
+                attr = (
+                    "fset"
+                    if any(
+                        isinstance(d, ast.Attribute) and d.attr == "setter"
+                        for d in node.decorator_list
+                    )
+                    else "fget"
+                )
+                old, new = getattr(old, attr), getattr(new, attr)
+            assert inspect.getsource(new) == text, name
+            check_bindings(old, new, node, equivalents)
+
+
+def inventory(source: str) -> Counter[tuple[str, str, str]]:
+    lines = source.splitlines(keepends=True)
+    found: Counter[tuple[str, str, str]] = Counter()
+    for node in ast.parse(source).body:
+        if isinstance(node, ast.ClassDef) and node.name == "Declared":
+            check_declared(node)
+        elif isinstance(node, ast.ClassDef) and (
+            node.name == "ProjectService" or node.name.endswith("Mixin")
+        ):
+            for member in node.body:
+                text = segment(lines, member)
+                found["member", ast.dump(member, include_attributes=False), text] += 1
+        elif isinstance(node, ast.If):
+            assert (
+                isinstance(node.test, ast.Name)
+                and node.test.id == "TYPE_CHECKING"
+                and not node.orelse
+            ), f"Unexpected top-level if: {ast.unparse(node.test)}"
+            assert all(isinstance(n, (ast.Import, ast.ImportFrom)) for n in node.body)
+        elif not isinstance(node, (ast.Import, ast.ImportFrom)):
+            found[
+                "top", ast.dump(node, include_attributes=False), segment(lines, node)
+            ] += 1
+    return found
+
+
+def imported_names() -> set[str]:
+    names: set[str] = set()
+    for path in subprocess.check_output(
+        ["git", "ls-files", "*.py"], text=True
+    ).splitlines():
+        source = Path(path).read_bytes()
+        if b"service" not in source:
+            continue
+        for node in ast.walk(ast.parse(source)):
+            if not isinstance(node, ast.ImportFrom):
+                continue
+            module = node.module or ""
+            if node.level:
+                package = Path(path).parts[: -node.level]
+                module = ".".join((*package, module))
+            if module == MODULE or module.endswith("." + MODULE):
+                names.update(alias.name for alias in node.names)
+    return names
+
+
+def main(base: str) -> None:
+    original = subprocess.check_output(["git", "show", f"{base}:{SERVICE}"], text=True)
+    check_headers(original, {"ProjectService": []})
+    headers = {
+        "ProjectService": [*MIXINS.values(), "Declared"],
+        "Declared": [],
+        **{name: ["Declared"] for name in MIXINS.values()},
+    }
+    expected = inventory(original)
+    current: Counter[tuple[str, str, str]] = Counter()
+    comments = Counter(
+        line for line in original.splitlines() if line.lstrip().startswith("#")
+    )
+    for path in [SERVICE, *SERVICE.with_name("service_mixins").glob("*.py")]:
+        source = path.read_text()
+        check_headers(source, headers)
+        current.update(inventory(source))
+        comments.subtract(source.splitlines())
+    assert not headers, headers
+    assert not +comments, +comments
+    for key, count in expected.items():
+        assert current[key] == count == 1, (key[2][:100], current[key], count)
+    assert not current - expected, [key[2][:100] for key in current - expected]
+    check_runtime(original)
+    from editor_gui.plugins.project import service
+
+    names = imported_names()
+    assert not names - vars(service).keys(), names - vars(service).keys()
+    count = Counter(key[0] for key in expected)
+    print(
+        f"{count['member']} members and {count['top']} top-level nodes match AST and source exactly."
+    )
+    print(
+        f"Comments, class headers, Declared, global bindings, defaults, runtime ownership and source, and {len(names)} imported names verified."
+    )
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv[1])
+    except AssertionError as error:
+        raise SystemExit(f"Move rejected: {str(error) or 'invariant failed'}") from None
