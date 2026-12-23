@@ -9,8 +9,19 @@ from collections import Counter
 from pathlib import Path
 from types import CodeType, FunctionType, ModuleType
 from typing import Any
+from unittest.mock import patch
 
-from split_project_service import FIRST, PACKAGE, SECOND, exports, manifest
+from split_project_service import (
+    FIRST,
+    PACKAGE,
+    RULES,
+    SECOND,
+    THIRD,
+    THIRD_HELPERS,
+    exports,
+    manifest,
+    third_manifest,
+)
 
 SERVICE = Path("apps/editor-gui/src/editor_gui/plugins/project/service.py")
 MODULE = "editor_gui.plugins.project.service"
@@ -110,15 +121,23 @@ def check_bindings(
         ), (node.name, param, "default")
 
 
-def check_runtime(original: str, second: bool) -> None:
+def check_runtime(original: str, second: bool, downloads: str) -> None:
     from editor_gui.plugins.project import service
 
     base = ModuleType(MODULE + "_before")
     base.__package__ = service.__package__
     base.__file__ = str(SERVICE)
     sys.modules[base.__name__] = base
-    exec(compile(original, str(SERVICE), "exec"), vars(base))
-    mixins, members, helper_names = manifest(second)
+    replacements = {}
+    previous = ModuleType(PACKAGE + ".downloads_before")
+    if downloads:
+        previous.__package__ = PACKAGE
+        sys.modules[previous.__name__] = previous
+        exec(compile(downloads, "downloads.py", "exec"), vars(previous))
+        replacements[PACKAGE + ".downloads"] = previous
+    with patch.dict(sys.modules, replacements):
+        exec(compile(original, str(SERVICE), "exec"), vars(base))
+    mixins, members, helper_names = third_manifest() if downloads else manifest(second)
     helpers = {
         key: PACKAGE if group == "__init__" else f"{PACKAGE}.{group}"
         for group, keys in helper_names.items()
@@ -141,15 +160,6 @@ def check_runtime(original: str, second: bool) -> None:
             value = vars(sys.modules[module])[key]
             assert value.__module__ == module and value.__name__ == key, key
             equivalents[key] = (vars(base)[key], value)
-            if module != MODULE and isinstance(item, ast.ClassDef):
-                for method in item.body:
-                    if isinstance(method, ast.FunctionDef):
-                        check_bindings(
-                            getattr(vars(base)[key], method.name),
-                            getattr(value, method.name),
-                            method,
-                            equivalents,
-                        )
         elif isinstance(item, (ast.Assign, ast.AnnAssign)):
             target = item.targets[0] if isinstance(item, ast.Assign) else item.target
             if isinstance(target, ast.Name):
@@ -166,6 +176,49 @@ def check_runtime(original: str, second: bool) -> None:
                 else:
                     assert type(before) is type(value) and before == value, key
                 equivalents[key] = (before, value)
+    if downloads:
+        current = sys.modules[PACKAGE + ".downloads"]
+        rules = sys.modules[PACKAGE + ".security_rules"]
+        for key in [
+            "IpSettings",
+            "_ALL_LOADED",
+            "_COMMISSIONING_BY_SCOPE",
+            "_parse_individual_address",
+        ]:
+            equivalents[key] = (vars(previous)[key], vars(current)[key])
+        for key in ("_ALL_LOADED", "_COMMISSIONING_BY_SCOPE"):
+            assert vars(previous)[key] == vars(current)[key]
+        for key in RULES:
+            equivalents[key] = (vars(previous)[key], vars(rules)[key])
+        for item in ast.parse(downloads).body:
+            if isinstance(item, ast.FunctionDef):
+                target = rules if item.name in RULES else current
+                check_bindings(
+                    vars(previous)[item.name],
+                    vars(target)[item.name],
+                    item,
+                    equivalents,
+                )
+            elif isinstance(item, ast.ClassDef):
+                for method in item.body:
+                    if isinstance(method, ast.FunctionDef):
+                        check_bindings(
+                            getattr(vars(previous)[item.name], method.name),
+                            getattr(vars(current)[item.name], method.name),
+                            method,
+                            equivalents,
+                        )
+    for item in tree.body:
+        if isinstance(item, ast.ClassDef) and item.name in helpers:
+            old_class, new_class = equivalents[item.name]
+            for method in item.body:
+                if isinstance(method, ast.FunctionDef):
+                    check_bindings(
+                        getattr(old_class, method.name),
+                        getattr(new_class, method.name),
+                        method,
+                        equivalents,
+                    )
     for item in tree.body:
         if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
             check_bindings(*equivalents[item.name], item, equivalents)
@@ -207,7 +260,9 @@ def check_runtime(original: str, second: bool) -> None:
             check_bindings(old, new, node, equivalents)
 
 
-def inventory(source: str, group: str = "") -> Counter[tuple[str, str, str]]:
+def inventory(
+    source: str, group: str = "", third: bool = False
+) -> Counter[tuple[str, str, str]]:
     lines = source.splitlines(keepends=True)
     found: Counter[tuple[str, str, str]] = Counter()
     for node in ast.parse(source).body:
@@ -220,10 +275,19 @@ def inventory(source: str, group: str = "") -> Counter[tuple[str, str, str]]:
                 text = segment(lines, member)
                 found["member", ast.dump(member, include_attributes=False), text] += 1
         elif isinstance(node, ast.Assign) and ast.unparse(node.targets[0]) == "__all__":
-            assert group in SECOND
-            assert sorted(ast.literal_eval(node.value)) == sorted(
-                [SECOND[group], *exports(group)]
-            )
+            if group in THIRD_HELPERS:
+                keys = [
+                    k
+                    for k in THIRD_HELPERS[group]
+                    if k not in {"_LOST_BY_RESET", "_application_flags"}
+                ]
+                if group in THIRD:
+                    keys.append(THIRD[group])
+            else:
+                keys = [SECOND[group], *exports(group)]
+                if third and group == "downloads":
+                    keys = [k for k in keys if k not in RULES]
+            assert sorted(ast.literal_eval(node.value)) == sorted(keys), group
         elif isinstance(node, ast.If):
             assert (
                 isinstance(node.test, ast.Name)
@@ -266,9 +330,12 @@ def main(base: str) -> None:
         if isinstance(node, ast.ClassDef) and node.name == "ProjectService"
     )
     second = bool(cls.bases)
-    mixins, _, _ = manifest(second)
+    third = len(cls.bases) == len(FIRST) + len(SECOND) + 1
+    downloads = ""
+    prior = FIRST | SECOND if third else FIRST
+    mixins, members, _ = third_manifest() if third else manifest(second)
     check_headers(
-        original, {"ProjectService": [*FIRST.values(), "Declared"] if second else []}
+        original, {"ProjectService": [*prior.values(), "Declared"] if second else []}
     )
     headers = {
         "ProjectService": [*mixins.values(), "Declared"],
@@ -281,42 +348,54 @@ def main(base: str) -> None:
         line for line in original.splitlines() if line.lstrip().startswith("#")
     )
     if second:
-        for group in ["__init__", "_declared", *FIRST]:
+        for group in ["__init__", "_declared", *prior]:
             path = SERVICE.with_name("service_mixins") / f"{group}.py"
             previous = subprocess.check_output(
                 ["git", "show", f"{base}:{path}"], text=True
             )
-            if group != "_declared":
+            if third and group == "downloads":
+                downloads = previous
+            elif group != "_declared":
                 assert previous == path.read_text(), path
-            expected.update(inventory(previous))
+            expected.update(inventory(previous, group))
             comments.update(
                 line for line in previous.splitlines() if line.lstrip().startswith("#")
             )
     for path in [SERVICE, *SERVICE.with_name("service_mixins").glob("*.py")]:
         source = path.read_text()
         check_headers(source, headers)
-        current.update(inventory(source, path.stem))
+        current.update(inventory(source, path.stem, third))
         comments.subtract(source.splitlines())
     assert not headers, headers
     assert not +comments, +comments
     for key, count in expected.items():
         assert current[key] == count == 1, (key[2][:100], current[key], count)
     assert not current - expected, [key[2][:100] for key in current - expected]
-    check_runtime(original, second)
+    check_runtime(original, second, downloads)
     from editor_gui.plugins.project import service
 
     if second:
-        for group, owner in FIRST.items():
+        for group, owner in prior.items():
             mixin = vars(sys.modules[f"{PACKAGE}.{group}"])[owner]
-            for key in manifest(second)[1][group]:
+            for key in members[group]:
                 assert [
                     c for c in service.ProjectService.__mro__ if key in vars(c)
                 ] == [mixin], key
         for group in SECOND:
             for key in exports(group):
+                if third and (key in RULES or key == "_ALL_LOADED"):
+                    continue
                 assert (
                     vars(service)[key] is vars(sys.modules[f"{PACKAGE}.{group}"])[key]
                 ), key
+    if third:
+        for group, keys in THIRD_HELPERS.items():
+            for key in keys:
+                if not key.startswith("_"):
+                    assert (
+                        vars(service)[key]
+                        is vars(sys.modules[f"{PACKAGE}.{group}"])[key]
+                    ), key
     names = imported_names()
     assert not names - vars(service).keys(), names - vars(service).keys()
     count = Counter(key[0] for key in expected)

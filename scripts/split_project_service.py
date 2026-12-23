@@ -1,6 +1,7 @@
 """Reproduce the move from the original service.py with uv run scripts/split_project_service.py."""
 
 import ast
+import re
 import subprocess
 from collections import Counter
 from collections.abc import Sequence
@@ -311,6 +312,163 @@ def declarations(cls: ast.ClassDef, owners: dict[str, str]) -> str:
     )
 
 
+THIRD = {"security": "SecurityMixin", "project_info": "ProjectInfoMixin"}
+RULES = SECOND_HELPERS["downloads"][4:]
+THIRD_HELPERS = {
+    "security_rules": [
+        *RULES,
+        "_security_role_masks",
+        "IpSecureInterface",
+        "IpSecureSettings",
+        "_ProductSecurity",
+        "_application_flags",
+        "_secure_sender_score",
+    ],
+    "security": ["FACTORY_RESET", "_LOST_BY_RESET"],
+    "project_info": ["_INSTALLATION", "BuildingsView", "ProjectInfo", "ProjectTrace"],
+}
+THIRD_MEMBERS: dict[str, list[str]] = {}
+for group, first, last in (
+    ("security", "com_object_acknowledges", "set_unicast_broadcast_blocking"),
+    ("security", "download_routing_blocking", "add_device_certificate"),
+    ("security", "set_project_password", "device_certificate_state"),
+    ("project_info", "get_group_range_tree", "set_project_name"),
+    ("project_info", "has_project_log", "get_device_info"),
+):
+    names = MEMBERS["service"]
+    THIRD_MEMBERS.setdefault(group, []).extend(
+        names[names.index(first) : names.index(last) + 1]
+    )
+
+
+# Keep the call to _compute_device beside the shared device builder.
+THIRD_MEMBERS["project_info"].remove("_device_differences")
+
+
+def third_manifest() -> tuple[
+    dict[str, str], dict[str, Sequence[str]], dict[str, list[str]]
+]:
+    mixins, members, _ = manifest(True)
+    moved = {key for names in THIRD_MEMBERS.values() for key in names}
+    return (
+        mixins | THIRD,
+        members
+        | THIRD_MEMBERS
+        | {"service": [k for k in members["service"] if k not in moved]},
+        THIRD_HELPERS,
+    )
+
+
+def third_slice(lines: list[str], tree: ast.Module, cls: ast.ClassDef) -> None:
+    mixins, members, helpers = third_manifest()
+    owners = {key: group for group, names in members.items() for key in names}
+    existing: list[ast.stmt] = []
+    for group, base in (FIRST | SECOND).items():
+        previous = ast.parse((OUTPUT / f"{group}.py").read_text())
+        existing.extend(
+            next(
+                n
+                for n in previous.body
+                if isinstance(n, ast.ClassDef) and n.name == base
+            ).body
+        )
+    assert Counter(map(name, cls.body + existing)) == Counter(
+        k for names in members.values() for k in names
+    )
+    downloads = OUTPUT / "downloads.py"
+    dl = downloads.read_text().splitlines(keepends=True)
+    dtree = ast.parse("".join(dl))
+    blocks = dict.fromkeys(helpers, "")
+
+    def extract(
+        nodes: list[ast.stmt], source: list[str], targets: dict[str, str]
+    ) -> None:
+        for prev, node in pairwise(nodes):
+            if isinstance(
+                node, (ast.Assign, ast.AnnAssign, ast.ClassDef, ast.FunctionDef)
+            ):
+                group = targets.get(name(node))
+                if group is not None and group in blocks:
+                    assert prev.end_lineno and node.end_lineno
+                    blocks[group] += "".join(source[prev.end_lineno : node.end_lineno])
+                    source[prev.end_lineno : node.end_lineno] = [""] * (
+                        node.end_lineno - prev.end_lineno
+                    )
+
+    targets = {k: g for g, keys in helpers.items() for k in keys}
+    extract(tree.body, lines, targets)
+    extract(dtree.body, dl, targets)
+
+    def imports_from(group: str, keys: list[str], reexport: bool = False) -> str:
+        return "".join(
+            f"from {PACKAGE}.{group} import {k}"
+            + (f" as {k}" if reexport and not k.startswith("_") else "")
+            + "\n"
+            for k in keys
+        )
+
+    for node in tree.body:
+        if isinstance(node, ast.ImportFrom) and node.module == PACKAGE + ".downloads":
+            assert node.end_lineno
+            node.names = [n for n in node.names if n.name not in RULES]
+            lines[node.lineno - 1 : node.end_lineno] = [
+                (ast.unparse(node) + "\n" if node.names else "")
+            ] + [""] * (node.end_lineno - node.lineno)
+
+    def imports(source: list[str], nodes: list[ast.stmt]) -> str:
+        return "".join(
+            source[: next(n for n in nodes if isinstance(n, ast.If)).end_lineno]
+        )
+
+    common = imports(lines, tree.body).split("\n", 1)[1]
+
+    common = re.sub(r"(\w+) as \1\b", r"\1", common)
+    extra = imports(dl, dtree.body).split("if TYPE_CHECKING:")[1]
+
+    for node in dtree.body:
+        if isinstance(node, ast.Assign) and name(node) == "__all__":
+            dl[node.lineno - 1 : node.end_lineno] = [
+                f"__all__ = {[k for k in ast.literal_eval(node.value) if k not in RULES]!r}\n"
+            ]
+    downloads.write_text(imports_from("security_rules", RULES) + "".join(dl))
+    lines[cls.lineno - 1 : cls.body[0].lineno - 1] = [
+        f"class ProjectService({', '.join([*mixins.values(), 'Declared'])}):\n"
+    ] + [""] * (cls.body[0].lineno - cls.lineno - 1)
+    for group, keys in helpers.items():
+        public = [k for k in keys if k not in {"_LOST_BY_RESET", "_application_flags"}]
+        lines[1] += imports_from(group, public, True)
+        source = common
+        if group == "security_rules":
+            source = (
+                "from collections.abc import Sequence\n"
+                + common
+                + "    from editor_gui.plugins.project.service import ProjectService\n"
+                + extra
+            )
+        else:
+            base = THIRD[group]
+            lines[1] += imports_from(group, [base])
+            if group == "security":
+                source = (
+                    imports_from("security_rules", helpers["security_rules"]) + source
+                )
+            public.append(base)
+            blocks[group] += f"\nclass {base}(Declared):\n"
+            extract(cls.body, lines, {k: group for k in members[group]})
+        (OUTPUT / f"{group}.py").write_text(
+            source + f"\n__all__ = {public!r}\n" + blocks[group]
+        )
+    cls.body.extend(existing)
+    source = (
+        common.replace(f"from {PACKAGE}._declared import Declared\n", "")
+        + "    from editor_gui.plugin_providers import PluginProvider, NativeConfiguration\n    from editor_gui.plugins.project.service import Assignment, GroupAddressInfo, BuildingsView, ProjectInfo, ProjectTrace, IpSecureSettings\n\n"
+        + declarations(cls, owners)
+    )
+    (OUTPUT / "_declared.py").write_text(source)
+    SERVICE.write_text("".join(lines))
+    finish()
+
+
 def main() -> None:
     lines = SERVICE.read_text().splitlines(keepends=True)
     tree = ast.parse("".join(lines))
@@ -319,6 +477,8 @@ def main() -> None:
         for n in tree.body
         if isinstance(n, ast.ClassDef) and n.name == "ProjectService"
     )
+    if len(cls.bases) == len(FIRST) + len(SECOND) + 1:
+        return third_slice(lines, tree, cls)
     second = bool(cls.bases)
     mixins, members, helper_names = manifest(second)
     existing: list[ast.stmt] = []
@@ -419,6 +579,10 @@ def main() -> None:
     )
     (OUTPUT / "_declared.py").write_text(source)
     SERVICE.write_text("".join(lines))
+    finish()
+
+
+def finish():
     subprocess.run(
         ["ruff", "check", "--fix", "--select", "F401,I,RUF022", SERVICE, OUTPUT],
         check=True,
