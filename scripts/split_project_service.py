@@ -3,6 +3,7 @@
 import ast
 import subprocess
 from collections import Counter
+from collections.abc import Sequence
 from itertools import pairwise
 from pathlib import Path
 from textwrap import indent
@@ -11,10 +12,17 @@ PROJECT = Path("apps/editor-gui/src/editor_gui/plugins/project")
 SERVICE = PROJECT / "service.py"
 OUTPUT = PROJECT / "service_mixins"
 PACKAGE = "editor_gui.plugins.project.service_mixins"
-MIXINS = {"dali": "DaliMixin", "mdt": "MdtMixin", "smarttouch": "SmartTouchMixin"}
+FIRST = {"dali": "DaliMixin", "mdt": "MdtMixin", "smarttouch": "SmartTouchMixin"}
+
+SECOND = {
+    "plugin_config": "PluginConfigMixin",
+    "product_data": "ProductDataMixin",
+    "app_change": "AppChangeMixin",
+    "downloads": "DownloadsMixin",
+}
 
 # Move names between groups to change ownership. Properties include both accessors.
-MEMBERS = {
+MEMBERS: dict[str, Sequence[str]] = {
     "service": """
         __init__ set_programming_guard programming_conflict _edit_blocked
         _step_conflict _devices_conflict _checked_steps _step_blocked _refuse_edit
@@ -198,13 +206,83 @@ HELPERS = {
     "__init__": ["ParamMode"],
     "smarttouch": ["_STPL_FLAGS", "_check_smarttouch_name", "_navigation_with"],
 }
-INFERRED = {"_io_lock": "threading.RLock", "_svc": "_ProjectService"}
+SECOND_HELPERS = {
+    "plugin_config": ["MissingGroupAddresses", "_qualified_com_object_ref"],
+    "product_data": [
+        "BuildCancelled",
+        "_COLUMN_KEYS",
+        "_row_values",
+        "_device_source_key",
+        "_ProductJob",
+    ],
+    "app_change": ["UpdateApplicationResult"],
+    "downloads": [
+        "_ALL_LOADED",
+        "_COMMISSIONING_BY_SCOPE",
+        "_parse_individual_address",
+        "IpSettings",
+        "tunnelling_users",
+        "ip_secure_users",
+        "_secured_families",
+        "_bus_interfaces",
+        "_app_bus_interfaces",
+        "_tunnelling_interfaces",
+        "_int_or",
+        "_float_or",
+    ],
+}
+SECOND_MEMBERS: dict[str, list[str]] = {}
+for group, first, last in (
+    ("plugin_config", "device_binary_data", "import_triton_prj"),
+    ("product_data", "module_arguments", "compact"),
+    ("app_change", "_device_program", "_change_application"),
+    ("downloads", "ip_settings", "program_refs"),
+):
+    names = MEMBERS["service"]
+    SECOND_MEMBERS[group] = list(names[names.index(first) : names.index(last) + 1])
+for kept in ("_committed_device", "_export_tree_rows", "_retain_tree_evaluator"):
+    SECOND_MEMBERS["product_data"].remove(kept)
+
+
+def exports(group: str) -> list[str]:
+    local = {"_COLUMN_KEYS", "_row_values", "_float_or", "_COMMISSIONING_BY_SCOPE"}
+    return [key for key in SECOND_HELPERS[group] if key not in local]
+
+
+def manifest(
+    second: bool,
+) -> tuple[dict[str, str], dict[str, Sequence[str]], dict[str, list[str]]]:
+    if not second:
+        return FIRST, MEMBERS, HELPERS
+    moved = {key for names in SECOND_MEMBERS.values() for key in names}
+    remaining = [key for key in MEMBERS["service"] if key not in moved]
+    return (
+        FIRST | SECOND,
+        MEMBERS | SECOND_MEMBERS | {"service": remaining},
+        SECOND_HELPERS,
+    )
+
+
+INFERRED = {
+    "_calculated_lock": "threading.Lock",
+    "_loading_lock": "threading.Lock",
+    "_load_generation": "int",
+    "_catalog": "CatalogService",
+    "_product_lock": "threading.Lock",
+    "_product_running": "bool",
+    "_product_again": "bool",
+    "_unavailable_generation": "int",
+    "_io_lock": "threading.RLock",
+    "_svc": "_ProjectService",
+}
 
 
 def name(node: ast.stmt) -> str:
+    if isinstance(node, ast.AnnAssign):
+        return ast.unparse(node.target)
     if isinstance(node, ast.Assign):
         return ast.unparse(node.targets[0])
-    assert isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+    assert isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
     return node.name
 
 
@@ -241,16 +319,35 @@ def main() -> None:
         for n in tree.body
         if isinstance(n, ast.ClassDef) and n.name == "ProjectService"
     )
-    actual = Counter(map(name, cls.body))
-    expected = Counter(key for names in MEMBERS.values() for key in names)
+    second = bool(cls.bases)
+    mixins, members, helper_names = manifest(second)
+    existing: list[ast.stmt] = []
+    if second:
+        for group, base in FIRST.items():
+            previous_tree = ast.parse((OUTPUT / f"{group}.py").read_text())
+            previous_class = next(
+                n
+                for n in previous_tree.body
+                if isinstance(n, ast.ClassDef) and n.name == base
+            )
+            existing.extend(previous_class.body)
+    actual = Counter(map(name, cls.body + existing))
+    expected = Counter(key for names in members.values() for key in names)
     if actual != expected:
         raise SystemExit(
             f"Unmapped members: {list((actual - expected).elements())}; missing: {list((expected - actual).elements())}"
         )
-    owners = {key: group for group, names in MEMBERS.items() for key in names}
+    owners = {key: group for group, names in members.items() for key in names}
     imports = "".join(
         lines[1 : next(n for n in tree.body if isinstance(n, ast.If)).end_lineno]
     )
+
+    if second:
+        imports = "".join(
+            line
+            for line in imports.splitlines(keepends=True)
+            if not line.startswith(f"from {PACKAGE}")
+        )
 
     def take(first: int, last: int | None) -> str:
         # Keep the original line numbers valid for subsequent moves.
@@ -258,11 +355,13 @@ def main() -> None:
         lines[first:last] = [""] * len(lines[first:last])
         return text
 
-    helpers = dict.fromkeys(HELPERS, "")
+    helpers = dict.fromkeys(helper_names, "")
     for i, node in enumerate(tree.body):
-        if not isinstance(node, (ast.Assign, ast.FunctionDef)):
+        if not isinstance(
+            node, (ast.Assign, ast.AnnAssign, ast.ClassDef, ast.FunctionDef)
+        ):
             continue
-        for group, names in HELPERS.items():
+        for group, names in helper_names.items():
             if name(node) in names:
                 # Include leading comments and an alias's following docstring.
                 last = (
@@ -272,29 +371,47 @@ def main() -> None:
                     tree.body[i - 1].end_lineno or 0, last.end_lineno
                 )
 
-    bases = [*MIXINS.values(), "Declared"]
+    bases = [*mixins.values(), "Declared"]
     lines[cls.lineno - 1] = f"class ProjectService({', '.join(bases)}):\n"
-    lines[1] += (
-        f"from {PACKAGE} import ParamMode as ParamMode\nfrom {PACKAGE}._declared import Declared\n"
-    )
+    if not second:
+        lines[1] += (
+            f"from {PACKAGE} import ParamMode as ParamMode\nfrom {PACKAGE}._declared import Declared\n"
+        )
     OUTPUT.mkdir(exist_ok=True)
-    (OUTPUT / "__init__.py").write_text(
-        "from typing import Literal\n" + helpers["__init__"]
-    )
-    for group, base in MIXINS.items():
+    if not second:
+        (OUTPUT / "__init__.py").write_text(
+            "from typing import Literal\n" + helpers["__init__"]
+        )
+    for group, base in (SECOND if second else FIRST).items():
+        if second:
+            for key in exports(group):
+                alias = (
+                    f" as {key}"
+                    if not key.startswith("_") or key == "_secured_families"
+                    else ""
+                )
+                lines[1] += f"from {PACKAGE}.{group} import {key}{alias}\n"
         lines[1] += f"from {PACKAGE}.{group} import {base}\n"
         source = (
             f"from {PACKAGE} import ParamMode\nfrom {PACKAGE}._declared import Declared\n"
             + imports
         )
+        if second and group != "app_change":
+            source += f"\n__all__ = {sorted([base, *exports(group)])!r}\n"
         source += helpers.get(group, "") + f"\nclass {base}(Declared):\n"
         for previous, method in pairwise(cls.body):
             if owners[name(method)] == group:
                 source += take(previous.end_lineno or 0, method.end_lineno)
         (OUTPUT / f"{group}.py").write_text(source)
 
+    cls.body.extend(existing)
     source = (
         imports
+        + (
+            "    from " + PACKAGE + ".product_data import _ProductJob\n"
+            if second
+            else ""
+        )
         + f"    from {PACKAGE} import ParamMode\n"
         + "    from editor_gui.plugins.project.service import Assignment, GroupAddressInfo\n"
         + "\n\n"
@@ -303,12 +420,16 @@ def main() -> None:
     (OUTPUT / "_declared.py").write_text(source)
     SERVICE.write_text("".join(lines))
     subprocess.run(
-        ["ruff", "check", "--fix", "--select", "F401,I", SERVICE, OUTPUT], check=True
+        ["ruff", "check", "--fix", "--select", "F401,I,RUF022", SERVICE, OUTPUT],
+        check=True,
     )
     # Prune imports before nesting them to stay within Ruff's fix iteration limit.
     declared = OUTPUT / "_declared.py"
     runtime, checked = declared.read_text().split("if TYPE_CHECKING:\n", 1)
     runtime = runtime.replace("from typing import TYPE_CHECKING\n", "")
+    runtime = runtime.replace(
+        "from typing import TYPE_CHECKING, ", "from typing import "
+    )
     declared.write_text(
         "from typing import TYPE_CHECKING\n\nif TYPE_CHECKING:\n"
         + indent(runtime.strip(), "    ")

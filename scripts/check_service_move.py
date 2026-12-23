@@ -10,7 +10,7 @@ from pathlib import Path
 from types import CodeType, FunctionType, ModuleType
 from typing import Any
 
-from split_project_service import HELPERS, MEMBERS, MIXINS, PACKAGE
+from split_project_service import FIRST, PACKAGE, SECOND, exports, manifest
 
 SERVICE = Path("apps/editor-gui/src/editor_gui/plugins/project/service.py")
 MODULE = "editor_gui.plugins.project.service"
@@ -110,7 +110,7 @@ def check_bindings(
         ), (node.name, param, "default")
 
 
-def check_runtime(original: str) -> None:
+def check_runtime(original: str, second: bool) -> None:
     from editor_gui.plugins.project import service
 
     base = ModuleType(MODULE + "_before")
@@ -118,14 +118,15 @@ def check_runtime(original: str) -> None:
     base.__file__ = str(SERVICE)
     sys.modules[base.__name__] = base
     exec(compile(original, str(SERVICE), "exec"), vars(base))
+    mixins, members, helper_names = manifest(second)
     helpers = {
         key: PACKAGE if group == "__init__" else f"{PACKAGE}.{group}"
-        for group, keys in HELPERS.items()
+        for group, keys in helper_names.items()
         for key in keys
     }
     owners = {
-        key: MIXINS.get(group, "ProjectService")
-        for group, keys in MEMBERS.items()
+        key: mixins.get(group, "ProjectService")
+        for group, keys in members.items()
         for key in keys
     }
     tree = ast.parse(original)
@@ -140,6 +141,15 @@ def check_runtime(original: str) -> None:
             value = vars(sys.modules[module])[key]
             assert value.__module__ == module and value.__name__ == key, key
             equivalents[key] = (vars(base)[key], value)
+            if module != MODULE and isinstance(item, ast.ClassDef):
+                for method in item.body:
+                    if isinstance(method, ast.FunctionDef):
+                        check_bindings(
+                            getattr(vars(base)[key], method.name),
+                            getattr(value, method.name),
+                            method,
+                            equivalents,
+                        )
         elif isinstance(item, (ast.Assign, ast.AnnAssign)):
             target = item.targets[0] if isinstance(item, ast.Assign) else item.target
             if isinstance(target, ast.Name):
@@ -197,7 +207,7 @@ def check_runtime(original: str) -> None:
             check_bindings(old, new, node, equivalents)
 
 
-def inventory(source: str) -> Counter[tuple[str, str, str]]:
+def inventory(source: str, group: str = "") -> Counter[tuple[str, str, str]]:
     lines = source.splitlines(keepends=True)
     found: Counter[tuple[str, str, str]] = Counter()
     for node in ast.parse(source).body:
@@ -209,6 +219,11 @@ def inventory(source: str) -> Counter[tuple[str, str, str]]:
             for member in node.body:
                 text = segment(lines, member)
                 found["member", ast.dump(member, include_attributes=False), text] += 1
+        elif isinstance(node, ast.Assign) and ast.unparse(node.targets[0]) == "__all__":
+            assert group in SECOND
+            assert sorted(ast.literal_eval(node.value)) == sorted(
+                [SECOND[group], *exports(group)]
+            )
         elif isinstance(node, ast.If):
             assert (
                 isinstance(node.test, ast.Name)
@@ -245,30 +260,63 @@ def imported_names() -> set[str]:
 
 def main(base: str) -> None:
     original = subprocess.check_output(["git", "show", f"{base}:{SERVICE}"], text=True)
-    check_headers(original, {"ProjectService": []})
+    cls = next(
+        node
+        for node in ast.parse(original).body
+        if isinstance(node, ast.ClassDef) and node.name == "ProjectService"
+    )
+    second = bool(cls.bases)
+    mixins, _, _ = manifest(second)
+    check_headers(
+        original, {"ProjectService": [*FIRST.values(), "Declared"] if second else []}
+    )
     headers = {
-        "ProjectService": [*MIXINS.values(), "Declared"],
+        "ProjectService": [*mixins.values(), "Declared"],
         "Declared": [],
-        **{name: ["Declared"] for name in MIXINS.values()},
+        **{name: ["Declared"] for name in mixins.values()},
     }
     expected = inventory(original)
     current: Counter[tuple[str, str, str]] = Counter()
     comments = Counter(
         line for line in original.splitlines() if line.lstrip().startswith("#")
     )
+    if second:
+        for group in ["__init__", "_declared", *FIRST]:
+            path = SERVICE.with_name("service_mixins") / f"{group}.py"
+            previous = subprocess.check_output(
+                ["git", "show", f"{base}:{path}"], text=True
+            )
+            if group != "_declared":
+                assert previous == path.read_text(), path
+            expected.update(inventory(previous))
+            comments.update(
+                line for line in previous.splitlines() if line.lstrip().startswith("#")
+            )
     for path in [SERVICE, *SERVICE.with_name("service_mixins").glob("*.py")]:
         source = path.read_text()
         check_headers(source, headers)
-        current.update(inventory(source))
+        current.update(inventory(source, path.stem))
         comments.subtract(source.splitlines())
     assert not headers, headers
     assert not +comments, +comments
     for key, count in expected.items():
         assert current[key] == count == 1, (key[2][:100], current[key], count)
     assert not current - expected, [key[2][:100] for key in current - expected]
-    check_runtime(original)
+    check_runtime(original, second)
     from editor_gui.plugins.project import service
 
+    if second:
+        for group, owner in FIRST.items():
+            mixin = vars(sys.modules[f"{PACKAGE}.{group}"])[owner]
+            for key in manifest(second)[1][group]:
+                assert [
+                    c for c in service.ProjectService.__mro__ if key in vars(c)
+                ] == [mixin], key
+        for group in SECOND:
+            for key in exports(group):
+                assert (
+                    vars(service)[key] is vars(sys.modules[f"{PACKAGE}.{group}"])[key]
+                ), key
     names = imported_names()
     assert not names - vars(service).keys(), names - vars(service).keys()
     count = Counter(key[0] for key in expected)
