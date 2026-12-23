@@ -13,12 +13,15 @@ from unittest.mock import patch
 
 from split_project_service import (
     FIRST,
+    FOURTH,
+    FOURTH_HELPERS,
     PACKAGE,
     RULES,
     SECOND,
     THIRD,
     THIRD_HELPERS,
     exports,
+    fourth_manifest,
     manifest,
     third_manifest,
 )
@@ -121,7 +124,21 @@ def check_bindings(
         ), (node.name, param, "default")
 
 
-def check_runtime(original: str, second: bool, downloads: str) -> None:
+def method_pair(
+    before: type, after: type, node: ast.FunctionDef | ast.AsyncFunctionDef
+) -> tuple[Any, Any]:
+    old, new = getattr(before, node.name), getattr(after, node.name)
+    if isinstance(new, property):
+        assert isinstance(old, property)
+        setter = any(
+            isinstance(d, ast.Attribute) and d.attr == "setter"
+            for d in node.decorator_list
+        )
+        return (old.fset, new.fset) if setter else (old.fget, new.fget)
+    return old, new
+
+
+def check_runtime(original: str, second: bool, downloads: str, fourth: bool) -> None:
     from editor_gui.plugins.project import service
 
     base = ModuleType(MODULE + "_before")
@@ -137,7 +154,13 @@ def check_runtime(original: str, second: bool, downloads: str) -> None:
         replacements[PACKAGE + ".downloads"] = previous
     with patch.dict(sys.modules, replacements):
         exec(compile(original, str(SERVICE), "exec"), vars(base))
-    mixins, members, helper_names = third_manifest() if downloads else manifest(second)
+    mixins, members, helper_names = (
+        fourth_manifest()
+        if fourth
+        else third_manifest()
+        if downloads
+        else manifest(second)
+    )
     helpers = {
         key: PACKAGE if group == "__init__" else f"{PACKAGE}.{group}"
         for group, keys in helper_names.items()
@@ -214,8 +237,7 @@ def check_runtime(original: str, second: bool, downloads: str) -> None:
             for method in item.body:
                 if isinstance(method, ast.FunctionDef):
                     check_bindings(
-                        getattr(old_class, method.name),
-                        getattr(new_class, method.name),
+                        *method_pair(old_class, new_class, method),
                         method,
                         equivalents,
                     )
@@ -244,18 +266,7 @@ def check_runtime(original: str, second: bool, downloads: str) -> None:
             if isinstance(node, ast.Assign):
                 assert text in inspect.getsource(owner)
                 continue
-            old = getattr(base.ProjectService, name)
-            new = getattr(owner, name)
-            if isinstance(new, property):
-                attr = (
-                    "fset"
-                    if any(
-                        isinstance(d, ast.Attribute) and d.attr == "setter"
-                        for d in node.decorator_list
-                    )
-                    else "fget"
-                )
-                old, new = getattr(old, attr), getattr(new, attr)
+            old, new = method_pair(base.ProjectService, owner, node)
             assert inspect.getsource(new) == text, name
             check_bindings(old, new, node, equivalents)
 
@@ -275,7 +286,9 @@ def inventory(
                 text = segment(lines, member)
                 found["member", ast.dump(member, include_attributes=False), text] += 1
         elif isinstance(node, ast.Assign) and ast.unparse(node.targets[0]) == "__all__":
-            if group in THIRD_HELPERS:
+            if group in FOURTH:
+                keys = [FOURTH[group], *FOURTH_HELPERS[group]]
+            elif group in THIRD_HELPERS:
                 keys = [
                     k
                     for k in THIRD_HELPERS[group]
@@ -332,8 +345,11 @@ def main(base: str) -> None:
     second = bool(cls.bases)
     third = len(cls.bases) == len(FIRST) + len(SECOND) + 1
     downloads = ""
-    prior = FIRST | SECOND if third else FIRST
-    mixins, members, _ = third_manifest() if third else manifest(second)
+    fourth = len(cls.bases) == len(FIRST | SECOND | THIRD) + 1
+    prior = FIRST | SECOND | THIRD if fourth else FIRST | SECOND if third else FIRST
+    mixins, members, _ = (
+        fourth_manifest() if fourth else third_manifest() if third else manifest(second)
+    )
     check_headers(
         original, {"ProjectService": [*prior.values(), "Declared"] if second else []}
     )
@@ -348,7 +364,12 @@ def main(base: str) -> None:
         line for line in original.splitlines() if line.lstrip().startswith("#")
     )
     if second:
-        for group in ["__init__", "_declared", *prior]:
+        for group in [
+            "__init__",
+            "_declared",
+            *prior,
+            *(["security_rules"] if fourth else []),
+        ]:
             path = SERVICE.with_name("service_mixins") / f"{group}.py"
             previous = subprocess.check_output(
                 ["git", "show", f"{base}:{path}"], text=True
@@ -357,21 +378,21 @@ def main(base: str) -> None:
                 downloads = previous
             elif group != "_declared":
                 assert previous == path.read_text(), path
-            expected.update(inventory(previous, group))
+            expected.update(inventory(previous, group, fourth))
             comments.update(
                 line for line in previous.splitlines() if line.lstrip().startswith("#")
             )
     for path in [SERVICE, *SERVICE.with_name("service_mixins").glob("*.py")]:
         source = path.read_text()
         check_headers(source, headers)
-        current.update(inventory(source, path.stem, third))
+        current.update(inventory(source, path.stem, third or fourth))
         comments.subtract(source.splitlines())
     assert not headers, headers
     assert not +comments, +comments
     for key, count in expected.items():
         assert current[key] == count == 1, (key[2][:100], current[key], count)
     assert not current - expected, [key[2][:100] for key in current - expected]
-    check_runtime(original, second, downloads)
+    check_runtime(original, second, downloads, fourth)
     from editor_gui.plugins.project import service
 
     if second:
@@ -383,13 +404,18 @@ def main(base: str) -> None:
                 ] == [mixin], key
         for group in SECOND:
             for key in exports(group):
-                if third and (key in RULES or key == "_ALL_LOADED"):
+                if (third or fourth) and (key in RULES or key == "_ALL_LOADED"):
                     continue
+                reader = (
+                    sys.modules[f"{PACKAGE}.group_links"]
+                    if fourth and key == "_parse_individual_address"
+                    else service
+                )
                 assert (
-                    vars(service)[key] is vars(sys.modules[f"{PACKAGE}.{group}"])[key]
+                    vars(reader)[key] is vars(sys.modules[f"{PACKAGE}.{group}"])[key]
                 ), key
-    if third:
-        for group, keys in THIRD_HELPERS.items():
+    if third or fourth:
+        for group, keys in (THIRD_HELPERS | (FOURTH_HELPERS if fourth else {})).items():
             for key in keys:
                 if not key.startswith("_"):
                     assert (

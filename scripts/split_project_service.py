@@ -275,6 +275,8 @@ INFERRED = {
     "_unavailable_generation": "int",
     "_io_lock": "threading.RLock",
     "_svc": "_ProjectService",
+    "_navigation": "_NavigationState",
+    "_dynui_keep": "int",
 }
 
 
@@ -359,11 +361,74 @@ def third_manifest() -> tuple[
     )
 
 
-def third_slice(lines: list[str], tree: ast.Module, cls: ast.ClassDef) -> None:
-    mixins, members, helpers = third_manifest()
+FOURTH = {
+    "group_links": "GroupLinksMixin",
+    "topology": "TopologyMixin",
+    "navigation": "NavigationMixin",
+}
+FOURTH_HELPERS = {
+    "group_links": [
+        "_three_level_address",
+        "_parse_group_address",
+        "_effective_flags",
+        "GroupAddressInfo",
+        "FilterTableEntry",
+        "CouplerFilterTable",
+        "Assignment",
+    ],
+    "topology": [
+        "additional_address_error_text",
+        "line_display_name",
+        "_Area",
+        "_line_of",
+        "_Segment",
+        "_Line",
+        "RouteCoupler",
+        "_program_options",
+    ],
+    "navigation": ["_stored_kind", "_NavigationState"],
+}
+FOURTH_MEMBERS: dict[str, list[str]] = {}
+for group, first, last in (
+    ("group_links", "_ensure_topology_cache", "_powerline_communication"),
+    ("group_links", "_coupler_pass_through", "_bus_interface_group_addresses"),
+    ("topology", "create_area", "move_device_to_segment"),
+    ("navigation", "selected_device", "_default_device_segment_id"),
+    ("navigation", "selected_space_id", "select_element"),
+    ("navigation", "comment_target", "set_completion_status"),
+):
+    names = MEMBERS["service"]
+    FOURTH_MEMBERS.setdefault(group, []).extend(
+        names[names.index(first) : names.index(last) + 1]
+    )
+
+
+# Building _ProductSecurity requires the complete ProjectService.
+FOURTH_MEMBERS["group_links"].remove("_grouped_addresses")
+
+
+def fourth_manifest() -> tuple[
+    dict[str, str], dict[str, Sequence[str]], dict[str, list[str]]
+]:
+    mixins, members, _ = third_manifest()
+    moved = {key for names in FOURTH_MEMBERS.values() for key in names}
+    return (
+        mixins | FOURTH,
+        members
+        | FOURTH_MEMBERS
+        | {"service": [k for k in members["service"] if k not in moved]},
+        FOURTH_HELPERS,
+    )
+
+
+def later_slice(
+    lines: list[str], tree: ast.Module, cls: ast.ClassDef, fourth: bool
+) -> None:
+    mixins, members, helpers = fourth_manifest() if fourth else third_manifest()
+    prior = FIRST | SECOND | (THIRD if fourth else {})
     owners = {key: group for group, names in members.items() for key in names}
     existing: list[ast.stmt] = []
-    for group, base in (FIRST | SECOND).items():
+    for group, base in prior.items():
         previous = ast.parse((OUTPUT / f"{group}.py").read_text())
         existing.extend(
             next(
@@ -397,7 +462,8 @@ def third_slice(lines: list[str], tree: ast.Module, cls: ast.ClassDef) -> None:
 
     targets = {k: g for g, keys in helpers.items() for k in keys}
     extract(tree.body, lines, targets)
-    extract(dtree.body, dl, targets)
+    if not fourth:
+        extract(dtree.body, dl, targets)
 
     def imports_from(group: str, keys: list[str], reexport: bool = False) -> str:
         return "".join(
@@ -407,13 +473,17 @@ def third_slice(lines: list[str], tree: ast.Module, cls: ast.ClassDef) -> None:
             for k in keys
         )
 
-    for node in tree.body:
-        if isinstance(node, ast.ImportFrom) and node.module == PACKAGE + ".downloads":
-            assert node.end_lineno
-            node.names = [n for n in node.names if n.name not in RULES]
-            lines[node.lineno - 1 : node.end_lineno] = [
-                (ast.unparse(node) + "\n" if node.names else "")
-            ] + [""] * (node.end_lineno - node.lineno)
+    if not fourth:
+        for node in tree.body:
+            if (
+                isinstance(node, ast.ImportFrom)
+                and node.module == PACKAGE + ".downloads"
+            ):
+                assert node.end_lineno
+                node.names = [n for n in node.names if n.name not in RULES]
+                lines[node.lineno - 1 : node.end_lineno] = [
+                    (ast.unparse(node) + "\n" if node.names else "")
+                ] + [""] * (node.end_lineno - node.lineno)
 
     def imports(source: list[str], nodes: list[ast.stmt]) -> str:
         return "".join(
@@ -423,14 +493,15 @@ def third_slice(lines: list[str], tree: ast.Module, cls: ast.ClassDef) -> None:
     common = imports(lines, tree.body).split("\n", 1)[1]
 
     common = re.sub(r"(\w+) as \1\b", r"\1", common)
-    extra = imports(dl, dtree.body).split("if TYPE_CHECKING:")[1]
+    if not fourth:
+        extra = imports(dl, dtree.body).split("if TYPE_CHECKING:")[1]
 
-    for node in dtree.body:
-        if isinstance(node, ast.Assign) and name(node) == "__all__":
-            dl[node.lineno - 1 : node.end_lineno] = [
-                f"__all__ = {[k for k in ast.literal_eval(node.value) if k not in RULES]!r}\n"
-            ]
-    downloads.write_text(imports_from("security_rules", RULES) + "".join(dl))
+        for node in dtree.body:
+            if isinstance(node, ast.Assign) and name(node) == "__all__":
+                dl[node.lineno - 1 : node.end_lineno] = [
+                    f"__all__ = {[k for k in ast.literal_eval(node.value) if k not in RULES]!r}\n"
+                ]
+        downloads.write_text(imports_from("security_rules", RULES) + "".join(dl))
     lines[cls.lineno - 1 : cls.body[0].lineno - 1] = [
         f"class ProjectService({', '.join([*mixins.values(), 'Declared'])}):\n"
     ] + [""] * (cls.body[0].lineno - cls.lineno - 1)
@@ -446,7 +517,11 @@ def third_slice(lines: list[str], tree: ast.Module, cls: ast.ClassDef) -> None:
                 + extra
             )
         else:
-            base = THIRD[group]
+            base = mixins[group]
+            if group == "topology":
+                source = source.split("if TYPE_CHECKING:")[0]
+            if group in {"group_links", "navigation"}:
+                source = imports_from("topology", helpers["topology"]) + source
             lines[1] += imports_from(group, [base])
             if group == "security":
                 source = (
@@ -459,9 +534,20 @@ def third_slice(lines: list[str], tree: ast.Module, cls: ast.ClassDef) -> None:
             source + f"\n__all__ = {public!r}\n" + blocks[group]
         )
     cls.body.extend(existing)
+    checked_imports = (
+        "    from editor_gui.plugins.project.service import Assignment, GroupAddressInfo\n"
+        f"    from {PACKAGE}.topology import _Area, _Line, _Segment\n"
+        f"    from {PACKAGE}.navigation import _NavigationState\n"
+        "    from xknxeditor.download.secure_config import GroupSecurity\n"
+        "    from xknxeditor.proj.core.export_inputs import ExportInputs\n"
+        "    from xknxeditor.proj.core.service import DeviceInfo, DeviceKeys\n"
+        if fourth
+        else "    from editor_gui.plugins.project.service import Assignment, GroupAddressInfo, BuildingsView, ProjectInfo, ProjectTrace, IpSecureSettings\n"
+    )
     source = (
         common.replace(f"from {PACKAGE}._declared import Declared\n", "")
-        + "    from editor_gui.plugin_providers import PluginProvider, NativeConfiguration\n    from editor_gui.plugins.project.service import Assignment, GroupAddressInfo, BuildingsView, ProjectInfo, ProjectTrace, IpSecureSettings\n\n"
+        + "    from editor_gui.plugin_providers import PluginProvider, NativeConfiguration\n"
+        + checked_imports
         + declarations(cls, owners)
     )
     (OUTPUT / "_declared.py").write_text(source)
@@ -477,8 +563,10 @@ def main() -> None:
         for n in tree.body
         if isinstance(n, ast.ClassDef) and n.name == "ProjectService"
     )
-    if len(cls.bases) == len(FIRST) + len(SECOND) + 1:
-        return third_slice(lines, tree, cls)
+    if len(cls.bases) >= len(FIRST) + len(SECOND) + 1:
+        return later_slice(
+            lines, tree, cls, len(cls.bases) == len(FIRST | SECOND | THIRD) + 1
+        )
     second = bool(cls.bases)
     mixins, members, helper_names = manifest(second)
     existing: list[ast.stmt] = []
