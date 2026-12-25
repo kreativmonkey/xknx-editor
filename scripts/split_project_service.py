@@ -77,13 +77,13 @@ MEMBERS: dict[str, Sequence[str]] = {
         close_model_snapshot model_catalog_stamp capture_model_snapshot
         model_export_cache store_model_export_cache prepare_views import_knxproj _place_import _undo_import _reopen
         is_ga_export import_ga_export export_ga_export export_ga_csv _log_left_out close state_key
-        ensure_guid replace_with _reset _read_code_page project_code_page
+        ensure_guid replace_with _device_identity _select_same_device _reset _read_code_page project_code_page
         set_project_code_page _bump _refresh_device _shown_in_editor calculated_devices calculate_first _keep_rejected_inputs _prepare_calculation
         _calculate_anew _store_calculated take_calculated_values revision
-        _resolve_app _load_ahead_anew load_applications_ahead _configuration_apps _requires_download_plugin
+        _resolve_app _products_for_security _load_ahead_anew load_applications_ahead _configuration_apps _requires_download_plugin
         _factory_image_source _second_application_source plugin_baggage_source
         _build_device _application_source _stored_snapshot _store_snapshots
-        _restore_device _recheck _recheck_devices take_rechecked_devices
+        _restore_device _recheck _recheck_devices _note_senders take_rechecked_devices
         _evaluate_device _device_inputs _without_application
         _build_device_without_application _reuse_device devices unloaded_devices
         application_ready _load_application find_device_by_node_id device_app_version
@@ -95,7 +95,7 @@ MEMBERS: dict[str, Sequence[str]] = {
         take_focus_bus_diagram take_bus_diagram_request add_devices_to
         add_devices_into device_target device_target_space device_target_space take_focus_catalog
         device_target_segment device_target_segment segment_choices _installation
-        _default_device_segment_id _ensure_topology_cache group_address_link_count _edit_group_addresses move_group_addresses _addresses_directly_in remove_group_addresses set_group_addresses_dpt remove_links _link_text set_com_object_flags set_com_object_priorities _clear_priority _stored_objects _change_objects sending_can_be_chosen group_addresses_without_link group_address_uses _uses_with home_assistant_uses get_areas get_lines
+        _default_device_segment_id _ensure_topology_cache group_address_dpt group_address_link_count _edit_group_addresses move_group_addresses _addresses_directly_in remove_group_addresses set_group_addresses_dpt remove_links _link_text set_com_object_flags set_com_object_priorities _clear_priority _stored_objects _change_objects sending_can_be_chosen group_addresses_without_link group_address_uses _uses_with home_assistant_uses get_areas get_lines
         group_addresses _grouped_addresses get_group_address group_address_ids
         has_group_address get_assignments_for_ga device_links
         get_links_for_com_object group_address_names expected_group_addresses
@@ -104,7 +104,7 @@ MEMBERS: dict[str, Sequence[str]] = {
         couplers_without_filter_table _coupler_sides _coupled_segment _powerline_communication
         com_object_acknowledges set_com_object_acknowledgement _group_security
         _objects_by_id com_object_requires_security _security_tables_overflow _new_place_refused
-        noticing_outgrown _outgrown_since _outgrown_now _outgrown_notice set_tool_key_unconfirmed noticing_unsecured _noticing_unsecured_once _unsecured_since history_needs_password _unsecured_notice _group_place_full loaded_key_ids _place_full _refused_for _make_secured _interface_would_unsecure secure_tunnelling_impact
+        noticing_outgrown _outgrown_since _outgrown_now _outgrown_notice set_tool_key_unconfirmed noticing_unsecured data_secure_stamp _noticing_unsecured_once _unsecured_since history_needs_password _unsecured_notice _group_place_full loaded_key_ids _place_full _refused_for _make_secured _interface_would_unsecure secure_tunnelling_impact
         _bus_interface_names _repair_bus_interfaces _complete_ip_secrets
         _device_without_room _tables_full _tables_full_reason _copies_full_reason
         _link_would_unsecure _tunnel_senders _com_object_can_send download_tool_key
@@ -148,7 +148,7 @@ MEMBERS: dict[str, Sequence[str]] = {
         module_arguments product_data_in_use group_object_trees export_inputs _committed_device
         _export_tree_rows _retain_tree_evaluator missing_program_refs
         refresh_catalog_resolution forget_deleted_product
-        count_devices_losing_product analyse_compaction _import_product_data
+        count_devices_losing_product analyse_compaction _import_product_data _note_unreadable_products
         _parsing_products_ahead _sync_product_data _product_job _product_rows _run_product_sync
         take_product_data _store_product_data _finish_product_data compact
         _device_program _changed_bus_interfaces application_change_targets _application_change_targets
@@ -329,6 +329,7 @@ INFERRED = {
     "_noticing_outgrown": "bool",
     "_device_loader": "DeviceLoader",
     "_ahead_generation": "int",
+    "_sender_changes": "int",
     "_applications_ahead": "ApplicationsAhead",
     "_told_unwritable": "bool",
     "_secured_before_step": "set[int] | None",
@@ -673,7 +674,7 @@ def fifth_manifest(
         ("parameters", "set_param", "set_param_on_selected"),
         ("devices", "set_device_name", "set_additional_address_description"),
         ("project_file", "location_needs_local_copy", "close"),
-        ("project_file", "replace_with", "replace_with"),
+        ("project_file", "replace_with", "_select_same_device"),
         ("undo_paste", "_device_history_name", "_concerns"),
     ):
         if group in mixins:
