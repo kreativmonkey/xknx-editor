@@ -48,6 +48,7 @@ MEMBERS: dict[str, Sequence[str]] = {
         "report_function_search_failed",
         "function_candidates",
         "_read_channels",
+        "preview_function",
         "accept_function_candidates",
     ],
     "carel": """
