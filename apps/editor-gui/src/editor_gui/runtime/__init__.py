@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
+from editor_gui.browser_files import BrowserFiles
 from editor_gui.cache import product_cache_dir
 from editor_gui.concurrency import MainThreadExecutor
 from editor_gui.master_data import MasterDataInfo, MasterDataLoader, load_master
@@ -68,6 +69,7 @@ class RuntimeHooks:
     ) = None
     request_vd_password: Callable[[Callable[[], None]], None] | None = None
     settings: SettingsModel | None = None
+    browser_files: Callable[[], BrowserFiles | None] = lambda: None
 
 
 class FrameWork(NamedTuple):
@@ -227,6 +229,7 @@ def build_runtime(
         keyring,
         backups=backups,
         settings=hooks.settings,
+        browser_files=hooks.browser_files,
         recover=recover,
         home_assistant=home_assistant,
         tool_discovery=lambda: mcp_settings.discovery,

@@ -72,6 +72,7 @@ from editor_gui.update_check import (
     UpdateInfo,
 )
 from editor_gui.web import wake_frame
+from editor_gui.web.wake import TelegramWake
 from editor_gui.widgets.description import set_pending_downloads, set_secure_devices
 from editor_gui.widgets.parameter_widgets import set_highlight_changes
 from editor_gui.widgets.password_form import NewPasswordForm
@@ -486,6 +487,7 @@ class WiringMixin(Declared):
 
         settings = SettingsModel(self._settings_pages)
         hooks = RuntimeHooks(
+            browser_files=lambda: web.active_hub,
             settings=settings,
             host_link=active_host_link,
             wake=wake_frame,
@@ -516,6 +518,10 @@ class WiringMixin(Declared):
         self._project_service = rt.project
         self._connection_session = rt.connection_session
         self._connection_service = rt.connection
+        # After the runtime's own listeners: the frame then drawn shows the telegram.
+        telegram_wake = TelegramWake()
+        rt.connection.add_raw_cemi_listener(telegram_wake)
+        rt.connection.add_busmonitor_listener(telegram_wake)
         self._log_service = rt.log
         self._log = Logger(rt.log, "app")
         self._ui_executor = rt.executor

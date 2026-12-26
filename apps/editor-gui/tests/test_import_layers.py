@@ -33,6 +33,7 @@ _UI_MODULES = {
     "editor_gui.late_views",
     "editor_gui.main",
     "editor_gui.settings_window",
+    "editor_gui.shortcuts",
     "editor_gui.theme",
     "editor_gui.window_title",
     # Plugin views and dialogs that live alongside their services.
@@ -87,13 +88,17 @@ def _is_ui(module: str) -> bool:
 
 
 class _Imports(ast.NodeVisitor):
-    """Collect runtime imports, including lazy imports and the else of TYPE_CHECKING."""
+    """Collect runtime imports, including lazy imports, and optionally type imports."""
 
-    def __init__(self, package: str) -> None:
+    def __init__(self, package: str, *, include_types: bool = False) -> None:
+        self.include_types = include_types
         self.package = package
         self.imports: list[tuple[int, str]] = []
 
     def visit_If(self, node: ast.If) -> None:
+        if self.include_types:
+            self.generic_visit(node)
+            return
         match node.test:
             case (
                 ast.Name(id="TYPE_CHECKING")
@@ -117,6 +122,23 @@ class _Imports(ast.NodeVisitor):
                 target = f"{module}.{alias.name}"
                 if _is_ui(target) or _is_launcher(target):
                     self.imports.append((node.lineno, target))
+
+
+def test_translation_imports() -> None:
+    """Shared messages only need the standard library and the translator."""
+    for path in (_GUI / "i18n.py", _GUI / "strings" / "__init__.py"):
+        for node in ast.walk(ast.parse(path.read_bytes(), filename=str(path))):
+            if isinstance(node, ast.Import):
+                modules = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom):
+                assert not node.level
+                modules = [node.module or ""]
+            else:
+                continue
+            for module in modules:
+                assert module.partition(".")[0] in sys.stdlib_module_names or (
+                    path.parent.name == "strings" and module == "editor_gui.i18n"
+                ), f"{path}:{node.lineno}: unexpected translation dependency {module}"
 
 
 def test_core_imports() -> None:
@@ -185,6 +207,21 @@ wake_frame()
         check=True,
         timeout=300,
     )
+
+
+def test_mcp_does_not_import_browser_ui() -> None:
+    for path in (_GUI / "plugins/mcp").rglob("*.py"):
+        if "tests" in path.parts:
+            continue
+        visitor = _Imports(
+            ".".join(path.parent.relative_to(_SRC).parts), include_types=True
+        )
+        visitor.visit(ast.parse(path.read_bytes(), filename=str(path)))
+        for line, module in visitor.imports:
+            assert module.split(".")[:2] != ["editor_gui", "web"], (
+                f"{path.relative_to(_ROOT)}:{line}: {module}: "
+                "Pass browser services through McpContext."
+            )
 
 
 def test_editor_imports() -> None:
