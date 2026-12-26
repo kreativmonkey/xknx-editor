@@ -202,10 +202,6 @@ class RecoverStrings:
         )
 
     @property
-    def NEW_FAILED(self) -> str:
-        return _("The project could not be created: %(error)s")
-
-    @property
     def COL_NAME(self) -> str:
         return _("Name")
 

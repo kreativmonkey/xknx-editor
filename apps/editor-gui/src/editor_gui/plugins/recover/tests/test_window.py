@@ -764,7 +764,7 @@ def test_a_project_that_cannot_be_written_keeps_the_results(
     with monkeypatch.context() as patch:
         patch.setattr("xknxeditor.proj.core.service.seed_new_project", full)
         window.answer(S.BTN_ADD_NEW, window.folder / "House.xknx")
-    message = S.NEW_FAILED % {"error": "disk full"}
+    message = M.NEW_FAILED % {"error": "disk full"}
     assert message in window.texts
     assert window.recovered() == ["1.1.3", "1.1.4"]
     assert window.project.path == window.folder / "A.xknx"

@@ -1,7 +1,6 @@
 """Monitor window texts in the same gettext domain as the service messages."""
 
 from editor_gui.plugins.monitor.messages import _
-from editor_gui.strings import shortcut
 
 
 class MonitorStrings:
@@ -212,7 +211,7 @@ class MonitorStrings:
         return _(
             "Copy the selected telegrams (all shown if none is selected) to the clipboard "
             "({shortcut}). Double-click a telegram to select its source device."
-        ).format(shortcut=shortcut("C"))
+        )
 
     @property
     def STATUS_RECORDING(self) -> str:

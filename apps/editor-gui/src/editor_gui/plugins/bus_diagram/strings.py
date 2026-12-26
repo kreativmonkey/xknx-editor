@@ -1,7 +1,6 @@
 """Bus diagram window texts in the same gettext domain as the service messages."""
 
 from editor_gui.plugins.bus_diagram.messages import _
-from editor_gui.strings import modifier_key
 
 
 class BusDiagramStrings:
@@ -15,9 +14,7 @@ class BusDiagramStrings:
 
     @property
     def BUS_DIAGRAM_HINT(self) -> str:
-        return _(
-            "Drag to move, {key}+scroll to zoom. Click a device to open it."
-        ).format(key=modifier_key())
+        return _("Drag to move, {key}+scroll to zoom. Click a device to open it.")
 
     @property
     def BUS_DIAGRAM_MODE_PHYSICAL(self) -> str:
@@ -44,7 +41,7 @@ class BusDiagramStrings:
             "Click to follow a device, channel or group address, double-click to open a device, "
             "click the arrow of a device to list its group objects. Drag to move, {key}+scroll "
             "to zoom."
-        ).format(key=modifier_key())
+        )
 
     @property
     def BUS_DIAGRAM_LINKS_HINT_TOUCH(self) -> str:

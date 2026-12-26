@@ -256,5 +256,21 @@ class RecoverMessages:
     def DETAIL_MORE_EFFORT(self) -> str:
         return _("more search effort may help")
 
+    @property
+    def ADDING_DEVICES(self) -> str:
+        return _("Adding the devices to the project…")
+
+    @property
+    def CREATING_PROJECT(self) -> str:
+        return _("Creating the project…")
+
+    @property
+    def IMPORTING_SNAPSHOT(self) -> str:
+        return _("Importing the snapshot…")
+
+    @property
+    def NEW_FAILED(self) -> str:
+        return _("The project could not be created: %(error)s")
+
 
 S = RecoverMessages()
