@@ -25,10 +25,6 @@ from editor_gui.app.layout import (
 )
 from editor_gui.app.palette_search import PaletteItem, PaletteSearch
 from editor_gui.app.product_import import _ProductRow  # pyright: ignore[reportPrivateUsage]
-from editor_gui.app.settings_values import (
-    _MCP_DISCOVERY,  # pyright: ignore[reportPrivateUsage]
-    _MCP_TOOLS_SETTINGS,  # pyright: ignore[reportPrivateUsage]
-)
 from editor_gui.cache import repeat_index_dir
 from editor_gui.dock_proportions import SectionProportions
 from editor_gui.exit_notes import ExitNote
@@ -50,19 +46,21 @@ from editor_gui.plugins.cockpit.plugin import CockpitPlugin
 from editor_gui.plugins.connection.configured_ui import connection_label
 from editor_gui.plugins.connection.plugin import ConnectionPlugin
 from editor_gui.plugins.health import HealthPlugin
-from editor_gui.plugins.home_assistant.plugin import HomeAssistantPlugin
+from editor_gui.plugins.home_assistant.plugin import (
+    HomeAssistantPlugin,
+    active_host_link,
+)
 from editor_gui.plugins.keyring import KeyringPlugin
 from editor_gui.plugins.logger import LoggerPlugin
-from editor_gui.plugins.mcp import McpServerPlugin
 from editor_gui.plugins.monitor import MonitorPlugin
 from editor_gui.plugins.project import ProjectPlugin
 from editor_gui.plugins.project.local_copy import Choice, LocalCopyConflict
-from editor_gui.plugins.project.strings import S as PROJECT_S
+from editor_gui.plugins.project.messages import S as PROJECT_S
 from editor_gui.plugins.recover.plugin import RecoverPlugin
 from editor_gui.plugins.signing.plugin import SigningPlugin
 from editor_gui.plugins.timeline import TimelinePlugin
 from editor_gui.portal_save import PortalSaveDialog
-from editor_gui.runtime import RuntimeHooks, build_runtime
+from editor_gui.runtime import RuntimeHooks, RuntimeOptions, build_runtime
 from editor_gui.settings import export_schema, load_settings
 from editor_gui.settings_model import SettingsModel, SettingsPage
 from editor_gui.settings_window import SettingsWindow
@@ -74,6 +72,7 @@ from editor_gui.update_check import (
     UpdateInfo,
 )
 from editor_gui.web import wake_frame
+from editor_gui.web.wake import TelegramWake
 from editor_gui.widgets.description import set_pending_downloads, set_secure_devices
 from editor_gui.widgets.parameter_widgets import set_highlight_changes
 from editor_gui.widgets.password_form import NewPasswordForm
@@ -361,22 +360,6 @@ class WiringMixin(Declared):
         self._export_remove_unused = bool(
             load_settings("app").get("export_remove_unused_products", False)
         )
-        # MCP tab state (host/port for the embedded MCP server), loaded from the local config.
-        _mcp_cfg = load_settings("mcp")
-        self._mcp_host = str(_mcp_cfg.get("host") or "127.0.0.1")
-        self._mcp_port = str(_mcp_cfg.get("port") or "8765")
-        # Optional bearer token; when set, the server requires it on every request. Empty = no auth.
-        self._mcp_token = str(_mcp_cfg.get("token") or "")
-        # Tool discovery is stored separately from the launcher-managed server settings.
-        discovery = load_settings(_MCP_TOOLS_SETTINGS).get("discovery")
-        self._mcp_discovery = discovery if discovery in _MCP_DISCOVERY else "all"
-        options = host.current()
-        if options.mcp_managed:
-            # Set up by the program that started the editor (--mcp); the token comes from
-            # XKNX_MCP_AUTH_TOKEN, and nothing of it is stored.
-            self._mcp_host = options.mcp_host or "127.0.0.1"
-            self._mcp_port = str(options.mcp_port)
-            self._mcp_token = ""
         # Why the last start failed (port in use, ...), shown with the server status until the next
         # start.
         self._mcp_error: str | None = None
@@ -502,7 +485,11 @@ class WiringMixin(Declared):
             [],
         )
 
+        settings = SettingsModel(self._settings_pages)
         hooks = RuntimeHooks(
+            browser_files=lambda: web.active_hub,
+            settings=settings,
+            host_link=active_host_link,
             wake=wake_frame,
             wake_for_request=wake_for_request,
             master_reloaded=self._set_master,
@@ -516,11 +503,25 @@ class WiringMixin(Declared):
             request_project_password=self._ask_project_password,
             request_vd_password=self._ask_vd_password,
         )
-        rt = build_runtime(catalog_path, hooks)
+        options = host.current()
+        rt = build_runtime(
+            catalog_path,
+            hooks,
+            options=RuntimeOptions(
+                home_assistant=options.home_assistant,
+                managed_mcp=(options.mcp_host or "127.0.0.1", options.mcp_port)
+                if options.mcp_port is not None
+                else None,
+            ),
+        )
         self._catalog_service = rt.api.catalog
         self._project_service = rt.project
         self._connection_session = rt.connection_session
         self._connection_service = rt.connection
+        # After the runtime's own listeners: the frame then drawn shows the telegram.
+        telegram_wake = TelegramWake()
+        rt.connection.add_raw_cemi_listener(telegram_wake)
+        rt.connection.add_busmonitor_listener(telegram_wake)
         self._log_service = rt.log
         self._log = Logger(rt.log, "app")
         self._ui_executor = rt.executor
@@ -528,6 +529,7 @@ class WiringMixin(Declared):
         self._operations = rt.operations
         self._master_info = rt.master_info
         self._runtime = rt
+        self._mcp_config = rt.mcp_settings
         self._frame_work = rt.frame_work()
         project = self._project_service
         self._late_views = LateViews(
@@ -641,7 +643,6 @@ class WiringMixin(Declared):
         self._home_assistant_plugin.connect_like = self._connect_like_home_assistant
         # The Settings window, its pages built once (their settings read the live state).
         self._settings_page_list: list[SettingsPage] | None = None
-        settings = SettingsModel(self._settings_pages)
         self._settings_window = SettingsWindow(
             settings, nested=self._render_settings_dialogs
         )
@@ -651,20 +652,6 @@ class WiringMixin(Declared):
         self._backups_plugin.open_settings = self._settings_window.open
         self._connection_plugin.open_settings = self._settings_window.open
         self._home_assistant_plugin.open_settings = self._settings_window.open
-
-        # Embedded MCP server: drives these same live services (no panels, so not in _plugins).
-        self._mcp_plugin = McpServerPlugin(
-            rt.api,
-            rt.executor.run,
-            rt.connection_session.controller,
-            rt.monitor,
-            rt.keyring,
-            rt.backups,
-            settings,
-            rt.recover,
-            home_assistant=rt.home_assistant,
-            tool_discovery=lambda: self._mcp_discovery,
-        )
 
         self._plugins: list[Any] = [
             self._catalog_plugin,
@@ -753,7 +740,7 @@ class WiringMixin(Declared):
         self._keep_awake.hold(False)
         # Stop the MCP server first so in-flight tool calls stop before the bus loop and project they
         # depend on are torn down.
-        self._mcp_plugin.stop()
+        self._runtime.mcp.stop()
         self._catalog_plugin.stop_alternative()
         self._connection_session.shutdown()
         self._catalog_service.stop_filling()

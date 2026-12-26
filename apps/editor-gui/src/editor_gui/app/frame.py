@@ -245,7 +245,7 @@ class FrameMixin(Declared):
         else:
             self._status_part(S.STATUS_NO_PROJECT)
 
-        if self._mcp_plugin.is_running:
+        if self._runtime.mcp.is_running:
             self._status_part(S.STATUS_MCP_RUNNING, status_color("success"))
         self._home_assistant_plugin.render_status(self._status_part)
 
@@ -609,10 +609,10 @@ class FrameMixin(Declared):
 
     def _render_welcome(self) -> None:
         """A centered welcome card shown while no project is open: New / Open / Recent."""
-        if self._project_service.is_open or self._progress_running:
+        if self._project_service.is_open:
             self._welcome_dismissed = False  # show again next time there's no project
             return
-        if self._welcome_dismissed:
+        if self._welcome_dismissed or self._progress_running:
             return
         viewport = imgui.get_main_viewport()
         imgui.set_next_window_pos(

@@ -3,9 +3,9 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import NamedTuple
+from typing import TYPE_CHECKING, NamedTuple
 
-from editor_gui import host
+from editor_gui.browser_files import BrowserFiles
 from editor_gui.cache import product_cache_dir
 from editor_gui.concurrency import MainThreadExecutor
 from editor_gui.master_data import MasterDataInfo, MasterDataLoader, load_master
@@ -18,6 +18,8 @@ from editor_gui.plugins.health.service import HealthService
 from editor_gui.plugins.home_assistant.service import HomeAssistantService
 from editor_gui.plugins.keyring.service import KeyringService
 from editor_gui.plugins.logger.service import LogService
+from editor_gui.plugins.mcp import McpServerPlugin
+from editor_gui.plugins.mcp.settings import McpSettings
 from editor_gui.plugins.monitor.persistence import ProjectLog
 from editor_gui.plugins.monitor.service import MonitorService
 from editor_gui.plugins.project.operations_service import OperationsService
@@ -30,14 +32,27 @@ from editor_gui.runtime.wiring import (
     use_project_lookups,
 )
 from editor_gui.settings import config_dir
+from editor_gui.settings_model import SettingsModel
 from xknxeditor.prod import MasterData
 from xknxeditor.proj import ProjectWriteError
+
+if TYPE_CHECKING:
+    from editor_gui.web.host_link import HostLink
+
+
+@dataclass(frozen=True)
+class RuntimeOptions:
+    """Launcher settings that affect the editor services."""
+
+    home_assistant: bool = False
+    managed_mcp: tuple[str, int] | None = None
 
 
 @dataclass
 class RuntimeHooks:
     """Without a UI, feedback goes to the log and no dialogs or background tasks run."""
 
+    host_link: Callable[[], "HostLink | None"] = lambda: None
     wake: Callable[[], None] = lambda: None
     # Called for work queued for the main thread (``wake`` without it), not for progress.
     wake_for_request: Callable[[], None] | None = None
@@ -53,6 +68,8 @@ class RuntimeHooks:
         Callable[[str, Callable[[], None], Callable[[], None]], None] | None
     ) = None
     request_vd_password: Callable[[Callable[[], None]], None] | None = None
+    settings: SettingsModel | None = None
+    browser_files: Callable[[], BrowserFiles | None] = lambda: None
 
 
 class FrameWork(NamedTuple):
@@ -73,6 +90,7 @@ class FrameWork(NamedTuple):
 class Runtime:
     """Editor services and their shared plugin API, independent of the panels."""
 
+    options: RuntimeOptions
     api: PluginAPI
     executor: MainThreadExecutor
     operations: OperationsService
@@ -87,8 +105,15 @@ class Runtime:
     monitor_log: ProjectLog
     home_assistant: HomeAssistantService
     backups: BackupService
+    mcp: McpServerPlugin
+    mcp_settings: McpSettings
     master_info: MasterDataInfo | None = None
     master_loader: MasterDataLoader | None = None
+
+    def start_mcp(self) -> None:
+        """Bind the server using the current settings."""
+        config = self.mcp_settings
+        self.mcp.start(config.host, int(config.port or "8765"), config.token)
 
     def tick(self) -> None:
         """Run one complete round of service work on the main thread."""
@@ -114,7 +139,7 @@ class Runtime:
             self.master_loader.poll()
 
     def _poll_home_assistant(self) -> None:
-        if host.home_assistant():
+        if self.options.home_assistant:
             self.home_assistant.poll()
 
     def _apply_project_results(self) -> None:
@@ -131,7 +156,8 @@ class Runtime:
         self.api.catalog.tend()
 
     def close(self) -> None:
-        """Stop the connection and catalog work and close the current project."""
+        """Stop MCP before shutting down the services its tools use."""
+        self.mcp.stop()
         self.connection_session.shutdown()
         self.api.catalog.stop_filling()
         self.monitor_log.close()
@@ -139,7 +165,11 @@ class Runtime:
 
 
 def build_runtime(
-    catalog_path: Path, hooks: RuntimeHooks, *, master: MasterData | None = None
+    catalog_path: Path,
+    hooks: RuntimeHooks,
+    *,
+    options: RuntimeOptions = RuntimeOptions(),
+    master: MasterData | None = None,
 ) -> Runtime:
     """Supply master data to skip loading the user's master and device descriptions."""
     executor = MainThreadExecutor(
@@ -183,12 +213,31 @@ def build_runtime(
     recover.set_logger(Logger(log, "recover"))
     backups = BackupService(project, catalog.io_lock, Logger(log, "backups"))
     monitor, monitor_log = build_monitor(api)
-    home_assistant = build_home_assistant(api, monitor)
+    home_assistant = build_home_assistant(
+        api, hooks.host_link, monitor, enabled=options.home_assistant
+    )
     health = HealthService(project)
     use_health_senders(health, monitor, home_assistant)
-    session = ConnectionSession(api)
+    session = ConnectionSession(api, home_assistant=options.home_assistant)
     session.bind_service()
+    mcp_settings = McpSettings(managed_endpoint=options.managed_mcp)
+    mcp = McpServerPlugin(
+        api,
+        executor.run,
+        session.controller,
+        monitor,
+        keyring,
+        backups=backups,
+        settings=hooks.settings,
+        browser_files=hooks.browser_files,
+        recover=recover,
+        home_assistant=home_assistant,
+        tool_discovery=lambda: mcp_settings.discovery,
+    )
     runtime = Runtime(
+        mcp=mcp,
+        mcp_settings=mcp_settings,
+        options=options,
         api=api,
         executor=executor,
         operations=api.operations,
