@@ -266,8 +266,11 @@ def test_editor_imports() -> None:
 
 def test_runtime_edits_project_without_ui(tmp_path: Path) -> None:
     code = """
+import os
 import sys
 from pathlib import Path
+
+os.environ["XDG_DATA_HOME"] = os.environ["WIN_PD_OVERRIDE_LOCAL_APPDATA"] = os.getcwd()
 
 sys.modules["imgui_bundle"] = None
 from editor_gui.plugins.monitor import persistence
