@@ -100,8 +100,10 @@ class ShellApp(KnxGuiApp):
             lambda address: self.connection_service.send_group_value(
                 address, GroupValueRead()
             ),
+            cancel=lambda future: self.connection_service.cancel_operation(future),
             project_generation=lambda: self.project_service.generation,
         )
+        self.connection_service.add_disconnected_listener(self._reads_disconnected)
         self.shell = Shell(
             self,
             natives=(
@@ -117,6 +119,10 @@ class ShellApp(KnxGuiApp):
         )
 
         self._mcp.register_tools = self._register_tools
+
+    def _reads_disconnected(self) -> None:
+        if not self._connection_session.opened_for_operations:
+            self.group_reads.disconnected()
 
     def _register_tools(self, mcp: FastMCP, ctx: McpContext) -> None:
         from editor_shell.tools import register
@@ -228,7 +234,14 @@ class ShellApp(KnxGuiApp):
 
     def draw_workspace(self) -> None:
         self.poll_frame()
-        self.group_reads.pump()
+        session = self._connection_session
+        if (
+            session.state == ConnectionState.DISCONNECTING
+            and not session.opened_for_operations
+        ):
+            self.group_reads.clear()
+        else:
+            self.group_reads.pump()
         bg = imgui.get_style().color_(imgui.Col_.window_bg)
         tokens.set_theme(
             tokens.Theme.LIGHT if bg.x + bg.y + bg.z > 1.5 else tokens.Theme.DARK
