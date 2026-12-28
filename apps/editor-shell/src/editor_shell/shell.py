@@ -237,7 +237,7 @@ class Shell:
         self._router = FocusRouter(self._focus_request)
         self._generation: int | None = None
         self._revision: int | None = None
-        self._edit_revision = -1
+        self._edit_revision: int | None = None
         self._history_head: object = None
         self._navigation: deque[_QueuedNavigation] = deque()
         self._navigation_serial = 0
@@ -1705,6 +1705,7 @@ class Shell:
         project = self._host.project_service
         if project.revision == self._edit_revision or project.loading:
             return False
+        baseline = self._edit_revision is None
         self._edit_revision = project.revision
         history = project.history()
         if not history:
@@ -1714,14 +1715,16 @@ class Shell:
         token = (head.id, head.timestamp)
         changed = token != self._history_head
         self._history_head = token
-        return changed and not head.reverted and not head.download
+        return not baseline and changed and not head.reverted and not head.download
 
     def _sync_project(self) -> None:
         project = self._host.project_service
         generation, revision = project.generation, project.revision
         previous_generation = self._generation
         switched = previous_generation != generation
-        edited = self._edited() and not switched
+        if switched:
+            self._edit_revision = None
+        edited = self._edited()
         active = self.tabs.active
         self._generation = generation
         if switched:

@@ -1286,3 +1286,22 @@ def test_the_view_cache_follows_language_and_available_panels(data_dir: Path) ->
     )
     with pytest.raises(ValueError, match="nothing"):
         shell.close("panel:nothing")
+
+
+@pytest.mark.parametrize("loading", [False, True])
+def test_open_project_history_is_baseline_for_preview(loading: bool) -> None:
+    host = Host()
+    project = host.project_service
+    shell = Shell(host)
+    shell.open("catalog")
+    project.generation += 1
+    project.history = lambda: [
+        SimpleNamespace(id=1, timestamp=None, reverted=False, download=False)
+    ]
+    project.loading = loading
+    shell.state()
+    project.loading = False
+    shell.open("catalog")
+    project.revision += 1
+    shell.state()
+    assert not shell.tabs.tabs[-1].pinned
