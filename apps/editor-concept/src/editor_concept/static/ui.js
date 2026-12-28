@@ -54,7 +54,7 @@ export const close = () => dialog.close()
 export function pop(text, ...body) {
   dialog.revisionBound = false
   dispose(dialog)
-  dialog.replaceChildren(title(text, tool(t("Schließen"), "close", close)), ...body)
+  dialog.replaceChildren(title(text, tool(t("Schließen"), "close", close)), ...body.filter(Boolean))
   dialog.querySelector("h2").id = "popTitle"
   if (!dialog.open) dialog.showModal()
   dialog.scrollTop = 0
@@ -79,6 +79,12 @@ dialog.addEventListener("close", () => {
   }
 })
 
+export class TransportError extends Error {
+  constructor(reason) {
+    super(reason)
+    this.reason = reason
+  }
+}
 export async function api(path, body) {
   const upload = body instanceof FormData
   const response = await fetch(
@@ -90,9 +96,21 @@ export async function api(path, body) {
           headers: upload ? {} : { "Content-Type": "application/json" },
           body: upload ? body : JSON.stringify(body),
         },
-  )
-  const result = await response.json()
-  if (!response.ok) throw Object.assign(new Error(result.error.text), result.error)
+  ).catch(() => {
+    throw new TransportError("offline")
+  })
+  const json = response.headers.get("content-type")?.split(";")[0].trim().toLowerCase() === "application/json"
+  if ([401, 403].includes(response.status)) throw new TransportError("expired")
+  if (path === "state" && (response.status === 404 || (response.ok && !json)))
+    throw new TransportError("interface")
+  if (!json || response.status >= 500) throw new TransportError("offline")
+  const result = await response.json().catch(() => {
+    throw new TransportError("offline")
+  })
+  if (!response.ok) {
+    if (!result?.error?.code) throw new TransportError("offline")
+    throw Object.assign(new Error(result.error.text), result.error)
+  }
   return result
 }
 

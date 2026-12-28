@@ -1,4 +1,6 @@
 const words = {
+  "Anmeldung abgelaufen. Änderung nicht gespeichert.": "Sign-in expired. Change not saved.",
+  "Oberfläche nicht erreichbar. Bitte Seite neu laden.": "Interface unavailable. Please reload the page.",
   "Nicht gespeichert": "Unsaved",
   Verwerfen: "Discard",
   Funktionen: "Functions",

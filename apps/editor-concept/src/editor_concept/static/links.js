@@ -285,12 +285,15 @@ export async function board(ctx, hero) {
   async function highlight() {
     if (!r.sources.length) return
     const ids = [...r.sources]
+    if (r.mode === "pairs" && r.sources.length > r.targets.length)
+      ids.splice(0, ids.length, r.sources[r.targets.length])
     const data = await fits(ids)
-    if (String(ids) !== String(r.sources)) return
+    if (!area.isConnected && !r.sources.length) return
     candidates = data
     area.querySelectorAll("[data-target]").forEach((b) => b.update())
   }
   async function choose(point, key, force = false, drop = null) {
+    review.disabled = true
     const source = key === "sources"
     const opposite = source && r.mode === "single" && r.sources.length ? [] : source ? r.targets : r.sources
     const matches = new Map()
@@ -316,6 +319,7 @@ export async function board(ctx, hero) {
       if (r.targets.length && r.sources.length && r.mode === "single") return preview(ctx)
       redraw()
     }
+    review.disabled = !(r.sources.length && r.targets.length)
     const id = main(point, source)
     if (force || id == null || (matches.size && matches.get(id)?.fit !== "fits"))
       picker(point, source, accept, matches)

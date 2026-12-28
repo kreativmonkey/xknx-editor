@@ -1,6 +1,6 @@
 """Run inside the isolated loopback namespace with
 uv run --with playwright==1.64.0 python apps/editor-concept/tests/page_playwright.py
-Pass --shots DIRECTORY to save all six views at three viewport/theme settings.
+Pass --shots DIRECTORY to save the views in four viewport/theme combinations.
 """
 
 import argparse
@@ -245,10 +245,11 @@ def campus(page: Page, fixture: Fixture) -> None:
     assert abs(work.evaluate("e=>e.scrollTop") - pos) < 2
     work.evaluate("e=>e.scrollTop=0")
     page.locator(".product .producttools button").nth(7).click()
-    page.locator("[data-source]").first.click()
+    page.get_by_role("button", name="As target").click()
+    page.locator("[data-target]").first.click()
     expect(page.locator("dialog")).to_contain_text("Choose object")
     page.keyboard.press("Escape")
-    page.locator(".banks select").first.select_option("0")
+    page.locator(".banks select").last.select_option("0")
     assert page.locator(".port").count() < 40
     work.evaluate("e=>e.scrollTop=e.scrollHeight")
     page.wait_for_timeout(200)
@@ -312,6 +313,7 @@ def directions(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> 
     expect(choices.first).to_contain_text("Slave")
     expect(choices.last).to_contain_text("Untertyp prüfen")
     expect(choices).to_have_count(2)
+    expect(dialog).not_to_contain_text("false")
     screen(page, shots, theme, "slave")
     choices.first.press("Enter")
     apply([1000, 1102])
@@ -408,6 +410,84 @@ def trial(page: Page, fixture: Fixture) -> None:
     page.locator("form .primary").click()
     expect(page.locator("h1")).to_have_text("Wohnzimmer")
     assert fixture.sample.last_open == {"name": TRIAL, "copy": False}
+
+
+def outage(page: Page, fixture: Fixture) -> None:
+    fixture.sample.state.update(project=None, file=None, language="de")
+    parent = fixture.url + "wrapper"
+    page.route(
+        parent,
+        lambda route: route.fulfill(content_type="text/html", body="<main></main>"),
+    )
+    page.goto(parent)
+    page.set_content(f'<iframe width="400" height="850" src="{fixture.url}"></iframe>')
+
+    page.evaluate(
+        """() => window.addEventListener("message",e=>document.title=e.data.type)"""
+    )
+    frame = page.frame_locator("iframe")
+    password = frame.locator("input[type=password]")
+    password.fill("keep this")
+    page.route(
+        "**/api/project/open",
+        lambda route: route.fulfill(status=401, content_type="text/html", body="login"),
+        times=1,
+    )
+    frame.locator("form .primary").click()
+    expect(frame.locator(".message")).to_contain_text("Anmeldung abgelaufen")
+    expect(page).to_have_title("xknx_editor/signed_out")
+    expect(password).to_have_value("keep this")
+    # The panel loads a new document after renewing its session.
+    page.evaluate("() => {const f=document.querySelector('iframe'); f.src=f.src}")
+    page.wait_for_timeout(350)
+    expect(password).to_have_value("keep this")
+    frame.locator("form .primary").click()
+    expect(frame.locator("h1")).to_have_text("Wohnzimmer")
+    frame.get_by_label("Umbenennen").click()
+    frame.locator("dialog input").fill("Neuer Name")
+    page.route(
+        "**/api/rename",
+        lambda route: route.fulfill(status=401, content_type="text/html", body="login"),
+        times=1,
+    )
+    frame.locator("dialog .primary").click()
+    expect(frame.locator(".message")).to_contain_text("Anmeldung abgelaufen")
+    page.evaluate("() => {const f=document.querySelector('iframe'); f.src=f.src}")
+    page.wait_for_timeout(350)
+    expect(frame.locator("dialog input")).to_have_value("Neuer Name")
+    page.route(
+        "**/api/rename",
+        lambda route: route.fulfill(
+            status=503, content_type="text/html", body="unavailable"
+        ),
+        times=1,
+    )
+    frame.locator("dialog .primary").click()
+    expect(frame.locator(".message")).to_contain_text("Verbindung unterbrochen")
+    expect(frame.locator("dialog input")).to_have_value("Neuer Name")
+    expect(frame.locator("h1")).to_have_text("Wohnzimmer")
+    expect(frame.locator(".message")).to_contain_text("wiederhergestellt", timeout=5500)
+    expect(frame.locator("dialog input")).to_have_value("Neuer Name")
+    frame.locator("dialog .primary").click()
+    expect(frame.locator("h1")).to_have_text("Neuer Name")
+
+
+def classic(page: Page, fixture: Fixture) -> None:
+    fixture.sample.state.update(project=None, file=None, language="de")
+    page.goto(fixture.url)
+    expect(page.locator("form")).to_be_visible()
+    page.route(
+        "**/api/state",
+        lambda route: route.fulfill(
+            status=404, content_type="text/html", body="missing"
+        ),
+    )
+    page.route(
+        fixture.url,
+        lambda route: route.fulfill(content_type="text/html", body="<h1>Classic</h1>"),
+    )
+    fixture.send("disconnect")
+    expect(page.locator("h1")).to_have_text("Classic", timeout=6000)
 
 
 def form(page: Page, fixture: Fixture) -> None:
@@ -539,14 +619,14 @@ def table_text(page: Page, fixture: Fixture) -> None:
 
 def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
     errors: list[str] = []
-    for theme in ("light", "dark", "mobile"):
-        mobile = theme == "mobile"
+    for theme in ("light", "dark", "mobile", "mobile-dark"):
+        mobile = theme.startswith("mobile")
         page = browser.new_page(
             viewport={
                 "width": 400 if mobile else 1600,
                 "height": 850 if mobile else 1000,
             },
-            color_scheme="dark" if theme == "dark" else "light",
+            color_scheme="dark" if theme.endswith("dark") else "light",
             has_touch=mobile,
         )
         page.set_default_timeout(4000)
@@ -578,6 +658,8 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
             edits(page, fixture)
             campus(page, fixture)
             ingress(page, fixture)
+            outage(page, fixture)
+            classic(page, fixture)
         page.close()
         assert not errors, errors
         print(theme, "OK")

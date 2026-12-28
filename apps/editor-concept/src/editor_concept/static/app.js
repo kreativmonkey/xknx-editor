@@ -14,6 +14,7 @@ import {
   pop,
   notify,
   api,
+  TransportError,
   windowed,
   mount,
   dispose,
@@ -150,6 +151,7 @@ async function start(selected) {
     start(file.name)
   }
   const form = el("form", "sheet open")
+  form.selection = () => ({ selected, copy: copy.checked, password: password.value })
   const list = el("div", "scroll files")
   const action = el("span", "")
   function choose(name, focus = false) {
@@ -253,7 +255,13 @@ async function start(selected) {
     ),
   )
   upload.hidden = true
-  choose(selected ?? files[0]?.name)
+  const choice = resume?.selection
+  if (choice && files.some((f) => f.name === choice.selected)) {
+    choose(choice.selected)
+    copy.checked = choice.copy
+    original.checked = !choice.copy
+    password.value = choice.password
+  } else choose(selected ?? files[0]?.name)
 }
 function remember() {
   for (const [i, node] of root.querySelectorAll(".work[data-pane]").entries()) {
@@ -645,6 +653,11 @@ narrow.onchange = () => {
 async function reload(changed = false) {
   const id = ++generation
   const s = await api("state")
+  if (signedOut) {
+    clearTimeout(retry)
+    retry = null
+    signedOut = false
+  }
   if (id !== generation) return
   language(s.language)
   const loadOnly = state?.revision === s.revision && !changed
@@ -652,15 +665,18 @@ async function reload(changed = false) {
   const reset = !state || state.file !== s.file || state.project !== s.project
   pointData = null
   state = s
+  if (resume && resume.file !== state.file) resume = null
   if (reset) {
     close()
     panes = []
     active = treeScroll = 0
     folded.clear()
   }
-  if (!s.project || filesOpen) {
+  if (!s.project || filesOpen || resume?.selection) {
     if (closed) notify(t("Projekt geschlossen"))
-    return start()
+    await start()
+    restoreDraft()
+    return
   }
   const next = await api("tree")
   if (id !== generation) return
@@ -668,6 +684,10 @@ async function reload(changed = false) {
   firstDevice.clear()
   deviceRoom.clear()
   indexTree(tree.spaces)
+  if (resume?.panes.length) {
+    panes = resume.panes
+    active = resume.active
+  }
   if (!panes.length) {
     const first = (nodes) =>
       nodes.find((n) => n.type === "Room") || nodes.map((n) => first(n.children)).find(Boolean)
@@ -681,6 +701,7 @@ async function reload(changed = false) {
   }
   remember()
   await render(!reset && !!root.querySelector(".desktop"), loadOnly)
+  restoreDraft()
   if (s.busy) notify(s.busy)
 }
 async function edit(path, data, done) {
@@ -745,32 +766,130 @@ function handle(event) {
     reload(changed && event.kind === "changed")
   }, 160)
 }
-let offline = false
+let retry,
+  reconnect,
+  signedOut = false
+// The HA panel replaces the document after renewal. Its same-origin iframe
+// survives. Hand off this tab's draft once, in memory only, never via storage,
+// URL or postMessage. Never replay a form submission.
+const frame = window.frameElement
+const handoff = Symbol.for("xknx-editor.concept.renew")
+let resume = frame?.[handoff]?.path === location.pathname ? frame[handoff] : null
+if (frame) delete frame[handoff]
+window.addEventListener("pagehide", () => {
+  if (!signedOut || !frame || !state) return
+  remember()
+  const fields = [...root.querySelectorAll(".param input[data-ref-id]")]
+    .filter((x) => x.closest(".param").querySelector(".draft:not([hidden])"))
+    .map((x) => ({
+      pane: +x.closest(".work").dataset.pane,
+      ref: x.dataset.refId,
+      value: x.value,
+    }))
+  const draft = {
+    path: location.pathname,
+    file: state.file,
+    selection: root.querySelector(".open")?.selection(),
+    panes: structuredClone(panes),
+    active,
+    fields,
+    title: dialog.querySelector("h2")?.textContent,
+    text: dialog.querySelector("input")?.value,
+  }
+  frame[handoff] = draft
+  parent.setTimeout(() => {
+    if (frame[handoff] === draft) delete frame[handoff]
+  }, 30000)
+})
+function restoreDraft() {
+  if (!resume) return
+  const draft = resume
+  resume = null
+  const work = root.querySelectorAll(".work")
+  function restore(input, value) {
+    if (!input) return
+    input.value = value
+    input.dispatchEvent(new Event("input"))
+  }
+  for (const field of draft.fields) {
+    const pane = work[field.pane]
+    if (pane)
+      restore(
+        [...pane.querySelectorAll("[data-ref-id]")].find((x) => x.dataset.refId === field.ref),
+        field.value,
+      )
+  }
+  if (draft.text != null) {
+    if (draft.title === t("Umbenennen")) work[active]?.querySelector(".hero .sq")?.click()
+    else if (draft.title === t("Neues Projekt")) create()
+    else if (draft.title === t("Suche")) search()
+    restore(dialog.querySelector("input"), draft.text)
+  }
+  notify(t("Verbindung wiederhergestellt"))
+}
+function reloadInterface() {
+  // A stale tab can outlive a switch to Classic. Limit automatic reloads,
+  // even when a proxy keeps serving HTML in place of the API.
+  const key = "concept-interface:" + location.pathname
+  try {
+    const attempts = JSON.parse(sessionStorage.getItem(key) || "[]").filter((x) => Date.now() - x < 600000)
+    if (attempts.length < 3) {
+      sessionStorage.setItem(key, JSON.stringify([...attempts, Date.now()]))
+      location.reload()
+      return
+    }
+  } catch {}
+  notify(t("Oberfläche nicht erreichbar. Bitte Seite neu laden."), true)
+}
+function lost(reason) {
+  if (reason === "offline" && retry) return
+  clearTimeout(retry)
+  if (reason === "interface") return reloadInterface()
+  if (reason === "expired") {
+    notify(t("Anmeldung abgelaufen. Änderung nicht gespeichert."), true)
+    if (!signedOut && parent !== window)
+      parent.postMessage({ type: "xknx_editor/signed_out" }, location.origin)
+    signedOut = true
+  } else if (!signedOut) notify(t("Verbindung unterbrochen"), true)
+  // Probe only reads. Retrying a POST could repeat a successful edit.
+  retry = setTimeout(async () => {
+    retry = null
+    const s = await api("state")
+    signedOut = false
+    notify(t("Verbindung wiederhergestellt"))
+    if (
+      !state ||
+      s.file !== state.file ||
+      s.revision !== state.revision ||
+      !root.querySelector(".inner") ||
+      root.querySelector(".work:not(:has(.inner))")
+    )
+      await reload(!!state && state.revision !== s.revision)
+  }, 1500)
+}
 function listen() {
   const socket = new WebSocket(new URL("api/events", document.baseURI))
   socket.onmessage = (e) => handle(JSON.parse(e.data))
   socket.onclose = () => {
-    offline = true
-    notify(t("Verbindung unterbrochen"), true)
-    setTimeout(listen, 2000)
-  }
-  socket.onopen = () => {
-    if (offline) {
-      offline = false
-      notify(t("Verbindung wiederhergestellt"))
-      reload()
-    }
+    lost("offline")
+    clearTimeout(reconnect)
+    reconnect = setTimeout(listen, 1000)
   }
 }
 window.addEventListener("unhandledrejection", (event) => {
   const e = event.reason
-  if (!e?.code && !(e instanceof TypeError)) return
+  if (e instanceof TransportError) {
+    event.preventDefault()
+    lost(e.reason)
+    return
+  }
+  if (!e?.code) return
   if (e.code === "stale" || e.code === "no_project") reload(true)
   else if (e.code === "refused") {
     notify(e.text)
     if (!dialog.open && !filesOpen) redraw()
   } else notify(e.text || t("Verbindung unterbrochen"))
-  if (e.code) event.preventDefault()
+  event.preventDefault()
 })
 replace(hint(t("Wird geladen …")))
 listen()
