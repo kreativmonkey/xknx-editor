@@ -1,0 +1,342 @@
+"""The browser's operations on a real project with the repository's Gira product."""
+
+from collections.abc import Iterator
+from pathlib import Path
+from time import monotonic, sleep
+
+import pytest
+
+from editor_concept import contract as c
+from editor_concept.errors import ApiError
+from editor_concept.model import Model
+from xknxeditor.app.runtime import RuntimeHooks, build_runtime
+from xknxeditor.prod import MasterData
+
+PRODUCT = (
+    Path(__file__).resolve().parents[6]
+    / "packages/prod/tests/fixtures/gira_2gang_button_interface.knxprod"
+)
+APP = "M-0008_A-7072-21-5CC3-O000A"
+FUNCTION = f"{APP}_MD-1_M-100_MI-1_UP-3_R-6"
+
+
+def loaded(m: Model) -> list[c.Point]:
+    end = monotonic() + 10
+    while monotonic() < end:
+        pts = m.points()
+        if len(pts) >= 4:
+            return pts
+        m.poll()
+        sleep(0.01)
+    pytest.fail("Product not loaded")
+
+
+@pytest.fixture
+def model(tmp_path: Path) -> Iterator[Model]:
+    runtime = build_runtime(
+        tmp_path / "c.xknxcatalog", RuntimeHooks(), master=MasterData(None)
+    )
+    try:
+        catalog = runtime.api.catalog
+        catalog.import_knxprod(PRODUCT)
+        product = next(p for p in catalog.get_products() if p.application_id == APP)
+        app = catalog.get_application(APP)
+        assert app is not None
+        p = runtime.project
+        p.new(tmp_path / "house.xknx", building_name="House")
+        for name in ("Kitchen switch", "Bedroom switch"):
+            assert p.add_device(
+                product.product_ref_id, product.hardware2program_ref_id, name, app
+            )
+        m = Model(runtime)
+        loaded(m)
+        yield m
+    finally:
+        runtime.close()
+
+
+def request(m: Model) -> c.LinkRequest:
+    points = loaded(m)
+    send = [o["id"] for pt in points[:2] for o in pt["objects"] if o["can_send"]]
+    receive = [o["id"] for pt in points[2:] for o in pt["objects"] if o["can_receive"]]
+    assert len(send) == len(receive) == 2
+    return c.LinkRequest(
+        revision=m.revision,
+        mode="pairs",
+        sources=send,
+        targets=receive,
+        addresses=[c.LinkTarget(kind="suggest") for _ in send],
+    )
+
+
+def token(preview: c.LinkPreview) -> str:
+    value = preview["token"]
+    assert value, preview
+    return value
+
+
+def test_links(model: Model) -> None:
+    m = model
+    req = request(m)
+    before = m.state()
+    plan = m.preview(req)
+    assert m.state() == before and not m.group_addresses()
+    assert len(plan["rows"]) == 2 and all(len(r["added"]) == 2 for r in plan["rows"])
+    key = token(plan)
+    step = m.apply(key)
+    assert m.state()["undo"] == step["step"]
+    gas = m.group_addresses()
+    assert [g["links"] for g in gas] == [2, 2]
+    with pytest.raises(ApiError) as err:
+        m.apply(key)
+    assert err.value.code == "stale"
+    m.undo(step["revision"])
+    assert not m.group_addresses()
+    m.redo(m.revision)
+    assert m.group_addresses() == gas
+    rem = c.RemovalRequest(
+        revision=m.revision,
+        links=[
+            c.ObjectLink(object_id=obj, group_address_id=ga["id"])
+            for obj, ga in zip(req["sources"], gas, strict=True)
+        ],
+    )
+    plan = m.preview_removal(rem)
+    assert all(len(r["others"]) == len(r["removed"]) == 1 for r in plan["rows"])
+    m.apply(token(plan))
+    assert [g["links"] for g in m.group_addresses()] == [1, 1]
+    m.undo(m.revision)
+    assert m.group_addresses() == gas
+    with pytest.raises(ApiError) as err:
+        m.preview_removal(rem)
+    assert err.value.code == "stale"
+
+
+def test_rename_and_history(model: Model) -> None:
+    m = model
+    node = m.tree()["spaces"][0]
+    edit = c.Rename(revision=m.revision, kind="space", id=node["id"], name="West wing")
+    key = token(m.preview(request(m)))
+    result = m.rename(edit)
+    assert m.space(node["id"])["name"] == "West wing"
+    with pytest.raises(ApiError) as err:
+        m.apply(key)
+    assert err.value.code == "stale"
+    with pytest.raises(ApiError):
+        m.rename(edit)
+    with pytest.raises(ApiError):
+        m.undo(edit["revision"])
+    with pytest.raises(ApiError):
+        m.redo(result["revision"])
+    assert m.state()["revision"] == result["revision"]
+    m.undo(result["revision"])
+    assert m.space(node["id"])["name"] == node["name"]
+    with pytest.raises(ApiError):
+        m.redo(result["revision"])
+    m.redo(m.revision)
+    assert m.space(node["id"])["name"] == "West wing"
+
+
+def test_parameters(model: Model) -> None:
+    m = model
+    device = loaded(m)[2]["device_id"]
+    req = request(m)
+    m.apply(token(m.preview(req)))
+    loaded(m)
+    before = m.group_addresses()
+    edit = c.ParameterEdit(
+        revision=m.revision, ref_id=FUNCTION, value="2", confirm_lost_links=False
+    )
+    with pytest.raises(ApiError) as err:
+        m.edit_parameter(device, edit)
+    assert err.value.code == "loses_links", err.value.text
+    assert m.group_addresses() == before
+    edit["confirm_lost_links"] = True
+    m.edit_parameter(device, edit)
+    assert m.group_addresses() != before
+    with pytest.raises(ApiError) as err:
+        m.edit_parameter(device, edit)
+    assert err.value.code == "stale"
+    m.undo(m.revision)
+    assert m.group_addresses() == before
+
+
+def test_refused(model: Model) -> None:
+    m = model
+    req = request(m)
+    before = m.state()
+    req["addresses"][1] = c.LinkTarget(kind="new", address="0/0/1")
+    assert m.preview(req)["token"] is None
+    with pytest.raises(ApiError):
+        m.rename(c.Rename(kind="device", id=1, revision=m.revision, name=" "))
+    with pytest.raises(ApiError):
+        m.edit_parameter(
+            1,
+            c.ParameterEdit(
+                revision=m.revision,
+                ref_id=FUNCTION,
+                value="invalid",
+                confirm_lost_links=True,
+            ),
+        )
+    assert m.state() == before
+    assert not m.group_addresses()
+
+
+def test_views(model: Model) -> None:
+    m = model
+    pt = loaded(m)[0]
+    assert m.device(pt["device_id"])["pages"]
+    assert m.parameters(pt["device_id"])["parameters"]
+    assert m.search("switch kithcen")[0]["kind"] == "device"
+    assert pt["device_address"] and m.search(pt["device_address"])[0]["exact"]
+    assert len(m.candidates(request(m)["sources"])) == 6
+    assert m.check() is not None
+
+
+def test_project_switch_and_token_eviction(model: Model, tmp_path: Path) -> None:
+    m = model
+    req = request(m)
+    first = token(m.preview(req))
+    for _ in range(32):
+        last = token(m.preview(req))
+    with pytest.raises(ApiError) as err:
+        m.apply(first)
+    assert err.value.code == "stale"
+    m.p.new(tmp_path / "second.xknx")
+    assert req["revision"] < m.revision < 2**53
+    with pytest.raises(ApiError) as err:
+        m.apply(last)
+    assert err.value.code == "stale"
+    with pytest.raises(ApiError) as err:
+        m.preview(req)
+    assert err.value.code == "stale"
+    assert not m.group_addresses()
+    m.p.close()
+    assert m.state()["project"] is None
+    with pytest.raises(ApiError) as err:
+        m.tree()
+    assert err.value.code == "no_project"
+
+
+def test_secure_refusal_rolls_back_whole_batch(
+    model: Model, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from xknxeditor.app.plugins.project.messages import S
+
+    m = model
+    req = request(m)
+    ga = m.p.create_group_address("3/1/1", "Third")
+    assert ga
+    req["revision"] = m.revision
+    key = token(m.preview(req))
+    history = m.p.history()
+    before = m.group_addresses()
+    blocked = req["targets"][1]
+
+    def required(id: int) -> bool:
+        return id == blocked
+
+    monkeypatch.setattr(m.p, "com_object_requires_security", required)
+    assert m.p.link_refusal(blocked, ga) == S.GA_SECURE_REQUIRED
+    assert m.p.history() == history and m.revision == req["revision"]
+    with pytest.raises(ApiError) as err:
+        m.apply(key)
+    assert err.value.text == S.GA_SECURE_REQUIRED
+    assert m.revision == req["revision"]
+    assert m.group_addresses() == before and m.p.history() == history
+    assert not m.p.device_links()
+
+
+def test_shared_and_sender_change(model: Model) -> None:
+    m = model
+    req = request(m)
+    req.update(
+        mode="shared", addresses=[c.LinkTarget(kind="new", address="2/3/4", name="All")]
+    )
+    m.apply(token(m.preview(req)))
+    (ga,) = m.group_addresses()
+    assert ga["links"] == 4
+    m.p.set_group_address_written_by_another_program(ga["id"], True)
+    req.update(
+        revision=m.revision,
+        targets=req["targets"][:1],
+        sources=req["sources"][:1],
+        addresses=[c.LinkTarget(kind="suggest")],
+    )
+    loaded(m)
+    view = m.preview(req)
+    assert view["rows"][0]["group_address_id"] == ga["id"]
+    assert any(p["object_id"] is None and p["sends"] for p in view["rows"][0]["others"])
+    req["addresses"] = [c.LinkTarget(kind="new", address="2/3/5", name="Single")]
+    view = m.preview(req)
+    assert len(view["rows"]) == 2 and view["rows"][0]["notes"]
+    m.apply(token(view))
+    source = req["sources"][0]
+    links = m.p.get_links_for_com_object(source)
+    assert len(links) == 2 and [
+        link.group_address_id for link in links if link.is_sending
+    ] != [ga["id"]]
+    m.undo(m.revision)
+    assert [
+        link.group_address_id
+        for link in m.p.get_links_for_com_object(source)
+        if link.is_sending
+    ] == [ga["id"]]
+
+
+def test_device_and_group_names(model: Model) -> None:
+    m = model
+    id = loaded(m)[0]["device_id"]
+    before = m.device(id)["card"]["name"]
+    m.rename(c.Rename(kind="device", id=id, revision=m.revision, name="Hall"))
+    assert m.device(id)["card"]["name"] == "Hall"
+    m.undo(m.revision)
+    assert m.device(id)["card"]["name"] == before
+    ga = m.p.create_group_address("1/1/1", "Light")
+    assert ga
+    m.rename(c.Rename(kind="group_address", id=ga, revision=m.revision, name="Fan"))
+    assert m.group_address(ga)["address"]["name"] == "Fan"
+    m.undo(m.revision)
+    assert m.search("1/1/1")[0]["title"] == "Light"
+
+
+def test_table_limits_and_unpaired(model: Model) -> None:
+    from xknxeditor.download.tables import GroupTableLimits
+
+    m = model
+    req = request(m)
+    req["targets"].pop()
+    req["addresses"].pop()
+    m.p.devices[0].table_limits = GroupTableLimits(addresses=0)
+    view = m.preview(req)
+    assert view["token"] is None and view["unpaired"] == req["sources"][1:]
+    assert view["notes"][0]["severity"] == "error"
+    assert not m.group_addresses()
+
+
+def test_link_preview_exposes_integrations_and_mismatch(model: Model) -> None:
+    from xknxeditor.app.integrations import Integration
+
+    class Writer(Integration):
+        name = "home_assistant"
+        label = "Home Assistant"
+
+        def uses(self) -> frozenset[int]:
+            return frozenset({1})
+
+        def senders(self) -> frozenset[int]:
+            return self.uses()
+
+    m = model
+    m.p.integrations = (Writer(),)
+    id = m.p.create_group_address("0/0/1", "Hall", dpt="5.001")
+    assert id
+    req = request(m)
+    req.update(
+        mode="shared", addresses=[c.LinkTarget(kind="existing", group_address_id=id)]
+    )
+    (row,) = m.preview(req)["rows"]
+    assert row["others"][0]["device"] == "Home Assistant" and row["others"][0]["sends"]
+    assert any("5.001" in n["text"] for n in row["notes"])
+    assert not m.p.device_links()
