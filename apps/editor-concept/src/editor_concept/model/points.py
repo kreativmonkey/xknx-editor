@@ -36,12 +36,13 @@ def object_view(
     hint = None
     if not obj.dpt.major and sizes:
         matches = re.findall(
-            r"\b(?:DPT[ _]|DPST-)(\d+)[.-](\d+)\b",
+            r"\b(?:DPT[ _](\d+)\.(\d{3})|DPST-(\d+)-(\d+))\b",
             fixed.name + " " + fixed.function_text,
             re.I,
         )
         if len(matches) == 1:
-            token = f"{int(matches[0][0])}.{int(matches[0][1]):03}"
+            main, sub, dpst_main, dpst_sub = matches[0]
+            token = f"{int(main or dpst_main)}.{int(sub or dpst_sub):03}"
             if sizes.get(token) == obj.object_size:
                 hint = token
                 fixed.dpt = dpt_from_token(token)
@@ -146,6 +147,11 @@ def finish(pt: c.Point, fixed: dict[int, ComObject]) -> None:
                     if source
                     else o["can_receive"]
                 )
+                and not re.search(
+                    r"\b(?:extension input|auxiliary input|nebenstelle)",
+                    fixed[o["id"]].name,
+                    re.I,
+                )
                 and not re.search("stopp?$", fixed[o["id"]].function_text, re.I)
             ]
             if d == "5.001":
@@ -184,10 +190,20 @@ def finish(pt: c.Point, fixed: dict[int, ComObject]) -> None:
             and o["role"] in {"status", "value"}
         ]
         pair: list[int] = []
+        if pt["kind"] == "unit":
+            writes = [o for o in items if o["can_receive"]]
+            sends = [o for o in items if o["can_send"] and not o["can_receive"]]
         if key and len(writes) == len(sends) == 1:
             pair = [writes[0]["id"], sends[0]["id"]]
             pt["functions"].append(
-                c.Function(label=function_name(fixed[pair[0]]), objects=pair)
+                c.Function(
+                    label=(
+                        function_name(fixed[pair[0]])
+                        if pt["kind"] == "unit"
+                        else writes[0]["function"] or writes[0]["name"]
+                    ),
+                    objects=pair,
+                )
             )
         for o in items:
             if o["id"] not in pair:

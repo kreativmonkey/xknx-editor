@@ -390,6 +390,7 @@ def test_secure_range_and_address(model: Model) -> None:
     view = m.preview(req)
     assert view["token"] is None
     assert any("Desk" in n["text"] for n in view["rows"][0]["notes"])
+    assert any("Lights" in n["text"] for n in view["rows"][0]["notes"])
 
 
 def test_status_and_duplicate_target(model: Model) -> None:

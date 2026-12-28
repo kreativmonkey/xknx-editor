@@ -257,11 +257,11 @@ def reuse(v: Views, sources: list[int], targets: list[int]) -> int | None:
     return next(iter(choices), None)
 
 
-def folder_for(folders: list[GroupRangeInfo], raw: int) -> GroupRangeInfo | None:
+def folder_path(folders: list[GroupRangeInfo], raw: int) -> list[GroupRangeInfo]:
     for folder in folders:
         if folder.range_start <= raw <= folder.range_end:
-            return folder_for(folder.children, raw) or folder
-    return None
+            return [folder, *folder_path(folder.children, raw)]
+    return []
 
 
 def check_sizes(v: Views, row: c.PreviewRow, ids: list[int]) -> None:
@@ -320,14 +320,15 @@ def resolve(
                 note(tr("Address already used.", "Adresse bereits vergeben."), "error")
             )
         used.add(raw)
-        if folder := folder_for(v.p.get_group_range_tree(), raw):
+        if path := folder_path(v.p.get_group_range_tree(), raw):
+            folder = path[-1]
             row["notes"].append(
                 note(
                     tr("Group range", "Gruppenbereich")
                     + " · "
                     + folder.address
                     + " "
-                    + folder.name,
+                    + " / ".join(r.name for r in path),
                     "info",
                 )
             )

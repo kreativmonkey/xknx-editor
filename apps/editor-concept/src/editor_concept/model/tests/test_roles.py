@@ -496,3 +496,50 @@ def test_contradictory_directions_stay_unknown() -> None:
     assert role(obj(1, "Status_ In1 - Switching", "Input", flags="W")) == "unknown"
     assert role(obj(1, "Lamp", "Switching - Setting", flags="T")) == "unknown"
     assert role(obj(1, "Day", "Voltage", "1.002", "WT")) == "unknown"
+
+
+def test_extension_is_not_a_main_command() -> None:
+    for label in ("Extension input", "Nebenstelleneingang"):
+        assert points([obj(1, label, "Switch")])[0]["main_target_id"] is None
+
+
+def test_direction_pair_label_and_ambiguity() -> None:
+    pt = points(
+        [obj(1, "Channel A:", "Switch"), obj(2, "Channel A:", "Status", "1.011", "T")]
+    )[0]
+    assert pt["functions"] == [{"label": "Switch", "objects": [1, 2]}]
+    unit = points(
+        [
+            obj(1, "Control_ Lock", "Start", "1.003", "WT"),
+            obj(2, "Status_ Lock", "Value", "1.003", "T"),
+        ],
+        "",
+    )[0]
+    assert unit["functions"] == [{"label": "Lock", "objects": [1, 2]}]
+    assert unit["main_source_id"] is unit["main_target_id"] is None
+    pt = points(
+        [
+            obj(1, "Sensor", "Control"),
+            obj(2, "Sensor", "Status", flags="T"),
+            obj(3, "Sensor", "Other"),
+        ],
+        "",
+    )[0]
+    assert len(pt["functions"]) == 3
+
+
+def test_exact_hint_syntax() -> None:
+    for name in ("DPST-1.001", "DPT_1-1", "DPT 1.1", "DPT_1.001x"):
+        o = obj(1, name, "Switch", "")
+        o.object_size = "1 Bit"
+        assert not object_view(o, [], {"1.001": "1 Bit"})["dpt_from_text"]
+
+
+def test_no_input_from_a_user_label() -> None:
+    from editor_concept.model.recognition import fixed
+
+    assert fixed("{{0}}", "PM 1: Schalten") == ""
+    assert fixed("{{0:...}} - Output", "LED 2 - Output") == " - Output"
+    assert fixed("F{{ChNo}}: {{0}}", "F1: Central") == "F1: "
+    assert fixed("{{0}}: Schalten", "PM 1: Schalten") == ": Schalten"
+    assert fixed("{{0:Counter 3}}: Switch", "Kitchen: Switch") == ": Switch"
