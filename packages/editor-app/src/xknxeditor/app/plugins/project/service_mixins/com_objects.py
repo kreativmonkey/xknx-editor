@@ -329,6 +329,10 @@ class ComObjectsMixin(Declared):
         ) as ga:
             if ga is None:
                 return None
+            if ga.effective_security_mode == "On":
+                entry = self._objects_by_id().get(com_object_id)
+                if entry and entry[0].node_id not in self.secure_device_ids():
+                    return S.GA_SECURE_LINK_REFUSED
             return self._link_security_refusal(com_object_id, ga, is_sending)
 
     def _link_security_refusal(

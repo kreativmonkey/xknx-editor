@@ -5,9 +5,12 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass
 
 from editor_concept import contract as c
+from xknxeditor.app.dpt import dpt_from_token
+from xknxeditor.app.plugins.health.service import datapoint_type_size
 from xknxeditor.app.plugins.project.messages import S
 from xknxeditor.app.plugins.project.service import ProjectService
 from xknxeditor.proj.core.addressing import format_ga, parse_ga
+from xknxeditor.proj.core.service import GroupRangeInfo
 
 from .common import missing, refused, tr
 from .views import Views
@@ -194,11 +197,15 @@ def existing(v: Views, id: int) -> c.PreviewRow:
 
 
 def suggest(v: Views, target: int, used: set[int]) -> str:
-    point = v.objects[target][0]
+    point, wanted = v.objects[target]
     neighbours = Counter(
         (r.range_start, r.range_end)
         for pt in v.points[point["device_id"]]
         for obj in pt["objects"]
+        if obj["dpt"]
+        and obj["dpt"] == wanted["dpt"]
+        and obj["role"] == wanted["role"]
+        and obj["role"] != "unknown"
         for link in obj["links"]
         if (r := v.addresses.ranges.get(link["group_address_id"]))
     )
@@ -216,21 +223,82 @@ def suggest(v: Views, target: int, used: set[int]) -> str:
     refused(tr("No free address.", "Keine freie Adresse."))
 
 
+def reuse(v: Views, sources: list[int], targets: list[int]) -> int | None:
+    senders = [v.objects[i][1] for i in sources]
+    receivers = [v.objects[i][1] for i in targets]
+    sending = {
+        link["group_address_id"]
+        for obj in senders
+        for link in obj["links"]
+        if link["sending"]
+    }
+    shared = set[int].intersection(
+        *(
+            {link["group_address_id"] for link in obj["links"]}
+            for obj in senders + receivers
+        )
+    )
+    if shared:
+        return min(shared & sending or shared)
+    own = {
+        link["group_address_id"]
+        for obj in receivers
+        for link in obj["links"]
+        if not v.addresses.raw[link["group_address_id"]].central
+    }
+    if len(sending) == 1 and all(obj["role"] == "status" for obj in senders):
+        return min(sending)
+    choices = sending | own
+    if len(choices) > 1:
+        addresses = ", ".join(
+            sorted(v.addresses.by_id[id]["address"] for id in choices)
+        )
+        refused(tr("Choose an address", "Adresse wählen") + " · " + addresses)
+    return next(iter(choices), None)
+
+
+def folder_for(folders: list[GroupRangeInfo], raw: int) -> GroupRangeInfo | None:
+    for folder in folders:
+        if folder.range_start <= raw <= folder.range_end:
+            return folder_for(folder.children, raw) or folder
+    return None
+
+
+def check_sizes(v: Views, row: c.PreviewRow, ids: list[int]) -> None:
+    sizes = {v.objects[i][1]["size"] for i in ids}
+    if row["dpt"] and (size := datapoint_type_size(dpt_from_token(row["dpt"]).major)):
+        sizes.add(size)
+    for participant in row["others"]:
+        owner = participant["device_id"]
+        id = participant["object_id"]
+        if id is not None and id in v.objects:
+            sizes.add(v.objects[id][1]["size"])
+        elif owner is not None and owner in v.devices:
+            sizes.update(
+                o.object_size for o in v.devices[owner].com_objects if o.db_id == id
+            )
+    known = sizes - {"", "Variable", "LegacyVarData"}
+    if len(known) > 1:
+        row["notes"].append(
+            note(
+                tr("Different object sizes.", "Unterschiedliche Objektgrößen.")
+                + " · "
+                + " / ".join(sorted(known)),
+                "error",
+            )
+        )
+
+
 def resolve(
-    v: Views, spec: c.LinkTarget, targets: list[int], used: set[int]
+    v: Views, spec: c.LinkTarget, sources: list[int], targets: list[int], used: set[int]
 ) -> c.PreviewRow:
     if spec["kind"] == "existing":
         return existing(v, spec.get("group_address_id", -1))
     first = targets[0]
     pt, obj = v.objects[first]
     if spec["kind"] == "suggest":
-        ids = {
-            link["group_address_id"]
-            for id in targets
-            for link in v.objects[id][1]["links"]
-        }
-        if len(ids) == 1:
-            return existing(v, ids.pop())
+        if (ga := reuse(v, sources, targets)) is not None:
+            return existing(v, ga)
         address = suggest(v, first, used)
     else:
         address = spec.get("address", "").strip()
@@ -252,6 +320,24 @@ def resolve(
                 note(tr("Address already used.", "Adresse bereits vergeben."), "error")
             )
         used.add(raw)
+        if folder := folder_for(v.p.get_group_range_tree(), raw):
+            row["notes"].append(
+                note(
+                    tr("Group range", "Gruppenbereich")
+                    + " · "
+                    + folder.address
+                    + " "
+                    + folder.name,
+                    "info",
+                )
+            )
+            if (
+                folder.forced_by.mode if folder.forced_by else folder.security_mode
+            ) == "On" and any(
+                v.objects[i][0]["device_id"] not in v.p.secure_device_ids()
+                for i in sources + targets
+            ):
+                row["notes"].append(note(S.GA_SECURE_LINK_REFUSED, "error"))
     except ValueError as e:
         row["notes"].append(note(str(e), "error"))
     return row
@@ -308,16 +394,35 @@ def build(v: Views, request: c.LinkRequest) -> Plan:
     used = {g.raw for g in v.addresses.raw.values()}
     rows: dict[str, c.PreviewRow] = {}
     stopped: dict[int, list[int]] = defaultdict(list)
+    new_senders: set[int] = set()
     for (send, receive), spec in zip(pairs, request["addresses"], strict=True):
         ids = list(dict.fromkeys(send + receive))
         for id in ids:
             require(v, id)
-        proposal = resolve(v, spec, receive, used)
+        proposal = resolve(v, spec, send, receive, used)
         row = rows.setdefault(proposal["address"], proposal)
         if row is not proposal and proposal["group_address_id"] is None:
             row["notes"].extend(proposal["notes"])
         ga = row["group_address_id"]
         notes = row["notes"]
+        check_sizes(v, row, ids)
+        if (
+            spec["kind"] == "suggest"
+            and ga is not None
+            and all(
+                any(
+                    link["group_address_id"] == ga for link in v.objects[id][1]["links"]
+                )
+                for id in ids
+            )
+        ):
+            notes.append(note(tr("Already linked.", "Bereits verbunden."), "info"))
+            continue
+        compatible = all(
+            switching_status(v.objects[s][1], v.objects[t][1])
+            for s in send
+            for t in receive
+        )
         for id in ids:
             pt, obj = v.objects[id]
             label = f"{pt['device_name']} · {pt['label']} #{obj['number']}"
@@ -331,11 +436,18 @@ def build(v: Views, request: c.LinkRequest) -> Plan:
                         "error",
                     )
                 )
-            if not row["dpt"]:
+            if not row["dpt"] and not obj["dpt_from_text"]:
                 row["dpt"] = obj["dpt"]
             if obj["dpt"] and row["dpt"] != obj["dpt"]:
-                notes.append(note(f"{label} · DPT {obj['dpt']} ≠ {row['dpt']}"))
-            if obj["role"] == "unknown" or not obj["dpt"]:
+                notes.append(
+                    note(
+                        f"{label} · DPT {obj['dpt']} ≠ {row['dpt']}",
+                        "info"
+                        if compatible and row["dpt"] in {"1.001", "1.011"}
+                        else "warning",
+                    )
+                )
+            if obj["role"] == "unknown" or not obj["dpt"] or obj["dpt_from_text"]:
                 notes.append(
                     note(
                         label
@@ -368,9 +480,12 @@ def build(v: Views, request: c.LinkRequest) -> Plan:
                 continue
             if any(part["object_id"] == id for part in row["added"]):
                 continue
-            row["added"].append(
-                v.participant(id, obj["can_send"] and (sending or not old))
+            starts = obj["can_send"] and (
+                sending or (not old and id not in new_senders)
             )
+            row["added"].append(v.participant(id, starts))
+            if starts:
+                new_senders.add(id)
             if ga is not None and (
                 reason := v.p.link_refusal(id, ga, is_sending=sending)
             ):
@@ -402,16 +517,6 @@ def build(v: Views, request: c.LinkRequest) -> Plan:
         for s in send:
             for t in receive:
                 a, b = v.objects[s][1], v.objects[t][1]
-                if a["size"] and b["size"] and a["size"] != b["size"]:
-                    notes.append(
-                        note(
-                            tr(
-                                "Different object sizes.",
-                                "Unterschiedliche Objektgrößen.",
-                            ),
-                            "error",
-                        )
-                    )
                 if {a["role"], b["role"]} == {"command", "status"}:
                     notes.append(
                         note(

@@ -340,3 +340,108 @@ def test_link_preview_exposes_integrations_and_mismatch(model: Model) -> None:
     assert row["others"][0]["device"] == "Home Assistant" and row["others"][0]["sends"]
     assert any("5.001" in n["text"] for n in row["notes"])
     assert not m.p.device_links()
+    assert m.preview(req)["token"] is None
+
+
+def single(m: Model) -> c.LinkRequest:
+    req = request(m)
+    req["sources"].pop()
+    req["targets"].pop()
+    req["addresses"].pop()
+    return req
+
+
+def test_reuse_and_already_linked(model: Model) -> None:
+    m = model
+    req = single(m)
+    ga = m.p.create_group_address("2/2/2", "Original")
+    other = m.p.create_group_address("2/2/3", "Central")
+    assert ga and other
+    assert m.p.link_com_object_to_ga(req["sources"][0], ga, True)
+    req["revision"] = m.revision
+    assert m.preview(req)["rows"][0]["group_address_id"] == ga
+    assert m.p.link_com_object_to_ga(req["targets"][0], other)
+    req["revision"] = m.revision
+    with pytest.raises(ApiError, match=r"2/2/2.*2/2/3"):
+        m.preview(req)
+    assert m.p.link_com_object_to_ga(req["targets"][0], ga)
+    req["revision"] = m.revision
+    view = m.preview(req)
+    assert view["token"] is None and view["rows"][0]["group_address_id"] == ga
+
+
+def test_secure_range_and_address(model: Model) -> None:
+    m = model
+    m.p.set_project_password("test")
+    main = m.p.create_group_range(None, "Lights", 3)
+    assert main
+    middle = m.p.create_group_range(main, "Desk", 1)
+    assert middle
+    ga = m.p.create_group_address("3/1/1", "Lamp")
+    assert ga
+    m.p.set_group_address_security(ga, "On")
+    req = single(m)
+    assert m.p.link_refusal(req["sources"][0], ga)
+    req["addresses"] = [c.LinkTarget(kind="existing", group_address_id=ga)]
+    assert m.preview(req)["token"] is None
+    m.p.set_group_range_security(middle, "On")
+    req["revision"] = m.revision
+    req["addresses"] = [c.LinkTarget(kind="new", address="3/1/2")]
+    view = m.preview(req)
+    assert view["token"] is None
+    assert any("Desk" in n["text"] for n in view["rows"][0]["notes"])
+
+
+def test_status_and_duplicate_target(model: Model) -> None:
+    m = model
+    req = request(m)
+    ga = m.p.create_group_address("3/1/1", "Status")
+    assert ga
+    assert m.p.link_com_object_to_ga(req["sources"][0], ga, True)
+    req["revision"] = m.revision
+    req["targets"][1] = req["targets"][0]
+    v = m.points()
+    for pt in v:
+        for obj in pt["objects"]:
+            if obj["id"] == req["targets"][0]:
+                obj["can_send"] = True
+            if obj["id"] == req["sources"][0]:
+                obj["role"] = "status"
+    rows = m.preview(req)["rows"]
+    assert (
+        sum(
+            part["sends"]
+            for row in rows
+            for part in row["added"]
+            if part["object_id"] == req["targets"][0]
+        )
+        == 1
+    )
+    assert rows[0]["group_address_id"] == ga
+
+
+def test_participant_size_and_central(model: Model) -> None:
+    m = model
+    req = single(m)
+    ga = m.p.create_group_address("2/2/2", "Original")
+    other = m.p.create_group_address("2/2/3", "Central")
+    assert ga and other
+    for id in (ga, other):
+        assert m.p.link_com_object_to_ga(req["targets"][0], id)
+    m.p.set_group_address_central(other, True)
+    req["revision"] = m.revision
+    rows = m.points()
+    for pt in rows:
+        for obj in pt["objects"]:
+            if obj["id"] == req["targets"][0]:
+                obj["role"] = "command"
+    assert m.preview(req)["rows"][0]["group_address_id"] == ga
+    extra = request(m)["targets"][1]
+    assert m.p.link_com_object_to_ga(extra, ga)
+    req["revision"] = m.revision
+    for pt in loaded(m):
+        for obj in pt["objects"]:
+            if obj["id"] == extra:
+                obj["size"] = "1 Byte"
+    req["addresses"] = [c.LinkTarget(kind="existing", group_address_id=ga)]
+    assert m.preview(req)["token"] is None
