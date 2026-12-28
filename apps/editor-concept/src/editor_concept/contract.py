@@ -1,0 +1,312 @@
+"""The JSON the server and the page exchange. Both sides are written against this module.
+
+Every path is relative to the page (Home Assistant serves it below a sub-path). Requests and
+answers are JSON unless noted. Errors: ``{"error": {"code", "text"}}`` with ``text`` ready to show;
+409 ``stale`` when the project changed since ``revision`` (the page reloads what it shows and asks
+again), 409 ``no_project``, 423 ``busy`` while an import or a programming run holds the project,
+422 ``refused`` when the project refuses an edit (nothing has changed then), 404 ``not_found``.
+
+=======  ==========================  =====================================  ======================
+GET      api/state                                                          State
+GET      api/files                                                          list[ProjectFile]
+POST     api/files                   multipart ``file`` (.xknx, .knxproj)   ProjectFile
+POST     api/project/open            OpenRequest                            State
+POST     api/project/new             ``{"name"}``                           State
+GET      api/tree                                                           Tree
+GET      api/spaces/{id}                                                    SpaceView
+GET      api/devices/{id}                                                   DeviceView
+GET      api/devices/{id}/parameters ``?page=``                             ParameterView
+POST     api/devices/{id}/parameters ParameterEdit                          EditResult
+GET      api/points                  ``?side=&device=&space=`` (optional)   list[Point]
+GET      api/group-addresses                                                list[GroupAddress]
+GET      api/group-addresses/{id}                                           GroupAddressView
+GET      api/search                  ``?q=``                                list[Hit]
+POST     api/links/candidates        ``{"sources": [object id]}``           list[Candidate]
+POST     api/links/preview           LinkRequest                            LinkPreview
+POST     api/links/preview-removal   RemovalRequest                         LinkPreview
+POST     api/links/apply             ``{"token"}``                          EditResult
+POST     api/rename                  Rename                                 EditResult
+POST     api/undo, api/redo          ``{"revision"}``                       EditResult
+GET      api/check                                                          list[Finding]
+POST     api/interface/classic                                              ``{"text"}``
+WS       api/events                                                         Event
+=======  ==========================  =====================================  ======================
+"""
+
+from typing import Literal, NotRequired, TypedDict
+
+type Severity = Literal["info", "warning", "error"]
+# What a point is for. "unknown": the product data does not tell; the page then shows the
+# manufacturer's texts only and never guesses.
+type Side = Literal["control", "load", "both", "unknown"]
+type Role = Literal["command", "status", "other", "unknown"]
+
+
+class State(TypedDict):
+    revision: (
+        int  # Changes with every edit, whoever made it (this page, another one, MCP).
+    )
+    project: str | None  # Name of the open project, None without one.
+    file: str | None
+    is_copy: bool  # Opened as a trial copy.
+    busy: str | None  # What holds the project now, ready to show.
+    undo: str | None  # Name of the step to undo, None without one.
+    redo: str | None
+    language: str
+    home_assistant: bool
+    version: str
+
+
+class ProjectFile(TypedDict):
+    name: str
+    size: int
+    modified: str  # ISO 8601
+    open: bool
+
+
+class OpenRequest(TypedDict):
+    name: str
+    copy: bool  # Work on a copy beside it; the file itself stays as it is.
+    password: NotRequired[str]
+
+
+class Node(TypedDict):
+    id: int
+    kind: Literal["space", "device"]
+    type: str  # KNX space type ("Building", "Floor", "Room", …) or "Device".
+    name: str
+    address: str | None  # Individual address of a device.
+    children: list["Node"]
+
+
+class Tree(TypedDict):
+    revision: int
+    spaces: list[Node]
+    unplaced: list[Node]  # Devices in no space.
+
+
+class DeviceCard(TypedDict):
+    id: int
+    name: str
+    address: str | None
+    product: str
+    manufacturer: str
+    order_number: str
+    side: Side
+    points: int
+    linked_points: int
+    loaded: bool  # False: its product data is still read or missing; counts are 0 then.
+    problem: str | None
+
+
+class SpaceView(TypedDict):
+    revision: int
+    id: int
+    name: str
+    type: str
+    path: list[str]
+    devices: list[DeviceCard]
+
+
+class Link(TypedDict):
+    group_address_id: int
+    address: str
+    name: str
+    sending: bool
+
+
+class ObjectView(TypedDict):
+    id: int  # Database id.
+    number: int
+    name: str
+    function: str
+    dpt: str | None  # "1.001"
+    dpt_name: str | None
+    size: str
+    flags: str  # "CRWTU", missing ones as "-".
+    role: Role
+    can_send: bool
+    can_receive: bool
+    links: list[Link]
+
+
+class Point(TypedDict):
+    """What a person would call one thing: a rocker, an actuator channel."""
+
+    id: str  # Stable while the device's parameters stay the same.
+    device_id: int
+    device_name: str
+    device_address: str | None
+    space: str
+    label: str
+    side: Side
+    reason: str  # Why it is grouped and named like this, for the details.
+    objects: list[ObjectView]
+    main_object_id: (
+        int | None
+    )  # The one a simple link takes; None when that is not clear.
+
+
+class DeviceView(TypedDict):
+    revision: int
+    card: DeviceCard
+    description: str
+    path: list[str]
+    points: list[Point]
+    pages: list["Page"]
+
+
+class Page(TypedDict):
+    id: str
+    label: str
+    children: list["Page"]
+
+
+class Choice(TypedDict):
+    value: str
+    label: str
+
+
+class Parameter(TypedDict):
+    ref_id: str
+    label: str
+    kind: Literal["choice", "number", "text", "check", "info", "heading", "unsupported"]
+    value: str
+    shown: str
+    changed: bool  # Not the product's default.
+    editable: bool
+    choices: list[Choice]
+    minimum: float | None
+    maximum: float | None
+    unit: str
+    help: str
+
+
+class ParameterView(TypedDict):
+    revision: int
+    page: str
+    parameters: list[Parameter]
+
+
+class ParameterEdit(TypedDict):
+    revision: int
+    ref_id: str
+    value: str
+    # False: refused with code "loses_links" when links would go; the text names them.
+    confirm_lost_links: bool
+
+
+class GroupAddress(TypedDict):
+    id: int
+    address: str
+    name: str
+    dpt: str | None
+    range: list[str]  # Names of its main and middle group.
+    links: int
+
+
+class Participant(TypedDict):
+    object_id: int | None  # None: no group object, such as Home Assistant.
+    device_id: int | None
+    device: str
+    space: str
+    label: str
+    role: Role
+    sends: bool
+
+
+class GroupAddressView(TypedDict):
+    revision: int
+    address: GroupAddress
+    participants: list[Participant]
+
+
+class Hit(TypedDict):
+    kind: Literal["space", "device", "point", "parameter", "group_address"]
+    id: str
+    title: str
+    context: str
+    exact: bool
+
+
+class Candidate(TypedDict):
+    object_id: int
+    fits: bool
+    reason: str  # Why not, or what stays unclear.
+
+
+class LinkTarget(TypedDict):
+    kind: Literal["suggest", "existing", "new"]
+    group_address_id: NotRequired[int]
+    address: NotRequired[str]
+    name: NotRequired[str]
+
+
+class LinkRequest(TypedDict):
+    revision: int
+    # "pairs": sources[i] with targets[i], one address each. "shared": all on one address.
+    mode: Literal["pairs", "shared"]
+    sources: list[int]  # Object ids.
+    targets: list[int]
+    # One per pair, or a single one for "shared".
+    addresses: list[LinkTarget]
+
+
+class ObjectLink(TypedDict):
+    object_id: int
+    group_address_id: int
+
+
+class RemovalRequest(TypedDict):
+    revision: int
+    links: list[ObjectLink]
+
+
+class Note(TypedDict):
+    severity: Severity
+    text: str
+
+
+class PreviewRow(TypedDict):
+    group_address_id: int | None  # None: made by this change.
+    address: str
+    name: str
+    dpt: str | None
+    added: list[Participant]
+    removed: list[Participant]
+    others: list[Participant]  # Already on the address, and so affected.
+    notes: list[Note]
+
+
+class LinkPreview(TypedDict):
+    revision: int
+    token: str | None  # For api/links/apply; None when an error note forbids it.
+    rows: list[PreviewRow]
+    unpaired: list[int]  # Object ids left over with lists of different length.
+    notes: list[Note]
+
+
+class Rename(TypedDict):
+    revision: int
+    kind: Literal["space", "device", "group_address"]
+    id: int
+    name: str
+
+
+class EditResult(TypedDict):
+    revision: int
+    step: str  # Name of the undo step.
+    notes: list[Note]
+
+
+class Finding(TypedDict):
+    severity: Severity
+    text: str
+    device_id: int | None
+    group_address_id: int | None
+
+
+class Event(TypedDict):
+    kind: Literal["changed", "busy", "message", "closed"]
+    revision: int
+    text: NotRequired[str]

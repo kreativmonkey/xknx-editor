@@ -15,6 +15,7 @@ resolution-markers = [
 [manifest]
 members = [
     "xknx-editor-app",
+    "xknx-editor-concept",
     "xknx-editor-mcp",
     "xknxeditor-catalog",
     "xknxeditor-dali",
@@ -2250,6 +2251,34 @@ requires-dist = [
 ]
 
 [[package]]
+name = "xknx-editor-concept"
+source = { editable = "apps/editor-concept" }
+dependencies = [
+    { name = "python-multipart" },
+    { name = "starlette" },
+    { name = "uvicorn" },
+    { name = "websockets" },
+    { name = "xknx-editor-app" },
+    { name = "xknx-editor-mcp" },
+    { name = "xknxeditor-gui" },
+    { name = "xknxeditor-prod" },
+    { name = "xknxeditor-proj" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "python-multipart", specifier = ">=0.0.37" },
+    { name = "starlette", specifier = ">=1.11.2" },
+    { name = "uvicorn", specifier = ">=0.54.0" },
+    { name = "websockets", specifier = ">=17.3" },
+    { name = "xknx-editor-app", editable = "packages/editor-app" },
+    { name = "xknx-editor-mcp", editable = "apps/editor-mcp" },
+    { name = "xknxeditor-gui", editable = "apps/editor-gui" },
+    { name = "xknxeditor-prod", editable = "packages/prod" },
+    { name = "xknxeditor-proj", editable = "packages/proj" },
+]
+
+[[package]]
 name = "xknx-editor-mcp"
 source = { editable = "apps/editor-mcp" }
 dependencies = [
@@ -2466,6 +2495,7 @@ version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
     { name = "xknx-editor-app" },
+    { name = "xknx-editor-concept" },
     { name = "xknx-editor-mcp" },
     { name = "xknxeditor-catalog" },
     { name = "xknxeditor-dali" },
@@ -2495,6 +2525,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "xknx-editor-app", editable = "packages/editor-app" },
+    { name = "xknx-editor-concept", editable = "apps/editor-concept" },
     { name = "xknx-editor-mcp", editable = "apps/editor-mcp" },
     { name = "xknxeditor-catalog", editable = "packages/catalog" },
     { name = "xknxeditor-dali", editable = "packages/dali" },
