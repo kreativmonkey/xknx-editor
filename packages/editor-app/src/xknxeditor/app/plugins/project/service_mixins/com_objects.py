@@ -336,9 +336,7 @@ class ComObjectsMixin(Declared):
     ) -> str | None:
         if self._link_would_unsecure(com_object_id, ga):
             return S.GA_SECURE_REQUIRED
-        full = self._security_tables_overflow(
-            com_object_id, ga, is_sending=is_sending
-        )
+        full = self._security_tables_overflow(com_object_id, ga, is_sending=is_sending)
         return S.GA_SECURE_TABLES_FULL.format(device=full) if full is not None else None
 
     def link_com_object_to_ga(
