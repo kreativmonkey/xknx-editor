@@ -1,0 +1,365 @@
+"""Main-thread projection of the editor services for the concept browser."""
+
+from collections import OrderedDict
+from collections.abc import Generator
+from contextlib import contextmanager, nullcontext
+from copy import deepcopy
+from itertools import count
+from secrets import token_urlsafe
+from time import perf_counter
+
+from editor_concept import contract as c
+from editor_concept.errors import ApiError
+from xknxeditor.app import __version__
+from xknxeditor.app.concurrency import raise_on_refusal
+from xknxeditor.app.i18n import get_locale
+from xknxeditor.app.plugins.project.service_mixins.views import RemovesLinks
+from xknxeditor.app.runtime import Runtime
+from xknxeditor.proj import ProjectWriteError
+
+from .common import missing, refused, stale, tr
+from .links import Plan, build, candidates, remove
+from .views import Views
+
+_REVISIONS = count(1)
+
+
+class Model:
+    def __init__(self, runtime: Runtime) -> None:
+        self.runtime = runtime
+        self.p = runtime.project
+        self._views: Views | None = None
+        self._stamp: str | None = None
+        self._revision = 0
+        self._tokens: OrderedDict[str, tuple[int, Plan]] = OrderedDict()
+        self._locale = get_locale()
+
+    @property
+    def revision(self) -> int:
+        # A failed as_one_event invalidates views too. Only committed changes
+        # and project switches invalidate a user's revision.
+        stamp = self.p.project_revision
+        if stamp != self._stamp:
+            self._stamp = stamp
+            self._revision = next(_REVISIONS)
+            self._views = None
+        return self._revision
+
+    def _busy(self) -> str | None:
+        if self.p.loading:
+            return tr("Project busy.", "Projekt belegt.")
+        return self.p.programming_conflict(None)
+
+    def _view(self, revision: int | None = None) -> Views:
+        if busy := self._busy():
+            raise ApiError(423, "busy", busy)
+        if not self.p.is_open:
+            raise ApiError(
+                409, "no_project", tr("No open project.", "Kein Projekt geöffnet.")
+            )
+        if revision is not None and revision != self.revision:
+            stale()
+        if (
+            self._views is None
+            or self._views.revision != self.revision
+            or self._views.service_revision != self.p.revision
+            or self._locale != get_locale()
+        ):
+            self._views = Views(self.p, self.revision)
+            self._locale = get_locale()
+        return self._views
+
+    def poll(self) -> bool:
+        """Continue requested product loads on the services thread."""
+        v = self._views
+        if not v or self._busy() or v.revision != self.revision or not v.pending:
+            return False
+        before = len(v.pending)
+        self._load(v, list(v.pending))
+        return before != len(v.pending)
+
+    def _load(self, v: Views, ids: list[int]) -> None:
+        deadline = perf_counter() + 0.035
+        waiting = 0
+        for i, id in enumerate(ids):
+            if id in v.points and id not in v.pending:
+                continue
+            if waiting >= 4 or perf_counter() >= deadline:
+                v.pending.update(
+                    k for k in ids[i:] if k not in v.points and k not in v.problems
+                )
+                break
+            if not v.prepare(id, parameters=id in v.points):
+                waiting += 1
+
+    def state(self) -> c.State:
+        busy = self._busy()
+        history = self.p.history() if not busy else []
+        return c.State(
+            revision=self.revision,
+            project=self.p.project_name if not busy else None,
+            file=self.p.path.name if self.p.path else None,
+            is_copy=False,
+            busy=busy,
+            undo=next((e.display_text for e in history if not e.reverted), None),
+            redo=next((e.display_text for e in reversed(history) if e.reverted), None),
+            language=get_locale(),
+            home_assistant=any(
+                i.name == "home_assistant" for i in self.runtime.integrations
+            ),
+            version=__version__,
+        )
+
+    def tree(self) -> c.Tree:
+        return self._view().building.tree
+
+    def space(self, id: int) -> c.SpaceView:
+        v = self._view()
+        node = v.building.spaces.get(id)
+        if not node:
+            missing()
+        return c.SpaceView(
+            id=id,
+            name=node["name"],
+            type=node["type"],
+            revision=v.revision,
+            path=v.building.paths[id],
+            devices=[
+                v.card(n["id"]) for n in node["children"] if n["kind"] == "device"
+            ],
+        )
+
+    def device(self, id: int) -> c.DeviceView:
+        v = self._view()
+        card = v.card(id)
+        info = v.stored.get(id)
+        pages = v.menus.get(id, [])
+        return c.DeviceView(
+            revision=v.revision,
+            card=card,
+            description=info.description if info else "",
+            path=v.building.locations[id],
+            points=v.points.get(id, []),
+            pages=pages,
+        )
+
+    def parameters(self, id: int, page: str | None = None) -> c.ParameterView:
+        v = self._view()
+        if id not in v.building.devices:
+            missing()
+        if not v.prepare(id, parameters=True):
+            refused(
+                v.card(id)["problem"]
+                or tr("Parameters loading.", "Parameter werden geladen.")
+            )
+        pages = v.pages[id]
+        key = page or next((k for k, rows in pages.rows.items() if rows), "")
+        if key and key not in pages.rows:
+            missing()
+        if key and not pages.rows[key]:
+            # A channel may only be a folder. Show its first populated descendant.
+            key = pages.first_page.get(key, key)
+        return c.ParameterView(
+            revision=v.revision, page=key, parameters=pages.rows.get(key, [])
+        )
+
+    def points(
+        self,
+        side: str | None = None,
+        device: int | None = None,
+        space: int | None = None,
+    ) -> list[c.Point]:
+        v = self._view()
+        if device is not None and device not in v.building.devices:
+            missing()
+        if space is not None and space not in v.building.spaces:
+            missing()
+        ids = [
+            id
+            for id in v.devices
+            if (device is None or id == device)
+            and (
+                space is None
+                or any(
+                    n["kind"] == "device" and n["id"] == id
+                    for n in v.building.spaces[space]["children"]
+                )
+            )
+        ]
+        self._load(v, ids)
+        return [
+            pt
+            for id in ids
+            for pt in v.points.get(id, [])
+            if not side
+            or pt["side"] == side
+            or (side in ("control", "load") and pt["side"] == "both")
+        ]
+
+    def group_addresses(self) -> list[c.GroupAddress]:
+        return list(self._view().addresses.by_id.values())
+
+    def group_address(self, id: int) -> c.GroupAddressView:
+        v = self._view()
+        ga = v.addresses.by_id.get(id)
+        if not ga:
+            missing()
+        return c.GroupAddressView(
+            revision=v.revision, address=ga, participants=v.participants(id)
+        )
+
+    def search(self, q: str) -> list[c.Hit]:
+        v = self._view()
+        self._load(v, list(v.devices))
+        return v.index.search(q)
+
+    def check(self) -> list[c.Finding]:
+        self._view()
+        return [
+            c.Finding(
+                severity=f.severity.value,
+                text=f.message,
+                device_id=f.device_node_id,
+                group_address_id=f.ga_id,
+            )
+            for f in self.runtime.health.findings()
+        ]
+
+    def candidates(self, sources: list[int]) -> list[c.Candidate]:
+        v = self._view()
+        self._load(v, list(v.devices))
+        return candidates(v, sources)
+
+    def _remember(self, plan: Plan) -> c.LinkPreview:
+        preview = plan.preview
+        if not any(
+            n["severity"] == "error"
+            for notes in [preview["notes"], *(r["notes"] for r in preview["rows"])]
+            for n in notes
+        ):
+            token = token_urlsafe(24)
+            preview["token"] = token
+            self._tokens[token] = (self.p.generation, deepcopy(plan))
+            if len(self._tokens) > 32:
+                self._tokens.popitem(last=False)
+        return preview
+
+    def preview(self, request: c.LinkRequest) -> c.LinkPreview:
+        return self._remember(build(self._view(request["revision"]), request))
+
+    def preview_removal(self, request: c.RemovalRequest) -> c.LinkPreview:
+        return self._remember(remove(self._view(request["revision"]), request))
+
+    @contextmanager
+    def _edit(self, revision: int) -> Generator[Views]:
+        with self.p.reading() as ready:
+            if not ready:
+                raise ApiError(423, "busy", tr("Project busy.", "Projekt belegt."))
+            v = self._view(revision)
+            if reason := self.p.read_only_notice:
+                refused(reason)
+            token = raise_on_refusal.set(True)
+            try:
+                self.p.require_unchanged()
+                yield v
+            except RemovesLinks as e:
+                self._views = None
+                names = "\n".join(
+                    f"{link.group_object} → {link.group_address}" for link in e.links
+                )
+                raise ApiError(
+                    422,
+                    "loses_links",
+                    tr(
+                        "These links would be removed.",
+                        "Diese Verbindungen werden entfernt.",
+                    )
+                    + "\n"
+                    + names,
+                ) from e
+            except (ValueError, KeyError, ProjectWriteError) as e:
+                self._views = None
+                refused(str(e))
+            finally:
+                raise_on_refusal.reset(token)
+
+    def _result(self, step: str | None = None) -> c.EditResult:
+        return c.EditResult(
+            revision=self.revision, step=step or self.state()["undo"] or "", notes=[]
+        )
+
+    def apply(self, token: str) -> c.EditResult:
+        stored = self._tokens.pop(token, None)
+        if not stored or stored[0] != self.p.generation:
+            stale()
+        plan = stored[1]
+        with self._edit(plan.preview["revision"]):
+            plan.apply(self.p)
+        return self._result()
+
+    def rename(self, edit: c.Rename) -> c.EditResult:
+        with self._edit(edit["revision"]) as v:
+            id, name = edit["id"], edit["name"].strip()
+            if not name:
+                refused(tr("Enter a name.", "Bitte einen Namen eingeben."))
+            if edit["kind"] == "device":
+                d = v.stored.get(id)
+                if not d:
+                    missing()
+                if d.name == name:
+                    refused()
+                self.p.set_device_name(id, d.name, name)
+            elif edit["kind"] == "space":
+                if id not in v.building.spaces:
+                    missing()
+                if v.building.spaces[id]["name"] == name:
+                    refused()
+                self.p.rename_space(id, name)
+            else:
+                if id not in v.addresses.by_id:
+                    missing()
+                if v.addresses.by_id[id]["name"] == name:
+                    refused()
+                self.p.rename_group_address(id, name)
+        return self._result()
+
+    def edit_parameter(self, id: int, edit: c.ParameterEdit) -> c.EditResult:
+        with self._edit(edit["revision"]) as v:
+            if id not in v.devices:
+                missing()
+            if not v.prepare(id, parameters=True):
+                refused(tr("Parameters loading.", "Parameter werden geladen."))
+            ref, value = edit["ref_id"], edit["value"]
+            row = next(
+                (
+                    r
+                    for rows in v.pages[id].rows.values()
+                    for r in rows
+                    if r["ref_id"] == ref and r["editable"]
+                ),
+                None,
+            )
+            if not row or row["value"] == value:
+                refused()
+            with (
+                nullcontext()
+                if edit["confirm_lost_links"]
+                else self.p.refuse_removed_links()
+            ):
+                if not self.p.edit_params(v.devices[id], [(ref, value)]):
+                    refused()
+        return self._result()
+
+    def undo(self, revision: int) -> c.EditResult:
+        with self._edit(revision):
+            step = self.state()["undo"]
+            if not self.p.undo():
+                refused()
+        return self._result(step)
+
+    def redo(self, revision: int) -> c.EditResult:
+        with self._edit(revision):
+            step = self.state()["redo"]
+            if not self.p.redo():
+                refused()
+        return self._result(step)

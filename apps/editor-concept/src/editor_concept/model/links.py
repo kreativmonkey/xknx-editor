@@ -1,0 +1,447 @@
+"""Plan changes against immutable read views. Only Plan.apply writes to services."""
+
+from collections import Counter, defaultdict
+from dataclasses import dataclass
+
+from editor_concept import contract as c
+from xknxeditor.app.plugins.project.messages import S
+from xknxeditor.app.plugins.project.service import ProjectService
+from xknxeditor.proj.core.addressing import format_ga, parse_ga
+
+from .common import missing, refused, tr
+from .views import Views
+
+
+def note(text: str, severity: c.Severity = "warning") -> c.Note:
+    return c.Note(text=text, severity=severity)
+
+
+def require(v: Views, id: int) -> c.ObjectView:
+    if id not in v.objects:
+        owner = v.owners.get(id)
+        if owner is None:
+            missing()
+        if not v.prepare(owner):
+            refused(tr("Product data not ready.", "Produktdaten noch nicht geladen."))
+    if id not in v.objects:
+        missing()
+    return v.objects[id][1]
+
+
+def conflict(a: c.ObjectView, b: c.ObjectView) -> str:
+    if a["id"] == b["id"] or not a["can_send"] or not b["can_receive"]:
+        return tr("Check transmit and write flags.", "Sende- und Schreibflag prüfen.")
+    if a["size"] and b["size"] and a["size"] != b["size"]:
+        return tr("Different object sizes.", "Unterschiedliche Objektgrößen.")
+    if a["dpt"] and b["dpt"] and a["dpt"] != b["dpt"]:
+        return tr("Different datapoint types.", "Unterschiedliche Datenpunkttypen.")
+    if (
+        not a["dpt"]
+        or not b["dpt"]
+        or a["role"] not in ("command", "status")
+        or a["role"] != b["role"]
+    ):
+        return tr("Check the function manually.", "Funktion manuell prüfen.")
+    return ""
+
+
+def candidates(v: Views, sources: list[int]) -> list[c.Candidate]:
+    objects = [require(v, id) for id in sources]
+    if not objects:
+        refused()
+    key = tuple(sources)
+    if v.last_candidates and v.last_candidates[:2] == (key, len(v.objects)):
+        return v.last_candidates[2]
+    result: list[c.Candidate] = []
+    for id, (_, obj) in v.objects.items():
+        if id in sources:
+            continue
+        reason = next((why for src in objects if (why := conflict(src, obj))), "")
+        result.append(c.Candidate(object_id=id, fits=not reason, reason=reason))
+    v.last_candidates = key, len(v.objects), result
+    return result
+
+
+@dataclass
+class Plan:
+    preview: c.LinkPreview
+    senders: set[int]
+    move: list[tuple[int, int]]
+    unlink: list[int]
+
+    def apply(self, p: ProjectService) -> None:
+        if self.unlink:
+            if reason := p.remove_links(self.unlink):
+                refused(reason)
+            return
+
+        def write() -> bool:
+            try:
+                for row in self.preview["rows"]:
+                    ga = row["group_address_id"]
+                    if ga is None:
+                        ga = p.create_group_address(row["address"], row["name"])
+                        if ga is None:
+                            refused()
+                    for participant in row["added"]:
+                        id = participant["object_id"]
+                        assert id is not None
+                        if (
+                            p.link_com_object_to_ga(
+                                id,
+                                ga,
+                                is_sending=id in self.senders,
+                                on_refused=refused,
+                            )
+                            is None
+                        ):
+                            refused()
+                for obj, address in self.move:
+                    if not p.set_com_object_sending(obj, address):
+                        refused()
+            except (ValueError, KeyError) as e:
+                refused(str(e))
+            return True
+
+        label = tr("Link group objects", "Gruppenobjekte verbinden")
+        with p.one_undo_step(label, atomic=True, structural=False):
+            if not p.as_one_event(write):
+                refused()
+
+
+def empty(v: Views) -> Plan:
+    return Plan(
+        c.LinkPreview(revision=v.revision, token=None, rows=[], unpaired=[], notes=[]),
+        set(),
+        [],
+        [],
+    )
+
+
+def existing(v: Views, id: int) -> c.PreviewRow:
+    ga = v.addresses.by_id.get(id)
+    if not ga:
+        missing()
+    row = c.PreviewRow(
+        group_address_id=id,
+        name=ga["name"],
+        address=ga["address"],
+        dpt=ga["dpt"],
+        added=[],
+        removed=[],
+        others=v.participants(id),
+        notes=[],
+    )
+    if v.addresses.raw[id].data_secure:
+        row["notes"].append(
+            note(
+                tr(
+                    "KNX Data Secure is active. Check security after changing participants.",
+                    "KNX Data Secure ist aktiv. Sicherheit nach Teilnehmerwechsel prüfen.",
+                )
+            )
+        )
+    return row
+
+
+def suggest(v: Views, target: int, used: set[int]) -> str:
+    point = v.objects[target][0]
+    neighbours = Counter(
+        (r.range_start, r.range_end)
+        for pt in v.points[point["device_id"]]
+        for obj in pt["objects"]
+        for link in obj["links"]
+        if (r := v.addresses.ranges.get(link["group_address_id"]))
+    )
+    for start, end in [*(k for k, _ in neighbours.most_common()), (1, 65535)]:
+        for raw in range(max(start, 1), min(end, 65535) + 1):
+            if raw not in used:
+                return format_ga(raw, v.p.group_address_style)
+    refused(tr("No free address.", "Keine freie Adresse."))
+
+
+def resolve(
+    v: Views, spec: c.LinkTarget, targets: list[int], used: set[int]
+) -> c.PreviewRow:
+    if spec["kind"] == "existing":
+        return existing(v, spec.get("group_address_id", -1))
+    first = targets[0]
+    pt, obj = v.objects[first]
+    if spec["kind"] == "suggest":
+        ids = {
+            link["group_address_id"]
+            for id in targets
+            for link in v.objects[id][1]["links"]
+        }
+        if len(ids) == 1:
+            return existing(v, ids.pop())
+        address = suggest(v, first, used)
+    else:
+        address = spec.get("address", "").strip()
+    name = spec.get("name", "").strip() or pt["label"] or obj["name"]
+    row = c.PreviewRow(
+        group_address_id=None,
+        address=address,
+        name=name,
+        dpt=None,
+        added=[],
+        removed=[],
+        others=[],
+        notes=[],
+    )
+    try:
+        raw = parse_ga(address, v.p.group_address_style)
+        if raw in used:
+            row["notes"].append(
+                note(tr("Address already used.", "Adresse bereits vergeben."), "error")
+            )
+        used.add(raw)
+    except ValueError as e:
+        row["notes"].append(note(str(e), "error"))
+    return row
+
+
+def tables(v: Views, plan: Plan) -> None:
+    added: dict[int, list[str]] = defaultdict(list)
+    for row in plan.preview["rows"]:
+        for participant in row["added"]:
+            if (id := participant["device_id"]) is not None:
+                added[id].append(row["address"])
+    for id, new in added.items():
+        d = v.devices[id]
+        limits = d.table_limits
+        if not limits or d.native_objects is not None or d.download_plugin_required:
+            continue
+        all_addresses = new + [
+            link["address"]
+            for pt in v.points[id]
+            for obj in pt["objects"]
+            for link in obj["links"]
+        ]
+        count = len(set(all_addresses))
+        if not limits.hold(count, len(all_addresses)):
+            plan.preview["notes"].append(
+                note(
+                    f"{d.display_name} · "
+                    + tr("Group tables full", "Gruppentabellen voll")
+                    + f" ({count}/{limits.addresses}, {len(all_addresses)}/{limits.link_places(count)})",
+                    "error",
+                )
+            )
+
+
+def build(v: Views, request: c.LinkRequest) -> Plan:
+    plan = empty(v)
+    preview = plan.preview
+    sources, targets = request["sources"], request["targets"]
+    if (
+        not sources
+        or not targets
+        or set(sources) & set(targets)
+        or len(set(sources)) != len(sources)
+    ):
+        refused()
+    if request["mode"] == "pairs":
+        pairs = [([s], [t]) for s, t in zip(sources, targets, strict=False)]
+        preview["unpaired"] = sources[len(targets) :] + targets[len(sources) :]
+    else:
+        pairs = [(sources, targets)]
+    if len(pairs) != len(request["addresses"]):
+        refused()
+    used = {g.raw for g in v.addresses.raw.values()}
+    rows: dict[str, c.PreviewRow] = {}
+    stopped: dict[int, list[int]] = defaultdict(list)
+    for (send, receive), spec in zip(pairs, request["addresses"], strict=True):
+        ids = list(dict.fromkeys(send + receive))
+        for id in ids:
+            require(v, id)
+        proposal = resolve(v, spec, receive, used)
+        row = rows.setdefault(proposal["address"], proposal)
+        if row is not proposal and proposal["group_address_id"] is None:
+            row["notes"].extend(proposal["notes"])
+        ga = row["group_address_id"]
+        notes = row["notes"]
+        for id in ids:
+            pt, obj = v.objects[id]
+            label = f"{pt['device_name']} · {pt['label']} #{obj['number']}"
+            sending = id in send
+            if (sending and not obj["can_send"]) or (
+                not sending and not obj["can_receive"]
+            ):
+                notes.append(
+                    note(
+                        label + " · " + tr("Incompatible flags.", "Unpassende Flags."),
+                        "error",
+                    )
+                )
+            if not row["dpt"]:
+                row["dpt"] = obj["dpt"]
+            if obj["dpt"] and row["dpt"] != obj["dpt"]:
+                notes.append(note(f"{label} · DPT {obj['dpt']} ≠ {row['dpt']}"))
+            if obj["role"] == "unknown" or not obj["dpt"]:
+                notes.append(
+                    note(
+                        label
+                        + " · "
+                        + tr("Check function and DPT.", "Funktion und DPT prüfen.")
+                    )
+                )
+            links = obj["links"]
+            old = next((link for link in links if link["sending"]), None)
+            if sending:
+                plan.senders.add(id)
+                if old and old["group_address_id"] != ga:
+                    notes.append(
+                        note(
+                            label
+                            + " · "
+                            + tr("Sending address changes", "Sendeadresse wechselt")
+                            + f" {old['address']} → {row['address']}"
+                        )
+                    )
+                    stopped[old["group_address_id"]].append(id)
+                    if not v.p.sending_can_be_chosen(id):
+                        notes.append(note(S.PLUGIN_DECIDES_SENDING, "error"))
+            if ga is not None and any(link["group_address_id"] == ga for link in links):
+                if sending and (not old or old["group_address_id"] != ga):
+                    plan.move.append((id, ga))
+                    for other in row["others"]:
+                        if other["object_id"] == id:
+                            other["sends"] = True
+                continue
+            if any(part["object_id"] == id for part in row["added"]):
+                continue
+            row["added"].append(
+                v.participant(id, obj["can_send"] and (sending or not old))
+            )
+            if ga is not None and (
+                reason := v.p.link_refusal(id, ga, is_sending=sending)
+            ):
+                notes.append(note(reason, "error"))
+            if v.p.com_object_requires_security(id):
+                notes.append(
+                    note(
+                        label + " · " + S.GA_SECURE_REQUIRED,
+                        "error"
+                        if pt["device_id"] not in v.p.secure_device_ids()
+                        else "warning",
+                    )
+                )
+            if (
+                ga is not None
+                and v.addresses.raw[ga].data_secure
+                and pt["device_id"] not in v.p.secure_device_ids()
+            ):
+                notes.append(
+                    note(
+                        label
+                        + " · "
+                        + tr(
+                            "This device is commissioned in the clear. The address may lose KNX Data Secure.",
+                            "Dieses Gerät ist ungesichert. Die Adresse kann KNX Data Secure verlieren.",
+                        )
+                    )
+                )
+        for s in send:
+            for t in receive:
+                a, b = v.objects[s][1], v.objects[t][1]
+                if a["size"] and b["size"] and a["size"] != b["size"]:
+                    notes.append(
+                        note(
+                            tr(
+                                "Different object sizes.",
+                                "Unterschiedliche Objektgrößen.",
+                            ),
+                            "error",
+                        )
+                    )
+                if {a["role"], b["role"]} == {"command", "status"}:
+                    notes.append(
+                        note(
+                            tr(
+                                "Command and feedback share the address.",
+                                "Befehl und Rückmeldung teilen die Adresse.",
+                            )
+                        )
+                    )
+    for old_id, objects in stopped.items():
+        address = v.addresses.by_id[old_id]["address"]
+        if address not in rows:
+            rows[address] = existing(v, old_id)
+        for participant in rows[address]["others"]:
+            if participant["object_id"] in objects:
+                participant["sends"] = False
+                rows[address]["notes"].append(
+                    note(
+                        participant["device"]
+                        + " · "
+                        + participant["label"]
+                        + " · "
+                        + tr(
+                            "Stays linked and stops sending here.",
+                            "Bleibt verbunden und sendet hier nicht mehr.",
+                        )
+                    )
+                )
+    preview["rows"] = list(rows.values())
+    if not plan.move and not any(r["added"] for r in preview["rows"]):
+        preview["notes"].append(
+            note(tr("Already linked.", "Bereits verbunden."), "error")
+        )
+    tables(v, plan)
+    return plan
+
+
+def remove(v: Views, request: c.RemovalRequest) -> Plan:
+    plan = empty(v)
+    rows: dict[int, c.PreviewRow] = {}
+    deleted = {
+        (item["object_id"], item["group_address_id"]) for item in request["links"]
+    }
+    if not deleted:
+        refused()
+    for obj, id in sorted(deleted):
+        if id not in rows:
+            rows[id] = existing(v, id)
+        row = rows[id]
+        participant = next((p for p in row["others"] if p["object_id"] == obj), None)
+        if not participant:
+            missing()
+        row["others"].remove(participant)
+        row["removed"].append(participant)
+        links = sorted(
+            v.p.get_links_for_com_object(obj), key=lambda assignment: assignment.id
+        )
+        link = next(
+            (assignment for assignment in links if assignment.group_address_id == id),
+            None,
+        )
+        if not link:
+            missing()
+        plan.unlink.append(link.id)
+        if link.is_sending:
+            remaining = next(
+                (
+                    assignment
+                    for assignment in links
+                    if (obj, assignment.group_address_id) not in deleted
+                ),
+                None,
+            )
+            if remaining:
+                next_id = remaining.group_address_id
+                new = v.addresses.by_id[next_id]["address"]
+                if next_id not in rows:
+                    rows[next_id] = existing(v, next_id)
+                for other in rows[next_id]["others"]:
+                    if other["object_id"] == obj:
+                        other["sends"] = participant["sends"]
+                row["notes"].append(
+                    note(
+                        f"{participant['device']} · {participant['label']} · "
+                        + tr("Sending address changes", "Sendeadresse wechselt")
+                        + f" {row['address']} → {new}"
+                    )
+                )
+    plan.preview["rows"] = list(rows.values())
+    return plan
