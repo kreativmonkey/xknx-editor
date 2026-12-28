@@ -621,9 +621,10 @@ class ProjectFileMixin(Declared):
         path.unlink(missing_ok=True)
         Path(f"{path}-journal").unlink(missing_ok=True)
 
-    def _remove_leftovers(self, working: Path) -> None:
+    def remove_leftovers(self, working: Path, *, only_pid: int | None = None) -> None:
         """Delete the temporary files that editors killed while they wrote ``working`` left beside
-        it, now that it is written. Those stay whose process still runs on this computer (this one
+        it. With only_pid, limit cleanup to that writer after an interrupted reservation.
+        Those stay whose process still runs on this computer (this one
         has written its own), and those in Open Recent or open in another editor: the user opened
         them as a project, to rescue what is in them. The ``.old`` file of an import stays too, as
         it can be the only copy of the project before."""
@@ -642,6 +643,8 @@ class ProjectFileMixin(Declared):
                 if match is None:
                     continue
                 writer = int(match.group(1))
+                if only_pid is not None and (writer != only_pid or path.is_symlink()):
+                    continue
                 if writer != os.getpid() and psutil.pid_exists(writer):
                     continue
                 project = path.with_name(path.name.removesuffix("-journal"))
@@ -690,7 +693,7 @@ class ProjectFileMixin(Declared):
                 self._place_import(tmp, working, path, None)
             finally:
                 self._remove_project_file(tmp)
-            self._remove_leftovers(working)
+            self.remove_leftovers(working)
         self._log.info("project created", path=str(path))
 
     @staticmethod
@@ -798,7 +801,7 @@ class ProjectFileMixin(Declared):
                 ) = selection
             finally:
                 self._saved_session = None
-            self._remove_leftovers(working)
+            self.remove_leftovers(working)
         self._log.info("project saved as", path=str(new_path))
         return new_path
 
@@ -1146,7 +1149,7 @@ class ProjectFileMixin(Declared):
             finally:
                 # Clean up the temp file if it survived a failure (a successful replace consumed it).
                 Path(tmp).unlink(missing_ok=True)
-            self._remove_leftovers(working)
+            self.remove_leftovers(working)
             self._note_loaded_filter_tables(imported=True)
         self._log.info("project imported", source=str(source), path=str(dest))
 
@@ -1310,7 +1313,7 @@ class ProjectFileMixin(Declared):
                 self._place_import(tmp, working, dest, None)
             finally:
                 Path(tmp).unlink(missing_ok=True)
-            self._remove_leftovers(working)
+            self.remove_leftovers(working)
         self._log.info("ga export imported", source=str(source), path=str(dest))
         self._log_left_out(source, made)
         return made

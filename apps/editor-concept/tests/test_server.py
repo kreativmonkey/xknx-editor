@@ -609,6 +609,9 @@ def test_cleanup_staged_files(tmp_path, server):
     root = tmp_path / "files"
     stale = root / (".xknx-concept-upload-99999999-" + "a" * 32 + ".part")
     stale.touch()
+    copy = root / (".xknx-concept-copy-99999999-" + "c" * 32 + ".part")
+    copy.touch()
+    Path(f"{copy}-journal").touch()
     (root / (f".xknx-concept-upload-{os.getpid()}-" + "b" * 32 + ".part")).touch()
     keep = [".other.part", ".xknx-concept-upload-mine.part", stale.name + ".xknx"]
     for name in keep:
@@ -665,6 +668,7 @@ def test_stop_import(server, monkeypatch, tmp_path):
 
     from editor_concept import app
     from editor_concept.errors import ApiError
+
     from xknxeditor.prod.errors import check_cancelled
 
     options = app.web.web_options(
@@ -697,3 +701,64 @@ def test_stop_import(server, monkeypatch, tmp_path):
         )
     assert cancelled == [True, "busy"]
     assert not list((tmp_path / "files").iterdir())
+
+
+def test_interrupted_reservation(server, tmp_path):
+    from editor_concept.files import Files
+
+    root = tmp_path / "files"
+    (root / "unrelated.xknx").touch()
+    (root / "unrelated.xknx.import-99999999.old").write_bytes(b"keep")
+    (root / "unrelated.xknx.import-99999999.tmp").write_bytes(b"keep")
+    script = """
+import os, sys
+from pathlib import Path
+from editor_concept.files import Files
+files = Files(Path(sys.argv[1]), None)
+with files._reserve("House.xknx") as dest:
+    Path(f"{dest}.import-{os.getpid()}.tmp").write_bytes(b"partial")
+    Path(f"{dest}.import-{os.getpid()}.tmp-journal").touch()
+    with files._reserve("Installed.xknx") as installed:
+        installed.rename(f"{installed}.import-{os.getpid()}.old")
+        installed.write_bytes(b"finished")
+        print("ready", flush=True)
+        sys.stdin.readline()
+"""
+    with subprocess.Popen(
+        [sys.executable, "-c", script, str(root)],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+    ) as child:
+        try:
+            assert child.stdout.readline().strip() == b"ready"
+            other = Files(root, server.runtime.project)
+            assert (root / "House.xknx").exists()
+            assert (root / f"House.xknx.import-{child.pid}.tmp").exists()
+            assert [entry["name"] for entry in other.list_files()] == ["Installed.xknx"]
+        finally:
+            child.kill()
+    Files(root, server.runtime.project)
+    assert sorted(p.name for p in root.iterdir()) == [
+        "Installed.xknx",
+        "unrelated.xknx",
+        "unrelated.xknx.import-99999999.old",
+        "unrelated.xknx.import-99999999.tmp",
+    ]
+
+
+def test_cleanup_after_install(server, tmp_path):
+    from editor_concept.files import Files
+
+    root = tmp_path / "files"
+    with server.files._reserve("House.xknx") as dest:
+        old = Path(f"{dest}.import-{os.getpid()}.old")
+        os.link(dest, old)
+        dest.unlink()
+        dest.write_bytes(b"installed")
+        Files(root, server.runtime.project)
+        assert old.exists()
+        assert dest.read_bytes() == b"installed"
+    old.unlink()
+    with server.files.staging() as (staged, _):
+        Files(root, server.runtime.project)
+        assert staged.exists()

@@ -6,12 +6,12 @@ import secrets
 import sqlite3
 import threading
 from collections.abc import Callable, Generator
-from contextlib import closing, contextmanager
+from contextlib import closing, contextmanager, suppress
 from datetime import UTC, datetime
 from pathlib import Path
-from tempfile import TemporaryDirectory
 from typing import BinaryIO
 
+import psutil
 from editor_gui.web.files import FileFolder, safe_name
 from sqlalchemy.exc import SQLAlchemyError
 from xknxproject.exceptions import InvalidPasswordException
@@ -26,8 +26,11 @@ from xknxeditor.proj import InvalidProjectPassword, ProjectPasswordRequired
 from xknxeditor.proj.core.addressing import GroupAddressStyle
 from xknxeditor.proj.core.service import TRIAL_APPLICATION_ID, give_copy_new_guid
 
-_STAGING = re.compile(r"\.xknx-concept-upload-([1-9][0-9]{0,8})-[a-f0-9]{32}\.part")
+_STAGING = re.compile(
+    r"\.xknx-concept-(upload|reserve|copy)-([1-9][0-9]{0,8})-[a-f0-9]{32}\.part"
+)
 _SUFFIXES = {".xknx", ".knxproj"}
+_ACTIVE: set[Path] = set()
 
 
 def is_trial(path: Path | None) -> bool:
@@ -85,8 +88,8 @@ class Files:
     def __init__(self, root: Path, project: ProjectService) -> None:
         self.folder = FileFolder(root)
         self.cancel = threading.Event()
-        self._clean_uploads()
         self.projects = ProjectFiles(project)
+        self._clean_leftovers()
 
     def info(self, path: Path) -> ProjectFile:
         stat = path.stat()
@@ -102,7 +105,8 @@ class Files:
         return [
             self.info(self.folder.root / f.name)
             for f in self.folder.files()
-            if Path(f.name).suffix.lower() in _SUFFIXES
+            if f.size
+            and Path(f.name).suffix.lower() in _SUFFIXES
             and f.name == safe_name(f.name)
             and not (self.folder.root / f.name).is_symlink()
         ]
@@ -110,39 +114,88 @@ class Files:
     @contextmanager
     def _reserve(self, name: str) -> Generator[Path]:
         dest = self.folder.root / self.folder.unique_name(checked(name))
-        dest.touch(exist_ok=False)
-        try:
-            yield dest
-        except Exception:
-            if not self.projects.project.is_open_at(dest):
-                dest.unlink(missing_ok=True)
-            raise
-
-    def _clean_uploads(self) -> None:
-        for path in self.folder.root.glob(".xknx-concept-upload-*.part"):
-            match = _STAGING.fullmatch(path.name)
-            if match is None or path.is_symlink() or not path.is_file():
-                continue
-            # Another editor may share this folder. Windows locks open files.
-            if os.name == "posix" and int(match[1]) != os.getpid():
-                try:
-                    os.kill(int(match[1]), 0)
-                except ProcessLookupError:
-                    pass
-                except PermissionError:
-                    continue
-                else:
-                    continue
+        with self._temporary("reserve") as work:
+            work.mkdir(mode=0o700)
+            marker = work / dest.name
             try:
+                # The second name proves ownership even if the file is replaced.
+                # On drives without hard links, leave an unprovable empty file hidden.
+                marker.touch(exist_ok=False)
+                try:
+                    os.link(marker, dest)
+                except OSError:
+                    dest.touch(exist_ok=False)
+                try:
+                    yield dest
+                except Exception:
+                    if not self.projects.project.is_open_at(dest):
+                        dest.unlink(missing_ok=True)
+                    raise
+            finally:
+                marker.unlink(missing_ok=True)
+                work.rmdir()
+
+    @contextmanager
+    def _temporary(self, kind: str) -> Generator[Path]:
+        name = f".xknx-concept-{kind}-{os.getpid()}-{secrets.token_hex(16)}.part"
+        path = self.folder.root / name
+        _ACTIVE.add(path)
+        try:
+            yield path
+        finally:
+            _ACTIVE.discard(path)
+            if kind == "copy":
+                Path(f"{path}-journal").unlink(missing_ok=True)
                 path.unlink(missing_ok=True)
-            except PermissionError:
+
+    def _clean_leftovers(self) -> None:
+        for path in self.folder.root.glob(".xknx-concept-*.part"):
+            match = _STAGING.fullmatch(path.name)
+            if match is None or path.is_symlink() or path in _ACTIVE:
                 continue
+            pid = int(match[2])
+            if pid != os.getpid() and psutil.pid_exists(pid):
+                continue
+            with suppress(OSError):
+                if match[1] == "reserve" and path.is_dir():
+                    self._clean_reservation(path, pid)
+                elif match[1] != "reserve" and path.is_file():
+                    journal = Path(f"{path}-journal")
+                    if match[1] == "copy" and not journal.is_symlink():
+                        journal.unlink(missing_ok=True)
+                    path.unlink()
+
+    def _clean_reservation(self, work: Path, pid: int) -> None:
+        for marker in work.iterdir():
+            if (
+                marker.is_symlink()
+                or not marker.is_file()
+                or marker.stat().st_size
+                or marker.name != safe_name(marker.name)
+                or marker.suffix.lower() not in _SUFFIXES
+            ):
+                continue
+            dest = self.folder.root / marker.name
+            for candidate in (
+                dest,
+                Path(f"{dest}.import-{pid}.old"),
+                Path(f"{dest}.new-{pid}.old"),
+            ):
+                if (
+                    not candidate.is_symlink()
+                    and candidate.is_file()
+                    and candidate.samefile(marker)
+                ):
+                    if candidate == dest:
+                        # Keep temporary databases opened for recovery in another editor.
+                        self.projects.project.remove_leftovers(dest, only_pid=pid)
+                    candidate.unlink()
+            marker.unlink()
+        work.rmdir()
 
     @contextmanager
     def staging(self) -> Generator[tuple[Path, BinaryIO]]:
-        name = f".xknx-concept-upload-{os.getpid()}-{secrets.token_hex(16)}.part"
-        path = self.folder.root / name
-        with file_errors():
+        with file_errors(), self._temporary("upload") as path:
             fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
             try:
                 with os.fdopen(fd, "wb") as target:
@@ -195,8 +248,7 @@ class Files:
             elif copy:
                 stem = re.sub(r"(?: \(Trial\)(?: \(\d+\))?)+$", "", path.stem)
                 with self._reserve(f"{stem} (Trial).xknx") as dest:
-                    with TemporaryDirectory(dir=dest.parent, prefix=".trial-") as work:
-                        staged = Path(work) / "copy.xknx"
+                    with self._temporary("copy") as staged:
                         if project.is_open_at(path):
                             project.copy_to(staged)
                         else:
