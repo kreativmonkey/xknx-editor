@@ -191,9 +191,15 @@ function parameter(ctx, x) {
       { ref_id: x.ref_id, value, confirm_lost_links: false },
       () => {
         saved = value
-        if (x.kind === "choice") control.value = value
+        if (x.kind === "choice" || draft.hidden) control.value = value
         if (x.kind === "check") control.checked = value === "1"
         if (control.value === value) draft.hidden = true
+      },
+      () => {
+        if (!draft.hidden && control.value === value) {
+          control.value = saved
+          draft.hidden = true
+        }
       },
     )
   }

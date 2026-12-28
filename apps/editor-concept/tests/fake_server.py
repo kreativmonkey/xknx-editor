@@ -794,7 +794,7 @@ class Sample:
             body = await request.json()
             if (
                 path == "devices/4/parameters"
-                and body["ref_id"] == "4:0"
+                and (body["ref_id"] == "4:0" or body["value"] == "99")
                 and not body["confirm_lost_links"]
             ):
                 return JSONResponse(

@@ -503,8 +503,9 @@ def refresh(page: Page, fixture: Fixture) -> None:
     field = page.locator(".param input").last
     field.fill("7")
     element = field.element_handle()
-    fixture.send("changed")
-    page.wait_for_timeout(500)
+    with page.expect_response("**/api/tree"):
+        fixture.send("changed")
+    page.wait_for_timeout(200)
     assert not fixture.sample.data["values"], fixture.sample.data["values"]
     assert element and element.evaluate("e=>e===document.activeElement")
     expect(page.locator(".param").last).to_contain_text("Nicht gespeichert")
@@ -535,6 +536,12 @@ def duplicate(page: Page, fixture: Fixture) -> None:
 
 def losses(page: Page, fixture: Fixture) -> None:
     form(page, fixture)
+    delay = page.locator(".param input").last
+    delay.fill("99")
+    delay.press("Enter")
+    expect(page.locator("dialog li")).to_have_count(2)
+    page.keyboard.press("Escape")
+    expect(delay).to_have_value("85")
     field = page.locator(".param select")
     for action in ["Escape", "Schließen", "Abbrechen"]:
         field.select_option("1")
@@ -552,6 +559,10 @@ def losses(page: Page, fixture: Fixture) -> None:
     expect(dialog).not_to_be_visible()
     expect(field).to_have_value("0")
     assert not fixture.sample.data["values"]
+    delay.fill("99")
+    delay.press("Enter")
+    dialog.locator(".primary").click()
+    expect(delay).to_have_value("99")
 
 
 def foreign(page: Page, fixture: Fixture) -> None:

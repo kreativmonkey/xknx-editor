@@ -704,7 +704,7 @@ async function reload(changed = false) {
   restoreDraft()
   if (s.busy) notify(s.busy)
 }
-async function edit(path, data, done) {
+async function edit(path, data, done, onLoss) {
   if (writing) return
   if (state.busy) return notify(state.busy)
   writing = true
@@ -720,6 +720,7 @@ async function edit(path, data, done) {
     notify([result.step, ...result.notes.map((n) => n.text)].join(" · "))
   } catch (e) {
     if (e.code !== "loses_links") throw e
+    onLoss?.()
     pop(
       t("Verbindungen entfernen?"),
       el(
@@ -732,7 +733,12 @@ async function edit(path, data, done) {
       ),
       row(
         button(t("Abbrechen"), null, close, "outline"),
-        button(t("Übernehmen"), "check", () => edit(path, { ...data, confirm_lost_links: true }), "primary"),
+        button(
+          t("Übernehmen"),
+          "check",
+          () => edit(path, { ...data, confirm_lost_links: true }, done),
+          "primary",
+        ),
       ),
     )
     dialog.revisionBound = true
