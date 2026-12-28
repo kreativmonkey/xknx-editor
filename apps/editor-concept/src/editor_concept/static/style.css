@@ -1725,3 +1725,50 @@ body {
     display: none;
   }
 }
+#knx27 .function {
+  border-top: 1px solid var(--line);
+  margin-top: 16px;
+  padding-top: 16px;
+}
+#knx27 .object {
+  padding: 10px 0;
+  overflow-wrap: anywhere;
+}
+#knx27 .object .hint {
+  margin: 2px 0;
+}
+#knx27 .choice {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  text-align: left;
+  width: 100%;
+  margin-top: 10px;
+  border: 1px solid var(--edge);
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+#knx27 .choice.fits {
+  background: var(--mint);
+  border-color: var(--green);
+}
+#knx27 .choice.possible .row,
+#knx27 .scope {
+  color: var(--gold);
+}
+#knx27 .choice.no:disabled {
+  opacity: 1;
+  color: var(--dim);
+  background: var(--side);
+}
+#knx27 .scope {
+  font-size: 12px;
+  line-height: 1.15;
+  display: block;
+}
+#knx27 .port:has(.scope) .tile {
+  display: none;
+}
+#knx27 dialog .row:has(> .outline) {
+  flex-wrap: wrap;
+}

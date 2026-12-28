@@ -18,6 +18,10 @@ import {
 import { art, buildingArt, hardware } from "./art.js"
 import { t, count } from "./words.js"
 import { board, removal, details } from "./links.js"
+import { addresses, functionSummary, scope } from "./objects.js"
+
+const emptyDevice = (card) => card.loaded && !card.problem && !card.points
+const noObjects = "Dieses Gerät hat zurzeit keine Kommunikationsobjekte"
 
 const groupPath = "group-addresses"
 function rename(ctx, kind, id, current) {
@@ -68,7 +72,11 @@ function card(ctx, d) {
     ["load", "control"].includes(d.side) ? image(hardware({ kind: d.side === "load" })) : pic("chip"),
     el("span", "code", d.address),
   )
-  const status = d.loaded ? [d.linked_points, t("von"), d.points, t("belegt")].join(" ") : t("Nicht geladen")
+  const status = emptyDevice(d)
+    ? t(noObjects)
+    : d.loaded
+      ? [d.linked_points, t("von"), d.points, t("belegt")].join(" ")
+      : t("Nicht geladen")
   const info = button(d.name || d.address || t("Ohne Namen"), null, open("device"), "description grow", true)
   info.append(el("b", "clip", info.title), el("small", "clip", status))
   return el(
@@ -80,7 +88,7 @@ function card(ctx, d) {
       "div",
       "producttools",
       button(t("Parameter"), "sl", open("parameters")),
-      button(t("Verbinden"), "wire", open("links")),
+      !emptyDevice(d) && button(t("Verbinden"), "wire", open("links")),
     ),
   )
 }
@@ -131,11 +139,11 @@ async function space(ctx) {
     if (points.length)
       content.push(
         title(
-          t("Was dieser Taster erreicht"),
+          t("Was dieses Gerät steuert"),
           button(t("Projekt prüfen"), "audit", () => go({ kind: "check" }), "outline"),
         ),
         windowed(points, 76, (point) => {
-          const links = point.objects.flatMap((o) => o.links)
+          const links = addresses(point, true)
           const source = button(
             point.label,
             null,
@@ -222,6 +230,8 @@ async function device(ctx) {
   const d = await api("devices/" + r.id)
   p.device = r.id
   const card = d.card
+  p.noLinks = emptyDevice(card)
+  p.noPages = card.loaded && !card.problem && !d.pages.length
   const head = hero(ctx, card, card.product, d.path)
   if (!card.loaded)
     return [
@@ -230,54 +240,41 @@ async function device(ctx) {
       hint(card.problem),
       button(t("Erneut laden"), "undo", ctx.redraw, "outline"),
     ]
-  if (r.kind === "parameters") return [head, ...(await parameters(ctx, d))]
+  if (r.kind === "parameters" && d.pages.length) return [head, ...(await parameters(ctx, d))]
   const action = (kind) => () => go({ kind, id: r.id })
   const contents = [
     head,
     title(
       t("Gerät"),
-      button(t("Parameter"), "sl", action("parameters"), "outline"),
-      button(t("Verbinden"), "wire", action("links"), "primary"),
+      !p.noPages && button(t("Parameter"), "sl", action("parameters"), "outline"),
+      !p.noLinks && button(t("Verbinden"), "wire", action("links"), "primary"),
     ),
     hint([card.manufacturer, card.product, card.order_number].filter(Boolean).join(" · ")),
     hint(d.description),
-    title(card.side === "control" ? t("Was dieser Taster erreicht") : t("Verbindungen")),
   ]
-  const points = r.point
-    ? [...d.points].sort((a, b) => Number(b.id === r.point) - Number(a.id === r.point))
-    : d.points
-  const participants = new Map()
-  async function describeLinks(b, links) {
-    const text = await Promise.all(
-      links.map(async (link) => {
-        const id = link.group_address_id
-        if (!participants.has(id)) participants.set(id, api(groupPath + "/" + id))
-        const group = await participants.get(id)
-        const loads = group.participants.filter((x) => !x.sends && x.device_id !== card.id)
-        return link.address + " · " + (loads.map((x) => x.device + " · " + x.label).join(", ") || link.name)
+  if (p.noLinks) return [...contents, hint(t(noObjects))]
+  function section(points, label) {
+    if (!points.length) return
+    contents.push(
+      title(t(label)),
+      windowed(points, 88, (point) => {
+        const b = item(point.label, functionSummary(point), point.kind === "unit" ? "home" : "chip", () =>
+          details(ctx, point),
+        )
+        if (point.id === r.point) b.classList.add("sel")
+        return b
       }),
     )
-    b.querySelector("small").textContent = text.join(" / ")
-    b.title = b.ariaLabel = b.querySelector("b").textContent + " · " + text.join(" / ")
   }
-  contents.push(
-    windowed(points, 88, (point) => {
-      const links = point.objects.flatMap((o) => o.links)
-      const link = links[0]
-      const b = item(
-        point.label,
-        links.map((l) => [l.address, l.name].join(" ")).join(" · ") || t("Frei"),
-        "box",
-        link
-          ? () => go({ kind: "groups", id: link.group_address_id })
-          : () => go({ kind: "links", id: r.id, point: point.id }),
-      )
-      if (link && card.side === "control") describeLinks(b, links)
-      return row(
-        b,
-        tool(t("Details"), "info", () => details(ctx, point)),
-      )
-    }),
+  section(
+    d.points
+      .filter((x) => x.kind !== "central")
+      .sort((a, b) => Number(b.id === r.point) - Number(a.id === r.point)),
+    card.side === "control" ? "Was dieses Gerät steuert" : "Funktionen",
+  )
+  section(
+    d.points.filter((x) => x.kind === "central"),
+    scope,
   )
   return contents
 }

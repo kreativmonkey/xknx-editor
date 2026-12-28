@@ -5,13 +5,14 @@ Pass --shots DIRECTORY to save all six views at three viewport/theme settings.
 
 import argparse
 import asyncio
+import re
 import socket
 import threading
 import time
 from pathlib import Path
 
 import uvicorn
-from fake_server import MARKUP, PREFIX, Sample, app
+from fake_server import MARKUP, PREFIX, TRIAL, Sample, app
 from playwright.sync_api import Browser, Page, expect, sync_playwright
 
 
@@ -82,7 +83,7 @@ def journey(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> Non
     assert fixture.sample.state["is_copy"]
     screen(page, shots, theme, "room")
     page.locator(".face").first.click()
-    expect(page.get_by_text("Was dieser Taster erreicht")).to_be_visible()
+    expect(page.get_by_text("Was dieses Gerät steuert")).to_be_visible()
     screen(page, shots, theme, "device")
     page.locator(".heading .primary").click()
     expect(page.locator(".wires path")).to_have_count(2)
@@ -254,6 +255,161 @@ def campus(page: Page, fixture: Fixture) -> None:
     assert page.locator(".port").count() < 40
 
 
+def workshop(page: Page, fixture: Fixture) -> None:
+    fixture.sample.state.update(project=None, file=None, language="de")
+    page.goto(fixture.url)
+    page.get_by_role("button", name=TRIAL).press("Enter")
+    page.locator("form .primary").press("Enter")
+    expect(page.locator("h1")).to_have_text("Wohnzimmer")
+
+
+def open_device(page: Page, name: str) -> None:
+    page.keyboard.press("Control+k")
+    page.locator("#query").fill(name)
+    page.locator(".results button").first.press("Enter")
+    expect(page.locator("h1")).to_have_text(name)
+
+
+def banks(page: Page, left: int, right: int) -> None:
+    for label, i in [("Quellen", left), ("Ziele", right)]:
+        picker = page.get_by_label(label, exact=True)
+        picker.select_option(str(i))
+        expect(picker).to_have_value(str(i))
+
+
+def directions(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> None:
+    workshop(page, fixture)
+    page.locator(".tab").nth(2).press("Enter")
+    dialog = page.locator("dialog")
+    source = page.locator("[data-source]")
+    target = page.locator("[data-target]")
+
+    def apply(ids: list[int]) -> None:
+        expect(dialog.locator("#popTitle")).to_have_text("Vorschau")
+        preview = next(reversed(fixture.sample.pending.values()))
+        assert [x["object_id"] for x in preview[0]["added"]] == ids
+        previous = page.locator(".banks").element_handle()
+        dialog.get_by_text("Übernehmen").press("Enter")
+        assert previous
+        previous.wait_for_element_state("hidden")
+        expect(dialog).not_to_be_visible()
+        expect(page.locator(".message")).to_have_text("Gespeichert")
+
+    banks(page, 4, 6)
+    expect(page.locator(".wires path")).to_have_count(2)
+    source.nth(2).press("Enter")
+    expect(target.first).to_have_class(re.compile("fits"))
+    target.first.press("Enter")
+    apply([42])
+    banks(page, 10, 10)
+    expect(source).to_have_count(2)
+    expect(target).to_have_count(2)
+    expect(page.locator(".wires path")).to_have_count(0)
+    banks(page, 10, 11)
+    source.first.press("Enter")
+    target.first.press("Enter")
+    choices = dialog.locator(".choice")
+    expect(choices.first).to_contain_text("Slave")
+    expect(choices.last).to_contain_text("Untertyp prüfen")
+    expect(choices).to_have_count(2)
+    screen(page, shots, theme, "slave")
+    choices.first.press("Enter")
+    apply([1000, 1102])
+    banks(page, 13, 12)
+    source.first.press("Enter")
+    target.first.press("Enter")
+    apply([1300])
+    banks(page, 12, 13)
+    source.first.press("Enter")
+    expect(choices).to_have_count(1)
+    choices.first.press("Enter")
+    target.first.press("Enter")
+    expect(choices.first).to_contain_text("Anzeige")
+    choices.first.press("Enter")
+    dialog.get_by_text("Ändern").press("Enter")
+    dialog.locator("select").first.select_option("existing")
+    dialog.locator("select").last.select_option("10")
+    dialog.get_by_text("Vorschau").press("Enter")
+    apply([1301])
+    banks(page, 13, 14)
+    source.nth(1).press("Enter")
+    target.first.press("Enter")
+    apply([1302, 1401])
+    banks(page, 13, 12)
+    source.nth(1).press("Enter")
+    target.first.press("Enter")
+    expect(choices.first).to_contain_text("Untertyp prüfen")
+    expect(choices.last).to_be_disabled()
+    expect(choices.last).to_contain_text("Andere Größe")
+    expect(choices).to_have_count(4)
+    expect(dialog).to_contain_text("Funktion unklar")
+    screen(page, shots, theme, "mismatch")
+    page.keyboard.press("Escape")
+    banks(page, 13, 15)
+    expect(target.first).to_contain_text("Gruppe 1")
+    expect(page.locator(".work")).to_contain_text("Wirkt auf mehrere Kanäle")
+    source.first.press("Enter")
+    target.last.press("Enter")
+    choices.first.press("Enter")
+    expect(dialog).to_contain_text("Wirkt auf mehrere Kanäle")
+    screen(page, shots, theme, "central")
+    page.keyboard.press("Escape")
+    page.locator(".end:has([data-source]) .sq").first.press("Enter")
+    dialog.get_by_text("Anderes Objekt wählen").first.press("Enter")
+    expect(choices.first).to_contain_text("Schalten")
+
+
+def devices(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> None:
+    workshop(page, fixture)
+    empty = page.locator("article").filter(has_text="Koppler")
+    expect(empty).not_to_contain_text("Verbinden")
+    open_device(page, "Koppler")
+    expect(page.locator(".work")).to_contain_text(
+        "Dieses Gerät hat zurzeit keine Kommunikationsobjekte"
+    )
+    expect(page.locator(".tab[aria-label=Verbindungen]")).to_have_count(0)
+    expect(page.locator(".heading")).to_contain_text("Parameter")
+    open_device(page, "DALI")
+    expect(page.locator(".work")).to_contain_text("Nur lesbar")
+    expect(page.locator(".work")).to_contain_text("Wirkt auf mehrere Kanäle")
+    open_device(page, "Klimaanlage")
+    expect(page.locator(".heading").first).not_to_contain_text("Parameter")
+    unit = page.locator(".work .option")
+    expect(unit).to_have_count(1)
+    expect(unit).to_contain_text("Ein/Aus")
+    expect(unit).to_contain_text("+ 1 weitere")
+    unit.press("Enter")
+    dialog = page.locator("dialog")
+    expect(dialog).to_contain_text("2/0/9")
+    expect(dialog).to_contain_text("2/0/10")
+    expect(dialog).to_contain_text("Herstellertext")
+    expect(dialog).to_contain_text("MFG X")
+    expect(dialog).to_contain_text("1.011")
+    expect(dialog).to_contain_text("1.001")
+    screen(page, shots, theme, "climate")
+    page.keyboard.press("Escape")
+    open_device(page, "Modul")
+    page.locator(".heading .primary").press("Enter")
+    expect(page.locator(".banks select").first).to_have_value("0")
+    expect(page.locator(".banks select").last).to_have_value("0")
+    page.get_by_role("button", name="Als Ziel", exact=True).press("Enter")
+    expect(page.locator(".banks select").last).to_have_value("17")
+
+
+def trial(page: Page, fixture: Fixture) -> None:
+    fixture.sample.state.update(project=None, file=None, language="fr")
+    page.goto(fixture.url)
+    expect(page.locator("html")).to_have_attribute("lang", "en")
+    page.get_by_text(TRIAL).click()
+    expect(page.get_by_label("Continue", exact=True)).to_be_checked()
+    page.get_by_text("Haus Lindenweg.xknx").click()
+    expect(page.get_by_label("Try a copy")).to_be_checked()
+    page.get_by_text(TRIAL).click()
+    page.locator("form .primary").click()
+    expect(page.locator("h1")).to_have_text("Wohnzimmer")
+    assert fixture.sample.last_open == {"name": TRIAL, "copy": False}
+
+
 def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
     errors: list[str] = []
     for theme in ("light", "dark", "mobile"):
@@ -276,6 +432,9 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 else None
             ),
         )
+        directions(page, fixture, directory, theme)
+        devices(page, fixture, directory, theme)
+        trial(page, fixture)
         journey(page, fixture, directory, theme)
         if theme == "light":
             edits(page, fixture)

@@ -151,8 +151,13 @@ async function start(selected) {
   }
   const form = el("form", "sheet open")
   const list = el("div", "scroll files")
+  const action = el("span", "")
   function choose(name, focus = false) {
     selected = name
+    const trial = files.find((f) => f.name === name)?.trial
+    original.checked = !!trial
+    copy.checked = !trial
+    action.textContent = original.ariaLabel = t(trial ? "Fortsetzen" : "Original öffnen")
     dispose(list)
     list.replaceChildren(
       windowed(files, 76, (f) => {
@@ -161,7 +166,8 @@ async function start(selected) {
           new Date(f.modified).toLocaleDateString(document.documentElement.lang) +
             " · " +
             Math.ceil(f.size / 1024) +
-            " KB",
+            " KB" +
+            (f.trial ? " · " + t("Kopie zum Ausprobieren") : ""),
           f.name === selected ? "check" : "layers",
           () => choose(f.name, true),
         )
@@ -178,7 +184,7 @@ async function start(selected) {
   form.append(
     el("h2", "", t("Projekt öffnen")),
     el("label", "radio", copy, t("Kopie zum Ausprobieren")),
-    el("label", "radio", original, t("Original öffnen")),
+    el("label", "radio", original, action),
     hint(t("Änderungen werden sofort in der geöffneten Datei gespeichert.")),
     field(t("Passwort (optional)"), password),
     submit,
@@ -459,6 +465,7 @@ async function render(background = false) {
         true,
       )
       b.append(el("span", "", t(text)))
+      b.dataset.tab = k
       b.ariaPressed = String(selected)
       return b
     })
@@ -555,6 +562,10 @@ async function render(background = false) {
     const r = p.current,
       work = panels[i].querySelector(".work")
     work.replaceChildren(el("div", "inner", ...views[i]))
+    if (r.kind === "device" || r.kind === "parameters") {
+      if (p.noLinks) panels[i].querySelector("[data-tab=links]")?.remove()
+      if (p.noPages) panels[i].querySelector("[data-tab=parameters]")?.remove()
+    }
     mount(work)
     work.scrollTop = r.scroll || 0
     if (i === active && !dialog.open && !work.closest("[inert]")) {

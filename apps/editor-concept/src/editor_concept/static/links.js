@@ -20,39 +20,18 @@ import {
 import { keyIcon } from "./art.js"
 import { t } from "./words.js"
 
-const describe = (o) =>
-  [o.number, o.name, o.function, o.size, o.dpt, o.dpt_name, o.flags]
-    .filter((v) => v != null && v !== "")
-    .join(" · ")
-export function details(ctx, point, pick, candidates) {
-  const body = [hint(point.device_name), hint(point.reason)]
-  for (const o of point.objects) {
-    body.push(
-      pick
-        ? item(o.name || point.label, describe(o), "check", () => {
-            close()
-            pick(o.id)
-          })
-        : el("p", "notice", describe(o)),
-    )
-    const reason = candidates?.get(o.id)?.reason
-    if (reason) body.push(hint(reason))
-    for (const link of o.links) {
-      body.push(
-        row(
-          item(link.address, link.name, "layers", () =>
-            ctx.go({ kind: "groups", id: link.group_address_id }),
-          ),
-          tool(t("Trennen"), "off", () => removal(ctx, o.id, link.group_address_id)),
-        ),
-      )
-    }
-  }
-  pop(pick ? t("Objekt auswählen") : point.label, ...body)
-}
-function main(point) {
-  const o = point.objects.find((o) => o.id === point.main_object_id)
-  return o && o.role !== "unknown" ? o.id : null
+import {
+  addresses as pointAddresses,
+  centralLast,
+  main,
+  picker,
+  pointDetails,
+  scope,
+  score,
+  usable,
+} from "./objects.js"
+export function details(ctx, point, choose) {
+  pointDetails(ctx, point, (id, ga) => removal(ctx, id, ga), choose)
 }
 function notes(list) {
   return list.map((x) => el("p", x.severity === "error" ? "error" : "notice", t(x.severity) + " · " + x.text))
@@ -61,6 +40,10 @@ function summary(ctx, result, again, chosen = new Set()) {
   const body = []
   for (const change of result.rows) {
     body.push(el("h3", "", change.address + " · " + (change.name || t("Ohne Namen"))))
+    for (const participant of [...change.added, ...change.removed, ...change.others]) {
+      const central = ctx.central?.get(participant.object_id)
+      if (central) body.push(el("p", "notice", pic("info"), " " + central + " · " + t(scope)))
+    }
     if (change.dpt) body.push(hint("DPT " + change.dpt))
     const selected = change.others.filter((x) => chosen.has(x.object_id))
     const affected = change.others.filter((x) => !chosen.has(x.object_id))
@@ -180,7 +163,7 @@ async function addresses(ctx) {
     button(t("Vorschau"), "right", () => preview(ctx), "primary"),
   )
 }
-const groups = (point) => new Set(point.objects.flatMap((o) => o.links.map((l) => l.group_address_id)))
+const groups = (point, source) => new Set(pointAddresses(point, source).map((l) => l.group_address_id))
 function draw(rows, low, high) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg")
   svg.classList.add("wires")
@@ -199,7 +182,8 @@ function draw(rows, low, high) {
     if (!source) return
     visible.forEach((other, j) => {
       const target = other?.querySelector("[data-target]")
-      if (!target || ![...source.groups].some((g) => target.groups.has(g))) return
+      if (!target || source.point === target.point || ![...source.groups].some((g) => target.groups.has(g)))
+        return
       const path = document.createElementNS(svg.namespaceURI, "path")
       const y = 100 * i + 50,
         z = 100 * j + 50
@@ -218,22 +202,28 @@ export async function board(ctx, hero) {
   if (!all.length) return [head, hint(t("Keine Einträge"))]
   const byId = new Map()
   ctx.names = new Map()
+  ctx.central = new Map()
   for (const point of all)
     for (const o of point.objects) {
       byId.set(o.id, point)
+      if (point.kind === "central") ctx.central.set(o.id, point.device_name + " · " + point.label)
       ctx.names.set(o.id, point.device_name + " · " + point.label + " · " + o.name)
     }
-  const source = all.filter((p) => p.side !== "load" || p.objects.some((o) => o.can_send))
-  const target = all.filter((p) => p.side !== "control" || p.objects.some((o) => o.can_receive))
+  const source = all.filter((p) => usable(p, true).length).sort(centralLast)
+  const target = all.filter((p) => usable(p, false).length).sort(centralLast)
   if (!r.sources) {
     r.sources = []
     r.targets = []
     r.mode = "single"
-    const load = device?.card.side === "load"
-    r.left = load ? 0 : r.id || 0
-    r.right = load ? r.id : 0
+    r.left = device?.card.side === "control" ? r.id : 0
+    r.right = device?.card.side === "load" ? r.id : 0
+    if (r.chosen) {
+      r.left = r.chosen.source ? r.id : 0
+      r.right = r.chosen.source ? 0 : r.id
+      r[r.chosen.source ? "sources" : "targets"] = [r.chosen.id]
+    }
     const point = source.find((p) => p.id === r.point)
-    if (point && main(point) != null) r.sources.push(main(point))
+    if (point && main(point, true) != null) r.sources.push(main(point, true))
   }
   function bank(list, key, label) {
     const choices = new Map([[0, t("Alle")]])
@@ -249,29 +239,78 @@ export async function board(ctx, hero) {
   }
   const left = source.filter((x) => !r.left || x.device_id === r.left)
   const right = target.filter((x) => !r.right || x.device_id === r.right)
-  const candidates = new Map()
+  let prompt
+  if (device && ["unknown", "both"].includes(device.card.side) && !r.left && !r.right) {
+    function direction(list, key, label) {
+      return (
+        list.some((p) => p.device_id === r.id) &&
+        button(
+          t(label),
+          null,
+          () => {
+            r[key] = r.id
+            redraw()
+          },
+          "outline",
+        )
+      )
+    }
+    prompt = el(
+      "div",
+      "notice",
+      t("Wie möchtest du dieses Gerät verbinden?"),
+      row(direction(source, "left", "Als Quelle"), direction(target, "right", "Als Ziel")),
+    )
+  }
+  let candidates = new Map()
+  const requests = new Map()
+  function fits(ids) {
+    const key = ids.join(",")
+    if (!requests.has(key))
+      requests.set(
+        key,
+        api("links/candidates", { sources: ids }).then((data) => new Map(data.map((x) => [x.object_id, x]))),
+      )
+    return requests.get(key)
+  }
   const area = el("div", "")
   async function highlight() {
     if (!r.sources.length) return
     const ids = [...r.sources]
-    const data = await api("links/candidates", { sources: ids })
+    const data = await fits(ids)
     if (String(ids) !== String(r.sources)) return
-    for (const x of data) candidates.set(x.object_id, x)
+    candidates = data
     area.querySelectorAll("[data-target]").forEach((b) => b.update())
   }
-  function choose(point, key, drag = false) {
+  async function choose(point, key, force = false, drop = null) {
+    const source = key === "sources"
+    const opposite = source && r.mode === "single" && r.sources.length ? [] : source ? r.targets : r.sources
+    const matches = new Map()
+    if (!source && opposite.length) {
+      const ids = r.mode === "pairs" ? opposite.slice(r.targets.length, r.targets.length + 1) : opposite
+      if (ids.length) for (const [id, c] of await fits(ids)) matches.set(id, c)
+    } else if (source && opposite.length && !drop) {
+      const ids = r.mode === "pairs" ? opposite.slice(r.sources.length, r.sources.length + 1) : opposite
+      // The endpoint is indexed by sources. Only query objects of the selected point.
+      if (ids.length)
+        for (const o of usable(point, true)) {
+          const map = await fits([o.id])
+          matches.set(o.id, ids.map((id) => map.get(id)).sort((a, b) => score(b) - score(a))[0])
+        }
+    }
     const accept = (id) => {
-      if (key === "targets" && !r.sources.length) return notify(t("Wähle zuerst eine Quelle."))
       const current = r[key]
+      if (source && current.length && r.mode === "single") r.targets = []
       if (r.mode === "single") r[key] = [id]
       else r[key] = current.includes(id) ? current.filter((x) => x !== id) : [...current, id]
       r.addresses = null
-      if (key === "sources" && r.mode === "single") r.targets = []
-      if (drag || (key === "targets" && r.mode === "single")) return preview(ctx)
+      if (drop) return choose(drop, "targets")
+      if (r.targets.length && r.sources.length && r.mode === "single") return preview(ctx)
       redraw()
     }
-    const id = main(point)
-    if (id == null) details(ctx, point, accept, candidates)
+    const id = main(point, source)
+    if (force || id == null || (matches.size && matches.get(id)?.fit !== "fits"))
+      picker(point, source, accept, matches)
     else accept(id)
   }
   let dragPoint
@@ -287,7 +326,8 @@ export async function board(ctx, hero) {
       "port " + (isSource ? "" : "target ") + (selected >= 0 ? " ison" : ""),
       true,
     )
-    b.groups = groups(point)
+    b.point = point
+    b.groups = groups(point, isSource)
     b.ariaPressed = String(selected >= 0)
     const tile =
       selected >= 0
@@ -302,6 +342,7 @@ export async function board(ctx, hero) {
       el(
         "span",
         "grow",
+        point.kind === "central" && el("strong", "scope", t(scope)),
         el("b", "clamp", point.label),
         el("small", "clip", point.device_name + " · " + (point.device_address || point.space)),
       ),
@@ -313,10 +354,14 @@ export async function board(ctx, hero) {
       b.ondragstart = (e) => {
         dragPoint = point
         e.dataTransfer.setData("text/plain", point.label)
-        if (main(point) != null && !r.sources.includes(main(point))) {
-          r.sources = r.mode === "single" ? [main(point)] : [...r.sources, main(point)]
-          highlight()
-        }
+        const id = main(point, true)
+        if (id != null)
+          fits([id]).then((data) => {
+            if (dragPoint === point) {
+              candidates = data
+              area.querySelectorAll("[data-target]").forEach((b) => b.update())
+            }
+          })
       }
       b.ondragend = () => {
         dragPoint = null
@@ -324,8 +369,10 @@ export async function board(ctx, hero) {
     } else {
       b.dataset.target = ""
       b.update = () => {
-        const c = candidates.get(main(point))
-        b.classList.toggle("fits", !!c?.fits)
+        const c = usable(point, false)
+          .map((o) => candidates.get(o.id))
+          .sort((a, b) => score(a) - score(b))[0]
+        b.classList.toggle("fits", c?.fit === "fits")
         if (c?.reason) b.title = label + " · " + c.reason
       }
       b.update()
@@ -340,12 +387,8 @@ export async function board(ctx, hero) {
         e.preventDefault()
         b.classList.remove("hover")
         if (!dragPoint) return
-        if (main(dragPoint) == null)
-          details(ctx, dragPoint, (id) => {
-            r.sources = [id]
-            choose(point, "targets", true)
-          })
-        else choose(point, "targets", true)
+        if (r.sources.some((id) => byId.get(id) === dragPoint)) choose(point, "targets")
+        else choose(dragPoint, "sources", false, point)
       }
     }
     return b
@@ -356,14 +399,16 @@ export async function board(ctx, hero) {
           "div",
           "end",
           port(point, src, i),
-          tool(t("Details") + " · " + point.label, "info", () => details(ctx, point, null, candidates)),
+          tool(t("Details") + " · " + point.label, "info", () =>
+            details(ctx, point, (source) => choose(point, source ? "sources" : "targets", true)),
+          ),
         )
       : el("span", "")
   }
   function line(_, i) {
     const a = left[i],
       b = right[i]
-    const links = a?.objects.flatMap((o) => o.links) || []
+    const links = a ? pointAddresses(a, true) : []
     const link = links[0]
     const middle = link
       ? button(
@@ -381,7 +426,7 @@ export async function board(ctx, hero) {
     // Keep actual links together even when the two filters have different orders.
     const destinations = new Map()
     for (const point of right)
-      for (const id of groups(point)) {
+      for (const id of groups(point, false)) {
         if (!destinations.has(id)) destinations.set(id, [])
         destinations.get(id).push(point)
       }
@@ -399,8 +444,8 @@ export async function board(ctx, hero) {
     const table = el("div", "table", columns(true, t("Quelle"), t("Gruppenadresse"), t("Verknüpfte Ziele")))
     table.role = "table"
     function entry(point, i) {
-      const ids = groups(point)
-      const links = point.objects.flatMap((o) => o.links)
+      const ids = groups(point, true)
+      const links = pointAddresses(point, true)
       const names = [...ids]
         .flatMap((id) => destinations.get(id) || [])
         .filter((p) => p !== point)
@@ -423,10 +468,15 @@ export async function board(ctx, hero) {
           "div",
           "scroll results",
           windowed(right, 76, (point) => {
-            const b = item(point.label, point.device_name + " · " + point.space, "chip", () => {
-              close()
-              choose(point, "targets")
-            })
+            const b = item(
+              point.label,
+              (point.kind === "central" ? t(scope) + " · " : "") + point.device_name + " · " + point.space,
+              "chip",
+              () => {
+                close()
+                choose(point, "targets")
+              },
+            )
             if (r.targets.some((id) => byId.get(id) === point)) b.classList.add("sel")
             return b
           }),
@@ -480,6 +530,7 @@ export async function board(ctx, hero) {
   return [
     head,
     title(t("Verbindungen"), review),
+    prompt,
     hint(t(r.table ? "Wähle Quelle und Ziel." : "Wähle Quelle und Ziel oder ziehe sie zueinander.")),
     controls,
     tools,
