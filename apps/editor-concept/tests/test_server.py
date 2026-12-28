@@ -245,6 +245,9 @@ def test_import(client, tmp_path):
         .json()
     )
     assert guid and guid != project_guid(tmp_path / "files" / other["file"])
+    assert client.post(
+        "api/project/open", json={"name": result.json()["file"], "copy": False}
+    ).json()["is_copy"]
 
 
 def free_port():
@@ -500,6 +503,7 @@ def test_protected_trial(client, server, tmp_path):
         "api/project/open", json={**reopen, "password": "secret"}
     ).raise_for_status()
     assert run(project.ensure_guid) == trial_guid
+    assert client.get("api/state").json()["is_copy"]
     assert project_guid(tmp_path / "files" / "Private.xknx") == original
 
 
@@ -619,3 +623,30 @@ def test_classic_reconnect(client):
         ),
     ):
         pytest.fail("accepted foreign origin")
+
+
+def test_trial_restart(client, server, tmp_path):
+    from editor_concept.files import Files
+
+    root = tmp_path / "files"
+    client.post("api/project/new", json={"name": "Office"}).raise_for_status()
+
+    def opened(name, copy):
+        return (
+            client.post("api/project/open", json={"name": name, "copy": copy})
+            .raise_for_status()
+            .json()
+        )
+
+    first = opened("Office.xknx", True)["file"]
+    second = opened(first, True)["file"]
+    assert second == "Office (Trial) (2).xknx"
+    assert opened(second, True)["file"] == "Office (Trial) (3).xknx"
+    client.post("api/project/new", json={"name": "Real (Trial)"}).raise_for_status()
+    (root / first).rename(root / "Renamed.xknx")
+    server.files = Files(root, server.runtime.project)
+    trials = {item["name"]: item["trial"] for item in client.get("api/files").json()}
+    assert trials["Renamed.xknx"] and trials[second]
+    assert not trials["Real (Trial).xknx"] and not trials["Office.xknx"]
+    assert opened("Renamed.xknx", False)["is_copy"]
+    assert not opened("Office.xknx", False)["is_copy"]

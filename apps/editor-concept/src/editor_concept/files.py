@@ -5,7 +5,7 @@ import re
 import secrets
 import sqlite3
 from collections.abc import Callable, Generator
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -22,10 +22,26 @@ from xknxeditor.app.plugins.project.service import ProjectService
 from xknxeditor.app.runtime.projects import OpenFailed, ProjectFiles
 from xknxeditor.proj import InvalidProjectPassword, ProjectPasswordRequired
 from xknxeditor.proj.core.addressing import GroupAddressStyle
-from xknxeditor.proj.core.service import give_copy_new_guid
+from xknxeditor.proj.core.service import TRIAL_APPLICATION_ID, give_copy_new_guid
 
 _STAGING = re.compile(r"\.xknx-concept-upload-([1-9][0-9]{0,8})-[a-f0-9]{32}\.part")
 _SUFFIXES = {".xknx", ".knxproj"}
+
+
+def is_trial(path: Path | None) -> bool:
+    if path is None or path.suffix.lower() != ".xknx":
+        return False
+    # The marker is written before publication and never changes. Listing a file
+    # must not create it, run migrations or recover an interrupted transaction.
+    try:
+        uri = path.absolute().as_uri() + "?mode=ro&immutable=1"
+        with closing(sqlite3.connect(uri, uri=True)) as db:
+            return (
+                db.execute("PRAGMA application_id").fetchone()[0]
+                == TRIAL_APPLICATION_ID
+            )
+    except sqlite3.Error:
+        return False
 
 
 def checked(name: str) -> str:
@@ -66,7 +82,6 @@ class Files:
         self.folder = FileFolder(root)
         self._clean_uploads()
         self.projects = ProjectFiles(project)
-        self.trial: Path | None = None
 
     def info(self, path: Path) -> ProjectFile:
         stat = path.stat()
@@ -75,6 +90,7 @@ class Files:
             size=stat.st_size,
             modified=datetime.fromtimestamp(stat.st_mtime, UTC).isoformat(),
             open=self.projects.project.is_open_at(path),
+            trial=is_trial(path),
         )
 
     def list_files(self) -> list[ProjectFile]:
@@ -140,7 +156,6 @@ class Files:
             raise ApiError(422, "refused", "Enter a project name without a path.")
         with file_errors(), self._reserve(f"{name}.xknx") as dest:
             self.projects.new(dest, GroupAddressStyle.THREE_LEVEL, name)
-            self.trial = None
 
     def open(self, request: OpenRequest, progress: Callable[[int, int], None]) -> None:
         path = self.folder.file(checked(request["name"]))
@@ -172,7 +187,8 @@ class Files:
                     finally:
                         project.product_import_progress = None
             elif copy:
-                with self._reserve(f"{path.stem} (Trial).xknx") as dest:
+                stem = re.sub(r"(?: \(Trial\)(?: \(\d+\))?)+$", "", path.stem)
+                with self._reserve(f"{stem} (Trial).xknx") as dest:
                     with TemporaryDirectory(dir=dest.parent, prefix=".trial-") as work:
                         staged = Path(work) / "copy.xknx"
                         if project.is_open_at(path):
@@ -184,5 +200,3 @@ class Files:
                     self.projects.open(dest, password)
             else:
                 self.projects.open(path, password)
-                dest = path
-            self.trial = dest if copy else None

@@ -21,7 +21,7 @@ from starlette.websockets import WebSocket
 from editor_concept import contract as api
 from editor_concept import events
 from editor_concept.errors import ApiError
-from editor_concept.files import Files, checked, file_errors
+from editor_concept.files import Files, checked, file_errors, is_trial
 from xknxeditor.app import interfaces, running_tasks
 from xknxeditor.app.integrations.home_assistant.host_link import HostLink
 from xknxeditor.app.messages import S
@@ -193,10 +193,7 @@ class Server(WebAccess):
 
     def _state(self) -> api.State:
         state = self.model.state()
-        state["is_copy"] = (
-            self.files.trial is not None
-            and self.runtime.project.is_open_at(self.files.trial)
-        )
+        state["is_copy"] = is_trial(self.runtime.project.working_path)
         return state
 
     def _locked[T](self, action: Callable[[], T]) -> T:

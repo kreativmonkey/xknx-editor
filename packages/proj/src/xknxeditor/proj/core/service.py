@@ -1488,8 +1488,13 @@ def _with_master(blob: bytes, master: bytes) -> bytes:
     return buffer.getvalue()
 
 
+# SQLite reserves application_id in the file header. It travels with snapshots
+# without changing the schema, migration version, project history or ETS export.
+TRIAL_APPLICATION_ID = int.from_bytes(b"XKNT")
+
+
 def give_copy_new_guid(path: Path) -> None:
-    """Separate an unpublished project copy from its source before any open listeners run.
+    """Separate an unpublished trial copy from its source before any open listeners run.
 
     The GUID identifies exports, backups, logs and Home Assistant links. Keep the
     internal project ID, history, credentials and key material unchanged.
@@ -1499,6 +1504,7 @@ def give_copy_new_guid(path: Path) -> None:
         with Session(engine) as session, session.begin():
             project = session.query(Project).one()
             project.guid = str(uuid4())
+            session.execute(text(f"PRAGMA application_id = {TRIAL_APPLICATION_ID}"))
     finally:
         engine.dispose()
 
