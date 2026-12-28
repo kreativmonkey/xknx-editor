@@ -39,6 +39,7 @@ def _plugin() -> Any:
         notify=None,
         tell_refused=lambda _text: None,
         connection=SimpleNamespace(
+            require_online=lambda: None,
             use_serial_number=True,
             keyring=None,
             busmonitor_active=False,

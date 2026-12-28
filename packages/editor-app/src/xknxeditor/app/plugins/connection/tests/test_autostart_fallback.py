@@ -43,7 +43,9 @@ def plugin(monkeypatch: pytest.MonkeyPatch) -> Any:
     plugin._selected_gateway = None
     plugin._api = SimpleNamespace(
         connection=SimpleNamespace(
-            busmonitor_active=False, tell_user=lambda _text: False
+            require_online=lambda: None,
+            busmonitor_active=False,
+            tell_user=lambda _text: False,
         )
     )
     plugin._state = ConnectionState.DISCONNECTED
