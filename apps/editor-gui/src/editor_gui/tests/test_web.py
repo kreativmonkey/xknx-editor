@@ -41,7 +41,7 @@ from editor_gui.tests.web_support import (
     _wait_until,
     _ws,
 )
-from editor_gui.web import frames, server
+from editor_gui.web import access, frames, server
 from editor_gui.web.dialogs import (
     DownloadNotice,
     FolderNotice,
@@ -1177,8 +1177,8 @@ def test_password_sign_in(tmp_path: Path) -> None:
 def test_another_site_is_refused_and_does_not_count(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(server, "_LOGIN_DELAY", 0.0)
-    monkeypatch.setattr(server, "_LOGIN_ATTEMPTS", 3)
+    monkeypatch.setattr(access, "_LOGIN_DELAY", 0.0)
+    monkeypatch.setattr(access, "_LOGIN_ATTEMPTS", 3)
     hub = WebHub(tmp_path / "files", password=_PASSWORD, local_only=False)
     with TestClient(
         hub.app(), base_url="http://editor.lan", follow_redirects=False
@@ -1231,7 +1231,7 @@ def _sign_in(
 def test_a_wrong_password_does_not_hold_up_others(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(server, "_LOGIN_DELAY", 60.0)
+    monkeypatch.setattr(access, "_LOGIN_DELAY", 60.0)
     hub = WebHub(tmp_path / "files", password=_PASSWORD, local_only=False)
 
     async def run() -> None:
@@ -1250,15 +1250,15 @@ def test_a_wrong_password_does_not_hold_up_others(
 def test_attempts_of_one_address_wait_for_each_other(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(server, "_LOGIN_DELAY", 0.01)
-    monkeypatch.setattr(server, "_LOGIN_ATTEMPTS", 3)
+    monkeypatch.setattr(access, "_LOGIN_DELAY", 0.01)
+    monkeypatch.setattr(access, "_LOGIN_ATTEMPTS", 3)
     hub = WebHub(tmp_path / "files", password=_PASSWORD, local_only=False)
 
     async def run() -> list[int]:
         attempts = [_sign_in(hub, "nope", "192.0.2.1") for _ in range(6)]
         results = await asyncio.gather(*attempts)
         # A locked address is told so at once.
-        monkeypatch.setattr(server, "_LOGIN_DELAY", 60.0)
+        monkeypatch.setattr(access, "_LOGIN_DELAY", 60.0)
         again = _sign_in(hub, _PASSWORD, "192.0.2.1")
         assert await asyncio.wait_for(again, 5) == 429
         assert await _sign_in(hub, _PASSWORD, "192.0.2.2") == 303
@@ -1271,7 +1271,7 @@ def test_attempts_of_one_address_wait_for_each_other(
 def test_one_address_has_one_attempt_checked_at_a_time(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(server, "_LOGIN_DELAY", 60.0)
+    monkeypatch.setattr(access, "_LOGIN_DELAY", 60.0)
     hub = WebHub(tmp_path / "files", password=_PASSWORD, local_only=False)
 
     async def run() -> None:
@@ -1288,7 +1288,7 @@ def test_one_address_has_one_attempt_checked_at_a_time(
 
 
 def test_whose_attempts_wait_for_each_other() -> None:
-    network = server._login_network
+    network = access._login_network
     assert network("192.0.2.1") != network("192.0.2.2")
     assert network("::ffff:192.0.2.1") != network("::ffff:192.0.2.2")
     # One computer can use any address of its IPv6 network.
@@ -1300,8 +1300,8 @@ def test_whose_attempts_wait_for_each_other() -> None:
 def test_behind_a_proxy_wrong_passwords_count_per_browser(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(server, "_LOGIN_DELAY", 0.0)
-    monkeypatch.setattr(server, "_LOGIN_ATTEMPTS", 2)
+    monkeypatch.setattr(access, "_LOGIN_DELAY", 0.0)
+    monkeypatch.setattr(access, "_LOGIN_ATTEMPTS", 2)
     proxy = "192.0.2.1"
 
     def results(hub: WebHub, *attempts: tuple[str, str | None]) -> list[int]:
@@ -1351,8 +1351,8 @@ def test_behind_a_proxy_wrong_passwords_count_per_browser(
 def test_an_ipv6_network_is_locked_out_as_one(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(server, "_LOGIN_DELAY", 0.0)
-    monkeypatch.setattr(server, "_LOGIN_ATTEMPTS", 2)
+    monkeypatch.setattr(access, "_LOGIN_DELAY", 0.0)
+    monkeypatch.setattr(access, "_LOGIN_ATTEMPTS", 2)
     hub = WebHub(tmp_path / "files", password=_PASSWORD, local_only=False)
 
     async def run() -> None:
@@ -1367,8 +1367,8 @@ def test_an_ipv6_network_is_locked_out_as_one(
 def test_many_ipv6_networks_of_one_line_also_count_together(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(server, "_LOGIN_DELAY", 0.0)
-    monkeypatch.setattr(server, "_GROUP_ATTEMPTS", 3)
+    monkeypatch.setattr(access, "_LOGIN_DELAY", 0.0)
+    monkeypatch.setattr(access, "_GROUP_ATTEMPTS", 3)
     hub = WebHub(tmp_path / "files", password=_PASSWORD, local_only=False)
 
     async def run() -> None:
@@ -1407,8 +1407,8 @@ def _behind_proxy(
 def test_wrong_passwords_through_one_proxy_also_count_together(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(server, "_LOGIN_DELAY", 0.0)
-    monkeypatch.setattr(server, "_GROUP_ATTEMPTS", 3)
+    monkeypatch.setattr(access, "_LOGIN_DELAY", 0.0)
+    monkeypatch.setattr(access, "_GROUP_ATTEMPTS", 3)
     hub, sign_in = _behind_proxy(tmp_path)
 
     async def run() -> None:
@@ -1420,7 +1420,7 @@ def test_wrong_passwords_through_one_proxy_also_count_together(
         assert await sign_in("nope", 5) == 429
         assert await sign_in(_PASSWORD, 6) == 429
         # Forgotten after the lockout time.
-        monkeypatch.setattr(server, "_LOGIN_LOCKOUT", 0.0)
+        monkeypatch.setattr(access, "_LOGIN_LOCKOUT", 0.0)
         assert await sign_in(_PASSWORD, 6) == 303
 
     asyncio.run(run())
@@ -1431,8 +1431,8 @@ def test_wrong_passwords_through_one_proxy_also_count_together(
 def test_only_some_attempts_through_one_proxy_run_at_once(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(server, "_LOGIN_DELAY", 60.0)
-    monkeypatch.setattr(server, "_GROUP_PARALLEL", 2)
+    monkeypatch.setattr(access, "_LOGIN_DELAY", 60.0)
+    monkeypatch.setattr(access, "_GROUP_PARALLEL", 2)
     hub, sign_in = _behind_proxy(tmp_path)
 
     async def run() -> None:
@@ -1449,8 +1449,8 @@ def test_only_some_attempts_through_one_proxy_run_at_once(
 def test_one_browser_behind_a_proxy_leaves_room_for_others(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(server, "_LOGIN_DELAY", 60.0)
-    monkeypatch.setattr(server, "_GROUP_PARALLEL", 2)
+    monkeypatch.setattr(access, "_LOGIN_DELAY", 60.0)
+    monkeypatch.setattr(access, "_GROUP_PARALLEL", 2)
     hub, sign_in = _behind_proxy(tmp_path)
 
     async def run() -> None:
@@ -1468,9 +1468,9 @@ def test_one_browser_behind_a_proxy_leaves_room_for_others(
 def test_wrong_passwords_lock_out_for_a_while(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(server, "_LOGIN_DELAY", 0.0)
-    monkeypatch.setattr(server, "_LOGIN_ATTEMPTS", 3)
-    monkeypatch.setattr(server, "_LOGIN_LOCKOUT", 60.0)
+    monkeypatch.setattr(access, "_LOGIN_DELAY", 0.0)
+    monkeypatch.setattr(access, "_LOGIN_ATTEMPTS", 3)
+    monkeypatch.setattr(access, "_LOGIN_LOCKOUT", 60.0)
     hub = WebHub(tmp_path / "files", password=_PASSWORD, local_only=False)
     with TestClient(
         hub.app(), base_url="http://editor.lan", follow_redirects=False
@@ -1481,7 +1481,7 @@ def test_wrong_passwords_lock_out_for_a_while(
         locked = client.post("/login", data={"password": _PASSWORD})
         assert locked.status_code == 429
         assert S.WEB_LOGIN_LOCKED in html.unescape(locked.text)
-        monkeypatch.setattr(server, "_LOGIN_LOCKOUT", 0.0)
+        monkeypatch.setattr(access, "_LOGIN_LOCKOUT", 0.0)
         assert client.post("/login", data={"password": _PASSWORD}).status_code == 303
 
 
@@ -1501,7 +1501,7 @@ def test_sign_in_refuses_a_form_larger_than_a_password(
         hub.app(), base_url="http://editor.lan", follow_redirects=False
     ) as client:
         form = urlencode({"password": _PASSWORD}).encode()
-        large = form + b"&more=" + b"x" * server._MAX_LOGIN_FORM
+        large = form + b"&more=" + b"x" * access._MAX_LOGIN_FORM
         refused = client.post("/login", content=send(large), headers=headers)
         assert refused.status_code == 413
         assert "set-cookie" not in refused.headers
@@ -1516,7 +1516,7 @@ def test_sign_in_stops_reading_a_form_that_does_not_end(tmp_path: Path) -> None:
     async def endless() -> dict[str, Any]:
         nonlocal received
         received += 1000
-        assert received <= server._MAX_LOGIN_FORM + 1000
+        assert received <= access._MAX_LOGIN_FORM + 1000
         return {"type": "http.request", "body": b"x" * 1000, "more_body": True}
 
     scope = {
@@ -1549,7 +1549,7 @@ def test_sign_in_that_breaks_off_is_no_wrong_password(tmp_path: Path) -> None:
 def test_sign_in_from_another_site_is_refused(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(server, "_LOGIN_DELAY", 0.0)
+    monkeypatch.setattr(access, "_LOGIN_DELAY", 0.0)
     hub = WebHub(tmp_path / "files", password=_PASSWORD, local_only=False)
     with TestClient(
         hub.app(), base_url="http://editor.lan", follow_redirects=False
