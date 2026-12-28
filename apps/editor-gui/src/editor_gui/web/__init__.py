@@ -747,6 +747,12 @@ def _open_when_listening(port: int, url: str, timeout: float = 15.0) -> None:
         logger.info("no browser opened for %s", url)
 
 
+# Shared with interfaces that serve their own browser page.
+port_in_use = _port_in_use
+start_tray = _start_tray
+open_when_listening = _open_when_listening
+
+
 def _nothing() -> None:
     pass
 

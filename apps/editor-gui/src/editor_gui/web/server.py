@@ -65,7 +65,7 @@ from uvicorn.protocols.websockets.websockets_sansio_impl import (
 
 from editor_gui.download_copies import DownloadCopies
 from editor_gui.strings import S
-from editor_gui.web.access import _COOKIE, _FRAMING, _MAX_UPLOAD, WebAccess, _login_page
+from editor_gui.web.access import COOKIE, FRAMING, MAX_UPLOAD, WebAccess, login_page
 from editor_gui.web.dialogs import DialogHost, DownloadNotice, FolderNotice, LinkNotice
 from editor_gui.web.files import (
     DATABASE_SIDE_FILES,
@@ -755,13 +755,13 @@ class WebHub(WebAccess):
         if not self._host_allowed(request):
             return PlainTextResponse("Forbidden", status_code=403)
         if not self._authorized(request):
-            return _login_page(self.theme, error=False)
+            return login_page(self.theme, error=False)
         page = FileResponse(
             _STATIC / "index.html",
             media_type="text/html; charset=utf-8",
-            headers={"Cache-Control": "no-store", **_FRAMING},
+            headers={"Cache-Control": "no-store", **FRAMING},
         )
-        if request.cookies.get(_COOKIE):
+        if request.cookies.get(COOKIE):
             return page
         # A new browser: its own session from now on.
         return self._with_session(request, page, secrets.token_urlsafe(32))
@@ -826,7 +826,7 @@ class WebHub(WebAccess):
             with partial.open("wb") as handle:
                 async for chunk in request.stream():
                     size += len(chunk)
-                    if size > _MAX_UPLOAD:
+                    if size > MAX_UPLOAD:
                         raise ValueError("upload too large")
                     handle.write(chunk)
             if self._upload_dialog(dialog_id) is None:  # canceled meanwhile
@@ -861,7 +861,7 @@ class WebHub(WebAccess):
         if self._loop is None:  # served without start(), e.g. by a test client
             self._loop = asyncio.get_running_loop()
         # Without a cookie (blocked by the browser) the connection is a browser of its own.
-        session = socket.cookies.get(_COOKIE) or secrets.token_urlsafe(32)
+        session = socket.cookies.get(COOKIE) or secrets.token_urlsafe(32)
         client = _Client(socket, session)
         if page := socket.query_params.get("page"):
             client.page = page

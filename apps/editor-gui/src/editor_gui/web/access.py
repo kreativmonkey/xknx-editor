@@ -22,9 +22,9 @@ from starlette.websockets import WebSocket
 from editor_gui.strings import S
 from xknxeditor.app.integrations.home_assistant.host_link import PROTOCOL, HostLink
 
-_COOKIE = "xknx_web_session"
+COOKIE = "xknx_web_session"
 _LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
-_MAX_UPLOAD = 2 * 1024**3
+MAX_UPLOAD = 2 * 1024**3
 # All browsers behind one proxy, or in one large IPv6 network (/48), together may enter as many wrong
 # passwords as ten of them alone (see _LOGIN_ATTEMPTS), and so many attempts run at once that these
 # are through in ten seconds.
@@ -40,7 +40,7 @@ _LOGIN_LOCKOUT = 300.0
 _MAX_LOGIN_FORM = 16 * 1024
 # The pages may only be shown in a frame of their own origin (a proxy's panel, e.g. Home
 # Assistant's), not by another site that could make a user click in them unknowingly.
-_FRAMING = {
+FRAMING = {
     "X-Frame-Options": "SAMEORIGIN",
     "Content-Security-Policy": "frame-ancestors 'self'",
 }
@@ -87,7 +87,7 @@ class WebAccess:
             return False
         if self._password is None:
             return True
-        session = connection.cookies.get(_COOKIE)
+        session = connection.cookies.get(COOKIE)
         return session is not None and session in self._signed_in
 
     @property
@@ -114,7 +114,7 @@ class WebAccess:
             or request.headers.get("x-forwarded-proto") == "https"
         )
         response.set_cookie(
-            _COOKIE,
+            COOKIE,
             session,
             httponly=True,
             samesite="strict",
@@ -198,7 +198,7 @@ class WebAccess:
         network, group = _login_network(address), self._login_group(address, peer)
         self._forget_old_failures()
         if self._locked_out(network, group):
-            return _login_page(self.theme, error=True, locked=True)
+            return login_page(self.theme, error=True, locked=True)
         queue = self._login_queues.setdefault(network, asyncio.Lock())
         places = self._group_places.setdefault(
             group, asyncio.Semaphore(_GROUP_PARALLEL)
@@ -207,13 +207,13 @@ class WebAccess:
         async with queue, places:
             # The attempts before this one may have locked the address or its group meanwhile.
             if self._locked_out(network, group):
-                return _login_page(self.theme, error=True, locked=True)
+                return login_page(self.theme, error=True, locked=True)
             if not secrets.compare_digest(given, expected):
                 now = time.monotonic()
                 self._failed_logins.setdefault(network, []).append(now)
                 self._failed_by_group.setdefault(group, []).append(now)
                 await asyncio.sleep(_LOGIN_DELAY)
-                return _login_page(self.theme, error=True)
+                return login_page(self.theme, error=True)
             # The group's count stays: it is not this browser's alone.
             self._failed_logins.pop(network, None)
         session = secrets.token_urlsafe(32)
@@ -264,7 +264,7 @@ def _login_network(address: str, prefix: int = 64) -> str:
     return ip.packed[: prefix // 8].hex()
 
 
-def _login_page(
+def login_page(
     theme: dict[str, Any], *, error: bool, locked: bool = False
 ) -> HTMLResponse:
     """The sign-in form (the password for the web access), in the app's look."""
@@ -313,5 +313,5 @@ def _login_page(
   <button type="submit">{html.escape(S.WEB_LOGIN_BUTTON)}</button>
 </form></body></html>"""
     return HTMLResponse(
-        page, status_code=(429 if locked else 401) if error else 200, headers=_FRAMING
+        page, status_code=(429 if locked else 401) if error else 200, headers=FRAMING
     )
