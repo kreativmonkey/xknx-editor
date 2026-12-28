@@ -119,10 +119,14 @@ def role(obj: ComObject) -> c.Role:
         )
     ):
         return "lock"
-    if text == ("sensor input" if w else "sensor") and (w or t):
+    if text == ("sensor input" if w else "sensor"):
         return "value"
     if w and d in {"17.001", "18.001"} and text in {"szene", "scene"}:
         return "other"
+    if (name.startswith("control_") and (not w or re.search(STATUS, text))) or (
+        name.startswith("status_") and (w or text == "control")
+    ):
+        return "unknown"
     if t and not w and re.match(INPUT, name):
         return "command"
     if not w and (
@@ -136,7 +140,7 @@ def role(obj: ComObject) -> c.Role:
         and t
         and (
             d in {"10.001", "11.001", "19.001"}
-            or (d == "1.002" and re.search("day|night|tag|nacht", text))
+            or (d == "1.002" and re.search(r"\b(?:day|night|tag|nacht)\b", text))
         )
     ):
         return "other"
@@ -177,7 +181,7 @@ def role(obj: ComObject) -> c.Role:
         (
             d == "1.001"
             and re.fullmatch(
-                r"(?:umschalten|toggle|(?:motion|presence) detection|bewegungserkennung|präsenzerkennung)(?: \(bit\))?",
+                r"(?:umschalten|toggle|(?:motion|presence) detection|bewegungserkennung|präsenzerkennung|bewegungsmeldung|präsenzmeldung)(?: \(bit\))?",
                 text,
             )
         )

@@ -311,3 +311,188 @@ def test_duplicate_labels() -> None:
         ComObjectModule(str(i), "[1] ...", None, frozenset({str(i)})) for i in [1, 2]
     ]
     assert len({p["label"] for p in group(d, Pages(), "", {})}) == 2
+
+
+def test_unit_pairing_and_safety() -> None:
+    pts = points(
+        [
+            obj(1, "Control_ AC On/Off [DPT_1.001 - 1bit]", "On", "1.001", "WT"),
+            obj(2, "Status_ On/Off [DPT_1.011 - 1bit]", "On", "1.011", "RT"),
+            obj(3, "Status_ In1 - Dimming", "Fahren", "3.007", "T"),
+            obj(4, "Control_ Block remote", "Values", "1.003", "WT"),
+        ],
+        "",
+    )
+    assert pts[0]["functions"][0]["objects"] == [1, 2]
+    assert pts[1]["main_source_id"] == 3
+    assert pts[0]["objects"][-1]["role"] == "lock"
+    p = points(
+        [
+            obj(1, "F1:", "Schalten", flags="WT"),
+            obj(2, "F1:", "Prozentwert", "5.001", "T"),
+        ]
+    )[0]
+    assert p["main_source_id"] == p["main_target_id"] == 1
+
+
+def test_multiple_roles_ambiguous_pairing() -> None:
+    p = points(
+        [
+            obj(1, "Lamp", "Control"),
+            obj(2, "Lamp", "Control"),
+            obj(3, "Lamp", "Status", flags="T"),
+        ],
+        "",
+    )[0]
+    assert all(len(f["objects"]) == 1 for f in p["functions"])
+    assert p["main_target_id"] is None
+
+
+def test_additional_patterns() -> None:
+    for name in ("Status LED", "LED Grün"):
+        pts = points([obj(1, "Button", "Toggle", flags="T"), obj(2, name, "Switch")])
+        assert pts[0]["objects"][1]["role"] == "other"
+    for text in ("Präsenzmeldung (Bit)", "Bewegungsmeldung", "Presence detection"):
+        assert role(obj(1, "Detector", text, flags="T")) == "command"
+    for text in ("Wertgeber", "Setpoint", "Threshold", "Limit", "Schwellwert"):
+        assert role(obj(1, text, "Temperature", "9.001", "RT")) == "unknown"
+    for text in ("Lock status", "Sperrstatus"):
+        assert role(obj(1, "Statuselement 1", text, "1.003")) == "status"
+    for text in ("Status for toggle", "Status für Umschaltung"):
+        assert role(obj(1, "F1:", text, "1.011", "WT")) == "status"
+    assert role(obj(1, "Temperature", "Sensor", "9.001", "W")) == "unknown"
+
+
+@pytest.mark.parametrize(
+    ("package", "fixture", "expected"),
+    [
+        (
+            "download",
+            "systemb",
+            [("unit", "status command status command status status")],
+        ),
+        ("prod", "fan_coil", [("channel", "unknown")]),
+        (
+            "prod",
+            "object_tree",
+            [("channel", "unknown unknown unknown"), ("central", "unknown")],
+        ),
+        ("prod", "padded_ids", [("channel", "unknown")] * 3),
+        ("prod", "variable_object_size", [("other", "unknown unknown unknown")]),
+    ],
+)
+def test_application_regressions(
+    package: str, fixture: str, expected: list[tuple[str, str]]
+) -> None:
+    import re
+    from pathlib import Path
+
+    from xknxeditor.prod.application import parse_application_xml
+
+    root = Path(__file__).resolve().parents[6]
+    data = (
+        root / f"packages/{package}/tests/fixtures/{fixture}_application.xml"
+    ).read_bytes()
+    manufacturer = re.search(rb'<Manufacturer RefId="(M-\w+)"', data)
+    assert manufacturer
+    app = parse_application_xml(data, manufacturer[1].decode())[0]
+    d = Device(1, "", app, "")
+    for i, o in enumerate(d.get_visible_com_objects(), start=1):
+        o.db_id = i
+    pages = Pages()
+    pages.visit(d.get_ui())
+    pts = group(d, pages, "", {})
+    assert [
+        (p["kind"], " ".join(o["role"] for o in p["objects"])) for p in pts
+    ] == expected
+    for p in pts:
+        assert p["main_source_id"] is p["main_target_id"] is None
+        assert sorted(i for f in p["functions"] for i in f["objects"]) == sorted(
+            o["id"] for o in p["objects"]
+        )
+
+
+def test_direction_overrides_and_measurements() -> None:
+    for name in ("PM 2: Schalten 1", "LED Grün", "Control_ On/Off"):
+        o = obj(1, name, "Output", flags="T")
+        o.text_override = name
+        assert role(o) == "unknown"
+    assert role(obj(1, "Control_ Reset", "Setpoint reset", "1.010", "WT")) == "unknown"
+    assert role(obj(1, "Control_ Sensor", "Sensor input", "9.001", "WT")) == "value"
+    assert role(obj(1, "Control_ Lock remote", "Values", "1.001", "WT")) == "lock"
+    for text in ("Alarm", "Bit Alarm", "Frostalarm Status"):
+        assert role(obj(1, "Central", text, "1.005")) == "unknown"
+    assert role(obj(1, "Switch", "Status request")) == "unknown"
+    assert role(obj(1, "Controller", "Temperatur", "9.001", "T")) == "unknown"
+
+
+def test_unit_counterexamples() -> None:
+    assert (
+        len(
+            points([obj(1, "Channel A", "Control"), obj(2, "Channel B", "Control")], "")
+        )
+        == 2
+    )
+    pts = points(
+        [
+            obj(1, "Control_ On/Off", "Control", flags="WT"),
+            obj(2, "Status_ In1 - Switching", "Values", flags="T"),
+        ],
+        "",
+    )
+    assert [pt["kind"] for pt in pts] == ["unit", "channel"]
+    assert pts[0]["side"] == "load" and pts[1]["side"] == "control"
+    assert (
+        points([obj(1, "Zentrale Funktion", "Schalten")], "Kanal A")[0]["kind"]
+        == "channel"
+    )
+    assert (
+        points([obj(1, "Allgemein", "Schalten")], "General")[0]["main_target_id"]
+        is None
+    )
+
+
+def test_plain_status_only_and_dimming() -> None:
+    for text in (
+        "Status",
+        "Schalten - Status",
+        "Schaltstatus",
+        "Rückmeldung Schalten",
+        "Switching - Status",
+    ):
+        src = object_view(obj(1, "A", text, "1.011", "T"), [])
+        dst = object_view(obj(2, "B", "Status Aktorkanal"), [])
+        assert conflict(src, dst)[0] == "fits"
+    a = object_view(obj(1, "A", "Temperature", "9.001", "RT"), [])
+    b = object_view(obj(2, "B", "Sensor input", "9.002"), [])
+    assert conflict(a, b)[0] == "possible" and "unit" in conflict(a, b)[1].lower()
+
+
+def test_single_channel_ties_and_repeated_prefixes() -> None:
+    for name in ("PM", "Zähler", "Counter"):
+        pt = points(
+            [
+                obj(i, f"{name} {i // 2}: Schalten 1", "Output", flags="T")
+                for i in range(2, 6)
+            ],
+            "Operation",
+        )
+        assert [p["label"] for p in pt] == [f"{name} 1", f"{name} 2"]
+    ks = points(
+        [
+            obj(1, "Taste 1 kurz", "Schalten", flags="T"),
+            obj(2, "Taste 1 lang", "Schalten", flags="T"),
+            obj(3, "Taste 2 kurz", "Schalten", flags="T"),
+            obj(4, "Taste 2 lang", "Schalten", flags="T"),
+        ],
+        "Tasten",
+    )
+    assert len(ks) == 2 and all(pt["main_source_id"] is None for pt in ks)
+
+
+def test_contradictory_directions_stay_unknown() -> None:
+    assert role(obj(1, "Control_ Wrong", "Status", flags="WT")) != "command"
+    assert role(obj(1, "Status_ Wrong", "Control", flags="WT")) == "unknown"
+    assert role(obj(1, "Status_ In1 - Switching", "Input", flags="W")) == "unknown"
+    assert role(obj(1, "Lamp", "Switching - Setting", flags="T")) == "unknown"
+    assert role(obj(1, "Day", "Voltage", "1.002", "WT")) == "unknown"

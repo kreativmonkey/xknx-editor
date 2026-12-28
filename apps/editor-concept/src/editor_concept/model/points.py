@@ -3,6 +3,7 @@
 import re
 from collections import Counter, defaultdict
 from collections.abc import Iterable
+from dataclasses import replace
 
 from editor_concept import contract as c
 from xknxeditor.app.device import ComObject, Device, object_size_text
@@ -237,8 +238,15 @@ def group(
         for i, v in objects.items():
             if (
                 v["can_receive"]
-                and v["role"] == "command"
                 and re.match(r"^(?:status )?led", fixed[i].name, re.I)
+                and (
+                    v["role"] == "command"
+                    or (
+                        v["role"] == "unknown"
+                        and not v["can_send"]
+                        and role(replace(fixed[i], name="")) == "command"
+                    )
+                )
             ):
                 v["role"] = "other"
     unit = (
