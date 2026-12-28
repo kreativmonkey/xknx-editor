@@ -357,11 +357,11 @@ def test_configure_panel_shows_gira_dali_tab_for_supported_apps(
         monkeypatch.setattr(configure_module.imgui, name, lambda: None)
 
     panel = SimpleNamespace(
-        _current_device=lambda: device,
+        _current_device=lambda _bound=None: device,
         _begin_details=lambda: None,
         _follow_project=lambda _window: None,
         _render_title_row=lambda _device: None,
-        _joint_devices=lambda device: [device],
+        _joint_devices=lambda device, **_kw: [device],
         _render_native_confirmation=lambda _device: None,
         _render_while_loading=lambda _device, _joint: False,
         _ready=lambda _device: True,
