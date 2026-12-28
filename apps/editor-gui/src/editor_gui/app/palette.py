@@ -19,7 +19,6 @@ from editor_gui.app.palette_search import PaletteItem as PaletteItem
 from editor_gui.app.settings_pages import _language_items  # pyright: ignore[reportPrivateUsage]
 from editor_gui.shortcuts import SHORTCUT
 from editor_gui.strings import S, get_locale
-from editor_gui.theme import theme_menu_groups
 from editor_gui.widgets.dpi import px
 from editor_gui.widgets.filter_box import filter_box
 from editor_gui.widgets.text_util import fit_text
@@ -61,7 +60,7 @@ class PaletteMixin(Declared):
         is_open = self._project_service.is_open
         running = self._mcp.is_running
         managed = host.current().mcp_managed
-        theme = hello_imgui.get_runner_params().imgui_window_params.tweaked_theme.theme
+        theme = self._current_theme()
         file, edit, view = S.MENU_FILE, S.MENU_EDIT, S.MENU_VIEW
         mcp, helps = S.MENU_MCP, S.MENU_HELP
         panels = f"{view}{PATH_SEPARATOR}{S.MENU_PANELS}"
@@ -184,8 +183,8 @@ class PaletteMixin(Declared):
                 ),
             ),
             *(
-                (t != theme, view, label, "", lambda n=t.name: self._set_theme(n))
-                for label, t in theme_menu_groups()[0]
+                (t != theme, view, label, "", lambda n=t: self._set_theme(n))
+                for label, t in self._quick_themes()
             ),
             *(
                 (

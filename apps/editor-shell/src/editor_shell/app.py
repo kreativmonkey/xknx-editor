@@ -138,6 +138,14 @@ class ShellApp(KnxGuiApp):
                 )
         return [*settings, expansion_setting()]
 
+    def _current_theme(self) -> str:
+        return self._shell_theme
+
+    def _quick_themes(self) -> list[tuple[str, str]]:
+        return [
+            (label, name) for name, label in theme.xknx_choices()
+        ] + super()._quick_themes()
+
     def _set_theme(self, name: object) -> None:
         value = str(name)
         if value in theme.THEMES:

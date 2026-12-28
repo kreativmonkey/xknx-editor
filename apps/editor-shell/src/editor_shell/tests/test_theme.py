@@ -72,3 +72,35 @@ def test_matching_base_on_start_and_live_switch(
             classic.LIGHT_THEME if name == "xknx_light" else classic.DARK_THEME
         )
         assert choice_colors() is None and hint_colors() is None
+
+
+@pytest.mark.parametrize("palette", [True, False])
+def test_quick_theme_can_switch_to_base(
+    app: ShellApp,
+    runner: hello_imgui.RunnerParams,
+    monkeypatch: pytest.MonkeyPatch,
+    palette: bool,
+) -> None:
+    app._set_theme("xknx_light")
+    names = dict(theme.choices())
+    light = names[classic.LIGHT_THEME.name]
+    if palette:
+        actions = {item.label: item.action for item in app._palette_commands()}
+        assert names["xknx_light"] not in actions
+        assert names["xknx_dark"] in actions
+        actions[light]()
+    else:
+        checked: dict[str, bool] = {}
+
+        def menu(
+            label: str, shortcut: str, selected: bool, *args: object
+        ) -> tuple[bool, bool]:
+            checked[label] = selected
+            return label == light, selected
+
+        monkeypatch.setattr(imgui, "menu_item", menu)
+        monkeypatch.setattr(imgui, "separator", lambda: None)
+        monkeypatch.setattr(imgui, "begin_menu", lambda *_: False)
+        app._render_view_menu()
+        assert checked[names["xknx_light"]] and not checked[light]
+    assert theme.configure(runner) == classic.LIGHT_THEME.name

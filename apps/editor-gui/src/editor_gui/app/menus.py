@@ -353,10 +353,17 @@ class MenusMixin(Declared):
         if imgui.menu_item(S.MENU_ABOUT, "", False)[0]:
             self._about_requested = True
 
+    def _current_theme(self) -> str:
+        return (
+            hello_imgui.get_runner_params().imgui_window_params.tweaked_theme.theme.name
+        )
+
+    def _quick_themes(self) -> list[tuple[str, str]]:
+        return [(label, theme.name) for label, theme in theme_menu_groups()[0]]
+
     def _render_view_menu(self) -> None:
         """View menu: the default layout, the zoom, which panels are shown, the status bar, and the light
         and the dark theme."""
-        params = hello_imgui.get_runner_params()
         if self.docked_panels:
             if imgui.menu_item(S.MENU_RESTORE_LAYOUT, "", False)[0]:
                 self._restore_default_layout()
@@ -403,10 +410,10 @@ class MenusMixin(Declared):
                 self._show_status_bar = shown
         # The light and the dark theme at hand; the others in the settings.
         imgui.separator()
-        current = params.imgui_window_params.tweaked_theme.theme
-        for label, theme in theme_menu_groups()[0]:
+        current = self._current_theme()
+        for label, theme in self._quick_themes():
             if imgui.menu_item(label, "", theme == current)[0] and theme != current:
-                self._set_theme(theme.name)
+                self._set_theme(theme)
         if imgui.menu_item(S.MENU_MORE_THEMES, "", False)[0]:
             self._settings_window.open("general")
         if interfaces.installed() and imgui.begin_menu(S.USER_INTERFACE):
