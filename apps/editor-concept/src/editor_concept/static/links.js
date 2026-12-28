@@ -1,13 +1,14 @@
-import {el,row,hint,title,button,tool,item,input,select,field,close,pop,api,windowed,image,pic,dialog,notify} from "./ui.js"
-import {hero} from "./views.js"
+import {el,row,hint,title,button,tool,item,input,select,field,close,pop,api,windowed,image,pic,notify} from "./ui.js"
 import {keyIcon} from "./art.js"
 import {t} from "./words.js"
 
 const describe=o=>[o.number,o.name,o.function,o.size,o.dpt,o.dpt_name,o.flags].filter(v=>v!=null && v!=="").join(" · ")
-export function details(ctx,point,pick) {
+export function details(ctx,point,pick,candidates) {
     const body=[hint(point.device_name),hint(point.reason)]
     for (const o of point.objects) {
         body.push(pick?item(o.name||point.label,describe(o),"check",()=>{close();pick(o.id)}):el("p","notice",describe(o)))
+        const reason=candidates?.get(o.id)?.reason
+        if (reason) body.push(hint(reason))
         for (const link of o.links) {
             body.push(row(item(link.address,link.name,"layers",()=>ctx.go({kind:"groups",id:link.group_address_id})),
                 tool(t("Trennen"),"off",()=>removal(ctx,o.id,link.group_address_id))))
@@ -22,15 +23,20 @@ function main(point) {
 function notes(list) {
     return list.map(x=>el("p",x.severity==="error"?"error":"notice",t(x.severity)+" · "+x.text))
 }
-function summary(ctx,result,again) {
+function summary(ctx,result,again,chosen=new Set()) {
     const body=[]
     for (const change of result.rows) {
         body.push(el("h3","",change.address+" · "+(change.name||t("Ohne Namen"))))
         if (change.dpt) body.push(hint("DPT "+change.dpt))
-        for (const [key,label] of [["added","Hinzufügen"],["removed","Trennen"],["others","Weitere Teilnehmer"]]) {
-            if (!change[key].length) continue
-            body.push(el("p","sub",t(label)))
-            for (const x of change[key]) body.push(row(pic(x.sends?"box":"chip"),el("span","",el("b","",x.device)," · "+x.label,el("small","", " · "+x.space))))
+        const selected=change.others.filter(x=>chosen.has(x.object_id))
+        const affected=change.others.filter(x=>!chosen.has(x.object_id))
+        for (const [people,label] of [[change.added,"Hinzufügen"],[change.removed,"Trennen"],[selected,"Ausgewählt, bereits verbunden"],[affected,"Auch betroffen"]]) {
+            if (!people.length) continue
+            const extra=people===affected
+            const group=el("section",extra?"affected":"participants",el("h4","row",extra && pic("info"),t(label)))
+            for (const x of people) group.append(row(pic(x.sends?"box":"chip"),el("span","grow",el("b","",x.device)," · "+x.label,
+                el("small","",[x.space,t(x.sends?"Sendet":"Empfängt")].filter(Boolean).join(" · ")))))
+            body.push(group)
         }
         body.push(...notes(change.notes),el("div","divider"))
     }
@@ -54,7 +60,7 @@ async function preview(ctx) {
     r.addresses=Array.from({length:size},(_,i)=>r.addresses?.[i]||{kind:"suggest"})
     const request={revision:state.revision,mode,sources:r.sources,targets:r.targets,addresses:r.addresses}
     const result=await api("links/preview",request)
-    summary(ctx,result,()=>addresses(ctx))
+    summary(ctx,result,()=>addresses(ctx),new Set([...request.sources,...request.targets]))
 }
 async function addresses(ctx) {
     const {r,names}=ctx
@@ -88,22 +94,22 @@ async function addresses(ctx) {
     pop(t("Gruppenadressen"),...body,button(t("Vorschau"),"right",()=>preview(ctx),"primary"))
 }
 const groups=point=>new Set(point.objects.flatMap(o=>o.links.map(l=>l.group_address_id)))
-function draw(rows) {
+function draw(rows,low,high) {
     const svg=document.createElementNS("http://www.w3.org/2000/svg","svg")
     svg.classList.add("wires")
     svg.setAttribute("aria-hidden","true")
     const container=rows.parentElement
     container.querySelector(".wires")?.remove()
     rows.append(svg)
-    const visible=[...rows.querySelectorAll(".line")]
+    const visible=[...rows.querySelectorAll(".line")].map(line=>+line.dataset.index>=low && +line.dataset.index<high ? line : null)
     // The middle column is the only geometry needed, regardless of project size.
     svg.setAttribute("viewBox","0 0 100 "+visible.length*100)
     svg.setAttribute("preserveAspectRatio","none")
     visible.forEach((line,i)=>{
-        const source=line.querySelector("[data-source]")
+        const source=line?.querySelector("[data-source]")
         if (!source) return
         visible.forEach((other,j)=>{
-            const target=other.querySelector("[data-target]")
+            const target=other?.querySelector("[data-target]")
             if (!target || ![...source.groups].some(g=>target.groups.has(g))) return
             const path=document.createElementNS(svg.namespaceURI,"path")
             const y=100*i+50,z=100*j+50
@@ -112,10 +118,11 @@ function draw(rows) {
         })
     })
 }
-export async function board(ctx) {
+export async function board(ctx,hero) {
     const {r,go,redraw}=ctx
-    const [all,device]=await Promise.all([api("points"),r.id==null?null:api("devices/"+r.id)])
+    const [all,device]=await Promise.all([ctx.points(),r.id==null?null:api("devices/"+r.id)])
     if (device && !device.card.loaded) return [title(t("Nicht geladen")),hint(device.card.problem),button(t("Erneut laden"),"undo",redraw)]
+    if (device) ctx.p.device=device.card.id
     const head=device?hero(ctx,device.card,device.card.product,device.path):title(ctx.state.project)
     if (!all.length) return [head,hint(t("Keine Einträge"))]
     const byId=new Map()
@@ -168,7 +175,7 @@ export async function board(ctx) {
             redraw()
         }
         const id=main(point)
-        if (id==null) details(ctx,point,accept)
+        if (id==null) details(ctx,point,accept,candidates)
         else accept(id)
     }
     let dragPoint
@@ -180,7 +187,7 @@ export async function board(ctx) {
         const b=button(label,null,()=>choose(point,key),"port "+(isSource?"":"target ")+(selected>=0?" ison":""),true)
         b.groups=groups(point)
         b.ariaPressed=String(selected>=0)
-        const tile=selected>=0?(r.mode==="pairs"?String(selected+1):pic("check")):isSource?image(keyIcon(index%4)):pic("chip")
+        const tile=selected>=0?(r.mode==="pairs"?String(selected+1):pic("check")):point.side==="control"?image(keyIcon(index%4)):pic("chip")
         b.append(el("span","tile"+(isSource?"":" lamp"),tile),
             el("span","grow",el("b","clamp",point.label),el("small","clip",point.device_name+" · "+(point.device_address||point.space))),
             !r.table && el("span","socket"+(b.groups.size?" used":"")))
@@ -216,17 +223,59 @@ export async function board(ctx) {
         }
         return b
     }
+    function side(point,src,i) {
+        return point?el("div","end",port(point,src,i),tool(t("Details")+" · "+point.label,"info",()=>details(ctx,point,null,candidates))):el("span","")
+    }
     function line(_,i) {
         const a=left[i],b=right[i]
         const links=a?.objects.flatMap(o=>o.links)||[]
         const link=links[0]
         const middle=link?button(link.address+(links.length>1?" +":""),null,()=>go({kind:"groups",id:link.group_address_id}),"ga"):
             a?tool(t("Verbinden"),"plus",()=>choose(a,"sources"),"ga empty"):el("span","")
-        const side=(point,src)=>point?el("div","end",port(point,src,i),tool(t("Details")+" · "+point.label,"info",()=>details(ctx,point))):el("span","")
-        return el("div",r.table?"gridrow":"diagram",side(a,true),middle,side(b,false))
+        return el("div","diagram",side(a,true,i),middle,side(b,false,i))
     }
-    const range=Array.from({length:Math.max(left.length,right.length)})
-    area.append(windowed(range,100,line,r.table?"table":"diagramRows",()=>1,r.table?null:draw))
+    function table() {
+        // Keep actual links together even when the two filters have different orders.
+        const destinations=new Map()
+        for (const point of right) for (const id of groups(point)) {
+            if (!destinations.has(id)) destinations.set(id,[])
+            destinations.get(id).push(point)
+        }
+        const columns=(header,...values)=>{
+            const tr=el("div","gridrow")
+            tr.role="row"
+            for (const value of values) {
+                const cell=el("div","cell",value)
+                cell.role=header?"columnheader":"cell"
+                tr.append(cell)
+            }
+            return tr
+        }
+        const table=el("div","table",columns(true,t("Quelle"),t("Gruppenadresse"),t("Verknüpfte Ziele")))
+        table.role="table"
+        function entry(point,i) {
+            const ids=groups(point)
+            const links=point.objects.flatMap(o=>o.links)
+            const names=[...ids].flatMap(id=>destinations.get(id)||[]).filter(p=>p!==point).map(p=>p.device_name+" · "+p.label)
+            const address=links.length?button(links[0].address+(links.length>1?" +":""),null,()=>go({kind:"groups",id:links[0].group_address_id}),"ga"):"—"
+            return columns(false,side(point,true,i),address,el("span","clamp",names.join(", ")||"—"))
+        }
+        table.append(windowed(left,100,entry))
+        const pick=()=>pop(t("Ziele"),el("div","scroll results",windowed(right,76,point=>{
+            const b=item(point.label,point.device_name+" · "+point.space,"chip",()=>{
+                close()
+                choose(point,"targets")
+            })
+            if (r.targets.some(id=>byId.get(id)===point)) b.classList.add("sel")
+            return b
+        })))
+        area.append(button(t("Ziel auswählen"),"plus",r.sources.length?pick:null,"outline"),table)
+    }
+    if (r.table) table()
+    else {
+        const range=Array.from({length:Math.max(left.length,right.length)})
+        area.append(windowed(range,100,line,"diagramRows",()=>1,draw))
+    }
     const mode=(key,label)=>button(t(label),null,()=>{
         Object.assign(r,{mode:key,sources:[],targets:[],addresses:null})
         redraw()
@@ -237,6 +286,6 @@ export async function board(ctx) {
     const controls=el("div","banks",bank(source,"left","Quellen"),pic("arrow"),bank(target,"right","Ziele"))
     const review=button(t("Vorschau"),"check",r.sources.length&&r.targets.length?()=>preview(ctx):null,"primary")
     highlight()
-    return [head,title(t("Verbindungen"),review),hint(t("Wähle Quelle und Ziel oder ziehe sie zueinander.")),controls,tools,
+    return [head,title(t("Verbindungen"),review),hint(t(r.table?"Wähle Quelle und Ziel.":"Wähle Quelle und Ziel oder ziehe sie zueinander.")),controls,tools,
         r.mode!=="single" && hint(t("Auswahl")+" · "+r.sources.length+" → "+r.targets.length),area]
 }

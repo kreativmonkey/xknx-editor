@@ -23,6 +23,10 @@ function appearance() {
         },"outline")))
 }
 const themeButton = () => tool(t("Darstellung"),"moon",appearance)
+let pointData
+function points() {
+    return pointData??=api("points").catch(error=>{pointData=null;throw error})
+}
 let state,tree,panes=[],active=0,side=!narrow.matches,folded=new Set(),generation=0
 let filesOpen=false, writing=false, pending=false
 const styles = {
@@ -56,6 +60,7 @@ async function openProject(path,body) {
     notify(t("Wird geladen …"),true)
     try {
         await api("project/"+path,body)
+        pending=null // The following fresh state includes events received during the request.
         close()
         filesOpen=false
         panes=[]
@@ -69,7 +74,7 @@ async function start(selected) {
     const files=await api("files")
     if (id!==generation) return
     const password=input("password",t("Passwort (optional)"))
-    const copy=input("radio",""), original=input("radio","")
+    const copy=input("radio",t("Kopie zum Ausprobieren")), original=input("radio",t("Original öffnen"))
     copy.name=original.name="mode"
     copy.checked=true
     const upload=input("file",t("Hochladen"))
@@ -83,17 +88,17 @@ async function start(selected) {
     }
     const form=el("form","sheet open")
     const list=el("div","scroll files")
-    function choose(name) {
+    function choose(name,focus=false) {
         selected=name
         dispose(list)
         list.replaceChildren(windowed(files,76,f=>{
-            const b=item(f.name,new Date(f.modified).toLocaleDateString(document.documentElement.lang)+" · "+Math.ceil(f.size/1024)+" KB",f.name===selected?"check":"layers",()=>choose(f.name))
+            const b=item(f.name,new Date(f.modified).toLocaleDateString(document.documentElement.lang)+" · "+Math.ceil(f.size/1024)+" KB",f.name===selected?"check":"layers",()=>choose(f.name,true))
             b.ariaPressed=String(f.name===selected)
             if (f.name===selected) b.classList.add("sel")
             return b
         }))
         mount(list)
-        list.querySelector(".sel")?.focus({preventScroll:true})
+        if (focus) list.querySelector(".sel")?.focus({preventScroll:true})
     }
     const submit=el("button","primary",pic("right"),t("Projekt öffnen"))
     submit.disabled=!files.length || !!state.busy
@@ -107,20 +112,22 @@ async function start(selected) {
     const head=el("div","hero",el("div","herotext",el("b","crumb","XKNX Editor"),el("h1","",t("Projekte")),button(t("Neues Projekt"),"plus",create,"outline")),image(buildingArt))
     replace(el("main","pane",el("div","work",el("div","inner",
         row(el("div","grow",state.project?button(state.project,"left",()=>{filesOpen=false;reload()}):""),themeButton(),tool(t("Menü"),"menu",menu)),
-        head,state.busy && hint(state.busy),el("div","start",el("section","",title(t("Projektdateien")),list,field(t("Hochladen"),upload)),form)))))
+        head,state.busy && hint(state.busy),el("div","start",el("section","",title(t("Projektdateien")),list,
+            button(t("Hochladen"),"plus",()=>upload.click(),"outline"),upload),form)))))
+    upload.hidden=true
     choose(selected??files[0]?.name)
 }
 function remember() {
     for (const [i,node] of root.querySelectorAll(".work[data-pane]").entries()) {
         const p=panes[i]
-        if (p) p.current.scroll=node.scrollTop
+        if (p && node.querySelector(".inner")) p.current.scroll=node.scrollTop
     }
 }
 function go(p,route) {
     remember()
     close()
     if (narrow.matches) side=false
-    const moving = panes.filter(a=>a===p || !a.pin)
+    const moving = panes.filter(a=>a===p || (!a.pin && !p.pin))
     for (const a of moving) {
         const old=a.current
         a.history.push(old)
@@ -130,6 +137,10 @@ function go(p,route) {
         a.current=next
     }
     render()
+}
+function follow(route) {
+    if (panes[active].pin && panes.some(p=>!p.pin)) active=panes.findIndex(p=>!p.pin)
+    go(panes[active],route)
 }
 function back(p) {
     if (!p.history.length) return
@@ -151,14 +162,15 @@ function search() {
             results.replaceChildren(windowed(hits,76,h=>item(h.title,h.context,"find",async()=>{
                 let {kind,id}=h
                 if (kind==="point") {
-                    const point=(await api("points")).find(x=>x.id===id)
-                    return go(panes[active],{kind:"device",id:point?.device_id??parseInt(id),point:id})
+                    const point=(await points()).find(x=>x.id===id)
+                    if (!point) return notify(t("Nicht geladen"))
+                    return follow({kind:"device",id:point.device_id,point:id})
                 }
                 if (kind==="parameter") {
                     const [device,...page]=id.split(":")
-                    return go(panes[active],{kind:"parameters",id:+device,page:page.join(":")})
+                    return follow({kind:"parameters",id:+device,page:page.join(":")})
                 }
-                go(panes[active],{kind:kind==="group_address"?"groups":kind,id:+id})
+                follow({kind:kind==="group_address"?"groups":kind,id:+id})
             })))
             results.scrollTop=0
             mount(results)
@@ -172,6 +184,7 @@ document.addEventListener("keydown",e=>{
         e.preventDefault()
         search()
     }
+    if (!dialog.open && side && narrow.matches && e.key==="Escape") {side=false;redraw()}
     if (!dialog.open && e.altKey && e.key==="ArrowLeft" && panes.length && !filesOpen) {
         e.preventDefault()
         back(panes[active])
@@ -201,7 +214,7 @@ function navigation(p) {
         if (!n) return el("div","sub",label)
         const unit=n.kind==="device"
         const on=r.id===n.id && (unit?["device","parameters","links"].includes(r.kind):r.kind==="space")
-        const b=button(n.name||n.address||"—",unit?"box":depth===0?"home":depth===1?"layers":"couch",()=>go(p,{kind:n.kind,id:n.id}),"node grow",true)
+        const b=button(n.name||n.address||"—",unit?"chip":depth===0?"home":depth===1?"layers":"couch",()=>follow({kind:n.kind,id:n.id}),"node grow",true)
         b.append(el("span","clip",b.title))
         if (on) b.ariaCurrent="page"
         const fold=tool(t(folded.has(n.id)?"Aufklappen":"Zuklappen"),folded.has(n.id)?"right":"down",()=>{
@@ -218,15 +231,17 @@ function navigation(p) {
         row(el("div","sub grow",t("Gebäudestruktur")),tool(t("Schließen"),"close",toggle,"mobile")),list,
         el("div","divider"),el("div","tree",button(t("Projekt prüfen"),"audit",()=>jump("check")),button(t("Neues Projekt"),"plus",create)),
         row(undo("undo"),undo("redo"),themeButton()),hint(state.busy||"XKNX Editor · "+state.version))
+    aside.querySelector(".search").append(el("kbd","","Ctrl K"))
     const scrim=el("div","scrim")
     scrim.onclick=toggle
     return [rail,scrim,aside]
 }
 function redraw() { remember(); return render() }
-async function render() {
+async function render(background=false) {
     const id=++generation
     const focused=document.activeElement
     const focus=focused?.ariaLabel
+    const field=focused?.closest(".work") && focused.matches("input") ? focused : null
     const panels=panes.map((p,i)=>{
         const r=p.current
         const work=el("div","work",hint(t("Wird geladen …")))
@@ -248,7 +263,7 @@ async function render() {
             if (!p.pin && other) {
                 remember()
                 p.history.push(r)
-                p.current={...other.current}
+                p.current=structuredClone(other.current)
                 render()
             } else redraw()
         },p.pin?"sel":"")
@@ -267,21 +282,45 @@ async function render() {
         if (narrow.matches && i!==active) pane.hidden=true
         return pane
     })
-    replace(...navigation(panes[active]),el("main","desktop",...panels))
-    const list=root.querySelector(".tree.scroll")
-    if (list) list.scrollTop=treeScroll
-    await Promise.all(panes.map(async(p,i)=>{
+    function show() {
+        replace(...navigation(panes[active]),el("main","desktop",...panels))
+        const list=root.querySelector(".tree.scroll")
+        if (list) list.scrollTop=treeScroll
+        if (side && narrow.matches) {
+            root.querySelector(".desktop").inert=true
+            root.querySelector(".side button").focus({preventScroll:true})
+        }
+    }
+    if (!background) show()
+    const views=await Promise.all(panes.map((p,i)=>{
+        const width=root.querySelectorAll(".work")[i]?.clientWidth||innerWidth
+        const revision=state.revision
+        return view({width,points,r:p.current,tree,state,go:route=>go(p,route),
+            edit:(path,data,done)=>edit(path,{revision,...data},done),redraw,p}).catch(error=>{
+                if (!error.code) throw error
+                if (error.code==="no_project") reload()
+                return [hint(error.text),button(t("Erneut laden"),"undo",()=>reload(),"outline")]
+            })
+    }))
+    if (generation!==id) return
+    if (background) {
+        remember()
+        show()
+    }
+    panes.forEach((p,i)=>{
         const r=p.current,work=panels[i].querySelector(".work")
-        const contents=await view({width:work.clientWidth,r,tree,state,go:route=>go(p,route),edit,redraw,remember,p})
-        if (generation!==id) return
-        work.replaceChildren(el("div","inner",...contents))
+        work.replaceChildren(el("div","inner",...views[i]))
         mount(work)
         work.scrollTop=r.scroll||0
-        if (i===active && !dialog.open) {
+        if (i===active && !dialog.open && !work.closest("[inert]")) {
             const target=focus && [...panels[i].querySelectorAll("[aria-label]")].find(b=>b.ariaLabel===focus)
+            if (field && target?.matches("input") && target.type===field.type) {
+                target.value=field.value
+                if (field.type==="text") target.setSelectionRange(field.selectionStart,field.selectionEnd)
+            }
             ;(target||work).focus({preventScroll:true})
         }
-    }))
+    })
 }
 narrow.onchange=()=>{side=!narrow.matches;if (!filesOpen && panes.length) redraw()}
 async function reload(changed=false) {
@@ -289,7 +328,9 @@ async function reload(changed=false) {
     const s=await api("state")
     if (id!==generation) return
     language(s.language)
+    const closed=state?.project && !s.project
     const reset=!state || state.file!==s.file || state.project!==s.project
+    pointData=null
     state=s
     if (reset) {
         close()
@@ -297,7 +338,10 @@ async function reload(changed=false) {
         active=treeScroll=0
         folded.clear()
     }
-    if (!s.project || filesOpen) return start()
+    if (!s.project || filesOpen) {
+        if (closed) notify(t("Projekt geschlossen"))
+        return start()
+    }
     const next=await api("tree")
     if (id!==generation) return
     tree=next
@@ -311,14 +355,17 @@ async function reload(changed=false) {
         close()
         notify(t("Das Projekt wurde geändert. Bitte prüfe deine Auswahl erneut."))
     }
-    await redraw()
+    remember()
+    await render(!reset && !!root.querySelector(".desktop"))
+    if (s.busy) notify(s.busy)
 }
 async function edit(path,data,done) {
     if (writing) return
     if (state.busy) return notify(state.busy)
     writing=true
     try {
-        const result=await api(path,path==="links/apply"?data:{revision:state.revision,...data})
+        const result=await api(path,path==="links/apply"?{token:data.token}:{revision:state.revision,...data})
+        pending=null
         done?.()
         close()
         await reload()
@@ -336,10 +383,17 @@ function flush() {
         handle(event)
     }
 }
+let refreshTimer
 function handle(event) {
     if (writing) {pending=event;return}
-    if (event.kind==="message") notify(event.text)
-    else if (event.kind==="closed" || event.kind==="busy" || state?.revision!==event.revision) reload(event.kind==="changed")
+    if (event.kind==="message") return notify(event.text)
+    clearTimeout(refreshTimer)
+    refreshTimer=setTimeout(()=>{
+        if (writing) {pending=event;return}
+        const changed=state?.revision!==event.revision
+        if (!changed && event.kind==="changed" && !state?.busy && filesOpen) return
+        reload(changed && event.kind==="changed")
+    },160)
 }
 let offline=false
 function listen() {
@@ -362,6 +416,7 @@ window.addEventListener("unhandledrejection",event=>{
     const e=event.reason
     if (!e?.code && !(e instanceof TypeError)) return
     if (e.code==="stale" || e.code==="no_project") reload(true)
+    else if (e.code==="refused") {notify(e.text);if (!dialog.open && !filesOpen) redraw()}
     else notify(e.text||t("Verbindung unterbrochen"))
     if (e.code) event.preventDefault()
 })

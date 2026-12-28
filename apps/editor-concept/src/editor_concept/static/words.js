@@ -1,4 +1,7 @@
 const words = {
+    "Ziel auswählen":"Choose target",
+    "Ausgewählt, bereits verbunden":"Selected, already linked","Auch betroffen":"Also affected",
+    "Projekt geschlossen":"Project closed","Verknüpfte Ziele":"Linked targets","Quelle":"Source","Ziel":"Target",
     "Projekte":"Projects","Neues Projekt":"New project","Projekt öffnen":"Open project",
     "Kopie zum Ausprobieren":"Try a copy","Original öffnen":"Open original",
     "Änderungen werden sofort in der geöffneten Datei gespeichert.":"Changes are saved immediately in the open file.",

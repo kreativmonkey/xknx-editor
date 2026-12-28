@@ -385,3 +385,27 @@ body {margin:0}
   #knx27 .side>.row:last-of-type {display:flex}
   #knx27 .desktop .pane+.pane:not([hidden]) {display:flex}
 }
+#knx27 .radio input[type=radio] {min-height:20px;min-width:20px}
+#knx27 .boardTools .sq svg {display:block}
+#knx27 .search {justify-content:space-between}
+#knx27 .search kbd {margin-left:auto}
+#knx27 .files {margin-bottom:16px}
+#knx27 .tabs .sq.mobile {flex-shrink:0}
+#knx27 .line .option small {line-height:1.35}
+#knx27 .h88 .option small {display:-webkit-box;white-space:normal;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+#knx27 .producttools button {min-height:44px}
+#knx27 .h132 .product {height:118px}
+#knx27 .h260 .product {height:244px}
+#knx27 .files+button {margin-bottom:8px}
+#knx27 dialog h4 {margin:14px 0 2px;color:var(--dim);font-size:13px;font-weight:600}
+#knx27 dialog .grow small {display:block}
+#knx27 dialog .affected {border-radius:11px;background:var(--warm);padding:10px 14px;margin-top:12px}
+#knx27 dialog .affected h4 {color:var(--gold);margin-top:0;font-size:15px}
+#knx27 dialog .affected small {color:var(--ink)}
+#knx27 .open input,#knx27 .field select {border-color:var(--dim)}
+#knx27 .table {margin-top:20px}
+#knx27 .gridrow {grid-template-columns:42% 23% 35%;min-height:44px}
+#knx27 .cell {min-width:0;overflow-wrap:anywhere}
+#knx27 .cell:nth-child(2) {text-align:center}
+#knx27 [role=columnheader] {font-weight:600;color:var(--dim);font-size:13px}
+#knx27 .gridrow .port.ison {background:var(--mint)}

@@ -48,9 +48,11 @@ export const field = (label,control) => el("label","field",label,control)
 export const dialog = document.querySelector("dialog")
 export const close = () => dialog.close()
 export function pop(text,...body) {
+    dispose(dialog)
     dialog.replaceChildren(title(text,tool(t("Schließen"),"close",close)),...body)
     if (!dialog.open) dialog.showModal()
     dialog.scrollTop = 0
+    mount(dialog)
     dialog.querySelector("input,select,button:not(.sq)")?.focus()
 }
 const statusMessage = document.querySelector(".message")
@@ -64,6 +66,7 @@ export function notify(text,sticky=false) {
 }
 dialog.addEventListener("close",()=>{
     if (!dialog.open) {
+        dispose(dialog)
         const message = dialog.querySelector(".message")
         if (message) document.body.append(message)
         dialog.replaceChildren()
@@ -93,7 +96,7 @@ export function windowed(items, height, render, cls="", columns=()=>1, draw=null
     box.mount = () => {
         const scroller = box.closest(".scroll,.work,dialog")
         const buffer = 2
-        let first = -1, last = -1, width = -1
+        let first = -1, last = -1, width = -1, visible=""
         function update() {
             const rect = box.getBoundingClientRect()
             const view = scroller.getBoundingClientRect()
@@ -101,7 +104,10 @@ export function windowed(items, height, render, cls="", columns=()=>1, draw=null
             const total = Math.ceil(items.length/cols)
             const start = Math.max(0,Math.min(total-1,Math.floor((view.top-rect.top)/height)-buffer))
             const end = Math.min(total,Math.max(start+1,Math.ceil((view.bottom-rect.top)/height)+buffer))
-            if (first===start && last===end && width===rect.width) return
+            const low=Math.floor((view.top-rect.top)/height)
+            const high=Math.ceil((view.bottom-rect.top)/height)
+            if (first===start && last===end && width===rect.width && (!draw || visible===low+":"+high)) return
+            visible=low+":"+high
             rows.querySelector(".wires")?.remove()
             if (width!==rect.width) rows.replaceChildren()
             first=start
@@ -121,7 +127,7 @@ export function windowed(items, height, render, cls="", columns=()=>1, draw=null
                 for (let j=i*cols;j<Math.min(items.length,(i+1)*cols);j++) line.append(render(items[j],j))
                 rows.insertBefore(line,child||null)
             }
-            draw?.(rows,start,end)
+            draw?.(rows,low,high)
         }
         const observer = new ResizeObserver(update)
         observer.observe(scroller)

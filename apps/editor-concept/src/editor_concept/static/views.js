@@ -1,4 +1,4 @@
-import {el,row,hint,title,button,tool,item,input,select,field,close,pop,api,windowed,image,pic} from "./ui.js"
+import {el,row,hint,title,button,tool,item,input,select,field,pop,api,windowed,image,pic} from "./ui.js"
 import {art,buildingArt,hardware} from "./art.js"
 import {t,count} from "./words.js"
 import {board,removal,details} from "./links.js"
@@ -17,6 +17,7 @@ function rename(ctx,kind,id,current) {
 }
 export function hero(ctx,n,meta,path=[],kind="device") {
     const label=n.name||n.address||t("Ohne Namen")
+    if (kind==="space" && path.at(-1)===n.name) path=path.slice(0,-1)
     const crumb=path.slice(-2).join("  ›  ")||ctx.state.project
     return el("div","hero",el("div","herotext",el("div","crumb",crumb),
         row(el("h1","",label),tool(t("Umbenennen"),"edit",()=>rename(ctx,kind,n.id,n.name))),
@@ -25,7 +26,7 @@ export function hero(ctx,n,meta,path=[],kind="device") {
 }
 function card(ctx,d) {
     const open=kind=>()=>ctx.go({kind,id:d.id})
-    const face=button(d.name||d.address,null,open("device"),"face"+(d.side==="load"?" sand":""),true)
+    const face=button(d.name||d.address||t("Ohne Namen"),null,open("device"),"face"+(d.side==="load"?" sand":""),true)
     face.append(["load","control"].includes(d.side)?image(hardware({kind:d.side==="load"})):pic("chip"),el("span","code",d.address))
     const status=d.loaded?[d.linked_points,t("von"),d.points,t("belegt")].join(" "):t("Nicht geladen")
     const info=button(d.name||d.address||t("Ohne Namen"),null,open("device"),"description grow",true)
@@ -69,6 +70,7 @@ function parameter(ctx,x) {
             if (x.minimum!=null) control.min=x.minimum
             if (x.maximum!=null) control.max=x.maximum
             control.step="any"
+            if (x.kind==="text" && x.maximum!=null) control.maxLength=x.maximum
             control.onchange=()=>{
                 if (control.reportValidity()) update(check?(control.checked?"1":"0"):control.value)
             }
@@ -101,11 +103,24 @@ async function device(ctx) {
         button(t("Verbinden"),"wire",action("links"),"primary")),hint([card.manufacturer,card.product,card.order_number].filter(Boolean).join(" · ")),hint(d.description),
         title(card.side==="control"?t("Was dieser Taster erreicht"):t("Verbindungen"))]
     const points=r.point?[...d.points].sort((a,b)=>Number(b.id===r.point)-Number(a.id===r.point)):d.points
+    const participants=new Map()
+    async function describeLinks(b,links) {
+        const text=await Promise.all(links.map(async link=>{
+            const id=link.group_address_id
+            if (!participants.has(id)) participants.set(id,api(groupPath+"/"+id))
+            const group=await participants.get(id)
+            const loads=group.participants.filter(x=>!x.sends && x.device_id!==card.id)
+            return link.address+" · "+(loads.map(x=>x.device+" · "+x.label).join(", ")||link.name)
+        }))
+        b.querySelector("small").textContent=text.join(" / ")
+        b.title=b.ariaLabel=b.querySelector("b").textContent+" · "+text.join(" / ")
+    }
     contents.push(windowed(points,88,point=>{
         const links=point.objects.flatMap(o=>o.links)
         const link=links[0]
         const b=item(point.label,links.map(l=>[l.address,l.name].join(" ")).join(" · ")||t("Frei"),"box",
             link?()=>go({kind:"groups",id:link.group_address_id}):()=>go({kind:"links",id:r.id,point:point.id}))
+        if (link && card.side==="control") describeLinks(b,links)
         return row(b,tool(t("Details"),"info",()=>details(ctx,point)))
     }))
     return contents
@@ -127,7 +142,7 @@ export async function view(ctx) {
     switch(ctx.r.kind) {
         case "space": return space(ctx)
         case "groups": return groups(ctx)
-        case "links": return board(ctx)
+        case "links": return board(ctx,hero)
         case "check": {
             const findings=await api("check")
             return [title(t("Projekt prüfen")),windowed(findings,88,x=>item(x.text,t(x.severity),"audit",()=>{
