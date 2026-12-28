@@ -315,6 +315,32 @@ class ComObjectsMixin(Declared):
 
         return self._svc.row(self._pid, ComObjectRow, co_db_id)
 
+    def link_refusal(
+        self, com_object_id: int, group_address_id: int, *, is_sending: bool = False
+    ) -> str | None:
+        """Check a proposed link to an existing address without editing the project.
+
+        Only the single link is considered. Apply checks again after earlier links.
+        """
+        if self._pid is None:
+            return None
+        with self._svc.address_for_link(
+            self._pid, group_address_id, com_object_id
+        ) as ga:
+            if ga is None:
+                return None
+            return self._link_security_refusal(com_object_id, ga, is_sending)
+
+    def _link_security_refusal(
+        self, com_object_id: int, ga: "LinkAddress", is_sending: bool
+    ) -> str | None:
+        if self._link_would_unsecure(com_object_id, ga):
+            return S.GA_SECURE_REQUIRED
+        full = self._security_tables_overflow(
+            com_object_id, ga, is_sending=is_sending
+        )
+        return S.GA_SECURE_TABLES_FULL.format(device=full) if full is not None else None
+
     def link_com_object_to_ga(
         self,
         com_object_id: int,
@@ -340,14 +366,9 @@ class ComObjectsMixin(Declared):
         ) as ga:
             if ga is None:
                 return None
-            if self._link_would_unsecure(com_object_id, ga):
-                refuse(S.GA_SECURE_REQUIRED)
-                return None
-            full = self._security_tables_overflow(
-                com_object_id, ga, is_sending=is_sending
-            )
-            if full is not None:
-                refuse(S.GA_SECURE_TABLES_FULL.format(device=full))
+            reason = self._link_security_refusal(com_object_id, ga, is_sending)
+            if reason is not None:
+                refuse(reason)
                 return None
             derive = self._dpt_to_derive_on_link(com_object_id, ga)
             step = functools.partial(
