@@ -39,7 +39,15 @@ type Severity = Literal["info", "warning", "error"]
 # What a point is for. "unknown": the product data does not tell; the page then shows the
 # manufacturer's texts only and never guesses.
 type Side = Literal["control", "load", "both", "unknown"]
-type Role = Literal["command", "status", "other", "unknown"]
+# "value": reports a measurement, a time or a text. "lock": lock, enable, forced operation or alarm
+# input. "service": reset, reference run and the like. "other": known, but none of these.
+type Role = Literal["command", "status", "value", "lock", "service", "other", "unknown"]
+# "fits": same datapoint type and matching roles. "possible": same main type and size, with a reason.
+# "check": role or datapoint type unclear. "no": different size or direction, cannot be linked.
+type Fit = Literal["fits", "possible", "check", "no"]
+# "unit": a device without channels (air conditioning, ventilation) as one thing with functions.
+# "central": acts on several channels; listed after them and never preselected.
+type PointKind = Literal["channel", "unit", "central", "other"]
 
 
 class State(TypedDict):
@@ -62,6 +70,7 @@ class ProjectFile(TypedDict):
     size: int
     modified: str  # ISO 8601
     open: bool
+    trial: bool  # Made as a trial copy, also after a restart; opened again without a new copy.
 
 
 class OpenRequest(TypedDict):
@@ -122,12 +131,22 @@ class ObjectView(TypedDict):
     function: str
     dpt: str | None  # "1.001"
     dpt_name: str | None
+    dpt_from_text: (
+        bool  # Only the manufacturer's text names it, the product data does not.
+    )
     size: str
     flags: str  # "CRWTU", missing ones as "-".
     role: Role
     can_send: bool
     can_receive: bool
     links: list[Link]
+
+
+class Function(TypedDict):
+    """What belongs together inside a point: a command with its status, or a single object."""
+
+    label: str
+    objects: list[int]  # Object ids, the command first, then its status.
 
 
 class Point(TypedDict):
@@ -139,12 +158,15 @@ class Point(TypedDict):
     device_address: str | None
     space: str
     label: str
+    kind: PointKind
     side: Side
     reason: str  # Why it is grouped and named like this, for the details.
     objects: list[ObjectView]
-    main_object_id: (
-        int | None
-    )  # The one a simple link takes; None when that is not clear.
+    functions: list[Function]  # Every object once, the most important function first.
+    # The object a simple link takes from or to this point; None when that is not clear. A lock,
+    # status or unknown object is never taken without asking.
+    main_source_id: int | None
+    main_target_id: int | None
 
 
 class DeviceView(TypedDict):
@@ -231,8 +253,8 @@ class Hit(TypedDict):
 
 class Candidate(TypedDict):
     object_id: int
-    fits: bool
-    reason: str  # Why not, or what stays unclear.
+    fit: Fit
+    reason: str  # Why it does not simply fit, ready to show.
 
 
 class LinkTarget(TypedDict):
