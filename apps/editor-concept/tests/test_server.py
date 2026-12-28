@@ -1,0 +1,381 @@
+"""Browser boundary, real services and launcher."""
+
+import os
+import socket
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+import httpx
+import pytest
+from editor_concept.server import Server
+from editor_gui import host
+from starlette.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
+
+from xknxeditor.app.integrations.home_assistant.host_link import HostLink
+from xknxeditor.app.runtime import RuntimeHooks, build_runtime
+from xknxeditor.prod import MasterData
+
+GET = "state files tree spaces/1 devices/1 devices/1/parameters points group-addresses group-addresses/1 search check"
+POST = "files project/open project/new devices/1/parameters links/candidates links/preview links/preview-removal links/apply rename undo redo interface/classic"
+ROOT = Path(__file__).resolve().parents[3]
+
+
+@pytest.fixture
+def server(tmp_path):
+    wake = threading.Event()
+    stop = threading.Event()
+    ready = threading.Event()
+    servers = []
+
+    def loop():
+        runtime = build_runtime(
+            tmp_path / "catalog.xknxcatalog",
+            RuntimeHooks(wake=wake.set),
+            master=MasterData(None),
+        )
+        try:
+            instance = Server(
+                runtime,
+                tmp_path / "files",
+                HostLink(wake.set),
+                password="test",
+                proxy_ips=frozenset({"testclient"}),
+            )
+            servers.append(instance)
+            ready.set()
+            while not stop.is_set():
+                wake.clear()
+                runtime.tick()
+                instance.observe()
+                wake.wait(0.05)
+        finally:
+            runtime.close()
+
+    thread = threading.Thread(target=loop, daemon=True)
+    thread.start()
+    try:
+        assert ready.wait(15)
+        yield servers[0]
+    finally:
+        stop.set()
+        wake.set()
+        thread.join(10)
+        assert not thread.is_alive()
+
+
+def login(client):
+    response = client.post("login", data={"password": "test"}, follow_redirects=False)
+    assert response.status_code == 303
+    assert response.headers["location"] == "./"
+    assert response.cookies["xknx_web_session"]
+    assert "HttpOnly" in response.headers["set-cookie"]
+
+
+@pytest.fixture
+def client(server):
+    with TestClient(server.app(), base_url="http://localhost") as client:
+        login(client)
+        yield client
+
+
+def test_access(server):
+    with TestClient(server.app(), base_url="http://localhost") as client:
+        assert client.get("/").status_code == 200
+        assert client.get("/", headers={"host": "foreign"}).status_code == 403
+        for method, paths in (("GET", GET), ("POST", POST)):
+            for path in paths.split():
+                assert client.request(method, "api/" + path).status_code == 403
+        for path in ("/api/events", "/host"):
+            with (
+                pytest.raises(WebSocketDisconnect),
+                client.websocket_connect("ws://localhost" + path),
+            ):
+                pytest.fail("connection accepted")
+        login(client)
+        for path in POST.split():
+            assert (
+                client.post(
+                    "api/" + path, json={}, headers={"origin": "http://foreign"}
+                ).status_code
+                == 403
+            )
+            assert client.post("api/" + path, data={"name": "a"}).status_code == 415
+        assert client.get("api/state", headers={"host": "foreign"}).status_code == 403
+        with (
+            pytest.raises(WebSocketDisconnect),
+            client.websocket_connect(
+                "ws://localhost/api/events", headers={"origin": "http://foreign"}
+            ),
+        ):
+            pytest.fail("connection accepted")
+    with TestClient(
+        server.app(), base_url="http://localhost", client=("other", 1234)
+    ) as client:
+        assert (
+            client.get("/", headers={"x-forwarded-for": "testclient"}).status_code
+            == 403
+        )
+
+
+def test_panel(server, monkeypatch):
+    monkeypatch.setattr(host, "_current", host.HostOptions(home_assistant=True))
+    with TestClient(
+        server.app(), base_url="http://localhost/panel/", root_path="/panel"
+    ) as client:
+        login(client)
+        page = client.get("./")
+        assert page.status_code == 200
+        assert "default-src 'self'" in page.headers["content-security-policy"]
+        assert page.headers["cache-control"] == "no-store"
+        assert page.headers["x-frame-options"] == "SAMEORIGIN"
+        assert 'src="/' not in page.text
+        assert client.get("app.js").status_code == 200
+        assert client.get("api/state").status_code == 200
+        forwarded = {
+            "x-forwarded-host": "ha.local:8123",
+            "origin": "https://ha.local:8123",
+            "x-forwarded-proto": "https",
+        }
+        assert client.post("api/interface/classic", headers=forwarded, json={}).json()[
+            "text"
+        ]
+        with client.websocket_connect(
+            "ws://localhost/panel/api/events", headers=forwarded
+        ):
+            pass
+        with client.websocket_connect("ws://localhost/panel/host") as ws:
+            assert ws.receive_json()["type"] == "hello"
+        with (
+            pytest.raises(WebSocketDisconnect),
+            client.websocket_connect("ws://localhost/panel/host", headers=forwarded),
+        ):
+            pytest.fail("browser reached host link")
+
+
+def test_files(client, server, tmp_path):
+    original = client.post("api/project/new", json={"name": "Home"})
+    assert original.status_code == 200, original.text
+    assert original.json()["project"] == "Home"
+    with client.websocket_connect("ws://localhost/api/events") as ws:
+        project = server.runtime.project
+        server.runtime.executor.run(lambda: project.set_project_name("Changed"))
+        assert ws.receive_json() == {
+            "kind": "changed",
+            "revision": client.get("api/state").json()["revision"],
+        }
+    for expected in ("Home (Trial).xknx", "Home (Trial) (2).xknx"):
+        response = client.post(
+            "api/project/open", json={"name": "Home.xknx", "copy": True}
+        )
+        assert response.status_code == 200, response.text
+        assert response.json()["is_copy"] and response.json()["project"] == "Changed"
+        assert (tmp_path / "files" / expected).is_file()
+    assert len(client.get("api/files").json()) == 3
+    server.runtime.executor.run(lambda: project.set_project_password("secret"))
+    assert not client.post(
+        "api/project/open", json={"name": "Home.xknx", "copy": False}
+    ).json()["is_copy"]
+    data = {"name": expected, "copy": False}
+    assert client.post("api/project/open", json=data).status_code == 422
+    assert (
+        client.post("api/project/open", json={**data, "password": "secret"}).status_code
+        == 200
+    )
+
+
+def test_traversal_and_upload(client, tmp_path, monkeypatch):
+    outside = tmp_path / "outside.xknx"
+    outside.write_bytes(b"untouched")
+    (tmp_path / "files" / "link.xknx").symlink_to(outside)
+    for name in (
+        "../outside.xknx",
+        "/outside.xknx",
+        "..\\outside.xknx",
+        ".hidden.xknx",
+        "x.txt",
+    ):
+        assert client.post("api/files", files={"file": (name, b"x")}).status_code == 422
+        assert (
+            client.post(
+                "api/project/open", json={"name": name, "copy": False}
+            ).status_code
+            == 422
+        )
+    assert (
+        client.post(
+            "api/project/open", json={"name": "link.xknx", "copy": False}
+        ).status_code
+        == 404
+    )
+    assert client.get("api/files").json() == []
+    assert outside.read_bytes() == b"untouched"
+    assert client.get("/%2e%2e/contract.py").status_code == 404
+    monkeypatch.setattr("editor_concept.server.MAX_UPLOAD", 10)
+    assert (
+        client.post("api/files", files={"file": ("a.xknx", b"x" * 11)}).status_code
+        == 413
+    )
+    assert (
+        client.post("api/files", files={"file": ("a.xknx", b"x" * 10)}).json()["size"]
+        == 10
+    )
+
+
+def test_import(client):
+    archive = (
+        ROOT / "packages/proj/tests/fixtures/xknx_test_project_no_password.knxproj"
+    )
+    uploaded = client.post(
+        "api/files", files={"file": ("House.knxproj", archive.read_bytes())}
+    )
+    assert uploaded.json()["name"] == "House.knxproj"
+    result = client.post(
+        "api/project/open", json={"name": "House.knxproj", "copy": True}
+    )
+    assert result.status_code == 200, result.text
+    assert result.json()["project"] and result.json()["is_copy"]
+
+
+def free_port():
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+def test_launch(tmp_path, client):
+    assert client.post("api/project/new", json={"name": "Launch"}).status_code == 200
+    assert client.post("api/project/new", json={"name": "Other"}).status_code == 200
+    port, mcp = free_port(), free_port()
+    args = [
+        sys.executable,
+        "-m",
+        "editor_gui.main",
+        "--interface=concept",
+        f"--web=127.0.0.1:{port}",
+        "--web-proxy-ip=127.0.0.1",
+        f"--web-files={tmp_path}",
+        "--web-no-browser",
+        "--web-no-tray",
+        "--home-assistant",
+        "--new-instance",
+        f"--mcp=127.0.0.1:{mcp}",
+        "--mcp-url=http://ha.local/mcp",
+        "--language=de",
+        str(tmp_path / "files" / "Launch.xknx"),
+    ]
+    env = {**os.environ, "XKNX_WEB_PASSWORD": "test", "XKNX_MCP_AUTH_TOKEN": "session"}
+    process = subprocess.Popen(args, cwd=tmp_path, env=env)
+    try:
+        with httpx.Client(
+            base_url=f"http://127.0.0.1:{port}/", trust_env=False
+        ) as client:
+            for _ in range(300):
+                assert process.poll() is None
+                try:
+                    if client.get("/").status_code == 200:
+                        break
+                except httpx.ConnectError:
+                    pass
+                time.sleep(0.1)
+            login(client)
+            assert client.get("api/state").json()["home_assistant"]
+            assert client.get("api/state").json()["project"] == "Launch"
+            for _ in range(300):
+                try:
+                    response = client.post(f"http://127.0.0.1:{mcp}/mcp", json={})
+                    assert response.status_code == 401
+                    break
+                except httpx.ConnectError:
+                    time.sleep(0.1)
+            else:
+                pytest.fail("MCP did not start")
+        process.terminate()
+        assert process.wait(timeout=15) == 0
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait()
+
+
+def test_busy_during_switch(client, server, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+
+    entered = threading.Event()
+    release = threading.Event()
+
+    def hold(request, progress):
+        progress(3, 10)
+        entered.set()
+        assert release.wait(5)
+
+    monkeypatch.setattr(server.files, "open", hold)
+    with ThreadPoolExecutor(1) as pool:
+        opening = pool.submit(
+            client.post, "api/project/open", json={"name": "Test.knxproj", "copy": True}
+        )
+        try:
+            assert entered.wait(5)
+            assert "3/10" in client.get("api/state").json()["busy"]
+            result = client.post("api/project/new", json={"name": "other"})
+            assert result.status_code == 423
+            assert result.json()["error"]["code"] == "busy"
+        finally:
+            release.set()
+        assert opening.result().status_code == 200
+
+
+def test_product_load_without_revision_change(client, server, monkeypatch):
+    revision = client.get("api/state").json()["revision"]
+    ready = threading.Event()
+
+    def poll():
+        if ready.is_set():
+            ready.clear()
+            return True
+        return False
+
+    monkeypatch.setattr(server.model, "poll", poll)
+    with client.websocket_connect("ws://localhost/api/events") as ws:
+        ready.set()
+        assert ws.receive_json() == {"kind": "changed", "revision": revision}
+
+
+def test_timeout(client, server, monkeypatch):
+    def timeout(*args, **kwargs):
+        raise TimeoutError
+
+    monkeypatch.setattr(server.runtime.executor, "run", timeout)
+    response = client.get("api/state")
+    assert response.status_code == 423
+    assert response.json()["error"]["code"] == "busy"
+
+
+def test_edits_and_revisions(client):
+    assert client.get("api/tree").json()["error"]["code"] == "no_project"
+    client.post("api/project/new", json={"name": "Test"}).raise_for_status()
+    tree = client.get("api/tree").json()
+    building = tree["spaces"][0]
+    edit = {
+        "revision": tree["revision"],
+        "kind": "space",
+        "id": building["id"],
+        "name": "Updated",
+    }
+    assert client.post("api/rename", json={**edit, "revision": True}).status_code == 422
+    changed = client.post("api/rename", json=edit)
+    assert changed.status_code == 200, changed.text
+    assert client.get(f"api/spaces/{building['id']}").json()["name"] == "Updated"
+    assert client.post("api/rename", json=edit).json()["error"]["code"] == "stale"
+    undone = client.post("api/undo", json={"revision": changed.json()["revision"]})
+    assert undone.status_code == 200
+    assert client.get("api/tree").json()["spaces"][0]["name"] == building["name"]
+    assert (
+        client.post(
+            "api/redo", json={"revision": undone.json()["revision"]}
+        ).status_code
+        == 200
+    )
