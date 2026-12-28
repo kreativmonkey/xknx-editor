@@ -370,6 +370,12 @@ msgstr "Tekintse meg a gyártó és a termék adatait."
 msgid "Workspace"
 msgstr "Munkaterület"
 
+msgid "XKNX Dark"
+msgstr "XKNX Sötét"
+
+msgid "XKNX Light"
+msgstr "XKNX Világos"
+
 msgid "You can undo the deletion in History."
 msgstr "A törlés visszavonható az előzményekben."
 

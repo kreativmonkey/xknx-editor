@@ -371,6 +371,12 @@ msgstr "Oglejte si podatke o proizvajalcu in izdelku."
 msgid "Workspace"
 msgstr "Delovni prostor"
 
+msgid "XKNX Dark"
+msgstr "XKNX temna"
+
+msgid "XKNX Light"
+msgstr "XKNX svetla"
+
 msgid "You can undo the deletion in History."
 msgstr "Izbris lahko razveljaviš v zgodovini."
 

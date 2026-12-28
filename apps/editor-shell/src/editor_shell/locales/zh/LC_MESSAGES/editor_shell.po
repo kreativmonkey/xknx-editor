@@ -368,6 +368,12 @@ msgstr "查看制造商和产品信息。"
 msgid "Workspace"
 msgstr "工作区"
 
+msgid "XKNX Dark"
+msgstr "XKNX 深色"
+
+msgid "XKNX Light"
+msgstr "XKNX 浅色"
+
 msgid "You can undo the deletion in History."
 msgstr "你可以在历史记录中撤销删除。"
 

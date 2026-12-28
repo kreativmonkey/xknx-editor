@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from contextvars import ContextVar
+from dataclasses import replace
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -16,9 +19,12 @@ from editor_gui.plugins.keyring.strings import S as KeyringS
 from editor_gui.plugins.project.strings import S as Project
 from editor_gui.shortcuts import SHORTCUT
 from editor_gui.strings import get_locale
+from editor_gui.theme import apply_start_style
+from editor_gui.widgets.combo import begin_combo, end_combo
 from imgui_bundle import hello_imgui, imgui
 from xknx.telegram.apci import GroupValueRead
 
+from editor_shell import theme
 from editor_shell.host import (
     DirectAction,
     FocusRequest,
@@ -35,6 +41,7 @@ from editor_shell.views_ga.group_value import GroupValueReads
 from editor_shell.views_ga.link_drop import LinkDrop
 from editor_shell.widgets import tokens
 from editor_shell.widgets.literal import literal_text_button
+from editor_shell.widgets.search_highlight import mark_matches
 from editor_shell.widgets.tokens import touch_height
 from xknxeditor.app.device import device_label
 from xknxeditor.app.dpt_formats import shown_master_names
@@ -44,17 +51,26 @@ from xknxeditor.app.plugins.monitor.service import MonitorKind
 from xknxeditor.app.plugins.project.messages import S as Messages
 from xknxeditor.app.plugins.project.program_queue import OperationState, QueueItem
 from xknxeditor.app.plugins.project.service import ProjectService
+from xknxeditor.app.settings import load_settings, save_settings
 from xknxeditor.app.settings_model import Setting
+from xknxeditor.app.word_search import search_words
 
 if TYPE_CHECKING:
+    from editor_gui.app.palette import _PaletteRow  # pyright: ignore[reportPrivateUsage]
     from editor_mcp.context import McpContext
     from fastmcp import FastMCP
+
+
+# The inherited row renderer is static. Read the current query after the input
+# field has consumed this frame's keystrokes.
+_palette_query = ContextVar[Callable[[], str]]("palette_query", default=lambda: "")
 
 
 class ShellApp(KnxGuiApp):
     docked_panels = False
 
     def __init__(self, catalog_path: Path) -> None:
+        self._shell_theme = ""
         super().__init__(catalog_path)
         self._project_plugin._program_queue_panel.draw_device = self._operation_device  # pyright: ignore[reportPrivateUsage]
         self._focus_requests: list[FocusRequest] = []
@@ -103,11 +119,85 @@ class ShellApp(KnxGuiApp):
         register(mcp, ctx, self.shell, self.group_reads)
 
     def _general_settings(self) -> list[Setting]:
-        return [*super()._general_settings(), expansion_setting()]
+        settings = super()._general_settings()
+        for index, setting in enumerate(settings):
+            if setting.key == "theme":
+                settings[index] = replace(
+                    setting, get=lambda: self._shell_theme, choices=theme.choices
+                )
+        return [*settings, expansion_setting()]
+
+    def _set_theme(self, name: object) -> None:
+        value = str(name)
+        if value in theme.THEMES:
+            theme.apply_xknx(theme.THEMES[value])
+        else:
+            super()._set_theme(value)
+        self._shell_theme = value
+        data = load_settings("app")
+        data["shell_theme"] = value
+        save_settings("app", data)
+
+    def _render_theme_setting(self) -> None:
+        choices = theme.choices()
+        imgui.set_next_item_width(-1)
+        if begin_combo("##theme", dict(choices).get(self._shell_theme, "")):
+            for name, label in choices:
+                if imgui.selectable(label, name == self._shell_theme)[0]:
+                    self._set_theme(name)
+            end_combo()
+        if self._shell_theme not in theme.THEMES and imgui.button(
+            S.SETTING_THEME_CUSTOMIZE
+        ):
+            imgui.close_current_popup()
+            self._theme_window.open = True
+
+    def _start_style(self) -> None:
+        apply_start_style()
+        if self._shell_theme in theme.THEMES:
+            theme.apply_xknx(theme.THEMES[self._shell_theme])
+
+    def _render_command_palette(self) -> None:
+        token = _palette_query.set(lambda: self._palette_query)
+        try:
+            super()._render_command_palette()
+        finally:
+            _palette_query.reset(token)
+
+    @staticmethod
+    def _render_palette_row(
+        row: _PaletteRow, index: int, current: bool, keyed: bool
+    ) -> bool:
+        start = imgui.get_cursor_screen_pos()
+        width = imgui.get_content_region_avail().x
+        clicked = KnxGuiApp._render_palette_row(row, index, current, keyed)
+        words = search_words(_palette_query.get()())
+        if words:
+            mark_matches(row.label, words, start)
+            if row.where:
+                mark_matches(
+                    row.where,
+                    words,
+                    imgui.ImVec2(
+                        start.x + width - imgui.calc_text_size(row.where).x, start.y
+                    ),
+                )
+            for line, text in enumerate(row.below, 1):
+                mark_matches(
+                    text,
+                    words,
+                    imgui.ImVec2(
+                        start.x,
+                        start.y + line * imgui.get_text_line_height_with_spacing(),
+                    ),
+                )
+        return clicked
 
     def configure_layout(
         self, runner_params: hello_imgui.RunnerParams, ini_path: Path
     ) -> None:
+        self._shell_theme = theme.configure(runner_params)
+        runner_params.callbacks.setup_imgui_style = self._start_style
         runner_params.imgui_window_params.show_menu_bar = False
         window = hello_imgui.DockableWindow()
         window.label = "###shell"

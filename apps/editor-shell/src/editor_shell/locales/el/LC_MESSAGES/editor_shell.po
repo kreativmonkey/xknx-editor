@@ -374,6 +374,12 @@ msgstr "Δείτε πληροφορίες κατασκευαστή και προ
 msgid "Workspace"
 msgstr "Χώρος εργασίας"
 
+msgid "XKNX Dark"
+msgstr "XKNX Σκοτεινό"
+
+msgid "XKNX Light"
+msgstr "XKNX Φωτεινό"
+
 msgid "You can undo the deletion in History."
 msgstr "Μπορείτε να αναιρέσετε τη διαγραφή στο ιστορικό."
 

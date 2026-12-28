@@ -372,6 +372,12 @@ msgstr "Informationen zu Hersteller und Produkt ansehen."
 msgid "Workspace"
 msgstr "Arbeitsbereich"
 
+msgid "XKNX Dark"
+msgstr "XKNX Dunkel"
+
+msgid "XKNX Light"
+msgstr "XKNX Hell"
+
 msgid "You can undo the deletion in History."
 msgstr "Du kannst das Löschen in der Historie rückgängig machen."
 

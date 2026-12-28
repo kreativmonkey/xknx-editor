@@ -372,6 +372,12 @@ msgstr "Katso valmistajan ja tuotteen tiedot."
 msgid "Workspace"
 msgstr "Työtila"
 
+msgid "XKNX Dark"
+msgstr "XKNX Tumma"
+
+msgid "XKNX Light"
+msgstr "XKNX Vaalea"
+
 msgid "You can undo the deletion in History."
 msgstr "Voit kumota poiston historiassa."
 

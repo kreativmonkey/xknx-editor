@@ -372,6 +372,12 @@ msgstr "Üretici ve ürün bilgilerini görüntüleyin."
 msgid "Workspace"
 msgstr "Çalışma alanı"
 
+msgid "XKNX Dark"
+msgstr "XKNX Koyu"
+
+msgid "XKNX Light"
+msgstr "XKNX Açık"
+
 msgid "You can undo the deletion in History."
 msgstr "Silmeyi geçmişten geri alabilirsiniz."
 

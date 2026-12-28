@@ -372,6 +372,12 @@ msgstr "Shikoni informacionin për prodhuesin dhe produktin."
 msgid "Workspace"
 msgstr "Hapësira e punës"
 
+msgid "XKNX Dark"
+msgstr "XKNX e errët"
+
+msgid "XKNX Light"
+msgstr "XKNX e çelët"
+
 msgid "You can undo the deletion in History."
 msgstr "Mund ta zhbësh fshirjen në historik."
 

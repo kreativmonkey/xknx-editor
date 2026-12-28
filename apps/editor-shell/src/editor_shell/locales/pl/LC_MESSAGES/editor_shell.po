@@ -373,6 +373,12 @@ msgstr "Wyświetl informacje o producencie i produkcie."
 msgid "Workspace"
 msgstr "Obszar roboczy"
 
+msgid "XKNX Dark"
+msgstr "XKNX ciemny"
+
+msgid "XKNX Light"
+msgstr "XKNX jasny"
+
 msgid "You can undo the deletion in History."
 msgstr "Usunięcie można cofnąć w historii."
 

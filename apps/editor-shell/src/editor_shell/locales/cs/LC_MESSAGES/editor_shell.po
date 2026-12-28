@@ -371,6 +371,12 @@ msgstr "Zobrazte informace o výrobci a produktu."
 msgid "Workspace"
 msgstr "Pracovní prostor"
 
+msgid "XKNX Dark"
+msgstr "XKNX tmavý"
+
+msgid "XKNX Light"
+msgstr "XKNX světlý"
+
 msgid "You can undo the deletion in History."
 msgstr "Odstranění můžete vrátit v historii."
 

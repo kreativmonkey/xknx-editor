@@ -374,6 +374,12 @@ msgstr "Bekijk informatie over de fabrikant en het product."
 msgid "Workspace"
 msgstr "Werkruimte"
 
+msgid "XKNX Dark"
+msgstr "XKNX Donker"
+
+msgid "XKNX Light"
+msgstr "XKNX Licht"
+
 msgid "You can undo the deletion in History."
 msgstr "Je kunt de verwijdering ongedaan maken in de geschiedenis."
 

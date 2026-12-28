@@ -368,6 +368,12 @@ msgstr "メーカーと製品の情報を確認します。"
 msgid "Workspace"
 msgstr "ワークスペース"
 
+msgid "XKNX Dark"
+msgstr "XKNX ダーク"
+
+msgid "XKNX Light"
+msgstr "XKNX ライト"
+
 msgid "You can undo the deletion in History."
 msgstr "履歴から削除を元に戻せます。"
 

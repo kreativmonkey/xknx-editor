@@ -370,6 +370,12 @@ msgstr "Skoðaðu upplýsingar um framleiðanda og vöru."
 msgid "Workspace"
 msgstr "Vinnusvæði"
 
+msgid "XKNX Dark"
+msgstr "XKNX dökkt"
+
+msgid "XKNX Light"
+msgstr "XKNX ljóst"
+
 msgid "You can undo the deletion in History."
 msgstr "Þú getur afturkallað eyðinguna í ferlinum."
 

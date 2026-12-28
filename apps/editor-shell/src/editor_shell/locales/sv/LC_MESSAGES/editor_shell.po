@@ -372,6 +372,12 @@ msgstr "Visa tillverkar- och produktinformation."
 msgid "Workspace"
 msgstr "Arbetsyta"
 
+msgid "XKNX Dark"
+msgstr "XKNX Mörk"
+
+msgid "XKNX Light"
+msgstr "XKNX Ljus"
+
 msgid "You can undo the deletion in History."
 msgstr "Du kan ångra borttagningen i historiken."
 

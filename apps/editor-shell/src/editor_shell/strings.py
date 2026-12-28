@@ -12,6 +12,14 @@ _ = create_translator("editor_shell", Path(__file__).parent / "locales")
 
 class ShellStrings(_CombinedStrings, WidgetStrings):
     @property
+    def THEME_XKNX_LIGHT(self) -> str:
+        return _("XKNX Light")
+
+    @property
+    def THEME_XKNX_DARK(self) -> str:
+        return _("XKNX Dark")
+
+    @property
     def STATUS_PILL_CONNECTED(self) -> str:
         return _("Connected")
 

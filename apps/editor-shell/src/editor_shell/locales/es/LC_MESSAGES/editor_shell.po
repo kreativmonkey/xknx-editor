@@ -375,6 +375,12 @@ msgstr "Consulta la información del fabricante y del producto."
 msgid "Workspace"
 msgstr "Área de trabajo"
 
+msgid "XKNX Dark"
+msgstr "XKNX Oscuro"
+
+msgid "XKNX Light"
+msgstr "XKNX Claro"
+
 msgid "You can undo the deletion in History."
 msgstr "Puedes deshacer la eliminación en el historial."
 

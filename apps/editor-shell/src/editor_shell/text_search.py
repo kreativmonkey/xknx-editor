@@ -1,40 +1,17 @@
-"""Text matching and ranking shared by the editor's search fields."""
+"""Fuzzy matching of group addresses, names and data point types."""
 
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
-from typing import Literal
 from unicodedata import combining, normalize
-
-type SearchMode = Literal["fuzzy", "substring"]
-type LegacyMatch = Callable[[str, Sequence[str]], bool]
 
 _SEPARATORS = "_- ./:"
 _ADDRESS_SEPARATOR = re.compile(r"[./:_-]")
 _ADDRESS = re.compile(r"\d+\.\*|\d+(?:[./:_-]\d+)*")
 _ADDRESS_QUERY = re.compile(r"\d+(?:[./:_-]\d+)*[./:_-]?")
 _LATER_STARTS = 8
-
-
-def search_mode() -> SearchMode:
-    """The default search mode for the running interface."""
-    return "fuzzy"
-
-
-def lower_substring(query: str, texts: Sequence[str]) -> bool:
-    """Classic filter: the entire query is a lowercase substring of one field."""
-    needle = query.lower()
-    return any(needle in text.lower() for text in texts)
-
-
-def word_substrings(query: str, texts: Sequence[str]) -> bool:
-    """Classic palette and Settings search: each casefolded word can hit any field."""
-    words = query.casefold().split()
-    fields = [" ".join(text.casefold().split()) for text in texts]
-    return all(any(word in field for field in fields) for word in words)
 
 
 @lru_cache(maxsize=8192)
@@ -79,17 +56,8 @@ def prepare(text: str) -> SearchText:
 class Query:
     """One user query, compiled once and matched against any number of rows or fields."""
 
-    def __init__(
-        self,
-        text: str,
-        *,
-        legacy: LegacyMatch = lower_substring,
-        mode: SearchMode | None = None,
-    ) -> None:
-        self.mode: SearchMode = search_mode() if mode is None else mode
-        self.text = text
-        self._legacy = legacy
-        self._pattern = prepare(text).compact if self.mode == "fuzzy" else ""
+    def __init__(self, text: str) -> None:
+        self._pattern = prepare(text).compact
         raw = "".join(fold(text).split()) if self._pattern else ""
         address: list[str] = (
             _ADDRESS_SEPARATOR.split(raw) if _ADDRESS_QUERY.fullmatch(raw) else []
@@ -98,19 +66,9 @@ class Query:
         self._number = address[0] if len(address) == 1 else ""
         self._matches: dict[str, bool] = {}
         self._spans: dict[str, tuple[tuple[int, int], ...]] = {}
-        words = text.split()
-        self._words = (
-            tuple(
-                Query(word, mode=self.mode) for word in words if prepare(word).compact
-            )
-            if self.mode == "fuzzy" and legacy is word_substrings and len(words) > 1
-            else ()
-        )
 
     def __bool__(self) -> bool:
-        if self.mode == "fuzzy":
-            return bool(self._pattern)
-        return bool(self.text.split() if self._legacy is word_substrings else self.text)
+        return bool(self._pattern)
 
     def match(self, text: str) -> bool:
         """Whether the text matches."""
@@ -120,44 +78,11 @@ class Query:
 
     def score(self, text: str | SearchText) -> float | None:
         """Match quality, with higher scores first and None for a miss."""
-        if self.mode == "fuzzy" and not self._words:
-            return self._fuzzy_score(text)
-        return self.score_fields(text.source if isinstance(text, SearchText) else text)
-
-    def score_fields(self, *texts: str) -> float | None:
-        """Best matching field, with a word-by-word fallback for word-based searches."""
-        if self.mode == "substring":
-            return 0.0 if self._legacy(self.text, texts) else None
-        score = max(
-            (score for text in texts if (score := self._fuzzy_score(text)) is not None),
-            default=None,
-        )
-        if score is not None or not self._words or self._components:
-            return score
-        scores = [word.score_fields(*texts) for word in self._words]
-        if any(score is None for score in scores):
-            return None
-        # A continuous match wins over words in separate fields.
-        return -1.0 / (1.0 + sum(score for score in scores if score is not None))
-
-    def ranked[T](
-        self, items: Iterable[T], fields: Callable[[T], tuple[str, ...]]
-    ) -> list[T]:
-        """Filter a list, preserving its original order for equal scores or no query."""
-        if not self:
-            return list(items)
-        hits = [
-            (score, item)
-            for item in items
-            if (score := self.score_fields(*fields(item))) is not None
-        ]
-        if self.mode == "fuzzy":
-            hits.sort(key=lambda hit: hit[0], reverse=True)
-        return [item for _, item in hits]
+        return self._fuzzy_score(text)
 
     def spans(self, text: str) -> list[tuple[int, int]]:
         """Matched character ranges in the source text, for fuzzy highlighting."""
-        if self.mode != "fuzzy" or not self._pattern:
+        if not self._pattern:
             return []
         if text not in self._spans:
             self._spans[text] = tuple(self._find_spans(text))
@@ -166,9 +91,7 @@ class Query:
     def _find_spans(self, text: str) -> list[tuple[int, int]]:
         indices: list[int] = []
         if self._fuzzy_score(text, indices) is None:
-            if self._components:
-                return []
-            return sorted({span for word in self._words for span in word.spans(text)})
+            return []
         offsets: list[tuple[int, int]] = []
         for index, char in enumerate(text):
             end = index + 1
@@ -283,18 +206,3 @@ class Query:
             offset = len(prepare(text[: best[1]]).compact)
             indices.extend(range(offset, offset + len(self._pattern)))
         return best[0]
-
-
-class SearchCache[T]:
-    """Keep the latest result for one field and its source snapshot."""
-
-    def __init__(self) -> None:
-        self._entry: tuple[tuple[SearchMode, str, object], T] | None = None
-
-    def get(self, query: Query, source: object, build: Callable[[], T]) -> T:
-        key: tuple[SearchMode, str, object] = (query.mode, query.text, source)
-        if self._entry is not None and self._entry[0] == key:
-            return self._entry[1]
-        result = build()
-        self._entry = (key, result)
-        return result

@@ -373,6 +373,12 @@ msgstr "Просматривайте сведения о производите�
 msgid "Workspace"
 msgstr "Рабочая область"
 
+msgid "XKNX Dark"
+msgstr "XKNX Тёмная"
+
+msgid "XKNX Light"
+msgstr "XKNX Светлая"
+
 msgid "You can undo the deletion in History."
 msgstr "Удаление можно отменить в истории."
 

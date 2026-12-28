@@ -373,6 +373,12 @@ msgstr "Vezi informațiile despre producător și produs."
 msgid "Workspace"
 msgstr "Spațiu de lucru"
 
+msgid "XKNX Dark"
+msgstr "XKNX întunecat"
+
+msgid "XKNX Light"
+msgstr "XKNX luminos"
+
 msgid "You can undo the deletion in History."
 msgstr "Poți anula ștergerea din istoric."
 

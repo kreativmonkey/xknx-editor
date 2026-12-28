@@ -20,7 +20,6 @@ from editor_gui.strings import S as APP
 from editor_gui.widgets.dpt_value import dpt_label
 from editor_gui.widgets.filter_box import filter_box
 from editor_gui.widgets.tree import begin_tree_area
-from editor_shell.text_search import search_mode
 from editor_shell.views_ga.detail import GroupAddressDetail, link_target
 from editor_shell.views_ga.dialogs import TreeDialogs
 from editor_shell.views_ga.expansion import saved_expansion
@@ -263,7 +262,7 @@ class GroupAddressTree:
             imgui.end_popup()
 
     def _list(self, shell: ViewHost) -> None:
-        visible = self.rows.visible(self.filter, mode=search_mode())
+        visible = self.rows.visible(self.filter)
         if self._rename is not None and all(row.key != self._rename for row in visible):
             self._cancel_rename()
         footer = imgui.get_text_line_height_with_spacing() + space(1)

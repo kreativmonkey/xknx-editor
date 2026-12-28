@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Literal
 
 from editor_gui.widgets.dpt_value import dpt_label
-from editor_shell.text_search import Query, SearchMode, SearchText, fold, prepare
+from editor_shell.text_search import Query, SearchText, prepare
 
 from xknxeditor.proj.core.addressing import GroupAddressStyle
 
@@ -43,16 +43,6 @@ def creation_kinds(style: GroupAddressStyle) -> tuple[CreateKind, ...]:
     if style is GroupAddressStyle.TWO_LEVEL:
         return ("main", "address")
     return ("main", "middle", "address")
-
-
-def _mcp_score(pattern: str) -> Callable[[str | SearchText], float | None]:
-    """The MCP query keeps the original GA subsequence rule and its tree ordering."""
-
-    def score(field: str | SearchText) -> float | None:
-        haystack = iter(fold(field) if isinstance(field, str) else field.folded)
-        return 0.0 if all(char in haystack for char in pattern) else None
-
-    return score
 
 
 @dataclass
@@ -146,7 +136,7 @@ class TreeRows:
         self.stamp: tuple[int, int] | None = None
         self.closed: set[RowKey] = set()
         self._visible: list[Row] = []
-        self._filter: tuple[SearchMode | None, str] | None = None
+        self._filter: str | None = None
         self._dpt_names = dpt_names
         self._names: dict[str, str] = {}
         self._labels: dict[str, str] | None = None
@@ -209,23 +199,11 @@ class TreeRows:
                 self.closed.remove(row.key)
                 self._filter = None
 
-    def visible(self, filter_text: str, *, mode: SearchMode | None = None) -> list[Row]:
-        """Filter the tree, using the original MCP query rules when no UI mode is supplied."""
-        needle = filter_text.strip()
-        key = (mode, needle)
-        query = Query(needle, mode=mode) if mode is not None else None
-        if query is None:
-            pattern = "".join(fold(needle).split())
-            numeric = all(char.isdigit() or char in "/.-" for char in pattern)
-            digits = (
-                "".join(char for char in pattern if char.isdigit()) if numeric else ""
-            )
-            score_field = _mcp_score(pattern)
-            score_address = _mcp_score(digits) if digits else score_field
-            filtering = bool(pattern)
-        else:
-            score_field = score_address = query.score
-            filtering = bool(query)
+    def visible(self, filter_text: str) -> list[Row]:
+        """Keep tree order while exposing the ancestors of matching rows."""
+        key = filter_text.strip()
+        query = Query(key)
+        filtering = bool(query)
         if filtering:
             names = self._dpt_names()
             if self._labels is None or self._names != names:
@@ -246,20 +224,20 @@ class TreeRows:
         metadata_scores = {
             token: (text, score)
             for token, text in (self._labels or {}).items()
-            if filtering and (score := score_field(text)) is not None
+            if filtering and (score := query.score(text)) is not None
         }
 
         def append(row: Row, include: bool) -> None:
             nonlocal best, best_score
             matches_row = include
             if filtering:
-                address_score = score_address(row.address_search)
+                address_score = query.score(row.address_search)
                 if address_score is not None:
                     matches_row = True
                     if address_score > best_score:
                         best = (row.key, "address", row.address)
                         best_score = address_score
-                name_score = score_field(row.name_search)
+                name_score = query.score(row.name_search)
                 if name_score is not None:
                     matches_row = True
                     if name_score > best_score:
@@ -283,7 +261,7 @@ class TreeRows:
 
         for row in self.roots:
             append(row, not filtering)
-        if best is not None and query is not None:
+        if best is not None:
             row_key, field, text = best
             self.best_match = TreeMatch(row_key, field, text, query)
         self._visible = visible
