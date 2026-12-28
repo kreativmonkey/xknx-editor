@@ -151,9 +151,13 @@ class McpServerPlugin:
         config: McpSettings,
         *,
         settings: SettingsModel | None = None,
+        allow_open_world: bool = True,
         browser_files: Callable[[], BrowserFiles | None] = lambda: None,
     ) -> McpServerPlugin:
-        """Share the runtime's services and stop the server before they close."""
+        """Share the runtime services and stop the server before they close.
+
+        Offline interfaces omit tools marked as reaching the bus or network.
+        """
         server = cls(
             runtime.api,
             runtime.executor.run,
@@ -167,6 +171,7 @@ class McpServerPlugin:
             home_assistant=find_integration(runtime.integrations, HomeAssistantService),
             tool_discovery=lambda: config.discovery,
         )
+        server._context_args["allow_open_world"] = allow_open_world
         runtime.stop_clients = server.stop
         return server
 

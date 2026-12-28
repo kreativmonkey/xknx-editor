@@ -3010,3 +3010,15 @@ def test_mcp_project_tools_load_no_widgets() -> None:
         assert "imgui_bundle" not in sys.modules
     """
     subprocess.run([sys.executable, "-c", dedent(code)], check=True)
+
+
+async def test_offline_tools(tmp_path: Path) -> None:
+    ctx = _build_ctx(tmp_path)
+    ctx.allow_open_world = False
+    async with Client(build_server(ctx)) as client:
+        tools = await client.list_tools()
+        names = {tool.name for tool in tools}
+        assert "project_new" in names
+        assert "connection_scan" not in names
+        assert "connection_connect" not in names
+        assert "connection_program_device" not in names

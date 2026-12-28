@@ -206,6 +206,7 @@ class McpContext:
     browser_files: Callable[[], BrowserFiles | None] = lambda: None
     # Held by the product import that runs (see editor_mcp.product_import).
     product_import_lock: threading.Lock = field(default_factory=threading.Lock)
+    allow_open_world: bool = True
 
     @property
     def connection(self) -> ConnectionController:
@@ -482,6 +483,8 @@ def make_tool(mcp: FastMCP, ctx: McpContext) -> ToolDecorator:
         annotations = tool_annotations(kind, open_world=open_world)
 
         def decorator(fn: Callable[..., T]) -> Callable[..., T]:
+            if open_world and not ctx.allow_open_world:
+                return fn
             signature = inspect.signature(fn)
             checked = kind != "read" and fn.__name__ not in _ANY_CHARACTER_TOOLS
             assert _revision_parameter.name not in signature.parameters, (
