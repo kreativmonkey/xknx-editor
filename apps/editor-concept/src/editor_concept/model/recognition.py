@@ -1,0 +1,199 @@
+"""Classify fixed manufacturer strings only. Rendered labels are for display."""
+
+import re
+from dataclasses import replace
+
+from editor_concept import contract as c
+from xknxeditor.app.device import ComObject, Device
+
+
+def fixed(template: str, rendered: str) -> str:
+    # Preserve structural arguments (channel numbers), never TextParameterRef values.
+    while match := re.search(r"{{([^{}]+)}}", template):
+        prefix = template[: match.start()]
+        arg = match[1]
+        if arg.split(":")[0].isdigit():
+            return prefix + re.sub(r"{{.*?}}", "", template[match.end() :])
+        number = re.match(re.escape(prefix) + r"(\d+(?:/\d+)?|[A-Za-z]\b)", rendered)
+        template = prefix + (number[1] if number else "") + template[match.end() :]
+    return template
+
+
+def manufacturer(o: ComObject, device: Device | None = None) -> ComObject:
+    if device and device.app:
+        idx = device.app.tree_builder().idx
+        ref = idx.com_object_refs.get(re.sub(r"_M-\d+_MI-\d+", "", o.id))
+        if ref:
+            base = idx.com_objects.get(ref.ref_id)
+            name = (
+                ref.text
+                or (base.text if base else None)
+                or ref.name
+                or (base.name if base else None)
+                or ""
+            )
+            text = ref.function_text or (base.function_text if base else None) or ""
+            return replace(
+                o,
+                name=fixed(name, "" if o.text_override else o.name),
+                function_text=fixed(
+                    text, "" if o.function_text_override else o.function_text
+                ),
+                text_override=None,
+                function_text_override=None,
+            )
+        return replace(o, name="", function_text="")
+    return replace(
+        o,
+        name="" if o.text_override else o.name,
+        function_text="" if o.function_text_override else o.function_text,
+    )
+
+
+STATUS = r"\b(?:status|feedback|state|rückmeldung|rueckmeldung|schaltzustand|schaltstatus|rückmeldewert|verfahrstatus|sperrstatus)\b"
+INPUT = r"^status_\s*in\d+\b"
+COMMAND = {
+    "1.001": r"(?:(?:zentral|central) )?(?:switch(?:ing)?|schalten|schaltbefehl)(?: (?:on/off|ein/aus))?",
+    "1.008": r"(?:(?:shutter|blind|jalousie|rollladen) )?(?:up/down|auf/ab|hoch/runter|fahren)",
+    "3.007": r"(?:(?:relative|relativ) )?(?:dimming|dimmen)(?: (?:relativ|[-\u2013] default))?",
+    "5.001": r"absolute (?:position(?: of slats)?|lamellenposition)|helligkeitswert|brightness value",
+}
+REPORT = {7, 8, 9, 10, 11, 12, 13, 14, 16, 19, 27, 29}
+ACTION = r"taster|taste\b|button|\bkey\b|ausgang|output|logik|logic|schalten|switch|toggle|szene|scene|sollwert|setpoint|zwang|forced|\bwert senden|wertgeber|value transmitter|\bin\d+\b|threshold|limit|grenzwert|schwell"
+
+
+def received(o: ComObject) -> bool:
+    text = o.function_text.casefold().strip()
+    return o.flags.write and (
+        o.name.casefold().startswith("control_")
+        or text == "control"
+        or text.endswith((" - vorgabe", " - setting"))
+    )
+
+
+def role(obj: ComObject) -> c.Role:
+    o = manufacturer(obj) if obj.text_override or obj.function_text_override else obj
+    f = o.flags
+    w, t = f.write, f.transmit
+    if not f.communication or not (w or t) or not o.dpt.has_subtype:
+        return "unknown"
+    name = o.name.strip().casefold()
+    text = re.sub(r"\s*/\s*", "/", " ".join(o.function_text.casefold().split()))
+    both = f"{name} {text}"
+    d = o.dpt.code
+    if w and (
+        re.search(r"\b(?:zurücksetzen|rücksetzen|reset)\b", both)
+        or text
+        in {
+            "referenzfahrt starten",
+            "fahrzeitmessung starten",
+            "start reference run",
+            "start travel time measurement",
+        }
+    ):
+        return (
+            "unknown"
+            if re.search("setpoint|sollwert|disabl|sperr|status", both)
+            else "service"
+        )
+    if (
+        w
+        and d == "1.005"
+        and re.fullmatch(r"(?:wind|regen|frost|brand|rain|fire)[ -]?alarm", text)
+    ):
+        return "lock"
+    if w and not t and d == "2.001" and re.search("zwang|forced|forcible", text):
+        return "unknown" if re.search("logic|logik", both) else "lock"
+    if (
+        w
+        and d in {"1.001", "1.003"}
+        and not re.search(STATUS, text)
+        and (
+            re.search(r"(?:sperren|freigeben)$|^(?:block|lock|enable)", text)
+            or re.match(r"control_\s*(?:lock|block|enable|disable)", name)
+            or (
+                not t
+                and d == "1.003"
+                and re.search("sperr|lock|block|freigeb|enable|disable", text)
+            )
+        )
+    ):
+        return "lock"
+    if text == ("sensor input" if w else "sensor") and (w or t):
+        return "value"
+    if w and d in {"17.001", "18.001"} and text in {"szene", "scene"}:
+        return "other"
+    if t and not w and re.match(INPUT, name):
+        return "command"
+    if not w and (
+        name.startswith("status_") or text == "status" or text.endswith(" - status")
+    ):
+        return "status"
+    if received(o):
+        return "command"
+    if (
+        w
+        and t
+        and (
+            d in {"10.001", "11.001", "19.001"}
+            or (d == "1.002" and re.search("day|night|tag|nacht", text))
+        )
+    ):
+        return "other"
+    direction = bool(
+        re.fullmatch(r"(?:.*[:,] )?(?:input|output|eingang|ausgang)(?: \d+)?", text)
+    )
+    if direction:
+        text = re.sub(r" \d+$", "", name.rsplit(": ", 1)[-1])
+    if not text:
+        return "unknown"
+    if re.search(STATUS, text):
+        if (
+            d in {"1.001", "1.011", "1.008", "1.003", "5.001"}
+            and (not (w and t) or re.search(r"\bstatus\b", text))
+            and not re.search(
+                r"\b(command|befehl|request|abfrage|setting|vorgabe)\b", text
+            )
+        ):
+            return "status"
+        return "unknown"
+    if not w and f.read and o.dpt.major in REPORT and not re.search(ACTION, both):
+        return "value"
+    if (
+        (direction and w)
+        or re.search(r"\b(?:status|alarm|fault|fehler|störung|stoerung)\b", name)
+        or (w and t and re.search("led|status|anzeige|display", name))
+    ):
+        return "unknown"
+    if (
+        w
+        and d in {"1.001", "1.007", "1.009", "1.017"}
+        and re.fullmatch(r"(?:(?:lamellenverstellung|slats? adjustment)/)?stopp?", text)
+    ):
+        return "command"
+    if w and d == "1.001" and re.fullmatch("treppenlicht|staircase(?: light)?", text):
+        return "command"
+    if not w and (
+        (
+            d == "1.001"
+            and re.fullmatch(
+                r"(?:umschalten|toggle|(?:motion|presence) detection|bewegungserkennung|präsenzerkennung)(?: \(bit\))?",
+                text,
+            )
+        )
+        or (
+            d == "5.001"
+            and text
+            in {
+                "dimmen absolut",
+                "dimming absolute",
+                "absolute dimming",
+                "prozentwert",
+                "percentage value",
+            }
+        )
+    ):
+        return "command"
+    if d in COMMAND and re.fullmatch(COMMAND[d], text):
+        return "command"
+    return "unknown"

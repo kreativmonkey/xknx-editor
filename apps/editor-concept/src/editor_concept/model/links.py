@@ -1,5 +1,6 @@
 """Plan changes against immutable read views. Only Plan.apply writes to services."""
 
+import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 
@@ -28,21 +29,63 @@ def require(v: Views, id: int) -> c.ObjectView:
     return v.objects[id][1]
 
 
-def conflict(a: c.ObjectView, b: c.ObjectView) -> str:
+def switching_status(a: c.ObjectView, b: c.ObjectView) -> bool:
+    return (
+        a["role"] == b["role"] == "status"
+        and {a["dpt"], b["dpt"]} == {"1.001", "1.011"}
+        and bool(
+            re.fullmatch(
+                r"status|schaltstatus|(?:schalten|switching|switch) - status|rückmeldung schalten|switch(?:ing)? (?:status|feedback)|feedback switching",
+                a["function"].strip(),
+                re.I,
+            )
+        )
+    )
+
+
+def conflict(a: c.ObjectView, b: c.ObjectView) -> tuple[c.Fit, str]:
     if a["id"] == b["id"] or not a["can_send"] or not b["can_receive"]:
-        return tr("Check transmit and write flags.", "Sende- und Schreibflag prüfen.")
+        return "no", tr(
+            "Check transmit and write flags.", "Sende- und Schreibflag prüfen."
+        )
     if a["size"] and b["size"] and a["size"] != b["size"]:
-        return tr("Different object sizes.", "Unterschiedliche Objektgrößen.")
-    if a["dpt"] and b["dpt"] and a["dpt"] != b["dpt"]:
-        return tr("Different datapoint types.", "Unterschiedliche Datenpunkttypen.")
+        return "no", tr("Different object sizes.", "Unterschiedliche Objektgrößen.")
+    x, y = a["dpt"], b["dpt"]
     if (
-        not a["dpt"]
-        or not b["dpt"]
-        or a["role"] not in ("command", "status")
+        not x
+        or not y
+        or "." not in x
+        or "." not in y
+        or a["dpt_from_text"]
+        or b["dpt_from_text"]
+        or "unknown" in (a["role"], b["role"])
         or a["role"] != b["role"]
     ):
-        return tr("Check the function manually.", "Funktion manuell prüfen.")
-    return ""
+        return "check", tr(
+            "Check the function and DPT manually.", "Funktion und DPT manuell prüfen."
+        )
+    if switching_status(a, b):
+        return "fits", tr(
+            "Switching status (1.001 / 1.011)", "Schaltstatus (1.001 / 1.011)"
+        )
+    if x == y:
+        if x == "5.001" and bool(
+            re.search("position|slat|lamelle", a["function"], re.I)
+        ) != bool(re.search("position|slat|lamelle", b["function"], re.I)):
+            return "check", tr(
+                "Check dimming versus position.", "Dimmen oder Position prüfen."
+            )
+        return "fits", ""
+    main = x.partition(".")[0]
+    if main == y.partition(".")[0] and a["size"] == b["size"] and a["size"]:
+        if main in {"7", "9", "12", "13", "14"}:
+            return "possible", tr(
+                "Different DPT. Check the units.", "Abweichender DPT. Einheiten prüfen."
+            )
+        return "possible", tr("Different subtypes.", "Unterschiedliche Untertypen.")
+    return "check", tr(
+        "Different datapoint types.", "Unterschiedliche Datenpunkttypen."
+    )
 
 
 def candidates(v: Views, sources: list[int]) -> list[c.Candidate]:
@@ -56,8 +99,14 @@ def candidates(v: Views, sources: list[int]) -> list[c.Candidate]:
     for id, (_, obj) in v.objects.items():
         if id in sources:
             continue
-        reason = next((why for src in objects if (why := conflict(src, obj))), "")
-        result.append(c.Candidate(object_id=id, fits=not reason, reason=reason))
+        fit, reason = max(
+            (conflict(src, obj) for src in objects),
+            key=lambda pair: (
+                ("fits", "possible", "check", "no").index(pair[0]),
+                bool(pair[1]),
+            ),
+        )
+        result.append(c.Candidate(object_id=id, fit=fit, reason=reason))
     v.last_candidates = key, len(v.objects), result
     return result
 

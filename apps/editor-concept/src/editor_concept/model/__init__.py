@@ -65,7 +65,7 @@ class Model:
             or self._views.service_revision != self.p.revision
             or self._locale != get_locale()
         ):
-            self._views = Views(self.p, self.revision)
+            self._views = Views(self.p, self.revision, self.runtime.connection.master)
             self._locale = get_locale()
         return self._views
 

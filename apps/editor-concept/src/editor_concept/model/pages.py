@@ -60,12 +60,15 @@ class Pages:
     first_page: dict[str, str] = field(default_factory=dict[str, str])
     names: dict[str, str] = field(default_factory=dict[str, str])
 
+    fields: set[str] = field(default_factory=set[str])
+
     def visit(
         self,
         nodes: Sequence[ui.UiNode],
         parent: str = "",
         channel: str = "",
         children: list[c.Page] | None = None,
+        table: ui.UiParameterBlock | None = None,
     ) -> None:
         if children is None:
             children = self.roots
@@ -79,8 +82,9 @@ class Pages:
                 if isinstance(node, ui.UiParameterBlock) and node.hidden:
                     continue
                 inline = node.independent if isinstance(node, ui.UiTab) else node.inline
+                block = node if isinstance(node, ui.UiParameterBlock) else None
                 if inline:
-                    self.visit(node.children, parent, channel, children)
+                    self.visit(node.children, parent, channel, children, block)
                     continue
                 key = node.id or f"page-{len(self.labels)}"
                 while key in self.labels:
@@ -94,6 +98,7 @@ class Pages:
                     key,
                     key if isinstance(node, ui.UiTab) else channel,
                     page["children"],
+                    block,
                 )
                 if self.rows[key] or page["children"]:
                     if not self.rows[key]:
@@ -111,19 +116,31 @@ class Pages:
                 if node.access is Access.NONE:
                     continue
                 row = parameter(node)
-                if (
-                    row["changed"]
-                    and row["kind"] == "text"
-                    and node.value.strip()
-                    and re.fullmatch(
-                        r"(?:(?:channel|kanal|wippe|rocker|taste|button)[ -]?)?(?:name|bezeichnung|beschriftung|label|description|beschreibung)\s*:?",
-                        node.label.strip(),
-                        re.I,
-                    )
+                if row["kind"] == "text" and re.fullmatch(
+                    r"(?:(?:channel|kanal|wippe|rocker|taste|button)[ -]?)?(?:name|bezeichnung|beschriftung|label|description|beschreibung)\s*:?",
+                    node.label.strip(),
+                    re.I,
                 ):
-                    self.names[key] = node.value.strip()
-                    if channel:
-                        self.names.setdefault(channel, node.value.strip())
+                    for scope in {key, channel} - {""}:
+                        if scope in self.fields:
+                            self.names.pop(scope, None)
+                        elif row["changed"] and node.value.strip():
+                            self.names[scope] = node.value.strip()
+                        self.fields.add(scope)
+                if not node.label.strip() or node.label.startswith("_"):
+                    titles: list[str] = []
+                    if table and node.cell:
+                        for index, labels in zip(
+                            node.cell.split(","),
+                            (table.row_labels, table.column_headers),
+                            strict=False,
+                        ):
+                            if index.isdecimal() and 0 < int(index) <= len(labels):
+                                titles.append(labels[int(index) - 1].strip())
+                    row["label"] = " · ".join(filter(None, titles))
+                    if not row["label"]:
+                        row["editable"] = False
+                        row["label"] = tr("Unnamed parameter", "Parameter ohne Namen")
             else:
                 if not node.text:
                     continue

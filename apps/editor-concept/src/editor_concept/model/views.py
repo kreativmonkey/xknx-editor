@@ -7,6 +7,7 @@ from editor_concept import contract as c
 from xknxeditor.app.device import Device
 from xknxeditor.app.dpt import dpt_from_token
 from xknxeditor.app.plugins.project.service import ProjectService
+from xknxeditor.prod import MasterData
 from xknxeditor.proj.core.service import (
     DeviceInfo,
     GroupRangeInfo,
@@ -16,7 +17,7 @@ from xknxeditor.proj.core.service import (
 
 from .common import missing, tr
 from .pages import Pages
-from .points import code, group, role, side
+from .points import code, group, hint_sizes, side
 from .search import Index
 
 
@@ -115,8 +116,11 @@ class Addresses:
 
 
 class Views:
-    def __init__(self, p: ProjectService, revision: int) -> None:
+    def __init__(
+        self, p: ProjectService, revision: int, master: MasterData | None = None
+    ) -> None:
         self.p = p
+        self.sizes = hint_sizes(master)
         self.revision = revision
         self.service_revision = p.revision
         self.cards: dict[int, c.DeviceCard] = {}
@@ -179,7 +183,9 @@ class Views:
             pages.visit(d.get_ui())
             if id not in self.points:
                 path = self.building.locations.get(id, [])
-                points = group(d, pages, path[-1] if path else "", self.addresses.links)
+                points = group(
+                    d, pages, path[-1] if path else "", self.addresses.links, self.sizes
+                )
                 self.points[id] = points
                 self.objects.update(
                     (o["id"], (pt, o)) for pt in points for o in pt["objects"]
@@ -259,7 +265,7 @@ class Views:
             device=node["name"] if node else str(device),
             space=path[-1] if path else "",
             label=f"#{co.number} {co.name} {co.function_text}" if co else f"#{id}",
-            role=role(co) if co else "unknown",
+            role="unknown",
             sends=sends,
         )
 
