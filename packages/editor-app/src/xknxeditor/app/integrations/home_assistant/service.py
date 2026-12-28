@@ -279,6 +279,7 @@ class HomeAssistantService(Integration):
         wake: Callable[[], None] = lambda: None,
         clock: Callable[[], float] = time.monotonic,
         persist: bool = True,
+        automatic: bool = True,
     ) -> None:
         self._project = project
         self._link = link
@@ -289,6 +290,7 @@ class HomeAssistantService(Integration):
         self._wanted: int | None = None
         self._clock = clock
         self._persist = persist
+        self._automatic = automatic
         self._log: Logger | None = None
         settings = load_settings(_SETTINGS) if persist else {}
         self._auto_update = bool(settings.get("auto_update", True))
@@ -394,9 +396,11 @@ class HomeAssistantService(Integration):
     @property
     def auto_update(self) -> bool:
         """Whether a linked project is sent again after each change."""
-        return self._auto_update
+        return self._automatic and self._auto_update
 
     def set_auto_update(self, enabled: bool) -> None:
+        if not self._automatic:
+            return
         self._auto_update = enabled
         if self._persist:
             save_settings(_SETTINGS, {"auto_update": enabled})
@@ -1326,7 +1330,8 @@ class HomeAssistantService(Integration):
                         kind=str(message.get("type"))[:40],
                         error=type(exc).__name__,
                     )
-        self._ask_for_suggestions()
+        if self._automatic:
+            self._ask_for_suggestions()
         key = self._key()
         if key != self._seen:
             self._seen = key
@@ -1343,7 +1348,7 @@ class HomeAssistantService(Integration):
         if self._wanted is not None and self._building is None:
             self._send()
         if (
-            self._auto_update
+            self.auto_update
             and self.state is LinkState.PENDING
             and self._clock() - self._changed_at >= DEBOUNCE_SECONDS
         ):

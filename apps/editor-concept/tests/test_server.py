@@ -246,8 +246,9 @@ def free_port():
         return sock.getsockname()[1]
 
 
-def test_launch(tmp_path, client):
+def test_launch(tmp_path, client, server):
     assert client.post("api/project/new", json={"name": "Launch"}).status_code == 200
+    guid = server.runtime.executor.run(server.runtime.project.ensure_guid)
     assert client.post("api/project/new", json={"name": "Other"}).status_code == 200
     port, mcp = free_port(), free_port()
     args = [
@@ -257,7 +258,7 @@ def test_launch(tmp_path, client):
         "--interface=concept",
         f"--web=127.0.0.1:{port}",
         "--web-proxy-ip=127.0.0.1",
-        f"--web-files={tmp_path}",
+        f"--web-files={tmp_path}/files",
         "--web-no-browser",
         "--web-no-tray",
         "--home-assistant",
@@ -293,6 +294,7 @@ def test_launch(tmp_path, client):
                     time.sleep(0.1)
             else:
                 pytest.fail("MCP did not start")
+            check_host_link(client, port, guid, tmp_path / "files")
         process.terminate()
         assert process.wait(timeout=15) == 0
     finally:
@@ -379,3 +381,116 @@ def test_edits_and_revisions(client):
         ).status_code
         == 200
     )
+
+
+def check_host_link(client, port, guid, files):
+    import json
+
+    from websockets.sync.client import connect
+
+    from xknxeditor.app.integrations.home_assistant.service import (
+        CREATED_BY,
+        DEBOUNCE_SECONDS,
+    )
+
+    headers = {"Cookie": "xknx_web_session=" + client.cookies["xknx_web_session"]}
+    with connect(
+        f"ws://127.0.0.1:{port}/host", additional_headers=headers, proxy=None
+    ) as peer:
+        hello = json.loads(peer.recv(timeout=5))
+        assert hello["type"] == "hello"
+        peer.send(
+            json.dumps(
+                {
+                    "type": "hello",
+                    "protocol": hello["protocol"],
+                    "home_assistant": "test",
+                }
+            )
+        )
+        peer.send(
+            json.dumps(
+                {
+                    "type": "knx",
+                    "loaded": True,
+                    "project": {
+                        "guid": guid,
+                        "created_by": CREATED_BY,
+                        "last_modified": "",
+                    },
+                    "function_suggestions": True,
+                }
+            )
+        )
+
+        def quiet():
+            with pytest.raises(TimeoutError):
+                peer.recv(timeout=DEBOUNCE_SECONDS + 0.8)
+
+        quiet()
+        trial = (
+            client.post("api/project/open", json={"name": "Launch.xknx", "copy": True})
+            .raise_for_status()
+            .json()
+        )
+        tree = client.get("api/tree").json()
+        client.post(
+            "api/rename",
+            json={
+                "kind": "space",
+                "id": tree["spaces"][0]["id"],
+                "revision": trial["revision"],
+                "name": "Trial building",
+            },
+        ).raise_for_status()
+        quiet()
+        for name in ("Other.xknx", trial["file"], "Launch.xknx"):
+            client.post(
+                "api/project/open", json={"name": name, "copy": False}
+            ).raise_for_status()
+            if name == trial["file"]:
+                assert (
+                    client.get("api/tree").json()["spaces"][0]["name"]
+                    == "Trial building"
+                )
+                quiet()
+        quiet()
+        assert client.get("api/tree").json()["spaces"][0]["name"] != "Trial building"
+        assert project_guid(files / trial["file"]) != guid
+        assert project_guid(files / "Launch.xknx") == guid
+
+
+def project_guid(path):
+    import sqlite3
+    from contextlib import closing
+
+    with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
+        return db.execute("SELECT guid FROM projects").fetchone()[0]
+
+
+def test_protected_trial(client, server, tmp_path):
+    client.post("api/project/new", json={"name": "Private"}).raise_for_status()
+    project = server.runtime.project
+    run = server.runtime.executor.run
+    original = run(project.ensure_guid)
+    run(lambda: project.set_project_password("secret"))
+    client.post("api/project/new", json={"name": "Other"}).raise_for_status()
+    request = {"name": "Private.xknx", "copy": True}
+    assert client.post("api/project/open", json=request).status_code == 422
+    trial = (
+        client.post("api/project/open", json={**request, "password": "secret"})
+        .raise_for_status()
+        .json()
+    )
+    trial_guid = run(project.ensure_guid)
+    assert trial_guid and trial_guid != original
+    client.post(
+        "api/project/open", json={"name": "Other.xknx", "copy": False}
+    ).raise_for_status()
+    reopen = {"name": trial["file"], "copy": False}
+    assert client.post("api/project/open", json=reopen).status_code == 422
+    client.post(
+        "api/project/open", json={**reopen, "password": "secret"}
+    ).raise_for_status()
+    assert run(project.ensure_guid) == trial_guid
+    assert project_guid(tmp_path / "files" / "Private.xknx") == original

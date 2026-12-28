@@ -99,7 +99,7 @@ def start(arguments: Start) -> None:
         wake = threading.Event()
         link = HostLink(wake.set)
         integrations = (
-            (partial(build_home_assistant, host_link=lambda: link),)
+            (partial(build_home_assistant, host_link=lambda: link, automatic=False),)
             if host.home_assistant()
             else ()
         )

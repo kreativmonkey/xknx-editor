@@ -1033,6 +1033,7 @@ class ProjectFileMixin(Declared):
         *,
         password: str | None = None,
         project_password: str | None = None,
+        independent: bool = False,
         cancel: threading.Event | None = None,
         committing: Callable[[], None] | None = None,
         report: ImportReport | None = None,
@@ -1101,6 +1102,10 @@ class ProjectFileMixin(Declared):
                     )
                     check_cancelled(cancel)
                     parsed = products()
+                if independent:
+                    from xknxeditor.proj.core.service import give_copy_new_guid
+
+                    give_copy_new_guid(tmp)
                 check_cancelled(cancel)
                 self._log.debug(
                     "knxproj parsed",

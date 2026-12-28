@@ -25,9 +25,12 @@ def build_home_assistant(
     monitor: MonitorService,
     *,
     host_link: Callable[[], HostLink | None] = lambda: None,
+    automatic: bool = True,
 ) -> HomeAssistantService:
     """Share Home Assistant's connection and telegrams with the Group Monitor."""
-    service = HomeAssistantService(api.project, host_link, wake=api.project.wake_ui)
+    service = HomeAssistantService(
+        api.project, host_link, wake=api.project.wake_ui, automatic=automatic
+    )
     api.project.subscribe("closing", service.cancel_build)
     service.set_logger(Logger(api.log, "home_assistant"))
 

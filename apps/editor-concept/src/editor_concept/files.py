@@ -7,10 +7,11 @@ from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
-from tempfile import NamedTemporaryFile
+from tempfile import NamedTemporaryFile, TemporaryDirectory
 from typing import BinaryIO
 
 from editor_gui.web.files import FileFolder, safe_name
+from sqlalchemy.exc import SQLAlchemyError
 from xknxproject.exceptions import InvalidPasswordException
 
 from editor_concept.contract import OpenRequest, ProjectFile
@@ -20,6 +21,7 @@ from xknxeditor.app.plugins.project.service import ProjectService
 from xknxeditor.app.runtime.projects import OpenFailed, ProjectFiles
 from xknxeditor.proj import InvalidProjectPassword, ProjectPasswordRequired
 from xknxeditor.proj.core.addressing import GroupAddressStyle
+from xknxeditor.proj.core.service import give_copy_new_guid
 
 _SUFFIXES = {".xknx", ".knxproj"}
 
@@ -44,7 +46,14 @@ def file_errors() -> Generator[None]:
         raise ApiError(
             422, "refused", "Enter the project password and try again."
         ) from exc
-    except (BackupError, OpenFailed, ValueError, OSError, sqlite3.Error) as exc:
+    except (
+        BackupError,
+        OpenFailed,
+        SQLAlchemyError,
+        ValueError,
+        OSError,
+        sqlite3.Error,
+    ) as exc:
         raise ApiError(422, "refused", str(exc)) from exc
 
 
@@ -132,16 +141,24 @@ class Files:
                     project.product_import_progress = progress
                     try:
                         self.projects.import_knxproj(
-                            path, dest, password=password, project_password=password
+                            path,
+                            dest,
+                            password=password,
+                            project_password=password,
+                            independent=copy,
                         )
                     finally:
                         project.product_import_progress = None
             elif copy:
                 with self._reserve(f"{path.stem} (Trial).xknx") as dest:
-                    if project.is_open_at(path):
-                        project.copy_to(dest)
-                    else:
-                        snapshot(path, dest, progress)
+                    with TemporaryDirectory(dir=dest.parent, prefix=".trial-") as work:
+                        staged = Path(work) / "copy.xknx"
+                        if project.is_open_at(path):
+                            project.copy_to(staged)
+                        else:
+                            snapshot(path, staged, progress)
+                        give_copy_new_guid(staged)
+                        os.replace(staged, dest)
                     self.projects.open(dest, password)
             else:
                 self.projects.open(path, password)
