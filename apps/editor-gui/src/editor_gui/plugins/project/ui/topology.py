@@ -744,6 +744,9 @@ class TopologyPanel:
                     self._render_device_node(device, leaf, ordered_ids, segment_path)
             imgui.tree_pop()
 
+    # Observers can distinguish a completed click from the start of a drag.
+    on_device_row: Callable[[int, bool, bool], None] | None = None
+
     def _render_device_node(
         self,
         device: TreeDevice,
@@ -791,8 +794,12 @@ class TopologyPanel:
                 on_delete=lambda: self._ask_delete_devices(self._devices_of(dragged)),
                 on_rename=lambda: self._select_again(device),
             )
-        if imgui.is_item_clicked() or keyboard_moved_here():
+        clicked = imgui.is_item_clicked()
+        keyboard = not clicked and keyboard_moved_here()
+        if clicked or keyboard:
             self._handle_device_click(device, ordered_ids)
+        if self.on_device_row is not None:
+            self.on_device_row(device.node_id, clicked, keyboard)
         self._render_device_context_menu(device, device_path)
         self._render_device_drag_source(device)
         # A note/security/pending marker takes the hover (it has its own tooltip).

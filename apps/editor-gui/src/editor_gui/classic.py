@@ -696,7 +696,42 @@ def set_anti_aliasing(options: hello_imgui.OpenGlOptions) -> None:
 _ASSETS = Path(__file__).parent / "assets"
 
 
+def _configure_docks(
+    app: KnxGuiApp, runner_params: hello_imgui.RunnerParams, ini_path: Path
+) -> None:
+    runner_params.docking_params.docking_splits = create_docking_splits(
+        app.bottom_expanded
+    )
+    runner_params.docking_params.dockable_windows = create_dockable_windows(app)
+    _apply_new_layout_once(runner_params.docking_params)
+    # Ended with a smaller layout of the browser UI: start with the usual one again.
+    wide_layout = load_settings("app").get("wide_layout")
+    if isinstance(wide_layout, dict):
+        _restore_wide_layout(
+            runner_params.docking_params, cast("dict[str, Any]", wide_layout)
+        )
+        runner_params.docking_params.layout_reset = False
+        runner_params.docking_params.layout_condition = (
+            hello_imgui.DockingLayoutCondition.application_start
+        )
+    _use_stored_layout(runner_params.docking_params, ini_path)
+
+    app.start_with_stored_sections(
+        _stored_layout_size(runner_params.docking_params, ini_path)
+    )
+
+
 def start(start: Start) -> None:
+    run_gui(start, KnxGuiApp, _configure_docks, "XKNX_Editor.ini")
+
+
+def run_gui[App: KnxGuiApp](
+    start: Start,
+    app_factory: Callable[[Path], App],
+    configure_layout: Callable[[App, hello_imgui.RunnerParams, Path], None],
+    layout_filename: str,
+) -> None:
+    """Run a window layout with the editor's services, overlays and browser backend."""
     argv = start.argv
     # App icon: hello_imgui loads assets/app_settings/icon.png as the window/app icon.
     hello_imgui.set_assets_folder(str(_ASSETS))
@@ -707,7 +742,7 @@ def start(start: Start) -> None:
     catalog_path.parent.mkdir(parents=True, exist_ok=True)
     # Parsed product data was kept in the data folder before, now in the cache folder.
     remove_old_product_cache(config_dir() / "ir_cache")
-    app = KnxGuiApp(catalog_path)
+    app = app_factory(catalog_path)
     app.tell_start_options(start.messages)
     app.startup_file = startup_file(argv)
     app.startup_password_file = startup_password_file(argv)
@@ -747,7 +782,7 @@ def start(start: Start) -> None:
 
     # The chosen theme is stored in the layout .ini (see below); a first start, with no .ini
     # yet, follows the system's light or dark preference.
-    ini_path = config_dir() / "XKNX_Editor.ini"
+    ini_path = config_dir() / layout_filename
     runner_params.imgui_window_params.tweaked_theme.theme = (
         hello_imgui.ImGuiTheme_.darcula_darker if ini_path.exists() else system_theme()
     )
@@ -768,26 +803,7 @@ def start(start: Start) -> None:
     # Keep the imgui layout .ini in the central data dir (with the JSON settings and catalog).
     runner_params.ini_folder_type = hello_imgui.IniFolderType.absolute_path
     runner_params.ini_filename = str(ini_path)
-    runner_params.docking_params.docking_splits = create_docking_splits(
-        app.bottom_expanded
-    )
-    runner_params.docking_params.dockable_windows = create_dockable_windows(app)
-    _apply_new_layout_once(runner_params.docking_params)
-    # Ended with a smaller layout of the browser UI: start with the usual one again.
-    wide_layout = load_settings("app").get("wide_layout")
-    if isinstance(wide_layout, dict):
-        _restore_wide_layout(
-            runner_params.docking_params, cast("dict[str, Any]", wide_layout)
-        )
-        runner_params.docking_params.layout_reset = False
-        runner_params.docking_params.layout_condition = (
-            hello_imgui.DockingLayoutCondition.application_start
-        )
-    _use_stored_layout(runner_params.docking_params, ini_path)
-
-    app.start_with_stored_sections(
-        _stored_layout_size(runner_params.docking_params, ini_path)
-    )
+    configure_layout(app, runner_params, ini_path)
 
     runner_params.callbacks.post_init = app.setup
     runner_params.callbacks.confirm_exit = app.confirm_exit

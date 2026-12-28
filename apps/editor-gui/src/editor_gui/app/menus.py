@@ -202,6 +202,10 @@ class MenusMixin(Declared):
         imgui.internal.get_current_window().flags |= imgui.WindowFlags_.no_nav_focus
         self._render_menu_separator()
         self._render_menus()
+        MenusMixin.poll_frame(self)
+
+    def poll_frame(self) -> None:
+        """Advance background tasks and handle input even without a menu bar."""
         self._poll_background()
         self._poll_dialogs()
         self._count_idle_frames()
@@ -353,9 +357,10 @@ class MenusMixin(Declared):
         """View menu: the default layout, the zoom, which panels are shown, the status bar, and the light
         and the dark theme."""
         params = hello_imgui.get_runner_params()
-        if imgui.menu_item(S.MENU_RESTORE_LAYOUT, "", False)[0]:
-            self._restore_default_layout()
-        imgui.separator()
+        if self.docked_panels:
+            if imgui.menu_item(S.MENU_RESTORE_LAYOUT, "", False)[0]:
+                self._restore_default_layout()
+            imgui.separator()
         if imgui.menu_item(S.MENU_ZOOM_IN, SHORTCUT.ZOOM_IN, False, zoom.can_step(1))[
             0
         ]:
@@ -368,30 +373,34 @@ class MenusMixin(Declared):
         if imgui.menu_item(reset, SHORTCUT.ZOOM_RESET, False, zoom.can_step(0))[0]:
             zoom.step(0)
         imgui.separator()
-        windows = _view_menu_windows()
-        # The panels in a submenu of their own: they are many.
-        if imgui.begin_menu(S.MENU_PANELS):
-            if imgui.menu_item(S.MENU_SHOW_ALL, "", False)[0]:
-                _show_panels(True)
-            if imgui.menu_item(S.MENU_HIDE_ALL, "", False)[0]:
-                _show_panels(False)
+        if self.docked_panels:
+            windows = _view_menu_windows()
+            # The panels in a submenu of their own: they are many.
+            if imgui.begin_menu(S.MENU_PANELS):
+                if imgui.menu_item(S.MENU_SHOW_ALL, "", False)[0]:
+                    _show_panels(True)
+                if imgui.menu_item(S.MENU_HIDE_ALL, "", False)[0]:
+                    _show_panels(False)
+                imgui.separator()
+                for w in windows:
+                    changed, visible = imgui.menu_item(
+                        w.label, "", w.is_visible, w.can_be_closed
+                    )
+                    if changed:
+                        w.is_visible = visible
+                imgui.end_menu()
             imgui.separator()
-            for w in windows:
-                changed, visible = imgui.menu_item(
-                    w.label, "", w.is_visible, w.can_be_closed
-                )
-                if changed:
-                    w.is_visible = visible
-            imgui.end_menu()
-        imgui.separator()
         if imgui.menu_item(S.MENU_HIGHLIGHT_CHANGES, "", self._highlight_changes)[0]:
             self._set_highlight_changes(not self._highlight_changes)
         context_help = self._project_plugin.show_context_help
         if imgui.menu_item(S.MENU_CONTEXT_HELP, "", context_help)[0]:
             self._set_context_help(not context_help)
-        changed, shown = imgui.menu_item(S.MENU_STATUS_BAR, "", self._show_status_bar)
-        if changed:
-            self._show_status_bar = shown
+        if self.docked_panels:
+            changed, shown = imgui.menu_item(
+                S.MENU_STATUS_BAR, "", self._show_status_bar
+            )
+            if changed:
+                self._show_status_bar = shown
         # The light and the dark theme at hand; the others in the settings.
         imgui.separator()
         current = params.imgui_window_params.tweaked_theme.theme

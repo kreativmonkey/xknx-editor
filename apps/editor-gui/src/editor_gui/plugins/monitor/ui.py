@@ -45,6 +45,8 @@ _VALUE_ROOM = 90.0
 
 
 class MonitorPanel:
+    current_tab: str = MonitorKind.GROUP.value
+
     def __init__(
         self,
         service: MonitorService,
@@ -114,6 +116,7 @@ class MonitorPanel:
         for tab in self.tabs():
             flags = self._tab_request.flags(tab.key)
             if imgui.begin_tab_item(f"{tab.label}###mon_tab_{tab.key}", None, flags)[0]:
+                self.current_tab = tab.key
                 self._render_tab(tab.key, index)
                 imgui.end_tab_item()
         imgui.end_tab_bar()
@@ -130,6 +133,7 @@ class MonitorPanel:
 
     def open_tab(self, key: str) -> None:
         """Bring a tab to the front once the panel is shown."""
+        self.current_tab = key
         self._tab_request.ask(key)
 
     def _render_tab(self, key: str, index: ProjectIndex) -> None:

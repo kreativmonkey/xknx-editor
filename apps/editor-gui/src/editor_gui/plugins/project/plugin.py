@@ -2873,6 +2873,19 @@ class ProjectPlugin(ParamEdits):
         else:
             self._api.project.jump_to(event_id)
 
+    @property
+    def topology_panel(self) -> TopologyPanel:
+        return self._topology_panel
+
+    def render_device_programming(self, node_id: int | None = None) -> None:
+        device = (
+            self._api.project.find_device_by_node_id(node_id)
+            if node_id is not None
+            else self._api.project.selected_device
+        )
+        if device is not None:
+            self._configure_panel.render_programming(device)
+
     def _render_configure(self) -> None:
         # Focusing this tab when another view selected a device is handled centrally in
         # KnxGuiApp.render_overlays (a background dock tab does not render, so it must be focused

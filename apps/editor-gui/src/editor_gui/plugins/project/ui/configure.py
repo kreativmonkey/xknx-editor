@@ -938,6 +938,9 @@ class ConfigurePanel:
             imgui.new_line()
         self._render_programming(device)
 
+    def render_programming(self, device: Device) -> None:
+        self._render_programming(device)
+
     def _render_programming(self, device: Device) -> None:
         self._render_scope_selector(device)
         # Workflow order: dry run (preview changes) → program → preview memory image.

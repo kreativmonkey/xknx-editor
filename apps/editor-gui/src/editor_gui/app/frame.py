@@ -389,20 +389,24 @@ class FrameMixin(Declared):
             self._log.warning(msg)
 
     def render_overlays(self) -> None:
-        if web.active_hub is not None:
+        if self.docked_panels and web.active_hub is not None:
             self._update_web_layout()
-        self._keep_section_shares()
+        if self.docked_panels:
+            self._keep_section_shares()
         self._handle_editor_requests()
         self._drop_unchanged_untitled()
-        self._settle_tab_order()
+        if self.docked_panels:
+            self._settle_tab_order()
         self._frame_work.project()
-        self._restore_hidden_tabs()
-        self._sync_device_section()
-        self._sync_project_log()
-        self._keep_selected_tab()
+        if self.docked_panels:
+            self._restore_hidden_tabs()
+            self._sync_device_section()
+            self._sync_project_log()
+            self._keep_selected_tab()
         self._frame_work.connection()
         self._render_status_bar()
-        render_section_menus()
+        if self.docked_panels:
+            render_section_menus()
         set_window_title(self._window_title())
         # Log the active OpenGL renderer once, from the frame path (context guaranteed current).
         # Skip it in the windowless web mode: its null backend has no GL context, so a context-less
@@ -412,6 +416,72 @@ class FrameMixin(Declared):
             if web.active_hub is None:
                 _log_gl_renderer(self._log)
         self._theme_window.render()
+        self._focus_panels()
+        self._project_plugin.render_overlays()
+        # Reload the group monitor on a project switch, flush it periodically.
+        self._frame_work.monitor()
+        self._render_progress_modal()
+        self._render_import_password_modal()
+        self._render_open_password_modal()
+        self._render_copy_conflict_modal()
+        self._render_vd_password_modal()
+        self._render_running_editors_modal()
+        self._render_exit_notes_modal()
+        self._render_project_elsewhere_modal()
+        self._render_new_password_modal()
+        self._render_network_consent_modal()
+        self._render_overwrite_modal()
+        self._render_ga_export_options_modal()
+        self._render_ga_export_empty_modal()
+        self._settings_window.render()
+        # Asked from the Settings window inside it, else (the command palette) here.
+        if not self._settings_window.is_open():
+            self._render_language_question()
+        self._render_projectstore_keys_modal()
+        self._render_projectstore_confirm_modal()
+        self._render_url_prompt_modal()
+        self._render_new_project_modal()
+        self._render_myknx_sign_modal()
+        self._render_about_modal()
+        self._render_update_check_modal()
+        self._render_update_modal()
+        self._render_import_failure_modal()
+        self._render_import_notes_modal()
+        self._render_export_summary_modal()
+        self._render_export_failure_modal()
+        self._render_ets_result_modal()
+        self._render_signing_warning_modal()
+        self._render_compact_modal()
+        self._render_compact_result_modal()
+        self._render_knxprod_result_modal()
+        self._keyring_plugin.render_window()
+        self._frame_work.backups()
+        self._backups_plugin.render_window()
+        for integration in self._integrations:
+            integration.render_window()
+        # The Signing Key dialog asked for from Settings or the command palette.
+        if self._signing_plugin.take_open_request():
+            imgui.open_popup(S.SIGNING_KEY_TITLE)
+        self._render_signing_key_modal()
+        self._connection_plugin.render_window()
+        self._render_welcome()
+        self._frame_work.operations()
+        self._keep_awake.hold(self._operations_pending())
+        if self._project_plugin.take_operations_focus():
+            self._focus_operations()
+        self._render_command_palette()
+        self._render_file_dialog_error_modal()
+        self.render_exit_modal()
+        self._render_toasts()
+        self._finish_open_edits()
+        self._keep_dialog_open()
+
+    def _focus_operations(self) -> None:
+        hello_imgui.get_runner_params().docking_params.focus_dockable_window(
+            f"{_DOCK_LABELS['operations']()}###operations"
+        )
+
+    def _focus_panels(self) -> None:
         # Bring the Editor tab to the front when another view (Device Overview, Bus Diagram, Health)
         # selected a device. Consumed here (a per-frame global callback) rather than in the Editor
         # panel itself, because a background dock tab is not rendered and would never see the flag.
@@ -464,66 +534,6 @@ class FrameMixin(Declared):
                 if _dock_window_name(window) == "recover":
                     window.is_visible = True
                     window.focus_window_at_next_frame = True
-        self._project_plugin.render_overlays()
-        # Reload the group monitor on a project switch, flush it periodically.
-        self._frame_work.monitor()
-        self._render_progress_modal()
-        self._render_import_password_modal()
-        self._render_open_password_modal()
-        self._render_copy_conflict_modal()
-        self._render_vd_password_modal()
-        self._render_running_editors_modal()
-        self._render_exit_notes_modal()
-        self._render_project_elsewhere_modal()
-        self._render_new_password_modal()
-        self._render_network_consent_modal()
-        self._render_overwrite_modal()
-        self._render_ga_export_options_modal()
-        self._render_ga_export_empty_modal()
-        self._settings_window.render()
-        # Asked from the Settings window inside it, else (the command palette) here.
-        if not self._settings_window.is_open():
-            self._render_language_question()
-        self._render_projectstore_keys_modal()
-        self._render_projectstore_confirm_modal()
-        self._render_url_prompt_modal()
-        self._render_new_project_modal()
-        self._render_myknx_sign_modal()
-        self._render_about_modal()
-        self._render_update_check_modal()
-        self._render_update_modal()
-        self._render_import_failure_modal()
-        self._render_import_notes_modal()
-        self._render_export_summary_modal()
-        self._render_export_failure_modal()
-        self._render_ets_result_modal()
-        self._render_signing_warning_modal()
-        self._render_compact_modal()
-        self._render_compact_result_modal()
-        self._render_knxprod_result_modal()
-        self._keyring_plugin.render_window()
-        self._frame_work.backups()
-        self._backups_plugin.render_window()
-        for integration in self._integrations:
-            integration.render_window()
-        # The Signing Key dialog asked for from Settings or the command palette.
-        if self._signing_plugin.take_open_request():
-            imgui.open_popup(S.SIGNING_KEY_TITLE)
-        self._render_signing_key_modal()
-        self._connection_plugin.render_window()
-        self._render_welcome()
-        self._frame_work.operations()
-        self._keep_awake.hold(self._operations_pending())
-        if self._project_plugin.take_operations_focus():
-            hello_imgui.get_runner_params().docking_params.focus_dockable_window(
-                f"{_DOCK_LABELS['operations']()}###operations"
-            )
-        self._render_command_palette()
-        self._render_file_dialog_error_modal()
-        self.render_exit_modal()
-        self._render_toasts()
-        self._finish_open_edits()
-        self._keep_dialog_open()
 
     def _keep_dialog_open(self) -> None:
         """Bringing a panel to the front closes an open modal dialog (imgui focuses the panel): while

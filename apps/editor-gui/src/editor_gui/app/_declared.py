@@ -59,6 +59,8 @@ if TYPE_CHECKING:
 
 
 class Declared:
+    docked_panels = True
+
     if TYPE_CHECKING:
         _after_edits: tuple[Callable[[], None], ...]
         _about_requested: bool

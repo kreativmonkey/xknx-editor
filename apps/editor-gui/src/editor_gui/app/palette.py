@@ -129,10 +129,22 @@ class PaletteMixin(Declared):
                 SHORTCUT.SETTINGS,
                 self._settings_window.open,
             ),
-            (True, panels, S.MENU_SHOW_ALL, "", lambda: _show_panels(True)),
-            (True, panels, S.MENU_HIDE_ALL, "", lambda: _show_panels(False)),
             (
-                True,
+                self.docked_panels,
+                panels,
+                S.MENU_SHOW_ALL,
+                "",
+                lambda: _show_panels(True),
+            ),
+            (
+                self.docked_panels,
+                panels,
+                S.MENU_HIDE_ALL,
+                "",
+                lambda: _show_panels(False),
+            ),
+            (
+                self.docked_panels,
                 view,
                 S.MENU_STATUS_BAR,
                 "",
@@ -140,7 +152,13 @@ class PaletteMixin(Declared):
             ),
             (self._can_undo(), edit, S.MENU_UNDO, SHORTCUT.UNDO, self._undo),
             (self._can_redo(), edit, S.MENU_REDO, SHORTCUT.REDO, self._redo),
-            (True, view, S.MENU_RESTORE_LAYOUT, "", self._restore_default_layout),
+            (
+                self.docked_panels,
+                view,
+                S.MENU_RESTORE_LAYOUT,
+                "",
+                self._restore_default_layout,
+            ),
             *(
                 (zoom.can_step(way), view, label, keys, lambda way=way: zoom.step(way))
                 for way, label, keys in (
