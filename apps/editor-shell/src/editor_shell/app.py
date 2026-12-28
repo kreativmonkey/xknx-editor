@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Callable
 from contextvars import ContextVar
 from dataclasses import replace
@@ -14,8 +15,11 @@ from editor_gui.classic import _DOCK_LABELS, KnxGuiApp, PaletteItem  # pyright: 
 from editor_gui.draw_guard import guarded
 from editor_gui.plugins.bus_diagram.strings import S as Diagram
 from editor_gui.plugins.connection.strings import S as _connection_strings
+from editor_gui.plugins.health.strings import S as Health
+from editor_gui.plugins.health.ui import severity_label
 from editor_gui.plugins.home_assistant.plugin import HomeAssistantPlugin
 from editor_gui.plugins.keyring.strings import S as KeyringS
+from editor_gui.plugins.monitor.strings import S as Monitor
 from editor_gui.plugins.project.strings import S as Project
 from editor_gui.shortcuts import SHORTCUT
 from editor_gui.strings import get_locale
@@ -47,6 +51,7 @@ from xknxeditor.app.device import device_label
 from xknxeditor.app.dpt_formats import shown_master_names
 from xknxeditor.app.plugins.base import PanelDefinition as BasePanel
 from xknxeditor.app.plugins.connection.service import ConnectionService, ConnectionState
+from xknxeditor.app.plugins.health.service import SEVERITY_ORDER
 from xknxeditor.app.plugins.monitor.service import MonitorKind
 from xknxeditor.app.plugins.project.messages import S as Messages
 from xknxeditor.app.plugins.project.program_queue import OperationState, QueueItem
@@ -343,17 +348,23 @@ class ShellApp(KnxGuiApp):
         if name == "recover":
             return f"{S.EXPORT_SUMMARY_DEVICES} ({len(self._recover_plugin.service.entries)})"
         if name == "monitor":
-            return str(
-                len(
-                    self._monitor_plugin.service.channel(
-                        MonitorKind.BUS
-                        if self.monitor_destination == "bus_monitor"
-                        else MonitorKind.GROUP
-                    ).log
-                )
+            return self._monitor_summary(
+                MonitorKind.BUS
+                if self.monitor_destination == "bus_monitor"
+                else MonitorKind.GROUP
             )
         if not project.is_open or project.loading:
             return ""
+        if name == "health":
+            service = self._health_plugin.service
+            findings = service.findings(late=True)
+            if not findings:
+                return Health.HEALTH_ALL_GOOD
+            hidden = service.hidden_checks()
+            counts = Counter(f.severity for f in findings if f.check not in hidden)
+            return "\n".join(
+                f"{severity_label(level)} ({counts[level]})" for level in SEVERITY_ORDER
+            )
         if name == "buildings":
             return f"{label} ({len(project.get_space_tree())})"
         if name == "history":
@@ -368,7 +379,7 @@ class ShellApp(KnxGuiApp):
             return f"{Diagram.BUS_DIAGRAM_COL_LINES} ({lines}) · {Diagram.BUS_DIAGRAM_COL_DEVICES} ({devices})"
         if name == "project_info":
             return f"{Project.TOOLS_DIFF_DEVICES} ({len(project.devices) + len(project.unloaded_devices)}) · {Messages.PANEL_GROUP_ADDRESSES} ({len(project.group_addresses)})"
-        if name == "group_addresses":
+        if name in {"group_addresses", "timeline"}:
             count = len(project.group_addresses)
             return S.STATUS_GROUP_ADDRESSES(count).format(count=count)
         return ""
@@ -428,12 +439,22 @@ class ShellApp(KnxGuiApp):
             return S.SHELL_HOME_ASSISTANT_UNAVAILABLE
         return None
 
+    def _monitor_summary(self, kind: MonitorKind) -> str:
+        monitor = self._monitor_plugin.service
+        if monitor.channel(kind).session:
+            return Monitor.STATUS_RECORDING
+        return (
+            Monitor.STATUS_STOPPED
+            if monitor.is_connected()
+            else Monitor.MONITOR_DISCONNECTED
+        )
+
     def shell_action_summary(self, action: MenuAction | DirectAction) -> str:
         if action == "connection":
             return self.connection_status()[0]
         if action in ("group_monitor", "bus_monitor"):
             kind = MonitorKind.BUS if action == "bus_monitor" else MonitorKind.GROUP
-            return str(len(self._monitor_plugin.service.channel(kind).log))
+            return self._monitor_summary(kind)
         if action == "backups":
             return str(self._backups_plugin.service.root)
         if action == "keyring":

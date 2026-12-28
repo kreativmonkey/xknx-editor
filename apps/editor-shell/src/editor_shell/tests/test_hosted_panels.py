@@ -179,9 +179,13 @@ def test_bound_editor_keeps_device_when_operation_changes_selection(
 def test_live_summary_tracks_history_and_address_count(app: ShellApp) -> None:
     summaries = {p.name: p.summary for p in app.panels()}
     before = summaries["project_info"]()
+    assert summaries["health"]()
+    assert summaries["monitor"]() == app.shell_action_summary("group_monitor")
+    before_timeline = summaries["timeline"]()
     ga = app.project_service.create_group_address("2/2/2", "Summary")
     assert ga is not None
     assert summaries["project_info"]() != before
+    assert summaries["timeline"]() != before_timeline
     assert summaries["history"]() == app.project_service.history()[0].display_text
     assert app.project_service.undo()
     assert summaries["project_info"]() == before
