@@ -1,0 +1,297 @@
+"""Run inside the isolated loopback namespace with
+uv run --with playwright==1.64.0 python apps/editor-concept/tests/page_playwright.py
+Pass --shots DIRECTORY to save all six views at three viewport/theme settings.
+"""
+
+import argparse
+import asyncio
+import socket
+import threading
+import time
+from pathlib import Path
+
+import uvicorn
+from fake_server import MARKUP, PREFIX, Sample, app
+from playwright.sync_api import Browser, Page, expect, sync_playwright
+
+
+class Fixture:
+    def __init__(self) -> None:
+        self.sample = Sample()
+        self.loop = asyncio.new_event_loop()
+        self.server = uvicorn.Server(
+            uvicorn.Config(app(self.sample), log_level="warning")
+        )
+        self.sock = socket.socket()
+        self.sock.bind(("127.0.0.1", 0))
+        self.url = f"http://127.0.0.1:{self.sock.getsockname()[1]}{PREFIX}"
+        self.thread = threading.Thread(
+            target=self.loop.run_until_complete,
+            args=(self.server.serve(sockets=[self.sock]),),
+            daemon=True,
+        )
+        self.thread.start()
+        for _ in range(500):
+            if self.server.started:
+                return
+            time.sleep(0.01)
+        raise TimeoutError("Fixture startup")
+
+    def send(self, kind: str) -> None:
+        async def event() -> None:
+            for client in list(self.sample.clients):
+                if kind == "disconnect":
+                    await client.close()
+                    continue
+                await client.send_json(
+                    dict(kind=kind, revision=self.sample.state["revision"])
+                )
+
+        asyncio.run_coroutine_threadsafe(event(), self.loop).result(3)
+
+    def close(self) -> None:
+        self.server.should_exit = True
+        self.thread.join(5)
+        self.loop.close()
+        self.sock.close()
+
+
+def screen(page: Page, directory: Path | None, theme: str, name: str) -> None:
+    page.wait_for_timeout(100)
+    assert page.locator("[style],script:not([src]),style").count() == 0
+    assert page.eval_on_selector_all(
+        ".work,.side,dialog[open],.inner,body",
+        "els=>els.every(e=>e.scrollWidth<=e.clientWidth+1)",
+    ), name
+    small = page.eval_on_selector_all(
+        "button,select",
+        """els=>els.filter(e=>e.offsetWidth && !e.disabled && (e.offsetWidth<44 || e.offsetHeight<44)).map(e=>[e.title,e.offsetWidth,e.offsetHeight])""",
+    )
+    assert not small, (name, small)
+    if directory:
+        page.screenshot(path=directory / f"{name}-{theme}.png")
+
+
+def journey(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> None:
+    fixture.sample.state.update(project=None, file=None, language="de")
+    page.goto(fixture.url)
+    expect(page.locator("input[type=radio]").first).to_be_checked()
+    screen(page, shots, theme, "start")
+    page.locator("form .primary").click()
+    expect(page.locator("h1")).to_have_text("Wohnzimmer")
+    assert fixture.sample.state["is_copy"]
+    screen(page, shots, theme, "room")
+    page.locator(".face").first.click()
+    expect(page.get_by_text("Was dieser Taster erreicht")).to_be_visible()
+    screen(page, shots, theme, "device")
+    page.locator(".heading .primary").click()
+    expect(page.locator(".wires path")).to_have_count(2)
+    screen(page, shots, theme, "connections")
+    page.locator("[data-source]").nth(2).press("Enter")
+    page.locator("[data-target]").first.press("Space")
+    expect(page.locator("dialog")).to_contain_text("Auch betroffen")
+    expect(page.locator("dialog .affected")).to_contain_text("Wippe 1")
+    expect(page.locator("dialog .affected")).not_to_contain_text("Schaltaktor")
+    expect(page.locator("dialog .participants").last).to_contain_text("Empfängt")
+    screen(page, shots, theme, "preview")
+    page.keyboard.press("Escape")
+    page.locator(".ga").first.click()
+    expect(page.locator("h1")).to_have_text("Deckenlicht")
+    screen(page, shots, theme, "group")
+    page.get_by_label("Trennen", exact=True).first.click()
+    expect(page.locator("dialog")).to_contain_text("Schaltaktor")
+    page.keyboard.press("Escape")
+    page.get_by_label("Zurück", exact=True).click()
+    expect(page.locator("[data-source]").nth(2)).to_have_attribute(
+        "aria-pressed", "true"
+    )
+    page.get_by_label("Tabelle", exact=True).click()
+    expect(page.locator(".table")).to_be_visible()
+    expect(page.get_by_role("table")).to_contain_text("Schaltaktor · Deckenlicht")
+
+
+def edits(page: Page, fixture: Fixture) -> None:
+    page.get_by_label("Diagramm", exact=True).click()
+    sources = page.locator("[data-source]")
+    targets = page.locator("[data-target]")
+    sources.nth(2).drag_to(targets.first)
+    dialog = page.locator("dialog")
+    expect(dialog).to_contain_text("Wippe 3")
+    dialog.get_by_text("Ändern").click()
+    dialog.locator("select").first.select_option("new")
+    dialog.locator("input").first.fill("1/1/1")
+    dialog.locator("input").last.fill(MARKUP)
+    dialog.get_by_text("Vorschau").click()
+    expect(dialog).to_contain_text(MARKUP)
+    expect(dialog.locator("img")).to_have_count(0)
+    dialog.get_by_text("Übernehmen").click()
+    expect(page.locator(".ga").nth(2)).to_have_text("1/1/1")
+    page.locator(".ga").nth(2).click()
+    page.get_by_label("Trennen", exact=True).first.click()
+    expect(dialog.locator(".affected")).to_contain_text("Schaltaktor")
+    dialog.get_by_text("Übernehmen").click()
+    expect(page.locator(".work .option")).to_have_count(1)
+    page.locator(".rail .undo").click()
+    expect(page.locator(".work .option")).to_have_count(2)
+    page.get_by_label("Zurück", exact=True).click()
+    expect(page.locator(".ga").nth(2)).to_have_text("1/1/1")
+    page.locator(".rail .undo").click()
+    expect(page.locator(".ga").nth(2)).to_have_text("")
+    page.locator(".rail .redo").click()
+    expect(page.locator(".ga").nth(2)).to_have_text("1/1/1")
+    for mode in ("Gemeinsam", "Paarweise"):
+        page.get_by_text(mode, exact=True).click()
+        for i in [0, 1]:
+            sources.nth(i).click()
+            targets.nth(i).click()
+        page.locator(".heading .primary").click()
+        expect(dialog.locator("h3")).to_have_count(2 if mode == "Paarweise" else 1)
+        page.keyboard.press("Escape")
+    page.locator(".heading .primary").click()
+    expect(dialog).to_be_visible()
+    fixture.sample.pending.clear()
+    dialog.get_by_text("Übernehmen").click()
+    expect(page.locator(".message")).to_contain_text("geändert")
+    expect(page.locator("[aria-pressed=true].port")).to_have_count(4)
+    page.keyboard.press("Control+k")
+    page.locator("#query").fill("1.1.13")
+    page.locator(".results button").first.click()
+    expect(page.locator("h1")).to_have_text("Taster Sofa")
+    page.locator(".tab").nth(1).click()
+    page.locator(".param select").select_option("2")
+    expect(page.locator(".param select")).to_have_value("2")
+    page.get_by_label("Arbeitsfläche teilen").click()
+    page.get_by_label("Ansicht fixieren").first.click()
+    page.locator(".pane").nth(1).locator(".tab").first.click()
+    page.locator(".face").first.click()
+    expect(page.locator("h1")).to_have_text(["Taster Sofa", "Taster Eingang"])
+    fixture.send("disconnect")
+    expect(page.locator(".message")).to_have_text("Verbindung unterbrochen")
+    expect(page.locator(".message")).to_have_text("Verbindung wiederhergestellt")
+    fixture.sample.state["busy"] = "Import läuft"
+    fixture.send("busy")
+    expect(page.locator(".message")).to_have_text("Import läuft")
+    fixture.sample.state.update(project=None, file=None, busy=None)
+    fixture.send("closed")
+    expect(page.locator("form .primary")).to_be_visible()
+    expect(page.locator(".message")).to_have_text("Projekt geschlossen")
+
+
+def ingress(page: Page, fixture: Fixture) -> None:
+    fixture.sample.state.update(project=None, file=None, language="de")
+    parent = fixture.url + "frame"
+    page.route(
+        parent,
+        lambda route: route.fulfill(content_type="text/html", body="<main></main>"),
+    )
+    page.goto(parent)
+    page.set_content(f'<iframe width="400" height="850" src="{fixture.url}"></iframe>')
+    frame = page.frame_locator("iframe")
+    frame.locator("input[type=file]").set_input_files(
+        {
+            "name": "Datei.xknx",
+            "mimeType": "application/octet-stream",
+            "buffer": b"test",
+        }
+    )
+    expect(frame.locator(".files .sel")).to_contain_text("Datei.xknx")
+    frame.get_by_label("Original öffnen").check()
+    frame.locator("input[type=password]").fill("demo")
+    frame.locator(".open .primary").click()
+    expect(frame.locator("h1")).to_have_text("Wohnzimmer")
+    assert not fixture.sample.state["is_copy"]
+    frame.get_by_label("Umbenennen").click()
+    frame.locator("dialog input").fill(" ")
+    frame.locator("dialog .primary").click()
+    expect(frame.locator(".message")).to_have_text("Name fehlt")
+    expect(frame.locator("h1")).to_have_text("Wohnzimmer")
+    frame.locator("dialog input").fill(MARKUP)
+    frame.locator("dialog .primary").click()
+    expect(frame.locator("h1")).to_have_text(MARKUP)
+    expect(frame.locator("img")).to_have_count(0)
+
+
+def campus(page: Page, fixture: Fixture) -> None:
+    fixture.sample.state.update(language="en", project=None, file=None)
+    page.goto(fixture.url)
+    page.get_by_text("Campus.knxproj").click()
+    page.get_by_role("button", name="Open project").click()
+    expect(page.locator("h1")).to_have_text("Wohnzimmer")
+    expect(page.locator(".products img,.tree img,.cards img")).to_have_count(0)
+    expect(page.locator(".cards")).to_contain_text(MARKUP)
+    assert page.locator(".product").count() < 30
+    print("Mounted campus device cards", page.locator(".product").count())
+    work = page.locator(".work")
+    work.evaluate("e=>e.scrollTop=12000")
+    page.wait_for_timeout(150)
+    pos = work.evaluate("e=>e.scrollTop")
+    assert pos > 11000, pos
+    start = time.perf_counter()
+    page.locator(".product .face").nth(10).click()
+    expect(page.locator(".work .cards")).to_have_count(0)
+    expect(page.locator("h1")).to_be_visible()
+    print("Campus room to device in ms", round((time.perf_counter() - start) * 1000))
+    page.get_by_label("Back", exact=True).click()
+    expect(page.locator(".cards")).to_be_visible()
+    assert abs(work.evaluate("e=>e.scrollTop") - pos) < 2, (
+        pos,
+        work.evaluate("e=>e.scrollTop"),
+    )
+    for _ in range(3):
+        fixture.send("changed")
+    page.wait_for_timeout(400)
+    assert abs(work.evaluate("e=>e.scrollTop") - pos) < 2
+    work.evaluate("e=>e.scrollTop=0")
+    page.locator(".product .producttools button").nth(7).click()
+    page.locator("[data-source]").first.click()
+    expect(page.locator("dialog")).to_contain_text("Choose object")
+    page.keyboard.press("Escape")
+    page.locator(".banks select").first.select_option("0")
+    assert page.locator(".port").count() < 40
+    work.evaluate("e=>e.scrollTop=e.scrollHeight")
+    page.wait_for_timeout(200)
+    assert page.locator(".port").count() < 40
+
+
+def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
+    errors: list[str] = []
+    for theme in ("light", "dark", "mobile"):
+        mobile = theme == "mobile"
+        page = browser.new_page(
+            viewport={
+                "width": 400 if mobile else 1600,
+                "height": 850 if mobile else 1000,
+            },
+            color_scheme="dark" if theme == "dark" else "light",
+            has_touch=mobile,
+        )
+        page.set_default_timeout(4000)
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.on(
+            "console",
+            lambda msg: (
+                errors.append(msg.text)
+                if msg.type == "error" and "Content Security Policy" in msg.text
+                else None
+            ),
+        )
+        journey(page, fixture, directory, theme)
+        if theme == "light":
+            edits(page, fixture)
+            campus(page, fixture)
+            ingress(page, fixture)
+        page.close()
+        assert not errors, errors
+        print(theme, "OK")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--shots", type=Path)
+    args = parser.parse_args()
+    fixture = Fixture()
+    try:
+        with sync_playwright() as pw:
+            run(pw.chromium.launch(), fixture, args.shots)
+    finally:
+        fixture.close()

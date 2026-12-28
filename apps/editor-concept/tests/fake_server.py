@@ -156,7 +156,7 @@ class Sample:
                 else f"Kanal {j + 1}"
             )
             oid = i * 10 + j
-            obj = dict(
+            obj: Data = dict(
                 id=oid,
                 number=j + 1,
                 name=label,
@@ -246,6 +246,7 @@ class Sample:
         groups = self.data["groups"]
         rows: list[Data] = []
         extra: list[int] = []
+        specs: list[tuple[int | None, list[int], list[int], Data]]
         if "links" in b:
             specs = [
                 (x["group_address_id"], [], [x["object_id"]], {}) for x in b["links"]
@@ -390,12 +391,20 @@ class Sample:
                 )
                 return dict(revision=rev, page=page, parameters=[parameter])
         if path == "points":
+            allowed = {
+                child["id"]
+                for space in nodes
+                if str(space["id"]) == q.get("space")
+                for child in space["children"]
+                if child["kind"] == "device"
+            }
             return [
                 p
                 for d in devices.values()
                 for p in d["points"]
                 if q.get("side", p["side"]) == p["side"]
                 and q.get("device", str(p["device_id"])) == str(p["device_id"])
+                and ("space" not in q or p["device_id"] in allowed)
             ]
         if path == "group-addresses":
             return [dict(g, links=len(self.members(i))) for i, g in groups.items()]
@@ -439,6 +448,22 @@ class Sample:
                                 exact=q["q"] == n.get("address"),
                             )
                         )
+            for d in devices.values():
+                for point in d["points"]:
+                    for kind, label in [
+                        ("point", point["label"]),
+                        ("parameter", "Tastendruck"),
+                    ]:
+                        if q["q"].lower() in label.lower():
+                            hits.append(
+                                dict(
+                                    kind=kind,
+                                    id=point["id"],
+                                    title=label,
+                                    context=point["device_name"],
+                                    exact=False,
+                                )
+                            )
             return sorted(hits, key=lambda x: not x["exact"])
         if path == "links/candidates":
             return [
@@ -497,6 +522,10 @@ class Sample:
                     self.files.append(file.filename)
                     return JSONResponse(self.reply("files", {}, {})[-1])
             body = await request.json()
+            if path == "rename" and not body["name"].strip():
+                return JSONResponse(
+                    {"error": {"code": "refused", "text": "Name fehlt"}}, 422
+                )
             if body.get("revision", rev) != rev or (
                 path == "links/apply" and body["token"] not in self.pending
             ):
