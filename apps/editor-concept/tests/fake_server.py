@@ -18,6 +18,7 @@ type Data = dict[str, Any]
 STATIC = Path(__file__).parents[1] / "src/editor_concept/static"
 HOUSE = "Haus Lindenweg.xknx"
 LARGE = "Campus.knxproj"
+TRIAL = "Werkstatt (Trial).xknx"
 MARKUP = '<img src=x onerror="alert(1)"> & Test'
 PREFIX = "/ingress/demo/"
 CSP = "default-src 'self'; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'"
@@ -38,7 +39,8 @@ def node(
 
 class Sample:
     def __init__(self) -> None:
-        self.files = [HOUSE, LARGE]
+        self.files = [HOUSE, LARGE, TRIAL]
+        self.last_open: Data = {}
         self.state: Data = dict(
             project=None,
             file=None,
@@ -103,6 +105,8 @@ class Sample:
         self.device(living, 6, "Schaltaktor", "1.1.20", [1, 2, 3, 4], True)
         self.device(kitchen, 8, "Taster Küche", "1.1.14", [5, 6, 7, 8])
         self.device(kitchen, 9, "Küchenaktor", "1.1.21", [5, 6, 7, 8], True)
+        if name == TRIAL:
+            self.workshop(living)
         if large:
             for i in range(10, 305):
                 self.device(
@@ -114,6 +118,228 @@ class Sample:
                     i % 2 == 0,
                 )
             self.data["unplaced"].append(living["children"].pop())
+
+    def workshop(self, room: Data) -> None:
+        """A small installation with distinct command and feedback paths."""
+        for g, label in enumerate(
+            ["Klima Betrieb", "Klima Rückmeldung", "Bewegung"], 9
+        ):
+            self.data["groups"][g] = dict(
+                id=g,
+                address=f"2/0/{g}",
+                name=label,
+                dpt="1.001",
+                range=["Technik"],
+                links=1,
+            )
+
+        def obj(
+            oid: int,
+            label: str,
+            send: bool,
+            role: str = "command",
+            dpt: str = "1.001",
+            group: int = 0,
+        ) -> Data:
+            return dict(
+                id=oid,
+                number=oid % 100,
+                name=label,
+                function=label,
+                dpt=dpt,
+                dpt_name=None,
+                dpt_from_text=oid == 1203,
+                size="1 bit" if dpt.startswith("1.") else "2 bytes",
+                flags="C--T-" if send else "C-W--",
+                role=role,
+                can_send=send,
+                can_receive=not send,
+                links=[self.link(group, send)] if group else [],
+            )
+
+        def add(i: int, name: str, side: str) -> Data:
+            self.device(room, i, name, f"1.2.{i}", [])
+            d: Data = self.data["devices"][i]
+            d["card"].update(
+                product=name, side=side, loaded=True, problem=None, points=0
+            )
+            return d
+
+        def point(
+            d: Data,
+            label: str,
+            kind: str,
+            source: int | None,
+            target: int | None,
+            *functions: tuple[str, list[Data]],
+        ) -> None:
+            card = d["card"]
+            objects = [o for _, items in functions for o in items]
+            d["points"].append(
+                dict(
+                    id=f"{card['id']}:{len(d['points'])}",
+                    device_id=card["id"],
+                    device_name=card["name"],
+                    device_address=card["address"],
+                    space=room["name"],
+                    label=label,
+                    kind=kind,
+                    side=card["side"],
+                    reason="Herstellerangabe",
+                    objects=objects,
+                    functions=[
+                        dict(label=k, objects=[o["id"] for o in items])
+                        for k, items in functions
+                    ],
+                    main_source_id=source,
+                    main_target_id=target,
+                )
+            )
+            card["points"] += 1
+            card["linked_points"] += int(any(o["links"] for o in objects))
+
+        for i in [10, 11]:
+            detector = add(i, f"Melder {i}", "control")
+            point(
+                detector,
+                "Lichtkanal 1",
+                "channel",
+                i * 100,
+                None,
+                (
+                    "Schalten",
+                    [obj(i * 100, "Schalten", True, group=11 if i == 10 else 0)],
+                ),
+                ("Sperre", [obj(i * 100 + 1, "Sperre", False, "lock", "1.003")]),
+                (
+                    "Externe Bewegung",
+                    [
+                        obj(
+                            i * 100 + 2,
+                            "Externe Bewegung (Slave)",
+                            False,
+                            group=11 if i == 10 else 0,
+                        )
+                    ],
+                ),
+            )
+            point(
+                detector,
+                "Helligkeit",
+                "other",
+                None,
+                None,
+                ("Lux", [obj(i * 100 + 3, "Lux", True, "value", "9.004")]),
+            )
+            point(
+                detector,
+                "Szenen",
+                "other",
+                None,
+                None,
+                ("Szene", [obj(i * 100 + 4, "Szene", False)]),
+            )
+        climate = add(12, "Klimaanlage", "load")
+        point(
+            climate,
+            "Klimagerät",
+            "unit",
+            None,
+            1200,
+            (
+                "Ein/Aus",
+                [
+                    obj(1200, "Control_ On/Off", False, group=9),
+                    obj(1201, "Status_ On/Off", True, "status", "1.011", 10),
+                ],
+            ),
+            ("Temperatur", [obj(1202, "Solltemperatur", False, "command", "9.001")]),
+            ("Lüfter", [obj(1203, "Lüfter", False, "command", "1.007")]),
+            ("Hersteller", [obj(1204, "MFG X", False, "unknown")]),
+        )
+        keys = add(13, "Bedienfeld", "control")
+        point(
+            keys,
+            "Taste 1",
+            "channel",
+            1300,
+            None,
+            (
+                "Schalten",
+                [
+                    obj(1300, "Schalten", True),
+                    obj(1301, "Anzeige", False, "status", "1.011"),
+                ],
+            ),
+        )
+        point(
+            keys,
+            "Taste 2",
+            "channel",
+            1302,
+            None,
+            ("Auf/Ab", [obj(1302, "Auf/Ab", True, dpt="1.008")]),
+        )
+        shutter = add(14, "Jalousieaktor", "load")
+        point(
+            shutter,
+            "Kanal A",
+            "channel",
+            None,
+            1401,
+            ("Position", [obj(1400, "Position", False, dpt="9.001")]),
+            ("Fahren", [obj(1401, "Fahren", False, dpt="1.008")]),
+        )
+        dali = add(15, "DALI", "load")
+        point(
+            dali,
+            "Zentral Licht",
+            "central",
+            None,
+            None,
+            ("Zentral", [obj(1500, "Zentral schalten", False)]),
+        )
+        point(
+            dali,
+            "Gruppe 1",
+            "channel",
+            None,
+            1501,
+            ("Licht", [obj(1501, "Licht", False)]),
+        )
+        point(
+            dali,
+            "Sammelstatus",
+            "other",
+            None,
+            None,
+            (
+                "Status",
+                [
+                    dict(
+                        obj(1502, "Status", False, "status"),
+                        can_receive=False,
+                        flags="CR---",
+                    )
+                ],
+            ),
+        )
+        add(16, "Koppler", "unknown")["pages"] = [
+            dict(id="0", label="Optionen", children=[])
+        ]
+        point(
+            add(17, "Modul", "unknown"),
+            "In 1",
+            "other",
+            None,
+            None,
+            ("A", [obj(1700, "A", True, "unknown"), obj(1701, "B", False, "unknown")]),
+        )
+        room["children"].insert(1, room["children"].pop(-2))
+        # A non-sending address on the source must not produce an extra line.
+        self.data["devices"][4]["points"][0]["objects"][0]["links"].append(
+            self.link(2, False)
+        )
 
     def device(
         self,
@@ -163,6 +389,7 @@ class Sample:
                 function="Schalten",
                 dpt="1.001",
                 dpt_name="Schalten",
+                dpt_from_text=False,
                 size="1 bit",
                 flags="C-W--" if load else "C--T-",
                 role="unknown" if unknown else "command",
@@ -188,7 +415,12 @@ class Sample:
                     side=side,
                     reason="Herstellerangabe · " + label,
                     objects=objects,
-                    main_object_id=None if unknown else oid,
+                    kind="channel",
+                    functions=[
+                        dict(label=o["function"], objects=[o["id"]]) for o in objects
+                    ],
+                    main_source_id=None if unknown or load else oid,
+                    main_target_id=None if unknown or not load else oid,
                 )
             )
         self.data["devices"][i] = dict(
@@ -226,7 +458,7 @@ class Sample:
                 device_id=p["device_id"],
                 device=p["device_name"],
                 space=p["space"],
-                label=p["label"],
+                label=o["name"],
                 role=o["role"],
                 sends=o["can_send"],
             )
@@ -331,13 +563,19 @@ class Sample:
                     modified="2026-12-01",
                     size=123456,
                     open=f == self.state["file"],
+                    trial=f == TRIAL,
                 )
                 for f in self.files
             ]
         if path == "interface/classic":
             return dict(text="Ab dem nächsten Start")
         if path.startswith("project/"):
-            self.open(b["name"], b.get("copy", False), path == "project/new")
+            self.last_open = b
+            self.open(
+                b["name"],
+                b.get("copy", False) or b["name"] == TRIAL,
+                path == "project/new",
+            )
             self.state["revision"] += 1
             return self.state
         devices: dict[int, Data] = self.data["devices"]
@@ -466,9 +704,27 @@ class Sample:
                             )
             return sorted(hits, key=lambda x: not x["exact"])
         if path == "links/candidates":
+            objects = self.objects()
+            src = [objects[i][1] for i in b["sources"]]
+
+            def fit(o: Data) -> str:
+                if not o["can_receive"] or any(s["size"] != o["size"] for s in src):
+                    return "no"
+                if o["role"] == "unknown":
+                    return "check"
+                if any(s["dpt"] != o["dpt"] for s in src):
+                    return "possible"
+                return "fits"
+
+            reasons = {
+                "fits": "",
+                "no": "Andere Größe oder Richtung",
+                "possible": "Untertyp prüfen",
+                "check": "Funktion unklar",
+            }
             return [
-                dict(object_id=i, fits=o["can_receive"], reason="")
-                for i, (_, o) in self.objects().items()
+                dict(object_id=i, fit=fit(o), reason=reasons[fit(o)])
+                for i, (_, o) in objects.items()
             ]
         if path.startswith("links/preview"):
             return self.preview(b)
