@@ -603,3 +603,19 @@ def test_cleanup_staged_files(tmp_path, server):
         (root / name).touch()
     Files(root, server.runtime.project)
     assert {p.name for p in root.iterdir()} == set(keep)
+
+
+def test_classic_reconnect(client):
+    client.cookies.clear()
+    for _ in range(2):
+        response = client.head("favicon.png")
+        assert response.status_code == 200 and not response.content
+    with client.websocket_connect("ws://localhost/ws") as socket:
+        assert socket.receive()["code"] == 4403
+    with (
+        pytest.raises(WebSocketDisconnect),
+        client.websocket_connect(
+            "ws://localhost/ws", headers={"origin": "http://other"}
+        ),
+    ):
+        pytest.fail("accepted foreign origin")

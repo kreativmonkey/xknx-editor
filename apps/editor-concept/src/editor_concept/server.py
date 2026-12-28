@@ -152,9 +152,20 @@ class Server(WebAccess):
             return
         await events.serve(socket, lambda: self._event)
 
+    async def _classic_socket(self, socket: WebSocket) -> None:
+        # Classic reloads on 4403. A refused handshake only makes it retry.
+        if self._host_allowed(socket) and self._same_origin(socket):
+            await socket.accept()
+        await socket.close(code=4403)
+
     async def _static(self, request: Request) -> Response:
         if not self._host_allowed(request):
             return PlainTextResponse("Forbidden", 403)
+        if (
+            request.method == "HEAD"
+            and request.path_params.get("name") == "favicon.png"
+        ):
+            return Response(headers=_HEADERS)
         if not self._authorized(request):
             return login_page(self.theme, error=False)
         name = request.path_params.get("name", "index.html")
@@ -168,6 +179,7 @@ class Server(WebAccess):
             routes=[
                 Route("/login", self._login, methods=["POST"]),
                 WebSocketRoute("/host", self._host_socket),
+                WebSocketRoute("/ws", self._classic_socket),
                 WebSocketRoute("/api/events", self._events),
                 Route(
                     "/api/{path:path}",
