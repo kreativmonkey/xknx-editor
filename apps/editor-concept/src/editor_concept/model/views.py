@@ -120,6 +120,7 @@ class Views:
         self, p: ProjectService, revision: int, master: MasterData | None = None
     ) -> None:
         self.p = p
+        self.generation = p.generation
         self.sizes = hint_sizes(master)
         self.revision = revision
         self.service_revision = p.revision
@@ -164,8 +165,53 @@ class Views:
             if o.db_id is not None
         }
 
+    def retain(self, previous: "Views") -> None:
+        """The service keeps Device identity only for unchanged product inputs.
+
+        Device names and individual addresses can change in place. Project structure
+        and links are revision-specific, even when every product is unchanged.
+        """
+        if not previous.points or self.sizes != previous.sizes:
+            return
+        self.pending.update(previous.pending.intersection(self.devices))
+        self.priority.update(previous.priority.intersection(self.devices))
+        for id, points in previous.points.items():
+            device = self.devices.get(id)
+            if not device or id not in self.building.devices:
+                continue
+            if previous.devices[id] is not device or device.edited_in_place:
+                self.pending.add(id)
+                continue
+            location = self.building.locations.get(id, [])
+            self.points[id] = []
+            for point in points:
+                objects: list[c.ObjectView] = []
+                for obj in point["objects"]:
+                    links = self.addresses.links.get(obj["id"], [])
+                    objects.append(
+                        obj if links == obj["links"] else {**obj, "links": links}
+                    )
+                updated: c.Point = {
+                    **point,
+                    "device_name": device.display_name,
+                    "device_address": device.individual_address or None,
+                    "space": location[-1] if location else "",
+                    "objects": objects,
+                }
+                if point["kind"] == "unit":
+                    updated["label"] = device.display_name
+                self.points[id].append(updated)
+                self.objects.update((o["id"], (updated, o)) for o in objects)
+            self.menus[id] = previous.menus[id]
+            self.index.retain(self, previous.index, id)
+        self.pages.update(
+            (id, pages) for id, pages in previous.pages.items() if id in self.points
+        )
+
     def prepare(self, id: int, *, parameters: bool = False) -> bool:
         if id in self.points and (not parameters or id in self.pages):
+            if parameters:
+                self.pages.move_to_end(id)
             return True
         d = self.devices.get(id)
         if not d or id in self.problems:
@@ -192,7 +238,8 @@ class Views:
                 )
                 self.menus[id] = pages.roots
                 self.index.device(self, id, pages)
-            self.pages[id] = pages
+            if parameters:
+                self.pages[id] = pages
             if len(self.pages) > 4:
                 self.pages.popitem(last=False)
             return True

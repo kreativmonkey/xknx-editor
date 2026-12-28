@@ -42,7 +42,8 @@ class Model:
         if stamp != self._stamp:
             self._stamp = stamp
             self._revision = next(_REVISIONS)
-            self._views = None
+            if self._views and self._views.generation != self.p.generation:
+                self._views = None
         return self._revision
 
     def _busy(self) -> str | None:
@@ -65,7 +66,14 @@ class Model:
             or self._views.service_revision != self.p.revision
             or self._locale != get_locale()
         ):
-            self._views = Views(self.p, self.revision, self.runtime.connection.master)
+            current = Views(self.p, self.revision, self.runtime.connection.master)
+            if (
+                self._views
+                and self._locale == get_locale()
+                and self._views.generation == self.p.generation
+            ):
+                current.retain(self._views)
+            self._views = current
             self._locale = get_locale()
         return self._views
 
@@ -267,7 +275,6 @@ class Model:
                 self.p.require_unchanged()
                 yield v
             except RemovesLinks as e:
-                self._views = None
                 names = "\n".join(
                     f"{link.group_object} → {link.group_address}" for link in e.links
                 )
@@ -282,7 +289,6 @@ class Model:
                     + names,
                 ) from e
             except (ValueError, KeyError, ProjectWriteError) as e:
-                self._views = None
                 refused(str(e))
             finally:
                 raise_on_refusal.reset(token)

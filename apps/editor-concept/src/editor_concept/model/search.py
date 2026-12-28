@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from collections import defaultdict
+from sys import intern
 from typing import TYPE_CHECKING, Literal
 
 from editor_concept import contract as c
@@ -32,9 +33,13 @@ def close(word: str, token: str) -> bool:
     return all(ch in it for ch in small)
 
 
+type Row = tuple[str, c.Hit, str | None, tuple[str, ...], str]
+
+
 class Index:
     def __init__(self, v: Views) -> None:
-        self.rows: list[tuple[str, c.Hit, str | None]] = []
+        self.rows: list[Row] = []
+        self.slices: dict[int, slice] = {}
         self.words: dict[str, list[int]] = defaultdict(list)
         for id, node in v.building.spaces.items():
             self.add(
@@ -77,21 +82,42 @@ class Index:
         extra: str = "",
     ) -> None:
         text = search_text([title, context, extra])
-        for token in set(re.findall(r"\w{3,}", text)):
-            self.words[token].append(len(self.rows))
-        self.rows.append(
+        hit = c.Hit(kind=kind, id=id, title=title, context=context, exact=False)
+        self.append(
             (
                 text,
-                c.Hit(kind=kind, id=id, title=title, context=context, exact=False),
+                hit,
                 address,
+                tuple(map(intern, set(re.findall(r"\w{3,}", text)))),
+                extra,
             )
         )
 
-    def device(self, v: Views, id: int, pages: Pages) -> None:
+    def append(self, row: Row) -> None:
+        for token in row[3]:
+            self.words[token].append(len(self.rows))
+        self.rows.append(row)
+
+    def retain(self, v: Views, old: Index, id: int) -> None:
+        start = len(self.rows)
+        context = self.context(v, id)
+        for row in old.rows[old.slices[id]]:
+            _, hit, address, _, extra = row
+            if hit["context"] == context:
+                self.append(row)
+            else:
+                self.add(hit["kind"], hit["id"], hit["title"], context, address, extra)
+        self.slices[id] = slice(start, len(self.rows))
+
+    def context(self, v: Views, id: int) -> str:
         node = v.building.devices[id]
-        context = " · ".join(
+        return " · ".join(
             filter(None, [node["address"], node["name"], *v.building.locations[id]])
         )
+
+    def device(self, v: Views, id: int, pages: Pages) -> None:
+        context = self.context(v, id)
+        start = len(self.rows)
         for pt in v.points[id]:
             self.add(
                 "point",
@@ -114,6 +140,8 @@ class Index:
                         extra=row["shown"],
                     )
 
+        self.slices[id] = slice(start, len(self.rows))
+
     def search(self, q: str) -> list[c.Hit]:
         words = search_words(q)
         if not words:
@@ -129,7 +157,7 @@ class Index:
                 if close(word, token)
                 for idx in ids
             }
-        for i, (text, hit, address) in enumerate(self.rows):
+        for i, (text, hit, address, _, _) in enumerate(self.rows):
             if address == q.strip():
                 exact.append({**hit, "exact": True})
             elif has_words(words, text):

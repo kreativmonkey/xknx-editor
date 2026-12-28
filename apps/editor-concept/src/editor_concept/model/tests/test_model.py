@@ -445,3 +445,106 @@ def test_participant_size_and_central(model: Model) -> None:
                 obj["size"] = "1 Byte"
     req["addresses"] = [c.LinkTarget(kind="existing", group_address_id=ga)]
     assert m.preview(req)["token"] is None
+
+
+def test_retain_products(model: Model, monkeypatch: pytest.MonkeyPatch) -> None:
+    from editor_concept.model import views
+
+    m = model
+    req = request(m)
+    id = loaded(m)[0]["device_id"]
+    m.parameters(id)
+    key = token(m.preview(req))
+
+    def unexpected(*args: object, **kwargs: object) -> None:
+        pytest.fail("Rebuilt a product for an address or name change")
+
+    monkeypatch.setattr(views, "group", unexpected)
+    m.apply(key)
+    assert sum(len(o["links"]) for pt in m.points() for o in pt["objects"]) == 4
+    m.undo(m.revision)
+    assert len(m.points()) == 4 and not m.points()[0]["objects"][0]["links"]
+    m.redo(m.revision)
+    m.rename(c.Rename(kind="device", id=id, revision=m.revision, name="Sideboard"))
+    assert m.points(device=id)[0]["device_name"] == "Sideboard"
+    assert any(row["kind"] == "point" for row in m.search("Sideboard"))
+    m.p.create_group_address("5/1/1", "Foreign")
+    assert len(m.points()) == 4
+
+
+def test_only_requested_pages(model: Model) -> None:
+    from editor_concept.model.views import Views
+
+    v = Views(model.p, model.revision)
+    first, second = v.devices
+    assert v.prepare(first, parameters=True)
+    assert v.prepare(second)
+    assert list(v.pages) == [first]
+
+
+def test_table_and_point_fixture(model: Model) -> None:
+    from zipfile import ZipFile
+
+    from editor_concept.model.points import hint_sizes
+    from xknxeditor.prod import parse_master_xml
+
+    with ZipFile(PRODUCT) as f:
+        assert (
+            hint_sizes(parse_master_xml(f.read("knx_master.xml")))["20.105"] == "1 Byte"
+        )
+    pt = loaded(model)[0]
+    assert pt["kind"] == "channel" and pt["main_source_id"] and not pt["main_target_id"]
+    assert {o["role"] for o in pt["objects"]} == {"status", "command"}
+    assert any(
+        row["label"] == "K1 · Use"
+        for page in model.device(pt["device_id"])["pages"]
+        if page["label"] == "General"
+        for row in model.parameters(pt["device_id"], page["id"])["parameters"]
+    )
+
+
+def test_parameter_invalidates_only_changed_product(model: Model) -> None:
+    m = model
+    pts = loaded(m)
+    first, second = pts[0]["device_id"], pts[2]["device_id"]
+    old = m.parameters(second)
+    original = m.points(device=second)
+    m.edit_parameter(
+        second,
+        c.ParameterEdit(
+            revision=m.revision, ref_id=FUNCTION, value="2", confirm_lost_links=True
+        ),
+    )
+    assert m.points(device=first) == pts[:2]
+    assert m.points(device=second) != original
+    m.undo(m.revision)
+    assert loaded(m)[2:] == original
+    assert m.parameters(second)["parameters"] == old["parameters"]
+    m.redo(m.revision)
+    assert m.points(device=second) != original
+
+
+def test_range_uses_only_peers(model: Model) -> None:
+    m = model
+    req = single(m)
+    for n, name in [(1, "Light"), (2, "Meters")]:
+        parent = m.p.create_group_range(None, name, n)
+        assert parent and m.p.create_group_range(parent, name, 1)
+    target = loaded(m)[2]["device_id"]
+    others = [
+        o
+        for pt in loaded(m)
+        if pt["device_id"] == target
+        for o in pt["objects"]
+        if o["id"] not in req["targets"]
+    ]
+    for i, o in enumerate(others):
+        ga = m.p.create_group_address(
+            f"{1 if o['role'] == 'status' else 2}/1/{i + 1}", "Linked"
+        )
+        assert ga and m.p.link_com_object_to_ga(o["id"], ga)
+    req["revision"] = m.revision
+    row = m.preview(req)["rows"][0]
+    assert row["address"].startswith("1/1/") and any(
+        "Light" in note["text"] for note in row["notes"]
+    )
