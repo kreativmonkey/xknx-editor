@@ -490,7 +490,12 @@ export async function board(ctx, hero) {
               },
             )
             if (r.targets.some((id) => byId.get(id) === point)) b.classList.add("sel")
-            return b
+            return row(
+              b,
+              tool(t("Anderes Objekt wählen") + " · " + point.label, "sl", () =>
+                choose(point, "targets", true),
+              ),
+            )
           }),
         ),
       )

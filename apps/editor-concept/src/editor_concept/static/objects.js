@@ -75,6 +75,9 @@ export function picker(point, source, accept, candidates = new Map()) {
 export function functionSummary(point) {
   if (!usable(point, true).length && !usable(point, false).length) return t("Nur lesbar")
   const labels = point.functions.slice(0, 3).map((f) => f.label)
+  const outgoing = addresses(point, true)
+  if (labels.length === 1 && outgoing.length === 1)
+    return labels[0] + " → " + (outgoing[0].name || outgoing[0].address)
   if (point.functions.length > 3) labels.push("+ " + (point.functions.length - 3) + " " + t("weitere"))
   return labels.join(" · ")
 }

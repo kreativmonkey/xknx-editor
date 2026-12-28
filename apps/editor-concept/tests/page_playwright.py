@@ -84,6 +84,7 @@ def journey(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> Non
     screen(page, shots, theme, "room")
     page.locator(".face").first.click()
     expect(page.get_by_text("Was dieses Gerät steuert")).to_be_visible()
+    expect(page.locator(".work .option").first).to_contain_text("Deckenlicht")
     screen(page, shots, theme, "device")
     page.locator(".heading .primary").click()
     expect(page.locator(".wires path")).to_have_count(2)
@@ -387,6 +388,7 @@ def devices(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> Non
     expect(dialog).to_contain_text("Herstellertext")
     expect(dialog).to_contain_text("MFG X")
     expect(dialog).to_contain_text("1.011")
+    expect(dialog).to_contain_text("aus Herstellertext")
     expect(dialog).to_contain_text("1.001")
     screen(page, shots, theme, "climate")
     page.keyboard.press("Escape")
@@ -615,6 +617,12 @@ def table_text(page: Page, fixture: Fixture) -> None:
     page.locator(".tab").nth(2).click()
     page.get_by_label("Tabelle", exact=True).click()
     expect(page.locator(".table")).not_to_contain_text("false")
+    page.locator("[data-source]").first.press("Enter")
+    page.get_by_label("Ziel auswählen").press("Enter")
+    page.locator("dialog").get_by_role(
+        "button", name="Anderes Objekt wählen"
+    ).first.press("Enter")
+    expect(page.locator("dialog .choice").first).to_contain_text("Deckenlicht")
 
 
 def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
