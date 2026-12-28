@@ -75,7 +75,7 @@ class Model:
         if not v or self._busy() or v.revision != self.revision or not v.pending:
             return False
         before = len(v.pending)
-        self._load(v, list(v.pending))
+        self._load(v, [*v.priority, *(v.pending - v.priority)])
         return before != len(v.pending)
 
     def _load(self, v: Views, ids: list[int]) -> None:
@@ -89,7 +89,7 @@ class Model:
                     k for k in ids[i:] if k not in v.points and k not in v.problems
                 )
                 break
-            if not v.prepare(id, parameters=id in v.points):
+            if not v.prepare(id, parameters=id in v.priority):
                 waiting += 1
 
     def state(self) -> c.State:
@@ -132,6 +132,8 @@ class Model:
     def device(self, id: int) -> c.DeviceView:
         v = self._view()
         card = v.card(id)
+        if id in v.pending:
+            v.priority.add(id)
         info = v.stored.get(id)
         pages = v.menus.get(id, [])
         return c.DeviceView(
@@ -210,6 +212,8 @@ class Model:
 
     def search(self, q: str) -> list[c.Hit]:
         v = self._view()
+        if not q.strip():
+            return []
         self._load(v, list(v.devices))
         return v.index.search(q)
 

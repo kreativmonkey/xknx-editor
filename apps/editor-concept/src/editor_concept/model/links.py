@@ -153,6 +153,13 @@ def suggest(v: Views, target: int, used: set[int]) -> str:
         for link in obj["links"]
         if (r := v.addresses.ranges.get(link["group_address_id"]))
     )
+    if not neighbours:
+        try:
+            free = v.p.next_free_group_address()
+        except ValueError as exc:
+            refused(str(exc))
+        if free and parse_ga(free, v.p.group_address_style) not in used:
+            return free
     for start, end in [*(k for k, _ in neighbours.most_common()), (1, 65535)]:
         for raw in range(max(start, 1), min(end, 65535) + 1):
             if raw not in used:
@@ -220,11 +227,12 @@ def tables(v: Views, plan: Plan) -> None:
         ]
         count = len(set(all_addresses))
         if not limits.hold(count, len(all_addresses)):
+            link_places = limits.link_places(count)
             plan.preview["notes"].append(
                 note(
                     f"{d.display_name} · "
                     + tr("Group tables full", "Gruppentabellen voll")
-                    + f" ({count}/{limits.addresses}, {len(all_addresses)}/{limits.link_places(count)})",
+                    + f" ({count}/{limits.addresses if limits.addresses is not None else '?'}, {len(all_addresses)}/{link_places if link_places is not None else '?'})",
                     "error",
                 )
             )

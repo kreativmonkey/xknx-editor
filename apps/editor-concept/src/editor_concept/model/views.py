@@ -125,6 +125,7 @@ class Views:
         self.pages: OrderedDict[int, Pages] = OrderedDict()
         self.menus: dict[int, list[c.Page]] = {}
         self.pending: set[int] = set()
+        self.priority: set[int] = set()
         self.last_candidates: tuple[tuple[int, ...], int, list[c.Candidate]] | None = (
             None
         )
@@ -168,8 +169,11 @@ class Views:
             return False
         if not self.p.application_ready(d):
             self.pending.add(id)
+            if parameters:
+                self.priority.add(id)
             return False
         self.pending.discard(id)
+        self.priority.discard(id)
         try:
             pages = Pages()
             pages.visit(d.get_ui())
