@@ -757,3 +757,61 @@ def test_link_actions_draw_hashes_as_literal_text(
     )
     detail.press("")
     assert child_name in detail.text
+
+
+@pytest.mark.parametrize("draft", [False, True])
+def test_loading_preserves_detail_rename(detail: Detail, draft: bool) -> None:
+    from editor_mcp.tests.server_support import _hold_project_lock
+
+    ga = detail.add_address("4/2/3", "Kitchen light")
+    if draft:
+        group = detail.project.get_group_range_tree()[-1].children[0]
+        detail.open("garange", group.id)
+        detail.press("+ New Group Address")
+    else:
+        detail.open("ga", ga)
+        detail.press("Rename (F2)")
+    detail.type("Hall")
+    with _hold_project_lock(detail.app._mcp._context()):
+        detail.draw()
+        detail.draw()
+    for _ in range(3):
+        detail.draw()
+    detail.type(" light")
+    detail.key(imgui.Key.enter)
+    assert any(
+        address.name == "Hall light" for address in detail.project.group_addresses
+    )
+
+
+@pytest.mark.parametrize("address", [True, False])
+def test_loading_resumes_inspector_field(detail: Detail, address: bool) -> None:
+    from editor_mcp.tests.server_support import _hold_project_lock
+
+    ga = detail.add_address("4/2/3", "Kitchen light")
+    group = detail.project.get_group_range_tree()[-1].children[0]
+    if address:
+        detail.open("ga", ga)
+        detail.press("Change")
+        detail.type("4/2/")
+    else:
+        detail.open("garange", group.id)
+        click(detail.shell, detail.fields["##range_description"], detail.width)
+        detail.draw()
+        detail.type("Floor ")
+    with _hold_project_lock(detail.app._mcp._context()):
+        detail.draw()
+        detail.draw()
+    for _ in range(3):
+        detail.draw()
+    detail.type("5")
+    if address:
+        detail.press("Change Address")
+        changed = detail.project.get_group_address(ga)
+        assert changed is not None and changed.address == "4/2/5"
+    else:
+        detail.press("Rename (F2)")
+        assert (
+            detail.project.get_group_range_tree()[-1].children[0].description
+            == "Floor 5"
+        )

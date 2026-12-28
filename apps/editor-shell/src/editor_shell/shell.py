@@ -2891,9 +2891,9 @@ class Shell:
         panel_name, selection = tab_target(key)
         if selection is None and editing is not None:
             selection = editing[2]
-        if selection is not None and self._host.project_service.loading:
-            return
         if panel_name is not None:
+            if selection is not None and self._host.project_service.loading:
+                return
             panel = self._panels.get(panel_name)
             if panel is None:
                 self._group_edit = lambda: self.close(key)

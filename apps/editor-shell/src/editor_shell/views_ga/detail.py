@@ -200,12 +200,19 @@ class GroupAddressDetail:
         self._frame = -1
         self._reset()
 
+    def pause(self) -> None:
+        """Keep the mounted form while a background edit holds the project lock."""
+        self._frame = imgui.get_frame_count()
+        if self._field_id:
+            internal.keep_alive_id(self._field_id)
+
     def discard(self) -> None:
         """Release the inline rename when this editor is unmounted."""
         cancel_rename(self._rename_id)
 
     def _reset(self) -> None:
         self.discard()
+        self._field_id = 0
         self._renaming = False
         self._start_name = False
         self._row_rename: RowKey | None = None
@@ -390,6 +397,8 @@ class GroupAddressDetail:
                 value,
                 imgui.ImVec2(-1, touch_height(space(8) * 2)),
             )
+            if imgui.is_item_active():
+                self._field_id = imgui.get_item_id()
             if imgui.is_item_deactivated_after_edit() and edited != description:
                 self._project.set_element_description("group_range", row.key[1], edited)
             self._description_draft = edited if imgui.is_item_active() else None
@@ -416,6 +425,8 @@ class GroupAddressDetail:
         else:
             value = token if self._dpt_draft is None else self._dpt_draft
             _, chosen = imgui.input_text("##inspector_dpt", value)
+            if imgui.is_item_active():
+                self._field_id = imgui.get_item_id()
             changed = imgui.is_item_deactivated_after_edit()
             self._dpt_draft = chosen if imgui.is_item_active() else None
         if changed and chosen != token:
@@ -438,6 +449,8 @@ class GroupAddressDetail:
                 self._edit_address,
                 imgui.InputTextFlags_.auto_select_all,
             )
+            if imgui.is_item_active():
+                self._field_id = imgui.get_item_id()
         if changed:
             self._error = ""
         address = self._edit_address.strip()

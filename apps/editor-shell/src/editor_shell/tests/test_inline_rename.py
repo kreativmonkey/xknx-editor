@@ -133,3 +133,29 @@ def _focus_elsewhere(text: str) -> RenameResult:
     if result.kind is RenameKind.NONE:
         result = _frame(text)
     return result
+
+
+@pytest.mark.usefixtures("context")
+@pytest.mark.parametrize("escape", [True, False])
+def test_outside_rename_survives_untouched_edit(escape: bool) -> None:
+    _start()
+    if escape:
+        _key(imgui.Key.escape, down=True)
+        result = _frame("External")
+    else:
+        result = _focus_elsewhere("External")
+    assert result.kind is RenameKind.CANCEL
+
+
+@pytest.mark.usefixtures("context")
+def test_resume_buffer_after_skipped_frames() -> None:
+    _start()
+    _type("Hall")
+    _frame("Kitchen")
+    for _ in range(2):
+        imgui.new_frame()
+        imgui.end_frame()
+    for _ in range(3):
+        assert _frame("Kitchen").kind is RenameKind.NONE
+    _key(imgui.Key.enter, down=True)
+    assert _frame("Kitchen") == RenameResult(RenameKind.COMMIT, "Hall")

@@ -205,6 +205,10 @@ class GroupAddressTree:
                     self._open(shell, row, pin=True)
 
     def render_editor(self, shell: ViewHost, kind: str, ref: str) -> None:
+        if self._project.loading:
+            if detail := self._details.get(imgui.get_id("##ga_detail_instance")):
+                detail.pause()
+            return
         self.live_rows()
         if (
             (stamp := self.rows.stamp) is not None
