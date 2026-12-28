@@ -27,10 +27,34 @@ const groupPath = "group-addresses"
 function rename(ctx, kind, id, current) {
   const name = input("text", t("Name"), current)
   name.required = true
-  const form = el("form", "", field(t("Name"), name), el("button", "primary", t("Übernehmen")))
+  let revision = ctx.state.revision
+  const submit = el("button", "primary", t("Übernehmen"))
+  const warning = el("div", "")
+  const form = el("form", "", field(t("Name"), name), warning, submit)
+  const path = { device: "devices", space: "spaces", group_address: groupPath }[kind]
+  let checking = 0
+  form.refreshName = async (next) => {
+    if (revision === next && !submit.disabled) return
+    const request = ++checking
+    submit.disabled = true
+    const result = await api(path + "/" + id)
+    if (request !== checking || !form.isConnected) return
+    const latest = (kind === "space" ? result : kind === "device" ? result.card : result.address).name
+    warning.replaceChildren()
+    if (latest !== current) {
+      const agree = input("checkbox", t("Aktuellen Namen ersetzen"))
+      agree.required = true
+      warning.append(
+        hint(t("Inzwischen umbenannt") + " · " + (latest || t("Ohne Namen"))),
+        el("label", "row", agree, t("Aktuellen Namen ersetzen")),
+      )
+    }
+    revision = next
+    submit.disabled = false
+  }
   form.onsubmit = (e) => {
     e.preventDefault()
-    ctx.edit("rename", { kind, id, name: name.value })
+    if (!submit.disabled) ctx.edit("rename", { kind, id, name: name.value, revision })
   }
   pop(t("Umbenennen"), form)
   name.select()

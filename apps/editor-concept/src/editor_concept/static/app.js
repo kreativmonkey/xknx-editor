@@ -681,6 +681,8 @@ async function reload(changed = false) {
   const next = await api("tree")
   if (id !== generation) return
   tree = next
+  if (dialog.open) await dialog.querySelector("form")?.refreshName?.(s.revision)
+  if (id !== generation) return
   firstDevice.clear()
   deviceRoom.clear()
   indexTree(tree.spaces)

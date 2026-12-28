@@ -577,6 +577,24 @@ def foreign(page: Page, fixture: Fixture) -> None:
     expect(page.locator("h1")).to_have_text("Neuer Raum")
 
 
+def conflict(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    page.get_by_label("Umbenennen").click()
+    dialog = page.locator("dialog")
+    dialog.locator("input").fill("Neuer Raum")
+    room = fixture.sample.data["spaces"][0]["children"][0]["children"][0]
+    room["name"] = "Wohnbereich"
+    fixture.sample.state["revision"] += 1
+    fixture.send("changed")
+    expect(dialog).to_contain_text("Wohnbereich")
+    expect(dialog.locator("input").first).to_have_value("Neuer Raum")
+    dialog.locator("input").first.press("Enter")
+    assert room["name"] == "Wohnbereich"
+    dialog.get_by_role("checkbox").check()
+    dialog.locator(".primary").click()
+    expect(page.locator("h1")).to_have_text("Neuer Raum")
+
+
 def rapid(page: Page, fixture: Fixture) -> None:
     workshop(page, fixture)
     page.evaluate("""() => {
@@ -668,6 +686,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 duplicate,
                 losses,
                 foreign,
+                conflict,
                 rapid,
                 partial,
                 table_text,
