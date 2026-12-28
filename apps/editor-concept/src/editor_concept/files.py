@@ -4,6 +4,7 @@ import os
 import re
 import secrets
 import sqlite3
+import threading
 from collections.abc import Callable, Generator
 from contextlib import closing, contextmanager
 from datetime import UTC, datetime
@@ -20,6 +21,7 @@ from editor_concept.errors import ApiError
 from xknxeditor.app.plugins.backups.store import BackupError, snapshot
 from xknxeditor.app.plugins.project.service import ProjectService
 from xknxeditor.app.runtime.projects import OpenFailed, ProjectFiles
+from xknxeditor.prod.errors import ImportCancelled
 from xknxeditor.proj import InvalidProjectPassword, ProjectPasswordRequired
 from xknxeditor.proj.core.addressing import GroupAddressStyle
 from xknxeditor.proj.core.service import TRIAL_APPLICATION_ID, give_copy_new_guid
@@ -56,6 +58,8 @@ def checked(name: str) -> str:
 def file_errors() -> Generator[None]:
     try:
         yield
+    except ImportCancelled as exc:
+        raise ApiError(423, "busy", "Import cancelled.") from exc
     except TimeoutError:
         raise
     except (
@@ -80,6 +84,7 @@ def file_errors() -> Generator[None]:
 class Files:
     def __init__(self, root: Path, project: ProjectService) -> None:
         self.folder = FileFolder(root)
+        self.cancel = threading.Event()
         self._clean_uploads()
         self.projects = ProjectFiles(project)
 
@@ -183,6 +188,7 @@ class Files:
                             password=password,
                             project_password=password,
                             independent=copy,
+                            cancel=self.cancel,
                         )
                     finally:
                         project.product_import_progress = None

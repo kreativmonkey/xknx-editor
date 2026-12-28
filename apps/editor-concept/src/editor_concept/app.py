@@ -142,15 +142,17 @@ def start(arguments: Start) -> None:
                 local_only=options.local_only(password),
                 proxy_ips=frozenset(options.proxy_ips) or None,
             )
-            _startup_project(server, arguments)
-            _mcp(runtime)
-            _serve(server, sock, options, wake)
+            _serve(server, sock, options, wake, arguments)
         finally:
             runtime.close()
 
 
 def _serve(
-    server: Server, sock: socket.socket, options: web.WebOptions, wake: threading.Event
+    server: Server,
+    sock: socket.socket,
+    options: web.WebOptions,
+    wake: threading.Event,
+    arguments: Start,
 ) -> None:
     config = uvicorn.Config(
         server.app(),
@@ -174,13 +176,18 @@ def _serve(
 
     def stop(*_: object) -> None:
         http.should_exit = True
+        server.files.cancel.set()
         wake.set()
 
     previous = {
         sig: signal.signal(sig, stop) for sig in (signal.SIGTERM, signal.SIGINT)
     }
-    thread.start()
     try:
+        _startup_project(server, arguments)
+        if http.should_exit:
+            return
+        _mcp(server.runtime)
+        thread.start()
         print(f"XKNX Editor web UI: {url}", flush=True)
         trays = web.start_tray(url, stop) if options.tray else []
         if options.local and options.open_browser:
@@ -200,6 +207,7 @@ def _serve(
             raise SystemExit("The web server could not start.")
     finally:
         stop()
-        thread.join()
+        if thread.ident is not None:
+            thread.join()
         for sig, handler in previous.items():
             signal.signal(sig, handler)

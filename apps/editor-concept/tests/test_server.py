@@ -540,11 +540,19 @@ def test_mcp_port_in_use(tmp_path, monkeypatch, caplog):
             f"--mcp=127.0.0.1:{port}",
         ]
         monkeypatch.setattr(host, "_current", host.host_options(args))
-        monkeypatch.setattr(
-            app,
-            "_serve",
-            lambda server, *args: served.append(server.runtime.connection.offline),
-        )
+        start_mcp = app._mcp
+
+        def mcp(runtime):
+            assert runtime.connection.offline
+            start_mcp(runtime)
+
+        monkeypatch.setattr(app, "_mcp", mcp)
+
+        def serve(http, sockets):
+            http.started = True
+            served.append(True)
+
+        monkeypatch.setattr(app.uvicorn.Server, "run", serve)
         app.start(Start(args, [], []))
     assert served == [True]
     assert f"port {port} is already in use" in caplog.text
@@ -650,3 +658,42 @@ def test_trial_restart(client, server, tmp_path):
     assert not trials["Real (Trial).xknx"] and not trials["Office.xknx"]
     assert opened("Renamed.xknx", False)["is_copy"]
     assert not opened("Office.xknx", False)["is_copy"]
+
+
+def test_stop_import(server, monkeypatch, tmp_path):
+    import signal
+
+    from editor_concept import app
+    from editor_concept.errors import ApiError
+    from xknxeditor.prod.errors import check_cancelled
+
+    options = app.web.web_options(
+        ["editor", "--web", "--web-no-browser", "--web-no-tray"]
+    )
+    cancelled = []
+
+    def importing(*args, cancel=None, **kwargs):
+        os.kill(os.getpid(), signal.SIGTERM)
+        if cancel is not None and cancel.wait(3):
+            cancelled.append(True)
+        check_cancelled(cancel)
+
+    def serve(http, sockets):
+        http.started = True
+        try:
+            server.files.open_path(
+                tmp_path / "House.knxproj", None, True, lambda *_: None
+            )
+        except ApiError as exc:
+            cancelled.append(exc.code)
+
+    monkeypatch.setattr(app, "_mcp", lambda runtime: None)
+    monkeypatch.setattr(server.files.projects, "import_knxproj", importing)
+    monkeypatch.setattr(app.uvicorn.Server, "run", serve)
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        app._serve(
+            server, sock, options, threading.Event(), app.Start(["editor"], [], [])
+        )
+    assert cancelled == [True, "busy"]
+    assert not list((tmp_path / "files").iterdir())
