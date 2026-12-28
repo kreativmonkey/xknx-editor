@@ -1,0 +1,342 @@
+"""ASGI front end. Only the services thread calls the model."""
+
+import logging
+from collections.abc import AsyncGenerator, Callable
+from pathlib import Path
+from typing import Any, TypedDict
+
+from editor_gui.web.access import FRAMING, MAX_UPLOAD, WebAccess, login_page
+from pydantic import TypeAdapter, ValidationError
+from starlette.applications import Starlette
+from starlette.concurrency import run_in_threadpool
+from starlette.datastructures import UploadFile
+from starlette.exceptions import HTTPException
+from starlette.formparsers import MultiPartException, MultiPartParser
+from starlette.requests import Request
+from starlette.responses import FileResponse, JSONResponse, PlainTextResponse, Response
+from starlette.routing import Route, WebSocketRoute
+from starlette.websockets import WebSocket
+
+from editor_concept import contract as api
+from editor_concept import events
+from editor_concept.errors import ApiError
+from editor_concept.files import Files, checked, file_errors
+from xknxeditor.app import interfaces, running_tasks
+from xknxeditor.app.integrations.home_assistant.host_link import HostLink
+from xknxeditor.app.messages import S
+from xknxeditor.app.runtime import Runtime
+
+_STATIC = Path(__file__).with_name("static")
+_HEADERS = {
+    **FRAMING,
+    "Content-Security-Policy": "default-src 'self'; frame-ancestors 'self'; object-src 'none'; base-uri 'none'; form-action 'self'",
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+}
+_LOG = logging.getLogger(__name__)
+
+
+class Sources(TypedDict):
+    sources: list[int]
+
+
+class TooLarge(MultiPartException):
+    pass
+
+
+async def upload(request: Request, files: Files) -> tuple[str, Path]:
+    async def limited() -> AsyncGenerator[bytes]:
+        size = 0
+        async for part in request.stream():
+            size += len(part)
+            if size > MAX_UPLOAD + 65536:
+                raise TooLarge("File too large.")
+            yield part
+
+    try:
+        form = await MultiPartParser(
+            request.headers, limited(), max_files=1, max_fields=0
+        ).parse()
+    except TooLarge as exc:
+        raise ApiError(413, "refused", exc.message) from exc
+    except MultiPartException as exc:
+        raise ApiError(422, "refused", exc.message) from exc
+    try:
+        item = form.get("file")
+        if not isinstance(item, UploadFile) or not item.filename:
+            raise ApiError(422, "refused", "Choose a project file.")
+        if item.size is None or item.size > MAX_UPLOAD:
+            raise ApiError(413, "refused", "File too large.")
+        return checked(item.filename), await run_in_threadpool(files.stage, item.file)
+    finally:
+        await form.close()
+
+
+def error(exc: ApiError) -> JSONResponse:
+    return JSONResponse(
+        {"error": {"code": exc.code, "text": exc.text}},
+        status_code=exc.status,
+        headers=_HEADERS,
+    )
+
+
+def busy(text: str = "The editor is busy. Try again shortly.") -> ApiError:
+    return ApiError(423, "busy", text)
+
+
+def classic() -> dict[str, str]:
+    interfaces.choose(interfaces.CLASSIC, lambda _: None)
+    if interfaces.preference() != interfaces.CLASSIC:
+        raise ApiError(422, "refused", "Could not save the selected interface.")
+    return {"text": S.INTERFACE_NEXT_START}
+
+
+class Server(WebAccess):
+    def __init__(
+        self,
+        runtime: Runtime,
+        files: Path,
+        link: HostLink,
+        *,
+        password: str | None = None,
+        local_only: bool = True,
+        proxy_ips: frozenset[str] | None = None,
+    ) -> None:
+        super().__init__(password, local_only, proxy_ips)
+        self.theme = {}
+        self.host_link = link
+        self.runtime = runtime
+        self.files = Files(files, runtime.project)
+        from editor_concept.model import Model
+
+        self.model = Model(runtime)
+        self._event = api.Event(kind="changed", revision=self.model.revision)
+        self._opening: api.State | None = None
+
+    def observe(self) -> bool:
+        """Advance product loads and publish complete states after every tick."""
+        with self.runtime.project.reading() as ready:
+            if self._opening is not None or not ready:
+                return False
+            loaded = self.model.poll()
+            revision = self.model.revision
+            if loaded or revision != self._event["revision"]:
+                self._event = api.Event(kind="changed", revision=revision)
+            return loaded
+
+    async def _events(self, socket: WebSocket) -> None:
+        if not self._authorized(socket) or not self._same_origin(socket):
+            await socket.close(code=4403)
+            return
+        await events.serve(socket, lambda: self._event)
+
+    async def _static(self, request: Request) -> Response:
+        if not self._host_allowed(request):
+            return PlainTextResponse("Forbidden", 403)
+        if not self._authorized(request):
+            return login_page(self.theme, error=False)
+        name = request.path_params.get("name", "index.html")
+        path = _STATIC / name
+        if not path.resolve().is_relative_to(_STATIC.resolve()) or not path.is_file():
+            raise HTTPException(404)
+        return FileResponse(path, headers=_HEADERS)
+
+    def app(self) -> Starlette:
+        return Starlette(
+            routes=[
+                Route("/login", self._login, methods=["POST"]),
+                WebSocketRoute("/host", self._host_socket),
+                WebSocketRoute("/api/events", self._events),
+                Route(
+                    "/api/{path:path}",
+                    self._api,
+                    methods=["GET", "POST", "PUT", "DELETE", "PATCH"],
+                ),
+                Route("/", self._static),
+                Route("/{name:path}", self._static),
+            ]
+        )
+
+    def _state(self) -> api.State:
+        state = self.model.state()
+        state["is_copy"] = (
+            self.files.trial is not None
+            and self.runtime.project.is_open_at(self.files.trial)
+        )
+        return state
+
+    def _locked[T](self, action: Callable[[], T]) -> T:
+        with self.runtime.project.reading() as ready:
+            if self._opening is not None or not ready:
+                raise busy()
+            return action()
+
+    def _begin(self) -> None:
+        if reason := self.runtime.project.programming_conflict(None):
+            raise busy(reason)
+        self._opening = self._state()
+        self._progress(0, 0)
+
+    def _progress(self, done: int, total: int) -> None:
+        text = "Opening project…" + (f" {done}/{total}" if total else "")
+        self._event = api.Event(
+            kind="busy", revision=self._event["revision"], text=text
+        )
+
+    def _finish(self) -> None:
+        self._opening = None
+        self._event = api.Event(kind="changed", revision=self.model.revision)
+
+    def _switch(self, change: Callable[[], None]) -> api.State:
+        run = self.runtime.executor.run
+        run(lambda: self._locked(self._begin))
+        try:
+            with running_tasks.running("Opening project"), self.runtime.project.io_lock:
+                change()
+        finally:
+            self.runtime.executor.submit(self._finish)
+        return run(lambda: self._locked(self._state))
+
+    async def _api(self, request: Request) -> Response:
+        try:
+            if not self._authorized(request) or not self._same_origin(request):
+                raise ApiError(403, "refused", "Access denied.")
+            path = request.path_params["path"]
+            data: dict[str, Any] = {}
+            uploaded = None
+            if request.method == "POST":
+                media = (
+                    request.headers.get("content-type", "")
+                    .partition(";")[0]
+                    .strip()
+                    .lower()
+                )
+                if path == "files" and media == "multipart/form-data":
+                    uploaded = await upload(request, self.files)
+                elif media == "application/json" and path != "files":
+                    data = TypeAdapter(dict[str, Any]).validate_json(
+                        await request.body(), strict=True
+                    )
+                else:
+                    raise ApiError(415, "refused", "Expected JSON or a file upload.")
+            try:
+                result = await run_in_threadpool(self._handle, request, data, uploaded)
+            finally:
+                if uploaded is not None:
+                    uploaded[1].unlink(missing_ok=True)
+            return JSONResponse(result, headers=_HEADERS)
+        except ApiError as exc:
+            return error(exc)
+        except TimeoutError:
+            return error(busy())
+        except (ValidationError, KeyError, ValueError):
+            return error(ApiError(422, "refused", "Invalid request."))
+        except Exception:
+            _LOG.exception("Request failed")
+            return error(
+                ApiError(500, "refused", "The editor could not complete the request.")
+            )
+
+    def _handle(
+        self, request: Request, data: dict[str, Any], uploaded: tuple[str, Path] | None
+    ) -> object:
+        path: str = request.path_params["path"]
+        if request.method == "POST":
+            if path == "project/open":
+                opening = TypeAdapter(api.OpenRequest).validate_python(
+                    data, strict=True
+                )
+                return self._switch(lambda: self.files.open(opening, self._progress))
+            if path == "project/new":
+                name = TypeAdapter(str).validate_python(data["name"], strict=True)
+                return self._switch(lambda: self.files.new(name))
+
+        def dispatch() -> object:
+            if (
+                request.method == "GET"
+                and path == "state"
+                and self._opening is not None
+            ):
+                return {**self._opening, "busy": self._event.get("text")}
+            if uploaded is not None:
+                return self._locked(lambda upload=uploaded: self.files.publish(*upload))
+            return self._locked(lambda: self._route(request, path, data))
+
+        return self.runtime.executor.run(dispatch)
+
+    def _route(self, request: Request, path: str, data: dict[str, Any]) -> object:
+        m = self.model
+        q = request.query_params
+
+        def number(text: str) -> int:
+            if not text.isdecimal():
+                raise ApiError(422, "refused", "Expected an ID.")
+            return int(text)
+
+        def optional(key: str) -> int | None:
+            return number(q[key]) if q.get(key) else None
+
+        match request.method, path.split("/"):
+            case "GET", ["state"]:
+                return self._state()
+            case "GET", ["files"]:
+                with file_errors():
+                    return self.files.list_files()
+            case "GET", ["tree"]:
+                return m.tree()
+            case "GET", ["spaces", i]:
+                return m.space(number(i))
+            case "GET", ["devices", i]:
+                return m.device(number(i))
+            case "GET", ["devices", i, "parameters"]:
+                return m.parameters(number(i), q.get("page"))
+            case "POST", ["devices", i, "parameters"]:
+                return m.edit_parameter(
+                    number(i),
+                    TypeAdapter(api.ParameterEdit).validate_python(data, strict=True),
+                )
+            case "GET", ["points"]:
+                side = q.get("side")
+                if side not in (None, "control", "load", "both", "unknown"):
+                    raise ApiError(422, "refused", "Invalid side.")
+                return m.points(side, optional("device"), optional("space"))
+            case "GET", ["group-addresses"]:
+                return m.group_addresses()
+            case "GET", ["group-addresses", i]:
+                return m.group_address(number(i))
+            case "GET", ["search"]:
+                return m.search(q.get("q", ""))
+            case "POST", ["links", "candidates"]:
+                return m.candidates(
+                    TypeAdapter(Sources).validate_python(data, strict=True)["sources"]
+                )
+            case "POST", ["links", "preview"]:
+                return m.preview(
+                    TypeAdapter(api.LinkRequest).validate_python(data, strict=True)
+                )
+            case "POST", ["links", "preview-removal"]:
+                return m.preview_removal(
+                    TypeAdapter(api.RemovalRequest).validate_python(data, strict=True)
+                )
+            case "POST", ["links", "apply"]:
+                return m.apply(
+                    TypeAdapter(str).validate_python(data["token"], strict=True)
+                )
+            case "POST", ["rename"]:
+                return m.rename(
+                    TypeAdapter(api.Rename).validate_python(data, strict=True)
+                )
+            case "POST", ["undo"]:
+                return m.undo(
+                    TypeAdapter(int).validate_python(data["revision"], strict=True)
+                )
+            case "POST", ["redo"]:
+                return m.redo(
+                    TypeAdapter(int).validate_python(data["revision"], strict=True)
+                )
+            case "GET", ["check"]:
+                return m.check()
+            case "POST", ["interface", "classic"]:
+                return classic()
+            case _:
+                raise ApiError(404, "not_found", "Unknown request.")
