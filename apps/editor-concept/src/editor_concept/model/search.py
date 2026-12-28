@@ -103,12 +103,18 @@ class Index:
     def retain(self, v: Views, old: Index, id: int) -> None:
         start = len(self.rows)
         context = self.context(v, id)
+        titles = {pt["id"]: pt["label"] for pt in v.points[id] if pt["kind"] == "unit"}
         for row in old.rows[old.slices[id]]:
             _, hit, address, _, extra = row
-            if hit["context"] == context:
+            title = (
+                titles.get(hit["id"], hit["title"])
+                if hit["kind"] == "point"
+                else hit["title"]
+            )
+            if hit["context"] == context and title == hit["title"]:
                 self.append(row)
             else:
-                self.add(hit["kind"], hit["id"], hit["title"], context, address, extra)
+                self.add(hit["kind"], hit["id"], title, context, address, extra)
         self.slices[id] = slice(start, len(self.rows))
 
     def context(self, v: Views, id: int) -> str:

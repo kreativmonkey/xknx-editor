@@ -559,3 +559,37 @@ def test_revision_releases_address_and_building_indexes(model: Model) -> None:
     old_addresses = ref(Addresses(model.p))
     old_structure = ref(Building(model.p, model.revision))
     assert old_addresses() is None and old_structure() is None
+
+
+def test_link_edit_reads_only_changed_assignments(
+    model: Model, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from editor_concept.model.views import Addresses
+
+    req = single(model)
+    key = token(model.preview(req))
+
+    def unexpected(*args: object, **kwargs: object) -> None:
+        pytest.fail("Rebuilt every group address to display the changed points")
+
+    with monkeypatch.context() as context:
+        context.setattr(Addresses, "__init__", unexpected)
+        model.apply(key)
+        assert sum(len(o["links"]) for pt in model.points() for o in pt["objects"]) == 2
+    ga = model.group_addresses()[0]
+    assert model.search(ga["address"])[0]["title"] == ga["name"]
+    assert any(hit["kind"] == "point" for hit in model.search("Kitchen"))
+    remove = model.preview_removal(
+        c.RemovalRequest(
+            revision=model.revision,
+            links=[
+                c.ObjectLink(object_id=req["targets"][0], group_address_id=ga["id"])
+            ],
+        )
+    )
+    with monkeypatch.context() as context:
+        context.setattr(Addresses, "__init__", unexpected)
+        model.apply(token(remove))
+        assert sum(len(o["links"]) for pt in model.points() for o in pt["objects"]) == 1
+    model.undo(model.revision)
+    assert sum(len(o["links"]) for pt in model.points() for o in pt["objects"]) == 2

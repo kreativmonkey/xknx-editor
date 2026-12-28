@@ -303,8 +303,15 @@ class Model:
         if not stored or stored[0] != self.p.generation:
             stale()
         plan = stored[1]
-        with self._edit(plan.preview["revision"]):
+        with self._edit(plan.preview["revision"]) as view:
             plan.apply(self.p)
+            changed = {
+                id
+                for row in plan.preview["rows"]
+                for part in row["added"] + row["removed"]
+                if (id := part["object_id"]) is not None
+            }
+            view.link_edit = self.p.revision, changed | plan.senders
         return self._result()
 
     def rename(self, edit: c.Rename) -> c.EditResult:

@@ -120,6 +120,9 @@ class Views:
         self, p: ProjectService, revision: int, master: MasterData | None = None
     ) -> None:
         self.p = p
+        self.link_edit: tuple[int, set[int]] | None = None
+        self._index: Index | None = None
+        self._previous_index: Index | None = None
         self.generation = p.generation
         self.sizes = hint_sizes(master)
         self.revision = revision
@@ -148,9 +151,36 @@ class Views:
     def devices(self) -> dict[int, Device]:
         return {d.node_id: d for d in self.p.devices}
 
-    @cached_property
+    @property
     def index(self) -> Index:
-        return Index(self)
+        if self._index is None:
+            index = Index(self)
+            if self._previous_index:
+                for id in self.points:
+                    index.retain(self, self._previous_index, id)
+                self._previous_index = None
+            self._index = index
+        return self._index
+
+    def refreshed_links(
+        self, obj: c.ObjectView, changed: set[int] | None
+    ) -> list[c.Link]:
+        # Only a successful link plan on the immediately following service
+        # revision can tell us exactly which assignments changed.
+        if changed is None:
+            return self.addresses.links.get(obj["id"], [])
+        if obj["id"] not in changed:
+            return obj["links"]
+        return [
+            c.Link(
+                group_address_id=ga.id,
+                address=ga.address,
+                name=ga.name,
+                sending=link.is_sending,
+            )
+            for link in self.p.get_links_for_com_object(obj["id"])
+            if (ga := self.p.get_group_address(link.group_address_id))
+        ]
 
     @cached_property
     def stored(self) -> dict[int, DeviceInfo]:
@@ -173,6 +203,9 @@ class Views:
         """
         if not previous.points or self.sizes != previous.sizes:
             return
+        self._previous_index = previous._index or previous._previous_index
+        edit = previous.link_edit
+        changed = edit[1] if edit and edit[0] == self.service_revision else None
         self.pending.update(previous.pending.intersection(self.devices))
         self.priority.update(previous.priority.intersection(self.devices))
         for id, points in previous.points.items():
@@ -187,7 +220,7 @@ class Views:
             for point in points:
                 objects: list[c.ObjectView] = []
                 for obj in point["objects"]:
-                    links = self.addresses.links.get(obj["id"], [])
+                    links = self.refreshed_links(obj, changed)
                     objects.append(
                         obj if links == obj["links"] else {**obj, "links": links}
                     )
@@ -203,7 +236,6 @@ class Views:
                 self.points[id].append(updated)
                 self.objects.update((o["id"], (updated, o)) for o in objects)
             self.menus[id] = previous.menus[id]
-            self.index.retain(self, previous.index, id)
         self.pages.update(
             (id, pages) for id, pages in previous.pages.items() if id in self.points
         )
@@ -232,12 +264,13 @@ class Views:
                 points = group(
                     d, pages, path[-1] if path else "", self.addresses.links, self.sizes
                 )
+                index = self.index
                 self.points[id] = points
                 self.objects.update(
                     (o["id"], (pt, o)) for pt in points for o in pt["objects"]
                 )
                 self.menus[id] = pages.roots
-                self.index.device(self, id, pages)
+                index.device(self, id, pages)
             if parameters:
                 self.pages[id] = pages
             if len(self.pages) > 4:
