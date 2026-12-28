@@ -1,0 +1,288 @@
+"""A revision's lightweight indexes. Product evaluators belong to the service."""
+
+from collections import OrderedDict, defaultdict
+from functools import cached_property
+
+from editor_concept import contract as c
+from xknxeditor.app.device import Device
+from xknxeditor.app.dpt import dpt_from_token
+from xknxeditor.app.plugins.project.service import ProjectService
+from xknxeditor.proj.core.service import (
+    DeviceInfo,
+    GroupRangeInfo,
+    SpaceDeviceInfo,
+    SpaceInfo,
+)
+
+from .common import missing, tr
+from .pages import Pages
+from .points import code, group, role, side
+from .search import Index
+
+
+class Building:
+    def __init__(self, p: ProjectService, revision: int) -> None:
+        self.spaces: dict[int, c.Node] = {}
+        self.devices: dict[int, c.Node] = {}
+        self.paths: dict[int, list[str]] = {}
+        self.locations: dict[int, list[str]] = {}
+        view = p.buildings_view()
+
+        def leaf(d: SpaceDeviceInfo, path: list[str]) -> c.Node:
+            self.locations[d.id] = path
+            node = c.Node(
+                id=d.id,
+                kind="device",
+                type="Device",
+                name=d.name or d.product_name or d.hardware_name,
+                address=d.individual_address or None,
+                children=[],
+            )
+            self.devices[d.id] = node
+            return node
+
+        def branch(s: SpaceInfo, path: list[str]) -> c.Node:
+            path = [*path, s.name]
+            self.paths[s.id] = path
+            node = c.Node(
+                id=s.id,
+                kind="space",
+                type=s.space_type,
+                name=s.name,
+                address=None,
+                children=[branch(child, path) for child in s.children]
+                + [leaf(d, path) for d in s.devices],
+            )
+            self.spaces[s.id] = node
+            return node
+
+        self.tree = c.Tree(
+            revision=revision,
+            spaces=[branch(s, []) for s in view.spaces],
+            unplaced=[leaf(d, []) for d in view.unassigned],
+        )
+
+
+class Addresses:
+    def __init__(self, p: ProjectService) -> None:
+        self.raw = {g.id: g for g in p.group_addresses}
+        self.ranges: dict[int, GroupRangeInfo] = {}
+        paths: dict[int, list[str]] = {}
+
+        def visit(folder: GroupRangeInfo, path: list[str]) -> None:
+            path = [*path, folder.name]
+            for ga in folder.group_addresses:
+                self.ranges[ga.id] = folder
+                paths[ga.id] = path
+            for child in folder.children:
+                visit(child, path)
+
+        for folder in p.get_group_range_tree():
+            visit(folder, [])
+        self.by_id = {
+            g.id: c.GroupAddress(
+                id=g.id,
+                name=g.name,
+                address=g.address,
+                dpt=code(dpt_from_token(g.datapoint_type)),
+                range=paths.get(g.id, []),
+                links=0,
+            )
+            for g in self.raw.values()
+        }
+        self.links: dict[int, list[c.Link]] = defaultdict(list)
+        self.members: dict[int, list[tuple[int, int, bool]]] = defaultdict(list)
+        for link in p.device_links():
+            ga = self.by_id.get(link.group_address_id)
+            if ga is None:
+                continue
+            ga["links"] += 1
+            self.links[link.com_object_id].append(
+                c.Link(
+                    group_address_id=ga["id"],
+                    address=ga["address"],
+                    name=ga["name"],
+                    sending=link.is_sending,
+                )
+            )
+            self.members[ga["id"]].append(
+                (
+                    link.device_id,
+                    link.com_object_id,
+                    bool(link.is_sending and link.communication and link.transmit),
+                )
+            )
+
+
+class Views:
+    def __init__(self, p: ProjectService, revision: int) -> None:
+        self.p = p
+        self.revision = revision
+        self.service_revision = p.revision
+        self.cards: dict[int, c.DeviceCard] = {}
+        self.points: dict[int, list[c.Point]] = {}
+        self.objects: dict[int, tuple[c.Point, c.ObjectView]] = {}
+        self.pages: OrderedDict[int, Pages] = OrderedDict()
+        self.menus: dict[int, list[c.Page]] = {}
+        self.pending: set[int] = set()
+        self.last_candidates: tuple[tuple[int, ...], int, list[c.Candidate]] | None = (
+            None
+        )
+        self.problems: dict[int, str] = {}
+
+    @cached_property
+    def building(self) -> Building:
+        return Building(self.p, self.revision)
+
+    @cached_property
+    def addresses(self) -> Addresses:
+        return Addresses(self.p)
+
+    @cached_property
+    def devices(self) -> dict[int, Device]:
+        return {d.node_id: d for d in self.p.devices}
+
+    @cached_property
+    def index(self) -> Index:
+        return Index(self)
+
+    @cached_property
+    def stored(self) -> dict[int, DeviceInfo]:
+        return self.p.get_device_infos()
+
+    @cached_property
+    def owners(self) -> dict[int, int]:
+        return {
+            o.db_id: d.node_id
+            for d in self.devices.values()
+            for o in d.com_objects
+            if o.db_id is not None
+        }
+
+    def prepare(self, id: int, *, parameters: bool = False) -> bool:
+        if id in self.points and (not parameters or id in self.pages):
+            return True
+        d = self.devices.get(id)
+        if not d or id in self.problems:
+            self.pending.discard(id)
+            return False
+        if not self.p.application_ready(d):
+            self.pending.add(id)
+            return False
+        self.pending.discard(id)
+        try:
+            pages = Pages()
+            pages.visit(d.get_ui())
+            if id not in self.points:
+                path = self.building.locations.get(id, [])
+                points = group(d, pages, path[-1] if path else "", self.addresses.links)
+                self.points[id] = points
+                self.objects.update(
+                    (o["id"], (pt, o)) for pt in points for o in pt["objects"]
+                )
+                self.menus[id] = pages.roots
+                self.index.device(self, id, pages)
+            self.pages[id] = pages
+            if len(self.pages) > 4:
+                self.pages.popitem(last=False)
+            return True
+        except (ValueError, KeyError, IndexError, RuntimeError) as e:
+            self.problems[id] = str(e)
+            return False
+
+    def card(self, id: int) -> c.DeviceCard:
+        if id in self.cards:
+            return self.cards[id]
+        node = self.building.devices.get(id)
+        if not node:
+            missing()
+        d = self.stored.get(id)
+        loaded = self.prepare(id)
+        points = self.points.get(id, [])
+        problem = (
+            None
+            if loaded
+            else self.problems.get(
+                id,
+                tr("Loading product data…", "Produktdaten werden geladen…")
+                if id in self.devices
+                else tr("Product data missing.", "Produktdaten fehlen."),
+            )
+        )
+        card = c.DeviceCard(
+            id=id,
+            name=node["name"],
+            address=node["address"],
+            manufacturer=d.manufacturer_name if d else "",
+            order_number=d.order_number if d else "",
+            product=d.product_name if d else "",
+            loaded=loaded,
+            problem=problem,
+            points=len(points),
+            linked_points=sum(any(o["links"] for o in pt["objects"]) for pt in points),
+            side=side(pt["side"] for pt in points),
+        )
+        if loaded:
+            self.cards[id] = card
+        return card
+
+    def participant(
+        self, id: int, sends: bool, device: int | None = None
+    ) -> c.Participant:
+        if id in self.objects:
+            pt, obj = self.objects[id]
+            label = " · ".join(
+                dict.fromkeys(filter(None, [pt["label"], obj["name"], obj["function"]]))
+            )
+            return c.Participant(
+                object_id=id,
+                device_id=pt["device_id"],
+                device=pt["device_name"],
+                space=pt["space"],
+                label=label,
+                role=obj["role"],
+                sends=sends,
+            )
+        if device is None:
+            missing()
+        path = self.building.locations.get(device, [])
+        node = self.building.devices.get(device)
+        d = self.devices.get(device)
+        co = next((o for o in d.com_objects if o.db_id == id), None) if d else None
+        return c.Participant(
+            object_id=id,
+            device_id=device,
+            device=node["name"] if node else str(device),
+            space=path[-1] if path else "",
+            label=f"#{co.number} {co.name} {co.function_text}" if co else f"#{id}",
+            role=role(co) if co else "unknown",
+            sends=sends,
+        )
+
+    def participants(self, id: int) -> list[c.Participant]:
+        members = self.addresses.members.get(id, [])
+        result = [
+            self.participant(obj, sends, device) for device, obj, sends in members
+        ]
+        for use in self.p.group_address_uses().get(id, ()):
+            label = {
+                "tunnel": tr("Bus interface", "Busschnittstelle"),
+                "function": tr("Function", "Funktion"),
+                "another_program": tr("Another program", "Anderes Programm"),
+            }.get(use.kind, self.p.integration_label(use.kind))
+            result.append(
+                c.Participant(
+                    object_id=None,
+                    device_id=None,
+                    device=label,
+                    space="",
+                    label=use.name or label,
+                    role="unknown",
+                    sends=use.kind == "another_program"
+                    or any(
+                        i.name == use.kind and self.addresses.raw[id].raw in i.senders()
+                        for i in self.p.integrations
+                    ),
+                )
+            )
+        return result
