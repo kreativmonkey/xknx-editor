@@ -1,0 +1,143 @@
+import {icon} from "./art.js"
+import {t} from "./words.js"
+
+// Only local SVG templates go through the HTML parser. Strings from the API
+// always become text nodes, even in buttons, select options and messages.
+export function el(tag, cls, ...children) {
+    const node = document.createElement(tag)
+    node.className = cls
+    node.append(...children.flat().filter(x => x != null && x !== false))
+    return node
+}
+export function image(svg) {
+    const template = document.createElement("template")
+    template.innerHTML = svg
+    return template.content
+}
+export const pic = name => image(icon(name))
+export const row = (...xs) => el("div", "row", ...xs)
+export const hint = text => el("p","hint",text)
+export const title = (text,...actions) => el("div","heading",el("h2","grow",text),...actions)
+export function button(text, symbol, fn, cls="", compact=false) {
+    const b = el("button",cls,symbol && pic(symbol),!compact && text)
+    b.type = "button"
+    b.title = text
+    b.ariaLabel = text
+    b.disabled = !fn
+    b.onclick = fn
+    return b
+}
+export const tool = (text,symbol,fn,cls="") => button(text,symbol,fn,"sq "+cls,true)
+export function item(text, sub, symbol, fn) {
+    const b = button([text,sub].filter(Boolean).join(" · "),null,fn,"option",true)
+    b.append(el("span","tile",pic(symbol)),el("span","grow",el("b","",text),el("small","",sub)),pic("right"))
+    return b
+}
+export function input(type,label,value="") {
+    return Object.assign(el("input",""),{type,value,ariaLabel:label,placeholder:label})
+}
+export function select(label, options, value, change) {
+    const s = el("select","")
+    s.ariaLabel = label
+    for (const [id,text] of options) s.add(new Option(text,String(id)))
+    s.value = String(value)
+    s.onchange = () => change(s.value)
+    return s
+}
+export const field = (label,control) => el("label","field",label,control)
+export const dialog = document.querySelector("dialog")
+export const close = () => dialog.close()
+export function pop(text,...body) {
+    dialog.replaceChildren(title(text,tool(t("Schließen"),"close",close)),...body)
+    if (!dialog.open) dialog.showModal()
+    dialog.scrollTop = 0
+    dialog.querySelector("input,select,button:not(.sq)")?.focus()
+}
+const statusMessage = document.querySelector(".message")
+let timer
+export function notify(text,sticky=false) {
+    clearTimeout(timer)
+    const message = statusMessage
+    ;(dialog.open ? dialog : document.body).append(message)
+    message.textContent = text
+    if (!sticky) timer = setTimeout(()=>message.textContent="",4800)
+}
+dialog.addEventListener("close",()=>{
+    if (!dialog.open) {
+        const message = dialog.querySelector(".message")
+        if (message) document.body.append(message)
+        dialog.replaceChildren()
+    }
+})
+
+export async function api(path,body) {
+    const upload = body instanceof FormData
+    const response = await fetch("api/"+path, body === undefined ? {cache:"no-store"} : {
+        method:"POST", headers:upload ? {} : {"Content-Type":"application/json"},
+        body:upload ? body : JSON.stringify(body)
+    })
+    const result = await response.json()
+    if (!response.ok) throw Object.assign(new Error(result.error.text),result.error)
+    return result
+}
+
+// Use intrinsic spacer heights so virtualization works under style-src 'self'.
+// Keep overlapping rows (and their keyboard focus) when the window moves.
+export function windowed(items, height, render, cls="", columns=()=>1, draw=null) {
+    if (!items.length) return hint(t("Keine Einträge"))
+    const box = el("div","window")
+    const spacer = () => document.createElementNS("http://www.w3.org/2000/svg","svg")
+    const before = spacer(), after = spacer()
+    const rows = el("div",cls)
+    box.append(before,rows,after)
+    box.mount = () => {
+        const scroller = box.closest(".scroll,.work,dialog")
+        const buffer = 2
+        let first = -1, last = -1, width = -1
+        function update() {
+            const rect = box.getBoundingClientRect()
+            const view = scroller.getBoundingClientRect()
+            const cols = columns(rect.width)
+            const total = Math.ceil(items.length/cols)
+            const start = Math.max(0,Math.min(total-1,Math.floor((view.top-rect.top)/height)-buffer))
+            const end = Math.min(total,Math.max(start+1,Math.ceil((view.bottom-rect.top)/height)+buffer))
+            if (first===start && last===end && width===rect.width) return
+            rows.querySelector(".wires")?.remove()
+            if (width!==rect.width) rows.replaceChildren()
+            first=start
+            last=end
+            width=rect.width
+            before.setAttribute("height",start*height)
+            after.setAttribute("height",(total-end)*height)
+            for (const child of [...rows.children]) {
+                if (+child.dataset.index<start || +child.dataset.index>=end) child.remove()
+            }
+            for (let i=start;i<end;i++) {
+                const child = rows.children[i-start]
+                if (child && +child.dataset.index===i) continue
+                const line = el("div","line")
+                line.dataset.index=i
+                line.classList.add("h"+height)
+                for (let j=i*cols;j<Math.min(items.length,(i+1)*cols);j++) line.append(render(items[j],j))
+                rows.insertBefore(line,child||null)
+            }
+            draw?.(rows,start,end)
+        }
+        const observer = new ResizeObserver(update)
+        observer.observe(scroller)
+        observer.observe(box)
+        scroller.addEventListener("scroll",update)
+        box.dispose = () => {
+            observer.disconnect()
+            scroller.removeEventListener("scroll",update)
+        }
+        update()
+    }
+    return box
+}
+export function mount(root) {
+    root.querySelectorAll(".window").forEach(box=>box.mount())
+}
+export function dispose(root) {
+    root.querySelectorAll(".window").forEach(box=>box.dispose?.())
+}
