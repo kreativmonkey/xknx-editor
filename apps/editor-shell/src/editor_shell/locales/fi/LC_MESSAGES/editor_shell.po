@@ -53,8 +53,8 @@ msgstr "Vaihda osoite"
 msgid "Change Address…"
 msgstr "Muuta osoitetta…"
 
-msgid "Change…"
-msgstr "Vaihda…"
+msgid "Change"
+msgstr "Vaihda"
 
 msgid "Check"
 msgstr "Tarkistus"

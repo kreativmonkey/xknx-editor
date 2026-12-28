@@ -53,8 +53,8 @@ msgstr "Αλλαγή διεύθυνσης"
 msgid "Change Address…"
 msgstr "Αλλαγή διεύθυνσης…"
 
-msgid "Change…"
-msgstr "Αλλαγή…"
+msgid "Change"
+msgstr "Αλλαγή"
 
 msgid "Check"
 msgstr "Έλεγχος"

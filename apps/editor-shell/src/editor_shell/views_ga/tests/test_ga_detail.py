@@ -231,7 +231,7 @@ def test_address_title_renames_and_promotes_its_preview(detail: Detail) -> None:
     key = detail.open("ga", ga)
     assert "Kitchen light" in detail.text
     assert not detail.shell.tabs.tabs[0].pinned
-    detail.press("Rename… (F2)")
+    detail.press("Rename (F2)")
     detail.type("Hall light")
     detail.key(imgui.Key.enter)
     assert "Hall light" in detail.text
@@ -259,7 +259,7 @@ def test_split_details_keep_their_own_draft_and_focus(
 
     before_edit = project.cursor
     if kind == "ga":
-        detail.press("Change…")
+        detail.press("Change")
         assert "##new_group_address" in detail.fields
         detail.type("4/2/5")
         detail.press("Change Address")
@@ -292,13 +292,13 @@ def test_live_validation_and_address_change_preserve_linked_objects(
     assert any("1.001 Schalten" in text for text in detail.text)
     assignments = project.get_assignments_for_ga(ga)
     assert len(assignments) == 2
-    detail.press("Change…")
+    detail.press("Change")
     assert "Change Address" in detail.disabled
     detail.type("1/0/2")
     assert "Change Address" in detail.disabled
     assert "The group address is already in use." in detail.text
     detail.press("Cancel")
-    detail.press("Change…")
+    detail.press("Change")
     detail.type("1/6/3")
     action = "Create Middle Group 1/6 and Move"
     assert action in detail.buttons and action not in detail.disabled
@@ -335,15 +335,15 @@ def test_inspector_docks_or_opens_as_a_sheet(
     detail.open("ga", ga)
     assert detail.shell.state()["inspector"]["page"] == "group_address"
     if width == 1280:
-        assert "Change…" not in detail.buttons
+        assert "Change" not in detail.buttons
         click(detail.shell, detail.shell.rects["right_rail:inspector"], width)
         detail.draw()
-        assert "Change…" in detail.buttons
+        assert "Change" in detail.buttons
         click(detail.shell, detail.shell.rects["right_collapse"], width)
         detail.draw()
-        assert "Change…" not in detail.buttons
+        assert "Change" not in detail.buttons
     else:
-        assert "Change…" not in detail.buttons
+        assert "Change" not in detail.buttons
         left, top, right, bottom = detail.buttons["Inspector"]
         assert right - left >= 44 and bottom - top >= 44
         detail.press("Inspector")
@@ -352,14 +352,14 @@ def test_inspector_docks_or_opens_as_a_sheet(
             for window in imgui.get_current_context().windows
             if window.active and window.name == "###xknx_inspector_sheet"
         )
-        assert "Change…" in detail.buttons
+        assert "Change" in detail.buttons
         if width == 400:
             assert sheet.pos.x == 0 and sheet.size.x == width
             detail.press("Back")
         else:
             assert sheet.pos.x > width / 2 and sheet.size.x < width / 2
             detail.press("Close")
-        assert "Change…" not in detail.buttons
+        assert "Change" not in detail.buttons
 
 
 def test_docked_inspector_width_persists_after_drag(detail: Detail) -> None:
@@ -427,7 +427,7 @@ def test_inspector_datapoint_type_edit_is_one_undo_step(detail: Detail) -> None:
     before = detail.project.cursor
     click(detail.shell, detail.fields["##inspector_dpt"], detail.width)
     detail.type("1.001")
-    detail.press("Change…")
+    detail.press("Change")
     address = detail.project.get_group_address(ga)
     assert address is not None and address.datapoint_type == "DPST-1-1"
     assert detail.project.cursor == before + 1

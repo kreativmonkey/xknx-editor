@@ -393,7 +393,7 @@ class GroupAddressDetail:
             if imgui.is_item_deactivated_after_edit() and edited != description:
                 self._project.set_element_description("group_range", row.key[1], edited)
             self._description_draft = edited if imgui.is_item_active() else None
-        label = f"{S.GA_TREE_RENAME}… (F2)"
+        label = f"{S.GA_TREE_RENAME} (F2)"
         if imgui.button(
             f"{label}###rename_detail",
             imgui.ImVec2(touch_height(_action_width(label)), touch_height(0)),

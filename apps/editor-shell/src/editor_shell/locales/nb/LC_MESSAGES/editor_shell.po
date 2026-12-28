@@ -53,8 +53,8 @@ msgstr "Endre adresse"
 msgid "Change Address…"
 msgstr "Endre adresse…"
 
-msgid "Change…"
-msgstr "Endre…"
+msgid "Change"
+msgstr "Endre"
 
 msgid "Check"
 msgstr "Kontroll"

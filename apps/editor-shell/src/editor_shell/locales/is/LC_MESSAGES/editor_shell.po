@@ -53,8 +53,8 @@ msgstr "Breyta vistfangi"
 msgid "Change Address…"
 msgstr "Breyta vistfangi…"
 
-msgid "Change…"
-msgstr "Breyta…"
+msgid "Change"
+msgstr "Breyta"
 
 msgid "Check"
 msgstr "Athugun"

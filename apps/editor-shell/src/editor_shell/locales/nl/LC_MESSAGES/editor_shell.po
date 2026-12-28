@@ -53,8 +53,8 @@ msgstr "Adres wijzigen"
 msgid "Change Address…"
 msgstr "Adres wijzigen…"
 
-msgid "Change…"
-msgstr "Wijzigen…"
+msgid "Change"
+msgstr "Wijzigen"
 
 msgid "Check"
 msgstr "Controle"

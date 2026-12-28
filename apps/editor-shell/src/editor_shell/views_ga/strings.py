@@ -91,7 +91,7 @@ class AddressStrings(ProjectStrings, ProjectMessages):
 
     @property
     def GA_DETAIL_CHANGE(self) -> str:
-        return _("Change…")
+        return _("Change")
 
     @property
     def GA_DETAIL_APPLY(self) -> str:

@@ -53,8 +53,8 @@ msgstr "Adresi Değiştir"
 msgid "Change Address…"
 msgstr "Adresi Değiştir…"
 
-msgid "Change…"
-msgstr "Değiştir…"
+msgid "Change"
+msgstr "Değiştir"
 
 msgid "Check"
 msgstr "Kontrol"

@@ -53,8 +53,8 @@ msgstr "Cím módosítása"
 msgid "Change Address…"
 msgstr "Cím módosítása…"
 
-msgid "Change…"
-msgstr "Módosítás…"
+msgid "Change"
+msgstr "Módosítás"
 
 msgid "Check"
 msgstr "Ellenőrzés"

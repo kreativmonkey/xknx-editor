@@ -54,8 +54,8 @@ msgstr "Cambiar dirección"
 msgid "Change Address…"
 msgstr "Cambiar dirección…"
 
-msgid "Change…"
-msgstr "Cambiar…"
+msgid "Change"
+msgstr "Cambiar"
 
 msgid "Check"
 msgstr "Comprobar"

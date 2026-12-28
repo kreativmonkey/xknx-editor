@@ -53,8 +53,8 @@ msgstr "アドレスを変更"
 msgid "Change Address…"
 msgstr "アドレスを変更…"
 
-msgid "Change…"
-msgstr "変更…"
+msgid "Change"
+msgstr "変更"
 
 msgid "Check"
 msgstr "チェック"

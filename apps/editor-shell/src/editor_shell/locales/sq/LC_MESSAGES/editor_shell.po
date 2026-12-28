@@ -53,8 +53,8 @@ msgstr "Ndrysho adresën"
 msgid "Change Address…"
 msgstr "Ndrysho adresën…"
 
-msgid "Change…"
-msgstr "Ndrysho…"
+msgid "Change"
+msgstr "Ndrysho"
 
 msgid "Check"
 msgstr "Kontrolli"
