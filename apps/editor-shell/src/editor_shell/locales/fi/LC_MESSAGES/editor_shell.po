@@ -1,0 +1,238 @@
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: xknx-editor editor_shell 1.0\n"
+"Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
+"POT-Creation-Date: 2026-12-28 16:04+0100\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: fi\n"
+"Language-Team: fi <LL@li.org>\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.19.0\n"
+
+msgid "All Panels"
+msgstr "Kaikki paneelit"
+
+msgid "Available inside Home Assistant."
+msgstr "Käytettävissä Home Assistantissa."
+
+msgid "Back"
+msgstr "Takaisin"
+
+msgid "Browse areas, lines and devices."
+msgstr "Selaa alueita, linjoja ja laitteita."
+
+msgid "Bus"
+msgstr "Väylä"
+
+msgid "Bus monitor"
+msgstr "Väylän seuranta"
+
+msgid "Catalog"
+msgstr "Luettelo"
+
+msgid "Check"
+msgstr "Tarkistus"
+
+msgid "Choose a view to open it here."
+msgstr "Valitse näkymä avataksesi sen tähän."
+
+msgid "Close Group"
+msgstr "Sulje ryhmä"
+
+msgid "Close Tab"
+msgstr "Sulje välilehti"
+
+msgid "Collapse"
+msgstr "Tiivistä"
+
+msgid "Commissioning"
+msgstr "Käyttöönotto"
+
+msgid "Compare and adjust project data."
+msgstr "Vertaa ja muokkaa projektin tietoja."
+
+msgid "Connected"
+msgstr "Yhdistetty"
+
+msgid "Ctrl+click: open alongside"
+msgstr "Ctrl+napsautus: avaa rinnalle"
+
+msgid "Diagnostics & Service"
+msgstr "Diagnostiikka ja huolto"
+
+msgid "Edit Here"
+msgstr "Muokkaa tässä"
+
+msgid "Edit device parameters and group objects."
+msgstr "Muokkaa laitteiden parametreja ja ryhmäobjekteja."
+
+msgid "Edit the comment for the selected device."
+msgstr "Muokkaa valitun laitteen kommenttia."
+
+msgid "Editor Group Actions"
+msgstr "Muokkainryhmän toiminnot"
+
+#, python-brace-format
+msgid "Editor Group {number}"
+msgstr "Muokkainryhmä {number}"
+
+msgid "Expand"
+msgstr "Laajenna"
+
+msgid "Export & Signing"
+msgstr "Vienti ja Allekirjoitus"
+
+msgid "Focus"
+msgstr "Keskittyminen"
+
+msgid "Focus – Esc to exit"
+msgstr "Keskittyminen – poistu painamalla Esc"
+
+msgid "Forward"
+msgstr "Eteenpäin"
+
+msgid "Handover"
+msgstr "Luovutus"
+
+msgid "Inspector"
+msgstr "Tarkastin"
+
+msgid "Keyring"
+msgstr "Avainnippu"
+
+msgid "Link multiple group addresses and group objects."
+msgstr "Linkitä useita ryhmäosoitteita ja ryhmäobjekteja."
+
+msgid "List"
+msgstr "Luettelo"
+
+msgid "Lists"
+msgstr "Luettelot"
+
+msgid "Menu"
+msgstr "Valikko"
+
+#, python-brace-format
+msgid "Move to Group {number}"
+msgstr "Siirrä ryhmään {number}"
+
+msgid "Navigation"
+msgstr "Navigointi"
+
+msgid "New Project…"
+msgstr "Uusi Projekti…"
+
+msgid "Open Project…"
+msgstr "Avaa Projekti…"
+
+msgid "Open Sidebar"
+msgstr "Avaa sivupalkki"
+
+msgid "Open Tabs"
+msgstr "Avoimet välilehdet"
+
+msgid "Open View"
+msgstr "Avaa näkymä"
+
+msgid "Open as Tab"
+msgstr "Avaa välilehtenä"
+
+msgid "Open this view in the editor."
+msgstr "Avaa tämä näkymä editorissa."
+
+#, python-brace-format
+msgid "Operations ({count})"
+msgstr "Toiminnot ({count})"
+
+msgid "Organize group addresses and ranges."
+msgstr "Järjestä ryhmäosoitteet ja osoitealueet."
+
+msgid "Pin"
+msgstr "Kiinnitä"
+
+msgid "Pin Alongside"
+msgstr "Kiinnitä rinnalle"
+
+msgid "Planning"
+msgstr "Suunnittelu"
+
+msgid "Project"
+msgstr "Projekti"
+
+msgid "Queue"
+msgstr "Jono"
+
+msgid "Remove from Stack"
+msgstr "Poista pinosta"
+
+msgid "Review application messages and errors."
+msgstr "Katso sovelluksen viestit ja virheet."
+
+msgid "Review commissioning status across the project."
+msgstr "Tarkista koko projektin käyttöönoton tila."
+
+msgid "Review events recorded for this project."
+msgstr "Katso tähän projektiin kirjatut tapahtumat."
+
+msgid "Right Sidebar"
+msgstr "Oikea sivupalkki"
+
+msgid "Select an object to see its properties."
+msgstr "Valitse kohde nähdäksesi sen ominaisuudet."
+
+msgid "Settings"
+msgstr "Asetukset"
+
+msgid "Show Only This Panel"
+msgstr "Näytä vain tämä paneeli"
+
+msgid "Shown in one group at a time"
+msgstr "Näytetään yhdessä ryhmässä kerrallaan"
+
+msgid "Split Down"
+msgstr "Jaa alas"
+
+msgid "Split Right"
+msgstr "Jaa oikealle"
+
+msgid "Stack Panels"
+msgstr "Pinoa paneelit"
+
+msgid "Sync KNX entities with Home Assistant."
+msgstr "Synkronoi KNX-entiteetit Home Assistantin kanssa."
+
+msgid "The left column was collapsed to make room."
+msgstr "Vasen sarake supistettiin tilan säästämiseksi."
+
+msgid "The right sidebar was collapsed to make room."
+msgstr "Oikea sivupalkki supistettiin tilan säästämiseksi."
+
+msgid "View device details and program the device."
+msgstr "Katso laitteen tiedot ja ohjelmoi laite."
+
+msgid "View manufacturer and product information."
+msgstr "Katso valmistajan ja tuotteen tiedot."
+
+msgid "Workspace"
+msgstr "Työtila"
+
+#, python-brace-format
+msgid "{count} failed"
+msgid_plural "{count} failed"
+msgstr[0] "{count} epäonnistui"
+msgstr[1] "{count} epäonnistui"
+
+#, python-brace-format
+msgid "{count} running"
+msgid_plural "{count} running"
+msgstr[0] "{count} käynnissä"
+msgstr[1] "{count} käynnissä"
+
+#, python-brace-format
+msgid "{label} · {badge}"
+msgstr "{label} · {badge}"

@@ -1,0 +1,238 @@
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: xknx-editor editor_shell 1.0\n"
+"Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
+"POT-Creation-Date: 2026-12-28 16:04+0100\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: sq\n"
+"Language-Team: sq <LL@li.org>\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.19.0\n"
+
+msgid "All Panels"
+msgstr "Të gjitha panelet"
+
+msgid "Available inside Home Assistant."
+msgstr "I disponueshëm në Home Assistant."
+
+msgid "Back"
+msgstr "Prapa"
+
+msgid "Browse areas, lines and devices."
+msgstr "Shfletoni zonat, linjat dhe pajisjet."
+
+msgid "Bus"
+msgstr "Busi"
+
+msgid "Bus monitor"
+msgstr "Monitori i busit"
+
+msgid "Catalog"
+msgstr "Katalogu"
+
+msgid "Check"
+msgstr "Kontrolli"
+
+msgid "Choose a view to open it here."
+msgstr "Zgjidhni një pamje për ta hapur këtu."
+
+msgid "Close Group"
+msgstr "Mbyll grupin"
+
+msgid "Close Tab"
+msgstr "Mbyll skedën"
+
+msgid "Collapse"
+msgstr "Palos"
+
+msgid "Commissioning"
+msgstr "Vënia në punë"
+
+msgid "Compare and adjust project data."
+msgstr "Krahasoni dhe përshtatni të dhënat e projektit."
+
+msgid "Connected"
+msgstr "I lidhur"
+
+msgid "Ctrl+click: open alongside"
+msgstr "Ctrl+klikim: hape pranë"
+
+msgid "Diagnostics & Service"
+msgstr "Diagnostikimi dhe shërbimi"
+
+msgid "Edit Here"
+msgstr "Redakto këtu"
+
+msgid "Edit device parameters and group objects."
+msgstr "Ndryshoni parametrat e pajisjeve dhe objektet e grupit."
+
+msgid "Edit the comment for the selected device."
+msgstr "Ndryshoni komentin e pajisjes së zgjedhur."
+
+msgid "Editor Group Actions"
+msgstr "Veprimet e grupit të redaktimit"
+
+#, python-brace-format
+msgid "Editor Group {number}"
+msgstr "Grupi i redaktimit {number}"
+
+msgid "Expand"
+msgstr "Zgjero"
+
+msgid "Export & Signing"
+msgstr "Eksportimi dhe nënshkrimi"
+
+msgid "Focus"
+msgstr "Përqendrim"
+
+msgid "Focus – Esc to exit"
+msgstr "Përqendrim – shtypni Esc për të dalë"
+
+msgid "Forward"
+msgstr "Përpara"
+
+msgid "Handover"
+msgstr "Dorëzimi"
+
+msgid "Inspector"
+msgstr "Inspektori"
+
+msgid "Keyring"
+msgstr "Vargu i çelësave"
+
+msgid "Link multiple group addresses and group objects."
+msgstr "Lidhni disa adresa grupi dhe objekte grupi."
+
+msgid "List"
+msgstr "Lista"
+
+msgid "Lists"
+msgstr "Listat"
+
+msgid "Menu"
+msgstr "Menyja"
+
+#, python-brace-format
+msgid "Move to Group {number}"
+msgstr "Zhvendos te grupi {number}"
+
+msgid "Navigation"
+msgstr "Navigimi"
+
+msgid "New Project…"
+msgstr "Projekt i ri…"
+
+msgid "Open Project…"
+msgstr "Hap projektin…"
+
+msgid "Open Sidebar"
+msgstr "Hap shiritin anësor"
+
+msgid "Open Tabs"
+msgstr "Skedat e hapura"
+
+msgid "Open View"
+msgstr "Hap pamjen"
+
+msgid "Open as Tab"
+msgstr "Hape si skedë"
+
+msgid "Open this view in the editor."
+msgstr "Hapeni këtë pamje në redaktues."
+
+#, python-brace-format
+msgid "Operations ({count})"
+msgstr "Veprimet ({count})"
+
+msgid "Organize group addresses and ranges."
+msgstr "Organizoni adresat e grupit dhe intervalet e adresave."
+
+msgid "Pin"
+msgstr "Gozhdo"
+
+msgid "Pin Alongside"
+msgstr "Fiksoje pranë"
+
+msgid "Planning"
+msgstr "Planifikimi"
+
+msgid "Project"
+msgstr "Projekti"
+
+msgid "Queue"
+msgstr "Radha"
+
+msgid "Remove from Stack"
+msgstr "Hiqe nga stiva"
+
+msgid "Review application messages and errors."
+msgstr "Shikoni mesazhet dhe gabimet e aplikacionit."
+
+msgid "Review commissioning status across the project."
+msgstr "Kontrolloni gjendjen e vënies në punë në të gjithë projektin."
+
+msgid "Review events recorded for this project."
+msgstr "Shikoni ngjarjet e regjistruara për këtë projekt."
+
+msgid "Right Sidebar"
+msgstr "Shiriti anësor djathtas"
+
+msgid "Select an object to see its properties."
+msgstr "Zgjidhni një objekt për të parë vetitë e tij."
+
+msgid "Settings"
+msgstr "Cilësimet"
+
+msgid "Show Only This Panel"
+msgstr "Shfaq vetëm këtë panel"
+
+msgid "Shown in one group at a time"
+msgstr "Shfaqet në një grup njëherësh"
+
+msgid "Split Down"
+msgstr "Ndaje poshtë"
+
+msgid "Split Right"
+msgstr "Ndaje djathtas"
+
+msgid "Stack Panels"
+msgstr "Vendosi panelet në stivë"
+
+msgid "Sync KNX entities with Home Assistant."
+msgstr "Sinkronizoni entitetet KNX me Home Assistant."
+
+msgid "The left column was collapsed to make room."
+msgstr "Kolona majtas u palos për të liruar vend."
+
+msgid "The right sidebar was collapsed to make room."
+msgstr "Shiriti anësor djathtas u palos për të liruar vend."
+
+msgid "View device details and program the device."
+msgstr "Shikoni detajet e pajisjes dhe programojeni atë."
+
+msgid "View manufacturer and product information."
+msgstr "Shikoni informacionin për prodhuesin dhe produktin."
+
+msgid "Workspace"
+msgstr "Hapësira e punës"
+
+#, python-brace-format
+msgid "{count} failed"
+msgid_plural "{count} failed"
+msgstr[0] "{count} dështoi"
+msgstr[1] "{count} dështuan"
+
+#, python-brace-format
+msgid "{count} running"
+msgid_plural "{count} running"
+msgstr[0] "{count} në ekzekutim"
+msgstr[1] "{count} në ekzekutim"
+
+#, python-brace-format
+msgid "{label} · {badge}"
+msgstr "{label} · {badge}"

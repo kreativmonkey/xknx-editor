@@ -1,0 +1,372 @@
+"""Host the workspace window on the editor's GUI runtime."""
+
+from pathlib import Path
+
+from editor_gui.app.palette_places import tab_items
+from editor_gui.classic import _DOCK_LABELS, KnxGuiApp, PaletteItem  # pyright: ignore[reportPrivateUsage]
+from editor_gui.draw_guard import guarded
+from editor_gui.plugins.connection.strings import S as _connection_strings
+from editor_gui.plugins.home_assistant.plugin import HomeAssistantPlugin
+from editor_gui.plugins.keyring.strings import S as KeyringS
+from editor_gui.shortcuts import SHORTCUT
+from editor_gui.strings import get_locale
+from imgui_bundle import hello_imgui, imgui
+
+from editor_shell.host import (
+    DirectAction,
+    FocusRequest,
+    MenuAction,
+    MonitorAction,
+    PanelDefinition,
+)
+from editor_shell.shell import Shell
+from editor_shell.strings import S
+from editor_shell.views import GROUP_ADDRESS_KINDS
+from editor_shell.widgets import tokens
+from xknxeditor.app.device import device_label
+from xknxeditor.app.plugins.base import PanelDefinition as BasePanel
+from xknxeditor.app.plugins.connection.service import ConnectionService, ConnectionState
+from xknxeditor.app.plugins.monitor.service import MonitorKind
+from xknxeditor.app.plugins.project.program_queue import OperationState
+from xknxeditor.app.plugins.project.service import ProjectService
+
+
+class ShellApp(KnxGuiApp):
+    docked_panels = False
+
+    def __init__(self, catalog_path: Path) -> None:
+        super().__init__(catalog_path)
+        self._focus_requests: list[FocusRequest] = []
+        self._shell_panel_source: tuple[str, tuple[BasePanel, ...]] | None = None
+        self._shell_panels: list[PanelDefinition] = []
+        self.topology_activation_revision = 0
+        self.topology_double_click_revision = 0
+        self._double_clicked_device: int | None = None
+        self._project_plugin.topology_panel.on_device_row = (
+            self._track_device_activation
+        )
+        self._monitor_plugin.set_layout_toggler(
+            self._monitor_plugin.toggle_monitor_extended
+        )
+        self.shell = Shell(self)
+
+    def configure_layout(
+        self, runner_params: hello_imgui.RunnerParams, ini_path: Path
+    ) -> None:
+        runner_params.imgui_window_params.show_menu_bar = False
+        window = hello_imgui.DockableWindow()
+        window.label = "###shell"
+        window.dock_space_name = "MainDockSpace"
+        window.gui_function = self.draw_workspace
+        # The shell draws to the window's edges itself (see Shell.render).
+        window.imgui_window_flags = (
+            imgui.WindowFlags_.no_scrollbar | imgui.WindowFlags_.no_scroll_with_mouse
+        )
+        window.can_be_closed = False
+        window.include_in_view_menu = False
+        docking = hello_imgui.DockingParams()
+        docking.layout_name = "New"
+        docking.docking_splits = []
+        docking.dockable_windows = [window]
+        # The shell draws its own tabs: no tab bar for its one window (nor the small triangle
+        # that brings back a tab bar hidden automatically).
+        docking.main_dock_space_node_flags = (
+            imgui.DockNodeFlags_.passthru_central_node
+            | imgui.internal.DockNodeFlagsPrivate_.no_tab_bar
+        )
+        runner_params.docking_params = docking
+
+    def draw_workspace(self) -> None:
+        self.poll_frame()
+        bg = imgui.get_style().color_(imgui.Col_.window_bg)
+        tokens.set_theme(
+            tokens.Theme.LIGHT if bg.x + bg.y + bg.z > 1.5 else tokens.Theme.DARK
+        )
+        self.shell.render()
+
+    def _save_layout_state(self) -> None:
+        """Workspace changes are stored when made. Leave the dock settings alone."""
+
+    def _render_welcome(self) -> None:
+        """The workspace draws its own welcome screen."""
+
+    def _render_status_bar(self) -> None:
+        """The workspace shows connection and operation status in its own bars."""
+
+    def _focus_operations(self) -> None:
+        self.shell.operation_added()
+
+    def _palette_panels(self) -> list[PaletteItem]:
+        items: list[PaletteItem] = []
+        tabbed = {
+            "catalog": self._catalog_plugin.panel,
+            "monitor": self._monitor_plugin.panel,
+            "tools": self._project_plugin.tools_panel,
+        }
+        for panel in self.panels():
+
+            def show(name: str = panel.name) -> None:
+                self.shell.open_panel(name)
+
+            items.append(PaletteItem(panel.label, S.MENU_PANELS, show))
+            if panel.name in tabbed:
+                items.extend(tab_items(panel.label, tabbed[panel.name], show))
+        return items
+
+    def _track_device_activation(
+        self, node_id: int, clicked: bool, keyboard: bool
+    ) -> None:
+        if clicked:
+            self._double_clicked_device = (
+                node_id if imgui.is_mouse_double_clicked(0) else None
+            )
+        completed_click = (
+            imgui.is_item_deactivated()
+            and imgui.is_item_hovered()
+            and imgui.is_mouse_released(imgui.MouseButton_.left)
+            and not imgui.internal.is_mouse_drag_past_threshold(imgui.MouseButton_.left)
+        )
+        # Keep selection on press for dragging. The shell navigates on a completed click.
+        if (keyboard or completed_click) and self.project_service.selected_node_ids:
+            self.topology_activation_revision += 1
+            if completed_click and self._double_clicked_device == node_id:
+                self.topology_double_click_revision += 1
+                self._double_clicked_device = None
+
+    @property
+    def project_service(self) -> ProjectService:
+        return self._project_service
+
+    @property
+    def connection_service(self) -> ConnectionService:
+        return self._connection_service
+
+    def panels(self) -> list[PanelDefinition]:
+        """The same translated definitions until the locale or source panels change."""
+        source = (get_locale(), tuple(self.get_all_panels()))
+        if source != self._shell_panel_source:
+            self._shell_panel_source = source
+            self._shell_panels = [
+                PanelDefinition(
+                    p.name,
+                    _DOCK_LABELS[p.name]() if p.name in _DOCK_LABELS else p.label,
+                    p.dock,
+                    guarded(
+                        f"panel {p.name}", p.render, not_saved=self._show_not_saved
+                    ),
+                    projectless=p.name in {"catalog", "logger", "monitor", "recover"},
+                    singleton="configure"
+                    if p.name in {"editor", "device", "manufacturer"}
+                    else None,
+                )
+                for p in source[1]
+            ]
+        return self._shell_panels
+
+    @property
+    def _home_assistant(self) -> HomeAssistantPlugin | None:
+        return next(
+            (i for i in self._integrations if isinstance(i, HomeAssistantPlugin)), None
+        )
+
+    def render_device_programming(self, node_id: int | None = None) -> None:
+        self._project_plugin.render_device_programming(node_id)
+
+    @property
+    def monitor_destination(self) -> MonitorAction | None:
+        mode = self._monitor_plugin.panel.current_tab
+        if mode == MonitorKind.BUS.value:
+            return "bus_monitor"
+        if mode == MonitorKind.GROUP.value:
+            return "group_monitor"
+        return None
+
+    def shell_menu_disabled_reason(self, action: MenuAction) -> str | None:
+        if action == "home_assistant" and self._home_assistant is None:
+            return S.SHELL_HOME_ASSISTANT_UNAVAILABLE
+        return None
+
+    def shell_action_summary(self, action: MenuAction | DirectAction) -> str:
+        if action == "connection":
+            return self.connection_status()[0]
+        if action in ("group_monitor", "bus_monitor"):
+            kind = MonitorKind.BUS if action == "bus_monitor" else MonitorKind.GROUP
+            return str(len(self._monitor_plugin.service.channel(kind).log))
+        if action == "backups":
+            return str(self._backups_plugin.service.root)
+        if action == "keyring":
+            path = self._keyring_plugin.service.path
+            return path.name if path is not None else KeyringS.KEYRING_EMPTY
+        if action == "export_signing":
+            return f"{S.EXPORT_SUMMARY_FORMAT} (.knxproj)"
+        return ""
+
+    def render_shell_menu(self, action: MenuAction) -> None:
+        if action == "connection":
+            self._connection_plugin.render_menu()
+        elif action == "keyring":
+            self._keyring_plugin.render_menu()
+        elif action == "home_assistant":
+            if self._home_assistant is not None:
+                self._home_assistant.render_menu()
+        elif action == "export_signing":
+            if imgui.menu_item(
+                S.MENU_EXPORT_KNXPROJ, SHORTCUT.EXPORT, False, self.project_open()
+            )[0]:
+                self._export_knxproj()
+            if imgui.menu_item(S.SIGNING_KEY_BUTTON, "", False)[0]:
+                self._signing_plugin.open_window()
+
+    def run_shell_action(self, action: DirectAction) -> None:
+        if action == "backups":
+            self._backups_plugin.show_window()
+        else:
+            self._monitor_plugin.panel.open_tab(
+                MonitorKind.BUS.value
+                if action == "bus_monitor"
+                else MonitorKind.GROUP.value
+            )
+
+    def render_app_menu(self) -> None:
+        """The menus of the menu bar and Settings…, inside the shell's menu."""
+        for label, render in self._menus():
+            if imgui.begin_menu(label):
+                render()
+                imgui.end_menu()
+        imgui.separator()
+        if not self.project_open() and imgui.menu_item(S.WELCOME_RECOVER, "", False)[0]:
+            self.recover_project()
+        if imgui.menu_item(S.MENU_SETTINGS, SHORTCUT.SETTINGS, False)[0]:
+            self._settings_window.open()
+
+    def open_palette(self) -> None:
+        self._open_palette()
+
+    def open_settings(self) -> None:
+        self._settings_window.open()
+
+    def connection_status(self) -> tuple[str, str]:
+        connection = self._connection_session
+        if connection.busmonitor_active:
+            return S.STATUS_PILL_BUSMONITOR, "warning"
+        if connection.state == ConnectionState.CONNECTED:
+            return S.STATUS_PILL_CONNECTED, "success"
+        if connection.state == ConnectionState.CONNECTING:
+            return _connection_strings.STATUS_CONNECTING, "info"
+        if connection.state == ConnectionState.ERROR:
+            return _connection_strings.GW_ERROR, "error"
+        return _connection_strings.STATUS_DISCONNECTED, "neutral"
+
+    def operations_status(self) -> tuple[int, int]:
+        queue = self._project_plugin.program_queue
+        running = int(queue.current is not None) + int(
+            self._project_plugin.operations.unqueued_bus_operation() is not None
+        )
+        return running, sum(
+            item.state is OperationState.FAILED for item in queue.history
+        )
+
+    def selection(self) -> tuple[str, str] | None:
+        selected = self.project_service.selected_element
+        if self.project_service.selected_space_id is not None:
+            return ("space", str(self.project_service.selected_space_id))
+        if (
+            selected is None
+            and (device := self.project_service.selected_device) is not None
+        ):
+            return ("device", str(device.node_id))
+        return (selected[0], str(selected[1])) if selected is not None else None
+
+    def selection_exists(self, kind: str, ref: str) -> bool:
+        kind = GROUP_ADDRESS_KINDS.get(kind, kind)
+        try:
+            element_id = int(ref)
+        except ValueError:
+            return False
+        project = self._project_service
+        if kind == "device":
+            return project.find_device_by_node_id(element_id) is not None
+        if kind == "space":
+            return project.find_space(element_id) is not None
+        if kind == "group_address":
+            return project.get_group_address(element_id) is not None
+        return project.element_details(kind, element_id) is not None
+
+    def selection_title(self, kind: str, ref: str) -> str | None:
+        kind = GROUP_ADDRESS_KINDS.get(kind, kind)
+        project = self._project_service
+        element_id = int(ref)
+        if kind == "device":
+            device = project.find_device_by_node_id(element_id)
+            return device_label(device) if device is not None else None
+        if kind == "space":
+            space = project.find_space(element_id)
+            return space.name if space is not None else None
+        details = project.element_details(kind, element_id)
+        if details is not None:
+            return f"{details.prefix}{details.address} {details.name}".strip()
+        return None
+
+    def select(self, kind: str, ref: str, *, reveal: bool = True) -> None:
+        project = self._project_service
+        if not kind:
+            project.selected_device = None
+            return
+        element_id = int(ref)
+        native = kind in GROUP_ADDRESS_KINDS
+        kind = GROUP_ADDRESS_KINDS.get(kind, kind)
+        if kind == "device":
+            project.selected_device = project.find_device_by_node_id(element_id)
+        elif kind == "space":
+            project.selected_space_id = element_id
+        else:
+            if kind == "group_address" and reveal and not native:
+                project.request_group_address(element_id)
+            project.select_element(kind, element_id)
+
+    def take_focus_requests(self) -> list[FocusRequest]:
+        requests, self._focus_requests = self._focus_requests, []
+        return requests
+
+    def project_open(self) -> bool:
+        return self._project_service.is_open
+
+    def open_project_dialog(self) -> None:
+        self._open_project()
+
+    def new_project(self) -> None:
+        self._new_project()
+
+    def recover_project(self) -> None:
+        self._recover_plugin.open_window()
+
+    def _focus_panels(self) -> None:
+        """In New: the panels asked to come to the front go to the shell, which has no docks."""
+        project, plugin = self._project_service, self._project_plugin
+        asked = {
+            "editor": project.take_focus_editor(),
+            "group_addresses": project.take_focus_group_addresses(),
+            "tools": plugin.take_focus_tools(),
+            "device": plugin.take_focus_device(),
+            "catalog": plugin.take_focus_catalog(),
+            "bus_diagram": project.take_focus_bus_diagram(),
+            "buildings": project.take_focus_buildings(),
+            plugin.take_focus_tree(): True,
+            "recover": self._recover_plugin.take_focus_request(),
+        }
+        for name, wanted in asked.items():
+            if not name or not wanted:
+                continue
+            selection = None
+            if name in ("editor", "device"):
+                selection = self.selection()
+            elif (
+                name == "group_addresses"
+                and (ga := project.take_requested_group_address()) is not None
+            ):
+                selection = ("group_address", str(ga))
+            self._focus_requests.append(FocusRequest(name, selection))
+
+    @property
+    def project_transition_pending(self) -> bool:
+        return bool(self._after_edits) or self.project_service.loading

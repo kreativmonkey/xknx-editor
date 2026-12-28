@@ -1,0 +1,236 @@
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: xknx-editor editor_shell 1.0\n"
+"Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
+"POT-Creation-Date: 2026-12-28 16:04+0100\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: zh\n"
+"Language-Team: zh <LL@li.org>\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.19.0\n"
+
+msgid "All Panels"
+msgstr "所有面板"
+
+msgid "Available inside Home Assistant."
+msgstr "可在 Home Assistant 中使用。"
+
+msgid "Back"
+msgstr "返回"
+
+msgid "Browse areas, lines and devices."
+msgstr "浏览区域、线路和设备。"
+
+msgid "Bus"
+msgstr "总线"
+
+msgid "Bus monitor"
+msgstr "总线监视器"
+
+msgid "Catalog"
+msgstr "产品目录"
+
+msgid "Check"
+msgstr "检查"
+
+msgid "Choose a view to open it here."
+msgstr "选择一个视图以在此打开。"
+
+msgid "Close Group"
+msgstr "关闭组"
+
+msgid "Close Tab"
+msgstr "关闭标签页"
+
+msgid "Collapse"
+msgstr "折叠"
+
+msgid "Commissioning"
+msgstr "调试"
+
+msgid "Compare and adjust project data."
+msgstr "比较并调整项目数据。"
+
+msgid "Connected"
+msgstr "已连接"
+
+msgid "Ctrl+click: open alongside"
+msgstr "Ctrl+单击：在旁边打开"
+
+msgid "Diagnostics & Service"
+msgstr "诊断与服务"
+
+msgid "Edit Here"
+msgstr "在此编辑"
+
+msgid "Edit device parameters and group objects."
+msgstr "编辑设备参数和组对象。"
+
+msgid "Edit the comment for the selected device."
+msgstr "编辑所选设备的备注。"
+
+msgid "Editor Group Actions"
+msgstr "编辑器组操作"
+
+#, python-brace-format
+msgid "Editor Group {number}"
+msgstr "编辑器组 {number}"
+
+msgid "Expand"
+msgstr "展开"
+
+msgid "Export & Signing"
+msgstr "导出与签名"
+
+msgid "Focus"
+msgstr "专注"
+
+msgid "Focus – Esc to exit"
+msgstr "专注 – 按 Esc 退出"
+
+msgid "Forward"
+msgstr "前进"
+
+msgid "Handover"
+msgstr "移交"
+
+msgid "Inspector"
+msgstr "检查器"
+
+msgid "Keyring"
+msgstr "密钥环"
+
+msgid "Link multiple group addresses and group objects."
+msgstr "关联多个组地址和组对象。"
+
+msgid "List"
+msgstr "列表"
+
+msgid "Lists"
+msgstr "列表"
+
+msgid "Menu"
+msgstr "菜单"
+
+#, python-brace-format
+msgid "Move to Group {number}"
+msgstr "移至组 {number}"
+
+msgid "Navigation"
+msgstr "导航"
+
+msgid "New Project…"
+msgstr "新建项目…"
+
+msgid "Open Project…"
+msgstr "打开项目…"
+
+msgid "Open Sidebar"
+msgstr "打开侧边栏"
+
+msgid "Open Tabs"
+msgstr "已打开的标签页"
+
+msgid "Open View"
+msgstr "打开视图"
+
+msgid "Open as Tab"
+msgstr "作为标签页打开"
+
+msgid "Open this view in the editor."
+msgstr "在编辑器中打开此视图。"
+
+#, python-brace-format
+msgid "Operations ({count})"
+msgstr "操作（{count}）"
+
+msgid "Organize group addresses and ranges."
+msgstr "整理组地址和地址范围。"
+
+msgid "Pin"
+msgstr "固定"
+
+msgid "Pin Alongside"
+msgstr "固定在旁边"
+
+msgid "Planning"
+msgstr "规划"
+
+msgid "Project"
+msgstr "项目"
+
+msgid "Queue"
+msgstr "队列"
+
+msgid "Remove from Stack"
+msgstr "从堆叠中移除"
+
+msgid "Review application messages and errors."
+msgstr "查看应用程序消息和错误。"
+
+msgid "Review commissioning status across the project."
+msgstr "检查整个项目的调试状态。"
+
+msgid "Review events recorded for this project."
+msgstr "查看此项目记录的事件。"
+
+msgid "Right Sidebar"
+msgstr "右侧边栏"
+
+msgid "Select an object to see its properties."
+msgstr "选择对象以查看其属性。"
+
+msgid "Settings"
+msgstr "配置"
+
+msgid "Show Only This Panel"
+msgstr "仅显示此面板"
+
+msgid "Shown in one group at a time"
+msgstr "同一时间仅在一个组中显示"
+
+msgid "Split Down"
+msgstr "向下拆分"
+
+msgid "Split Right"
+msgstr "向右拆分"
+
+msgid "Stack Panels"
+msgstr "堆叠面板"
+
+msgid "Sync KNX entities with Home Assistant."
+msgstr "将 KNX 实体与 Home Assistant 同步。"
+
+msgid "The left column was collapsed to make room."
+msgstr "左侧栏已折叠以腾出空间。"
+
+msgid "The right sidebar was collapsed to make room."
+msgstr "右侧边栏已折叠以腾出空间。"
+
+msgid "View device details and program the device."
+msgstr "查看设备详情并对设备进行编程。"
+
+msgid "View manufacturer and product information."
+msgstr "查看制造商和产品信息。"
+
+msgid "Workspace"
+msgstr "工作区"
+
+#, python-brace-format
+msgid "{count} failed"
+msgid_plural "{count} failed"
+msgstr[0] "{count}项失败"
+
+#, python-brace-format
+msgid "{count} running"
+msgid_plural "{count} running"
+msgstr[0] "{count}项运行中"
+
+#, python-brace-format
+msgid "{label} · {badge}"
+msgstr "{label} · {badge}"

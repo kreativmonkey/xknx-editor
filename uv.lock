@@ -16,6 +16,7 @@ resolution-markers = [
 members = [
     "xknx-editor-app",
     "xknx-editor-mcp",
+    "xknx-editor-shell",
     "xknxeditor-catalog",
     "xknxeditor-dali",
     "xknxeditor-datasecure",
@@ -2296,6 +2297,22 @@ requires-dist = [
 ]
 
 [[package]]
+name = "xknx-editor-shell"
+source = { editable = "apps/editor-shell" }
+dependencies = [
+    { name = "imgui-bundle" },
+    { name = "xknx-editor-app" },
+    { name = "xknxeditor-gui" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "imgui-bundle", specifier = ">=1.93.0" },
+    { name = "xknx-editor-app", editable = "packages/editor-app" },
+    { name = "xknxeditor-gui", editable = "apps/editor-gui" },
+]
+
+[[package]]
 name = "xknxeditor-catalog"
 version = "0.1.0"
 source = { editable = "packages/catalog" }
@@ -2467,6 +2484,7 @@ source = { virtual = "." }
 dependencies = [
     { name = "xknx-editor-app" },
     { name = "xknx-editor-mcp" },
+    { name = "xknx-editor-shell" },
     { name = "xknxeditor-catalog" },
     { name = "xknxeditor-dali" },
     { name = "xknxeditor-datasecure" },
@@ -2496,6 +2514,7 @@ dev = [
 requires-dist = [
     { name = "xknx-editor-app", editable = "packages/editor-app" },
     { name = "xknx-editor-mcp", editable = "apps/editor-mcp" },
+    { name = "xknx-editor-shell", editable = "apps/editor-shell" },
     { name = "xknxeditor-catalog", editable = "packages/catalog" },
     { name = "xknxeditor-dali", editable = "packages/dali" },
     { name = "xknxeditor-datasecure", editable = "packages/datasecure" },

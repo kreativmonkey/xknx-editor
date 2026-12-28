@@ -1,0 +1,241 @@
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: xknx-editor editor_shell 1.0\n"
+"Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
+"POT-Creation-Date: 2026-12-28 16:04+0100\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: ru\n"
+"Language-Team: ru <LL@li.org>\n"
+"Plural-Forms: nplurals=3; plural=n % 10 == 1 && n % 100 != 11 ? 0 : n % "
+"10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 1 : 2;\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.19.0\n"
+
+msgid "All Panels"
+msgstr "Все панели"
+
+msgid "Available inside Home Assistant."
+msgstr "Доступно в Home Assistant."
+
+msgid "Back"
+msgstr "Назад"
+
+msgid "Browse areas, lines and devices."
+msgstr "Просматривайте области, линии и устройства."
+
+msgid "Bus"
+msgstr "Шина"
+
+msgid "Bus monitor"
+msgstr "Мониторинг шины"
+
+msgid "Catalog"
+msgstr "Каталог"
+
+msgid "Check"
+msgstr "Проверка"
+
+msgid "Choose a view to open it here."
+msgstr "Выберите представление, чтобы открыть его здесь."
+
+msgid "Close Group"
+msgstr "Закрыть группу"
+
+msgid "Close Tab"
+msgstr "Закрыть вкладку"
+
+msgid "Collapse"
+msgstr "Свернуть"
+
+msgid "Commissioning"
+msgstr "Ввод в эксплуатацию"
+
+msgid "Compare and adjust project data."
+msgstr "Сравнивайте и корректируйте данные проекта."
+
+msgid "Connected"
+msgstr "Подключено"
+
+msgid "Ctrl+click: open alongside"
+msgstr "Ctrl+щелчок: открыть рядом"
+
+msgid "Diagnostics & Service"
+msgstr "Диагностика и сервис"
+
+msgid "Edit Here"
+msgstr "Редактировать здесь"
+
+msgid "Edit device parameters and group objects."
+msgstr "Редактируйте параметры устройств и групповые объекты."
+
+msgid "Edit the comment for the selected device."
+msgstr "Редактируйте комментарий к выбранному устройству."
+
+msgid "Editor Group Actions"
+msgstr "Действия группы редактора"
+
+#, python-brace-format
+msgid "Editor Group {number}"
+msgstr "Группа редактора {number}"
+
+msgid "Expand"
+msgstr "Развернуть"
+
+msgid "Export & Signing"
+msgstr "Экспорт и подпись"
+
+msgid "Focus"
+msgstr "Фокус"
+
+msgid "Focus – Esc to exit"
+msgstr "Фокус – Esc для выхода"
+
+msgid "Forward"
+msgstr "Вперёд"
+
+msgid "Handover"
+msgstr "Передача"
+
+msgid "Inspector"
+msgstr "Инспектор"
+
+msgid "Keyring"
+msgstr "Связка ключей"
+
+msgid "Link multiple group addresses and group objects."
+msgstr "Связывайте несколько групповых адресов и групповых объектов."
+
+msgid "List"
+msgstr "Список"
+
+msgid "Lists"
+msgstr "Списки"
+
+msgid "Menu"
+msgstr "Меню"
+
+#, python-brace-format
+msgid "Move to Group {number}"
+msgstr "Переместить в группу {number}"
+
+msgid "Navigation"
+msgstr "Навигация"
+
+msgid "New Project…"
+msgstr "Новый проект…"
+
+msgid "Open Project…"
+msgstr "Открыть проект…"
+
+msgid "Open Sidebar"
+msgstr "Открыть боковую панель"
+
+msgid "Open Tabs"
+msgstr "Открытые вкладки"
+
+msgid "Open View"
+msgstr "Открыть представление"
+
+msgid "Open as Tab"
+msgstr "Открыть как вкладку"
+
+msgid "Open this view in the editor."
+msgstr "Откройте это представление в редакторе."
+
+#, python-brace-format
+msgid "Operations ({count})"
+msgstr "Операции ({count})"
+
+msgid "Organize group addresses and ranges."
+msgstr "Упорядочивайте групповые адреса и диапазоны."
+
+msgid "Pin"
+msgstr "Закрепить"
+
+msgid "Pin Alongside"
+msgstr "Закрепить рядом"
+
+msgid "Planning"
+msgstr "Планирование"
+
+msgid "Project"
+msgstr "Проект"
+
+msgid "Queue"
+msgstr "Очередь"
+
+msgid "Remove from Stack"
+msgstr "Убрать из стопки"
+
+msgid "Review application messages and errors."
+msgstr "Просматривайте сообщения и ошибки приложения."
+
+msgid "Review commissioning status across the project."
+msgstr "Проверяйте состояние ввода в эксплуатацию по всему проекту."
+
+msgid "Review events recorded for this project."
+msgstr "Просматривайте события, записанные для этого проекта."
+
+msgid "Right Sidebar"
+msgstr "Правая боковая панель"
+
+msgid "Select an object to see its properties."
+msgstr "Выберите объект, чтобы увидеть его свойства."
+
+msgid "Settings"
+msgstr "Установки"
+
+msgid "Show Only This Panel"
+msgstr "Показать только эту панель"
+
+msgid "Shown in one group at a time"
+msgstr "Отображается только в одной группе одновременно"
+
+msgid "Split Down"
+msgstr "Разделить вниз"
+
+msgid "Split Right"
+msgstr "Разделить вправо"
+
+msgid "Stack Panels"
+msgstr "Сложить панели"
+
+msgid "Sync KNX entities with Home Assistant."
+msgstr "Синхронизируйте сущности KNX с Home Assistant."
+
+msgid "The left column was collapsed to make room."
+msgstr "Левая колонка свёрнута, чтобы освободить место."
+
+msgid "The right sidebar was collapsed to make room."
+msgstr "Правая боковая панель свёрнута, чтобы освободить место."
+
+msgid "View device details and program the device."
+msgstr "Просматривайте сведения об устройстве и программируйте его."
+
+msgid "View manufacturer and product information."
+msgstr "Просматривайте сведения о производителе и изделии."
+
+msgid "Workspace"
+msgstr "Рабочая область"
+
+#, python-brace-format
+msgid "{count} failed"
+msgid_plural "{count} failed"
+msgstr[0] "{count} не выполнена"
+msgstr[1] "{count} не выполнены"
+msgstr[2] "{count} не выполнены"
+
+#, python-brace-format
+msgid "{count} running"
+msgid_plural "{count} running"
+msgstr[0] "{count} выполняется"
+msgstr[1] "{count} выполняются"
+msgstr[2] "{count} выполняются"
+
+#, python-brace-format
+msgid "{label} · {badge}"
+msgstr "{label} · {badge}"

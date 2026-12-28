@@ -1,0 +1,238 @@
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: xknx-editor editor_shell 1.0\n"
+"Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
+"POT-Creation-Date: 2026-12-28 16:04+0100\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: tr\n"
+"Language-Team: tr <LL@li.org>\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.19.0\n"
+
+msgid "All Panels"
+msgstr "Tüm paneller"
+
+msgid "Available inside Home Assistant."
+msgstr "Home Assistant içinde kullanılabilir."
+
+msgid "Back"
+msgstr "Geri"
+
+msgid "Browse areas, lines and devices."
+msgstr "Alanlara, hatlara ve cihazlara göz atın."
+
+msgid "Bus"
+msgstr "Bus"
+
+msgid "Bus monitor"
+msgstr "Bus izleme"
+
+msgid "Catalog"
+msgstr "Katalog"
+
+msgid "Check"
+msgstr "Kontrol"
+
+msgid "Choose a view to open it here."
+msgstr "Burada açmak için bir görünüm seçin."
+
+msgid "Close Group"
+msgstr "Grubu Kapat"
+
+msgid "Close Tab"
+msgstr "Sekmeyi kapat"
+
+msgid "Collapse"
+msgstr "Daralt"
+
+msgid "Commissioning"
+msgstr "Devreye alma"
+
+msgid "Compare and adjust project data."
+msgstr "Proje verilerini karşılaştırın ve düzenleyin."
+
+msgid "Connected"
+msgstr "Bağlı"
+
+msgid "Ctrl+click: open alongside"
+msgstr "Ctrl+tıklama: yanında aç"
+
+msgid "Diagnostics & Service"
+msgstr "Teşhis ve servis"
+
+msgid "Edit Here"
+msgstr "Burada Düzenle"
+
+msgid "Edit device parameters and group objects."
+msgstr "Cihaz parametrelerini ve grup nesnelerini düzenleyin."
+
+msgid "Edit the comment for the selected device."
+msgstr "Seçili cihazın yorumunu düzenleyin."
+
+msgid "Editor Group Actions"
+msgstr "Düzenleyici Grubu İşlemleri"
+
+#, python-brace-format
+msgid "Editor Group {number}"
+msgstr "Düzenleyici Grubu {number}"
+
+msgid "Expand"
+msgstr "Genişlet"
+
+msgid "Export & Signing"
+msgstr "Dışa Aktarma ve İmzalama"
+
+msgid "Focus"
+msgstr "Odak"
+
+msgid "Focus – Esc to exit"
+msgstr "Odak – çıkmak için Esc tuşuna basın"
+
+msgid "Forward"
+msgstr "İleri"
+
+msgid "Handover"
+msgstr "Teslim"
+
+msgid "Inspector"
+msgstr "Denetleyici"
+
+msgid "Keyring"
+msgstr "Anahtarlık"
+
+msgid "Link multiple group addresses and group objects."
+msgstr "Birden çok grup adresini ve grup nesnesini bağlayın."
+
+msgid "List"
+msgstr "Liste"
+
+msgid "Lists"
+msgstr "Listeler"
+
+msgid "Menu"
+msgstr "Menü"
+
+#, python-brace-format
+msgid "Move to Group {number}"
+msgstr "{number}. Gruba Taşı"
+
+msgid "Navigation"
+msgstr "Gezinti"
+
+msgid "New Project…"
+msgstr "Yeni Proje…"
+
+msgid "Open Project…"
+msgstr "Proje Aç…"
+
+msgid "Open Sidebar"
+msgstr "Kenar Çubuğunu Aç"
+
+msgid "Open Tabs"
+msgstr "Açık sekmeler"
+
+msgid "Open View"
+msgstr "Görünümü Aç"
+
+msgid "Open as Tab"
+msgstr "Sekme Olarak Aç"
+
+msgid "Open this view in the editor."
+msgstr "Bu görünümü düzenleyicide açın."
+
+#, python-brace-format
+msgid "Operations ({count})"
+msgstr "İşlemler ({count})"
+
+msgid "Organize group addresses and ranges."
+msgstr "Grup adreslerini ve adres aralıklarını düzenleyin."
+
+msgid "Pin"
+msgstr "Sabitle"
+
+msgid "Pin Alongside"
+msgstr "Yanına Sabitle"
+
+msgid "Planning"
+msgstr "Planlama"
+
+msgid "Project"
+msgstr "Proje"
+
+msgid "Queue"
+msgstr "Kuyruk"
+
+msgid "Remove from Stack"
+msgstr "Yığından Kaldır"
+
+msgid "Review application messages and errors."
+msgstr "Uygulama iletilerini ve hatalarını inceleyin."
+
+msgid "Review commissioning status across the project."
+msgstr "Tüm projenin devreye alma durumunu inceleyin."
+
+msgid "Review events recorded for this project."
+msgstr "Bu proje için kaydedilen olayları inceleyin."
+
+msgid "Right Sidebar"
+msgstr "Sağ Kenar Çubuğu"
+
+msgid "Select an object to see its properties."
+msgstr "Özelliklerini görmek için bir nesne seçin."
+
+msgid "Settings"
+msgstr "Ayarlar"
+
+msgid "Show Only This Panel"
+msgstr "Yalnızca Bu Paneli Göster"
+
+msgid "Shown in one group at a time"
+msgstr "Aynı anda bir grupta gösterilir"
+
+msgid "Split Down"
+msgstr "Aşağı Böl"
+
+msgid "Split Right"
+msgstr "Sağa Böl"
+
+msgid "Stack Panels"
+msgstr "Panelleri Yığınla"
+
+msgid "Sync KNX entities with Home Assistant."
+msgstr "KNX varlıklarını Home Assistant ile eşitleyin."
+
+msgid "The left column was collapsed to make room."
+msgstr "Yer açmak için sol sütun daraltıldı."
+
+msgid "The right sidebar was collapsed to make room."
+msgstr "Yer açmak için sağ kenar çubuğu daraltıldı."
+
+msgid "View device details and program the device."
+msgstr "Cihaz ayrıntılarını görüntüleyin ve cihazı programlayın."
+
+msgid "View manufacturer and product information."
+msgstr "Üretici ve ürün bilgilerini görüntüleyin."
+
+msgid "Workspace"
+msgstr "Çalışma alanı"
+
+#, python-brace-format
+msgid "{count} failed"
+msgid_plural "{count} failed"
+msgstr[0] "{count} başarısız"
+msgstr[1] "{count} başarısız"
+
+#, python-brace-format
+msgid "{count} running"
+msgid_plural "{count} running"
+msgstr[0] "{count} çalışıyor"
+msgstr[1] "{count} çalışıyor"
+
+#, python-brace-format
+msgid "{label} · {badge}"
+msgstr "{label} · {badge}"

@@ -1,0 +1,238 @@
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: xknx-editor editor_shell 1.0\n"
+"Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
+"POT-Creation-Date: 2026-12-28 16:04+0100\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: nb\n"
+"Language-Team: nb <LL@li.org>\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.19.0\n"
+
+msgid "All Panels"
+msgstr "Alle paneler"
+
+msgid "Available inside Home Assistant."
+msgstr "Tilgjengelig i Home Assistant."
+
+msgid "Back"
+msgstr "Tilbake"
+
+msgid "Browse areas, lines and devices."
+msgstr "Bla gjennom områder, linjer og enheter."
+
+msgid "Bus"
+msgstr "Buss"
+
+msgid "Bus monitor"
+msgstr "Busmonitor"
+
+msgid "Catalog"
+msgstr "Katalog"
+
+msgid "Check"
+msgstr "Kontroll"
+
+msgid "Choose a view to open it here."
+msgstr "Velg en visning for å åpne den her."
+
+msgid "Close Group"
+msgstr "Lukk gruppe"
+
+msgid "Close Tab"
+msgstr "Lukk fane"
+
+msgid "Collapse"
+msgstr "Skjul"
+
+msgid "Commissioning"
+msgstr "Igangkjøring"
+
+msgid "Compare and adjust project data."
+msgstr "Sammenlign og juster prosjektdata."
+
+msgid "Connected"
+msgstr "Tilkoblet"
+
+msgid "Ctrl+click: open alongside"
+msgstr "Ctrl+klikk: åpne ved siden av"
+
+msgid "Diagnostics & Service"
+msgstr "Diagnose og service"
+
+msgid "Edit Here"
+msgstr "Rediger her"
+
+msgid "Edit device parameters and group objects."
+msgstr "Rediger enhetsparametere og gruppeobjekter."
+
+msgid "Edit the comment for the selected device."
+msgstr "Rediger kommentaren til den valgte enheten."
+
+msgid "Editor Group Actions"
+msgstr "Handlinger for redigeringsgruppen"
+
+#, python-brace-format
+msgid "Editor Group {number}"
+msgstr "Redigeringsgruppe {number}"
+
+msgid "Expand"
+msgstr "Utvid"
+
+msgid "Export & Signing"
+msgstr "Eksport og signering"
+
+msgid "Focus"
+msgstr "Fokus"
+
+msgid "Focus – Esc to exit"
+msgstr "Fokus – trykk Esc for å avslutte"
+
+msgid "Forward"
+msgstr "Fram"
+
+msgid "Handover"
+msgstr "Overlevering"
+
+msgid "Inspector"
+msgstr "Inspektør"
+
+msgid "Keyring"
+msgstr "Nøkkelring"
+
+msgid "Link multiple group addresses and group objects."
+msgstr "Koble sammen flere gruppeadresser og gruppeobjekter."
+
+msgid "List"
+msgstr "Liste"
+
+msgid "Lists"
+msgstr "Lister"
+
+msgid "Menu"
+msgstr "Meny"
+
+#, python-brace-format
+msgid "Move to Group {number}"
+msgstr "Flytt til gruppe {number}"
+
+msgid "Navigation"
+msgstr "Navigasjon"
+
+msgid "New Project…"
+msgstr "Nytt prosjekt…"
+
+msgid "Open Project…"
+msgstr "Åpne prosjekt…"
+
+msgid "Open Sidebar"
+msgstr "Åpne sidefelt"
+
+msgid "Open Tabs"
+msgstr "Åpne faner"
+
+msgid "Open View"
+msgstr "Åpne visning"
+
+msgid "Open as Tab"
+msgstr "Åpne som fane"
+
+msgid "Open this view in the editor."
+msgstr "Åpne denne visningen i redigereren."
+
+#, python-brace-format
+msgid "Operations ({count})"
+msgstr "Operasjoner ({count})"
+
+msgid "Organize group addresses and ranges."
+msgstr "Organiser gruppeadresser og adresseområder."
+
+msgid "Pin"
+msgstr "Fest"
+
+msgid "Pin Alongside"
+msgstr "Fest ved siden av"
+
+msgid "Planning"
+msgstr "Planlegging"
+
+msgid "Project"
+msgstr "Prosjekt"
+
+msgid "Queue"
+msgstr "Kø"
+
+msgid "Remove from Stack"
+msgstr "Fjern fra stabel"
+
+msgid "Review application messages and errors."
+msgstr "Se programmets meldinger og feil."
+
+msgid "Review commissioning status across the project."
+msgstr "Kontroller status for idriftsetting i hele prosjektet."
+
+msgid "Review events recorded for this project."
+msgstr "Se hendelsene som er registrert for dette prosjektet."
+
+msgid "Right Sidebar"
+msgstr "Høyre sidefelt"
+
+msgid "Select an object to see its properties."
+msgstr "Velg et objekt for å se egenskapene."
+
+msgid "Settings"
+msgstr "Innstillinger"
+
+msgid "Show Only This Panel"
+msgstr "Vis bare dette panelet"
+
+msgid "Shown in one group at a time"
+msgstr "Vises i én gruppe om gangen"
+
+msgid "Split Down"
+msgstr "Del nedover"
+
+msgid "Split Right"
+msgstr "Del mot høyre"
+
+msgid "Stack Panels"
+msgstr "Stable paneler"
+
+msgid "Sync KNX entities with Home Assistant."
+msgstr "Synkroniser KNX-entiteter med Home Assistant."
+
+msgid "The left column was collapsed to make room."
+msgstr "Venstre kolonne ble skjult for å gi plass."
+
+msgid "The right sidebar was collapsed to make room."
+msgstr "Høyre sidefelt ble skjult for å gi plass."
+
+msgid "View device details and program the device."
+msgstr "Se enhetsopplysninger og programmer enheten."
+
+msgid "View manufacturer and product information."
+msgstr "Se informasjon om produsenten og produktet."
+
+msgid "Workspace"
+msgstr "Arbeidsområde"
+
+#, python-brace-format
+msgid "{count} failed"
+msgid_plural "{count} failed"
+msgstr[0] "{count} mislyktes"
+msgstr[1] "{count} mislyktes"
+
+#, python-brace-format
+msgid "{count} running"
+msgid_plural "{count} running"
+msgstr[0] "{count} kjører"
+msgstr[1] "{count} kjører"
+
+#, python-brace-format
+msgid "{label} · {badge}"
+msgstr "{label} · {badge}"

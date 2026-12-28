@@ -1,0 +1,241 @@
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: xknx-editor editor_shell 1.0\n"
+"Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
+"POT-Creation-Date: 2026-12-28 16:04+0100\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: ro\n"
+"Language-Team: ro <LL@li.org>\n"
+"Plural-Forms: nplurals=3; plural=(n == 1 ? 0 : n == 0 || n != 1 && n % "
+"100 >= 1 && n % 100 <= 19 ? 1 : 2);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.19.0\n"
+
+msgid "All Panels"
+msgstr "Toate panourile"
+
+msgid "Available inside Home Assistant."
+msgstr "Disponibil în Home Assistant."
+
+msgid "Back"
+msgstr "Înapoi"
+
+msgid "Browse areas, lines and devices."
+msgstr "Răsfoiește zonele, liniile și dispozitivele."
+
+msgid "Bus"
+msgstr "Magistrală"
+
+msgid "Bus monitor"
+msgstr "Monitor de magistrală"
+
+msgid "Catalog"
+msgstr "Catalog"
+
+msgid "Check"
+msgstr "Verificare"
+
+msgid "Choose a view to open it here."
+msgstr "Alegeți o vizualizare pentru a o deschide aici."
+
+msgid "Close Group"
+msgstr "Închide grupul"
+
+msgid "Close Tab"
+msgstr "Închide fila"
+
+msgid "Collapse"
+msgstr "Restrânge"
+
+msgid "Commissioning"
+msgstr "Punere în funcțiune"
+
+msgid "Compare and adjust project data."
+msgstr "Compară și ajustează datele proiectului."
+
+msgid "Connected"
+msgstr "Conectat"
+
+msgid "Ctrl+click: open alongside"
+msgstr "Ctrl+clic: deschide alături"
+
+msgid "Diagnostics & Service"
+msgstr "Diagnoză și service"
+
+msgid "Edit Here"
+msgstr "Editează aici"
+
+msgid "Edit device parameters and group objects."
+msgstr "Editează parametrii dispozitivelor și obiectele de grup."
+
+msgid "Edit the comment for the selected device."
+msgstr "Editează comentariul dispozitivului selectat."
+
+msgid "Editor Group Actions"
+msgstr "Acțiuni pentru grupul de editare"
+
+#, python-brace-format
+msgid "Editor Group {number}"
+msgstr "Grup de editare {number}"
+
+msgid "Expand"
+msgstr "Extinde"
+
+msgid "Export & Signing"
+msgstr "Export și semnare"
+
+msgid "Focus"
+msgstr "Concentrare"
+
+msgid "Focus – Esc to exit"
+msgstr "Concentrare – apasă Esc pentru a ieși"
+
+msgid "Forward"
+msgstr "Înainte"
+
+msgid "Handover"
+msgstr "Predare"
+
+msgid "Inspector"
+msgstr "Inspector"
+
+msgid "Keyring"
+msgstr "Inel de chei"
+
+msgid "Link multiple group addresses and group objects."
+msgstr "Asociază mai multe adrese și obiecte de grup."
+
+msgid "List"
+msgstr "Listă"
+
+msgid "Lists"
+msgstr "Liste"
+
+msgid "Menu"
+msgstr "Meniu"
+
+#, python-brace-format
+msgid "Move to Group {number}"
+msgstr "Mută în grupul {number}"
+
+msgid "Navigation"
+msgstr "Navigare"
+
+msgid "New Project…"
+msgstr "Proiect nou…"
+
+msgid "Open Project…"
+msgstr "Deschide proiectul…"
+
+msgid "Open Sidebar"
+msgstr "Deschide bara laterală"
+
+msgid "Open Tabs"
+msgstr "File deschise"
+
+msgid "Open View"
+msgstr "Deschide vizualizarea"
+
+msgid "Open as Tab"
+msgstr "Deschide ca filă"
+
+msgid "Open this view in the editor."
+msgstr "Deschide această vizualizare în editor."
+
+#, python-brace-format
+msgid "Operations ({count})"
+msgstr "Operațiuni ({count})"
+
+msgid "Organize group addresses and ranges."
+msgstr "Organizează adresele de grup și intervalele de adrese."
+
+msgid "Pin"
+msgstr "Fixează"
+
+msgid "Pin Alongside"
+msgstr "Fixează alături"
+
+msgid "Planning"
+msgstr "Planificare"
+
+msgid "Project"
+msgstr "Proiect"
+
+msgid "Queue"
+msgstr "Coadă"
+
+msgid "Remove from Stack"
+msgstr "Elimină din stivă"
+
+msgid "Review application messages and errors."
+msgstr "Consultă mesajele și erorile aplicației."
+
+msgid "Review commissioning status across the project."
+msgstr "Verifică starea punerii în funcțiune în întregul proiect."
+
+msgid "Review events recorded for this project."
+msgstr "Consultă evenimentele înregistrate pentru acest proiect."
+
+msgid "Right Sidebar"
+msgstr "Bara laterală dreaptă"
+
+msgid "Select an object to see its properties."
+msgstr "Selectați un obiect pentru a-i vedea proprietățile."
+
+msgid "Settings"
+msgstr "Setări"
+
+msgid "Show Only This Panel"
+msgstr "Afișează doar acest panou"
+
+msgid "Shown in one group at a time"
+msgstr "Se afișează într-un singur grup la un moment dat"
+
+msgid "Split Down"
+msgstr "Împarte în jos"
+
+msgid "Split Right"
+msgstr "Împarte la dreapta"
+
+msgid "Stack Panels"
+msgstr "Stivuiește panourile"
+
+msgid "Sync KNX entities with Home Assistant."
+msgstr "Sincronizează entitățile KNX cu Home Assistant."
+
+msgid "The left column was collapsed to make room."
+msgstr "Coloana din stânga a fost restrânsă pentru a face loc."
+
+msgid "The right sidebar was collapsed to make room."
+msgstr "Bara laterală dreaptă a fost restrânsă pentru a face loc."
+
+msgid "View device details and program the device."
+msgstr "Vezi detaliile dispozitivului și programează-l."
+
+msgid "View manufacturer and product information."
+msgstr "Vezi informațiile despre producător și produs."
+
+msgid "Workspace"
+msgstr "Spațiu de lucru"
+
+#, python-brace-format
+msgid "{count} failed"
+msgid_plural "{count} failed"
+msgstr[0] "{count} eșuată"
+msgstr[1] "{count} eșuate"
+msgstr[2] "{count} eșuate"
+
+#, python-brace-format
+msgid "{count} running"
+msgid_plural "{count} running"
+msgstr[0] "{count} în curs"
+msgstr[1] "{count} în curs"
+msgstr[2] "{count} în curs"
+
+#, python-brace-format
+msgid "{label} · {badge}"
+msgstr "{label} · {badge}"

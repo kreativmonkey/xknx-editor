@@ -1,0 +1,238 @@
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: xknx-editor editor_shell 1.0\n"
+"Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
+"POT-Creation-Date: 2026-12-28 16:04+0100\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: is\n"
+"Language-Team: is <LL@li.org>\n"
+"Plural-Forms: nplurals=2; plural=(n % 10 != 1 || n % 100 == 11);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.19.0\n"
+
+msgid "All Panels"
+msgstr "Allir gluggar"
+
+msgid "Available inside Home Assistant."
+msgstr "Í boði í Home Assistant."
+
+msgid "Back"
+msgstr "Til baka"
+
+msgid "Browse areas, lines and devices."
+msgstr "Skoðaðu svæði, línur og tæki."
+
+msgid "Bus"
+msgstr "Braut"
+
+msgid "Bus monitor"
+msgstr "Brautarvöktun"
+
+msgid "Catalog"
+msgstr "Vörulisti"
+
+msgid "Check"
+msgstr "Athugun"
+
+msgid "Choose a view to open it here."
+msgstr "Veldu sýn til að opna hana hér."
+
+msgid "Close Group"
+msgstr "Loka hópi"
+
+msgid "Close Tab"
+msgstr "Loka flipa"
+
+msgid "Collapse"
+msgstr "Fella saman"
+
+msgid "Commissioning"
+msgstr "Gangsetning"
+
+msgid "Compare and adjust project data."
+msgstr "Berðu saman og lagaðu gögn verkefnisins."
+
+msgid "Connected"
+msgstr "Tengt"
+
+msgid "Ctrl+click: open alongside"
+msgstr "Ctrl+smellur: opna við hliðina"
+
+msgid "Diagnostics & Service"
+msgstr "Greining og þjónusta"
+
+msgid "Edit Here"
+msgstr "Breyta hér"
+
+msgid "Edit device parameters and group objects."
+msgstr "Breyttu færibreytum tækja og hóphlutum."
+
+msgid "Edit the comment for the selected device."
+msgstr "Breyttu athugasemd við valið tæki."
+
+msgid "Editor Group Actions"
+msgstr "Aðgerðir ritilhóps"
+
+#, python-brace-format
+msgid "Editor Group {number}"
+msgstr "Ritilhópur {number}"
+
+msgid "Expand"
+msgstr "Stækka"
+
+msgid "Export & Signing"
+msgstr "Útflutningur og undirritun"
+
+msgid "Focus"
+msgstr "Einbeiting"
+
+msgid "Focus – Esc to exit"
+msgstr "Einbeiting – ýttu á Esc til að hætta"
+
+msgid "Forward"
+msgstr "Áfram"
+
+msgid "Handover"
+msgstr "Afhending"
+
+msgid "Inspector"
+msgstr "Skoðari"
+
+msgid "Keyring"
+msgstr "Lyklakippa"
+
+msgid "Link multiple group addresses and group objects."
+msgstr "Tengdu saman mörg hópvistföng og hóphluti."
+
+msgid "List"
+msgstr "Listi"
+
+msgid "Lists"
+msgstr "Listar"
+
+msgid "Menu"
+msgstr "Valmynd"
+
+#, python-brace-format
+msgid "Move to Group {number}"
+msgstr "Færa í hóp {number}"
+
+msgid "Navigation"
+msgstr "Leiðsögn"
+
+msgid "New Project…"
+msgstr "Nýtt verkefni…"
+
+msgid "Open Project…"
+msgstr "Opna verkefni…"
+
+msgid "Open Sidebar"
+msgstr "Opna hliðarstiku"
+
+msgid "Open Tabs"
+msgstr "Opnir flipar"
+
+msgid "Open View"
+msgstr "Opna yfirlit"
+
+msgid "Open as Tab"
+msgstr "Opna sem flipa"
+
+msgid "Open this view in the editor."
+msgstr "Opnaðu þessa sýn í ritlinum."
+
+#, python-brace-format
+msgid "Operations ({count})"
+msgstr "Aðgerðir ({count})"
+
+msgid "Organize group addresses and ranges."
+msgstr "Skipuleggðu hópvistföng og vistfangabil."
+
+msgid "Pin"
+msgstr "Festa"
+
+msgid "Pin Alongside"
+msgstr "Festa við hliðina"
+
+msgid "Planning"
+msgstr "Áætlun"
+
+msgid "Project"
+msgstr "Verkefni"
+
+msgid "Queue"
+msgstr "Biðröð"
+
+msgid "Remove from Stack"
+msgstr "Fjarlægja úr stafla"
+
+msgid "Review application messages and errors."
+msgstr "Skoðaðu skilaboð og villur forritsins."
+
+msgid "Review commissioning status across the project."
+msgstr "Kannaðu stöðu gangsetningar í öllu verkefninu."
+
+msgid "Review events recorded for this project."
+msgstr "Skoðaðu atburði sem voru skráðir fyrir þetta verkefni."
+
+msgid "Right Sidebar"
+msgstr "Hægri hliðarstika"
+
+msgid "Select an object to see its properties."
+msgstr "Veldu hlut til að sjá eiginleika hans."
+
+msgid "Settings"
+msgstr "Stillingar"
+
+msgid "Show Only This Panel"
+msgstr "Sýna aðeins þetta spjald"
+
+msgid "Shown in one group at a time"
+msgstr "Birtist í einum hópi í einu"
+
+msgid "Split Down"
+msgstr "Skipta niður"
+
+msgid "Split Right"
+msgstr "Skipta til hægri"
+
+msgid "Stack Panels"
+msgstr "Stafla spjöldum"
+
+msgid "Sync KNX entities with Home Assistant."
+msgstr "Samstilltu KNX-einingar við Home Assistant."
+
+msgid "The left column was collapsed to make room."
+msgstr "Vinstri dálkurinn var felldur saman til að rýma til."
+
+msgid "The right sidebar was collapsed to make room."
+msgstr "Hægri hliðarstikan var felld saman til að rýma til."
+
+msgid "View device details and program the device."
+msgstr "Skoðaðu upplýsingar um tækið og forritaðu það."
+
+msgid "View manufacturer and product information."
+msgstr "Skoðaðu upplýsingar um framleiðanda og vöru."
+
+msgid "Workspace"
+msgstr "Vinnusvæði"
+
+#, python-brace-format
+msgid "{count} failed"
+msgid_plural "{count} failed"
+msgstr[0] "{count} mistókst"
+msgstr[1] "{count} mistókust"
+
+#, python-brace-format
+msgid "{count} running"
+msgid_plural "{count} running"
+msgstr[0] "{count} í gangi"
+msgstr[1] "{count} í gangi"
+
+#, python-brace-format
+msgid "{label} · {badge}"
+msgstr "{label} · {badge}"

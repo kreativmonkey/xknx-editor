@@ -8,6 +8,7 @@ requires-python = ">=3.13"
 dependencies = [
     "xknx-editor-app",
     "xknx-editor-mcp",
+    "xknx-editor-shell",
     "xknxeditor-namespaces",
     "xknxeditor-prod",
     "xknxeditor-proj",
@@ -60,6 +61,7 @@ source = [
     "packages/vendor/src",
     "apps/editor-gui/src",
     "apps/editor-mcp/src",
+    "apps/editor-shell/src",
     "packages/editor-app/src",
 ]
 omit = [
@@ -90,6 +92,7 @@ members = ["packages/*", "apps/*"]
 [tool.uv.sources]
 xknx-editor-app = { workspace = true }
 xknx-editor-mcp = { workspace = true }
+xknx-editor-shell = { workspace = true }
 xknxeditor-namespaces = { workspace = true }
 xknxeditor-prod = { workspace = true }
 xknxeditor-proj = { workspace = true }

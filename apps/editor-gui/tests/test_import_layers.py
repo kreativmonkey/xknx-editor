@@ -48,8 +48,9 @@ def _imports(tree: ast.AST) -> Iterator[tuple[int, str]]:
 @pytest.mark.parametrize(
     ("root", "blocked"),
     [
-        (_APP, ("editor_gui", "editor_mcp", "imgui_bundle")),
-        (_MCP, ("editor_gui", "imgui_bundle")),
+        (_APP, ("editor_shell", "editor_gui", "editor_mcp", "imgui_bundle")),
+        (_GUI, ("editor_shell",)),
+        (_MCP, ("editor_shell", "editor_gui", "imgui_bundle")),
     ],
 )
 def test_editor_imports(root: Path, blocked: tuple[str, ...]) -> None:
@@ -59,6 +60,9 @@ def test_editor_imports(root: Path, blocked: tuple[str, ...]) -> None:
     for path in sorted(src.parent.rglob("*.py")):
         for line, name in _imports(ast.parse(path.read_bytes())):
             assert name.partition(".")[0] not in blocked, f"{path}:{line}: {name}"
+    if root == _GUI:
+        # Platform-specific GUI modules cannot all be loaded in the same interpreter.
+        return
     for path in _sources(root):
         modules.append(
             ".".join(path.relative_to(src).with_suffix("").parts).removesuffix(
@@ -103,7 +107,13 @@ def _check_test_imports() -> None:
 
 def test_core_imports() -> None:
     _check_test_imports()
-    forbidden = ("editor_gui", "editor_mcp", "imgui_bundle", "xknxeditor.app")
+    forbidden = (
+        "editor_shell",
+        "editor_gui",
+        "editor_mcp",
+        "imgui_bundle",
+        "xknxeditor.app",
+    )
     for package in (_ROOT / "packages").glob("*/src/xknxeditor"):
         if package == _APP.parent:
             continue

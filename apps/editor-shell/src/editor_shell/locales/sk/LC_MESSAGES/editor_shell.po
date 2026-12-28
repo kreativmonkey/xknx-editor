@@ -1,0 +1,241 @@
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: xknx-editor editor_shell 1.0\n"
+"Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
+"POT-Creation-Date: 2026-12-28 16:04+0100\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: sk\n"
+"Language-Team: sk <LL@li.org>\n"
+"Plural-Forms: nplurals=3; plural=(n == 1 ? 0 : n >= 2 && n <= 4 ? 1 : 2);"
+"\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.19.0\n"
+
+msgid "All Panels"
+msgstr "Všetky panely"
+
+msgid "Available inside Home Assistant."
+msgstr "Dostupné v Home Assistante."
+
+msgid "Back"
+msgstr "Späť"
+
+msgid "Browse areas, lines and devices."
+msgstr "Prehliadajte oblasti, linky a zariadenia."
+
+msgid "Bus"
+msgstr "Zbernica"
+
+msgid "Bus monitor"
+msgstr "Monitor zbernice"
+
+msgid "Catalog"
+msgstr "Katalóg"
+
+msgid "Check"
+msgstr "Kontrola"
+
+msgid "Choose a view to open it here."
+msgstr "Vyberte zobrazenie, ktoré sa tu otvorí."
+
+msgid "Close Group"
+msgstr "Zavrieť skupinu"
+
+msgid "Close Tab"
+msgstr "Zavrieť kartu"
+
+msgid "Collapse"
+msgstr "Zbaliť"
+
+msgid "Commissioning"
+msgstr "Uvedenie do prevádzky"
+
+msgid "Compare and adjust project data."
+msgstr "Porovnajte a upravte údaje projektu."
+
+msgid "Connected"
+msgstr "Pripojené"
+
+msgid "Ctrl+click: open alongside"
+msgstr "Ctrl+kliknutie: otvoriť vedľa"
+
+msgid "Diagnostics & Service"
+msgstr "Diagnostika a servis"
+
+msgid "Edit Here"
+msgstr "Upraviť tu"
+
+msgid "Edit device parameters and group objects."
+msgstr "Upravte parametre zariadení a skupinové objekty."
+
+msgid "Edit the comment for the selected device."
+msgstr "Upravte komentár k vybranému zariadeniu."
+
+msgid "Editor Group Actions"
+msgstr "Akcie skupiny editora"
+
+#, python-brace-format
+msgid "Editor Group {number}"
+msgstr "Skupina editora {number}"
+
+msgid "Expand"
+msgstr "Rozbaliť"
+
+msgid "Export & Signing"
+msgstr "Export a podpisovanie"
+
+msgid "Focus"
+msgstr "Sústredenie"
+
+msgid "Focus – Esc to exit"
+msgstr "Sústredenie – ukončíte klávesom Esc"
+
+msgid "Forward"
+msgstr "Dopredu"
+
+msgid "Handover"
+msgstr "Odovzdanie"
+
+msgid "Inspector"
+msgstr "Inšpektor"
+
+msgid "Keyring"
+msgstr "Zväzok kľúčov"
+
+msgid "Link multiple group addresses and group objects."
+msgstr "Prepojte viacero skupinových adries a skupinových objektov."
+
+msgid "List"
+msgstr "Zoznam"
+
+msgid "Lists"
+msgstr "Zoznamy"
+
+msgid "Menu"
+msgstr "Ponuka"
+
+#, python-brace-format
+msgid "Move to Group {number}"
+msgstr "Presunúť do skupiny {number}"
+
+msgid "Navigation"
+msgstr "Navigácia"
+
+msgid "New Project…"
+msgstr "Nový projekt…"
+
+msgid "Open Project…"
+msgstr "Otvoriť projekt…"
+
+msgid "Open Sidebar"
+msgstr "Otvoriť bočný panel"
+
+msgid "Open Tabs"
+msgstr "Otvorené karty"
+
+msgid "Open View"
+msgstr "Otvoriť zobrazenie"
+
+msgid "Open as Tab"
+msgstr "Otvoriť ako kartu"
+
+msgid "Open this view in the editor."
+msgstr "Otvorte toto zobrazenie v editore."
+
+#, python-brace-format
+msgid "Operations ({count})"
+msgstr "Operácie ({count})"
+
+msgid "Organize group addresses and ranges."
+msgstr "Usporiadajte skupinové adresy a rozsahy adries."
+
+msgid "Pin"
+msgstr "Pripnúť"
+
+msgid "Pin Alongside"
+msgstr "Pripnúť vedľa"
+
+msgid "Planning"
+msgstr "Plánovanie"
+
+msgid "Project"
+msgstr "Projekt"
+
+msgid "Queue"
+msgstr "Front"
+
+msgid "Remove from Stack"
+msgstr "Odstrániť zo stohu"
+
+msgid "Review application messages and errors."
+msgstr "Prezrite si správy a chyby aplikácie."
+
+msgid "Review commissioning status across the project."
+msgstr "Skontrolujte stav uvádzania do prevádzky v celom projekte."
+
+msgid "Review events recorded for this project."
+msgstr "Prezrite si udalosti zaznamenané pre tento projekt."
+
+msgid "Right Sidebar"
+msgstr "Pravý bočný panel"
+
+msgid "Select an object to see its properties."
+msgstr "Vyberte objekt, aby sa zobrazili jeho vlastnosti."
+
+msgid "Settings"
+msgstr "Nastavenia"
+
+msgid "Show Only This Panel"
+msgstr "Zobraziť iba tento panel"
+
+msgid "Shown in one group at a time"
+msgstr "Zobrazuje sa vždy v jednej skupine"
+
+msgid "Split Down"
+msgstr "Rozdeliť nadol"
+
+msgid "Split Right"
+msgstr "Rozdeliť doprava"
+
+msgid "Stack Panels"
+msgstr "Usporiadať panely do stohu"
+
+msgid "Sync KNX entities with Home Assistant."
+msgstr "Synchronizujte entity KNX s Home Assistantom."
+
+msgid "The left column was collapsed to make room."
+msgstr "Ľavý stĺpec bol zbalený, aby uvoľnil miesto."
+
+msgid "The right sidebar was collapsed to make room."
+msgstr "Pravý bočný panel bol zbalený, aby uvoľnil miesto."
+
+msgid "View device details and program the device."
+msgstr "Zobrazte podrobnosti o zariadení a naprogramujte ho."
+
+msgid "View manufacturer and product information."
+msgstr "Zobrazte informácie o výrobcovi a produkte."
+
+msgid "Workspace"
+msgstr "Pracovný priestor"
+
+#, python-brace-format
+msgid "{count} failed"
+msgid_plural "{count} failed"
+msgstr[0] "{count} zlyhala"
+msgstr[1] "{count} zlyhali"
+msgstr[2] "{count} zlyhalo"
+
+#, python-brace-format
+msgid "{count} running"
+msgid_plural "{count} running"
+msgstr[0] "{count} prebieha"
+msgstr[1] "{count} prebiehajú"
+msgstr[2] "{count} prebieha"
+
+#, python-brace-format
+msgid "{label} · {badge}"
+msgstr "{label} · {badge}"

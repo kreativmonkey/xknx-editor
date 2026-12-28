@@ -1,0 +1,238 @@
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: xknx-editor editor_shell 1.0\n"
+"Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
+"POT-Creation-Date: 2026-12-28 16:04+0100\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: el\n"
+"Language-Team: el <LL@li.org>\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.19.0\n"
+
+msgid "All Panels"
+msgstr "Όλα τα πάνελ"
+
+msgid "Available inside Home Assistant."
+msgstr "Διατίθεται μέσα στο Home Assistant."
+
+msgid "Back"
+msgstr "Πίσω"
+
+msgid "Browse areas, lines and devices."
+msgstr "Περιηγηθείτε σε περιοχές, γραμμές και συσκευές."
+
+msgid "Bus"
+msgstr "Bus"
+
+msgid "Bus monitor"
+msgstr "Παρακολούθηση bus"
+
+msgid "Catalog"
+msgstr "Κατάλογος"
+
+msgid "Check"
+msgstr "Έλεγχος"
+
+msgid "Choose a view to open it here."
+msgstr "Επιλέξτε μια προβολή για να ανοίξει εδώ."
+
+msgid "Close Group"
+msgstr "Κλείσιμο ομάδας"
+
+msgid "Close Tab"
+msgstr "Κλείσιμο καρτέλας"
+
+msgid "Collapse"
+msgstr "Σύμπτυξη"
+
+msgid "Commissioning"
+msgstr "Θέση σε λειτουργία"
+
+msgid "Compare and adjust project data."
+msgstr "Συγκρίνετε και προσαρμόστε τα δεδομένα του έργου."
+
+msgid "Connected"
+msgstr "Συνδέθηκε"
+
+msgid "Ctrl+click: open alongside"
+msgstr "Ctrl+κλικ: άνοιγμα δίπλα"
+
+msgid "Diagnostics & Service"
+msgstr "Διάγνωση και σέρβις"
+
+msgid "Edit Here"
+msgstr "Επεξεργασία εδώ"
+
+msgid "Edit device parameters and group objects."
+msgstr "Επεξεργαστείτε παραμέτρους συσκευών και αντικείμενα ομάδας."
+
+msgid "Edit the comment for the selected device."
+msgstr "Επεξεργαστείτε το σχόλιο της επιλεγμένης συσκευής."
+
+msgid "Editor Group Actions"
+msgstr "Ενέργειες ομάδας επεξεργασίας"
+
+#, python-brace-format
+msgid "Editor Group {number}"
+msgstr "Ομάδα επεξεργασίας {number}"
+
+msgid "Expand"
+msgstr "Ανάπτυξη"
+
+msgid "Export & Signing"
+msgstr "Εξαγωγή και Υπογραφή"
+
+msgid "Focus"
+msgstr "Εστίαση"
+
+msgid "Focus – Esc to exit"
+msgstr "Εστίαση – πατήστε Esc για έξοδο"
+
+msgid "Forward"
+msgstr "Εμπρός"
+
+msgid "Handover"
+msgstr "Παράδοση"
+
+msgid "Inspector"
+msgstr "Επιθεωρητής"
+
+msgid "Keyring"
+msgstr "Κλειδοθήκη"
+
+msgid "Link multiple group addresses and group objects."
+msgstr "Συνδέστε πολλαπλές διευθύνσεις και αντικείμενα ομάδας."
+
+msgid "List"
+msgstr "Λίστα"
+
+msgid "Lists"
+msgstr "Λίστες"
+
+msgid "Menu"
+msgstr "Μενού"
+
+#, python-brace-format
+msgid "Move to Group {number}"
+msgstr "Μετακίνηση στην ομάδα {number}"
+
+msgid "Navigation"
+msgstr "Πλοήγηση"
+
+msgid "New Project…"
+msgstr "Νέο Έργο…"
+
+msgid "Open Project…"
+msgstr "Άνοιγμα Έργου…"
+
+msgid "Open Sidebar"
+msgstr "Άνοιγμα πλευρικής στήλης"
+
+msgid "Open Tabs"
+msgstr "Ανοιχτές καρτέλες"
+
+msgid "Open View"
+msgstr "Άνοιγμα προβολής"
+
+msgid "Open as Tab"
+msgstr "Άνοιγμα ως καρτέλα"
+
+msgid "Open this view in the editor."
+msgstr "Ανοίξτε αυτή την προβολή στον επεξεργαστή."
+
+#, python-brace-format
+msgid "Operations ({count})"
+msgstr "Λειτουργίες ({count})"
+
+msgid "Organize group addresses and ranges."
+msgstr "Οργανώστε διευθύνσεις ομάδας και εύρη διευθύνσεων."
+
+msgid "Pin"
+msgstr "Καρφίτσωμα"
+
+msgid "Pin Alongside"
+msgstr "Καρφίτσωμα δίπλα"
+
+msgid "Planning"
+msgstr "Σχεδιασμός"
+
+msgid "Project"
+msgstr "Έργο"
+
+msgid "Queue"
+msgstr "Ουρά"
+
+msgid "Remove from Stack"
+msgstr "Αφαίρεση από τη στοίβα"
+
+msgid "Review application messages and errors."
+msgstr "Δείτε μηνύματα και σφάλματα της εφαρμογής."
+
+msgid "Review commissioning status across the project."
+msgstr "Ελέγξτε την κατάσταση θέσης σε λειτουργία σε όλο το έργο."
+
+msgid "Review events recorded for this project."
+msgstr "Δείτε τα συμβάντα που καταγράφηκαν για αυτό το έργο."
+
+msgid "Right Sidebar"
+msgstr "Δεξιά πλευρική στήλη"
+
+msgid "Select an object to see its properties."
+msgstr "Επιλέξτε ένα αντικείμενο για να δείτε τις ιδιότητές του."
+
+msgid "Settings"
+msgstr "Ρυθμίσεις"
+
+msgid "Show Only This Panel"
+msgstr "Εμφάνιση μόνο αυτού του πίνακα"
+
+msgid "Shown in one group at a time"
+msgstr "Εμφανίζεται σε μία ομάδα κάθε φορά"
+
+msgid "Split Down"
+msgstr "Διαίρεση προς τα κάτω"
+
+msgid "Split Right"
+msgstr "Διαίρεση προς τα δεξιά"
+
+msgid "Stack Panels"
+msgstr "Στοίβαξη πινάκων"
+
+msgid "Sync KNX entities with Home Assistant."
+msgstr "Συγχρονίστε οντότητες KNX με το Home Assistant."
+
+msgid "The left column was collapsed to make room."
+msgstr "Η αριστερή στήλη συμπτύχθηκε για εξοικονόμηση χώρου."
+
+msgid "The right sidebar was collapsed to make room."
+msgstr "Η δεξιά πλευρική στήλη συμπτύχθηκε για εξοικονόμηση χώρου."
+
+msgid "View device details and program the device."
+msgstr "Δείτε τα στοιχεία της συσκευής και προγραμματίστε την."
+
+msgid "View manufacturer and product information."
+msgstr "Δείτε πληροφορίες κατασκευαστή και προϊόντος."
+
+msgid "Workspace"
+msgstr "Χώρος εργασίας"
+
+#, python-brace-format
+msgid "{count} failed"
+msgid_plural "{count} failed"
+msgstr[0] "{count} απέτυχε"
+msgstr[1] "{count} απέτυχαν"
+
+#, python-brace-format
+msgid "{count} running"
+msgid_plural "{count} running"
+msgstr[0] "{count} εκτελείται"
+msgstr[1] "{count} εκτελούνται"
+
+#, python-brace-format
+msgid "{label} · {badge}"
+msgstr "{label} · {badge}"

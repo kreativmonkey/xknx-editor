@@ -1,0 +1,238 @@
+
+msgid ""
+msgstr ""
+"Project-Id-Version: PROJECT VERSION\n"
+"Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
+"POT-Creation-Date: 2026-12-28 16:04+0100\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: nl\n"
+"Language-Team: nl <LL@li.org>\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.19.0\n"
+
+msgid "All Panels"
+msgstr "Alle panelen"
+
+msgid "Available inside Home Assistant."
+msgstr "Beschikbaar in Home Assistant."
+
+msgid "Back"
+msgstr "Terug"
+
+msgid "Browse areas, lines and devices."
+msgstr "Blader door gebieden, lijnen en apparaten."
+
+msgid "Bus"
+msgstr "Bus"
+
+msgid "Bus monitor"
+msgstr "Busmonitor"
+
+msgid "Catalog"
+msgstr "Catalogus"
+
+msgid "Check"
+msgstr "Controle"
+
+msgid "Choose a view to open it here."
+msgstr "Kies een weergave om die hier te openen."
+
+msgid "Close Group"
+msgstr "Groep sluiten"
+
+msgid "Close Tab"
+msgstr "Tabblad sluiten"
+
+msgid "Collapse"
+msgstr "Samenvouwen"
+
+msgid "Commissioning"
+msgstr "Inbedrijfstelling"
+
+msgid "Compare and adjust project data."
+msgstr "Vergelijk en wijzig projectgegevens."
+
+msgid "Connected"
+msgstr "Verbonden"
+
+msgid "Ctrl+click: open alongside"
+msgstr "Ctrl+klik: ernaast openen"
+
+msgid "Diagnostics & Service"
+msgstr "Diagnose & service"
+
+msgid "Edit Here"
+msgstr "Hier bewerken"
+
+msgid "Edit device parameters and group objects."
+msgstr "Bewerk apparaatparameters en groepsobjecten."
+
+msgid "Edit the comment for the selected device."
+msgstr "Bewerk de opmerking bij het geselecteerde apparaat."
+
+msgid "Editor Group Actions"
+msgstr "Acties voor editorgroep"
+
+#, python-brace-format
+msgid "Editor Group {number}"
+msgstr "Editorgroep {number}"
+
+msgid "Expand"
+msgstr "Uitvouwen"
+
+msgid "Export & Signing"
+msgstr "Exporteren en ondertekenen"
+
+msgid "Focus"
+msgstr "Focus"
+
+msgid "Focus – Esc to exit"
+msgstr "Focus – druk op Esc om af te sluiten"
+
+msgid "Forward"
+msgstr "Vooruit"
+
+msgid "Handover"
+msgstr "Overdracht"
+
+msgid "Inspector"
+msgstr "Inspecteur"
+
+msgid "Keyring"
+msgstr "Sleutelbos"
+
+msgid "Link multiple group addresses and group objects."
+msgstr "Koppel meerdere groepsadressen en groepsobjecten."
+
+msgid "List"
+msgstr "Lijst"
+
+msgid "Lists"
+msgstr "Lijsten"
+
+msgid "Menu"
+msgstr "Menu"
+
+#, python-brace-format
+msgid "Move to Group {number}"
+msgstr "Verplaatsen naar groep {number}"
+
+msgid "Navigation"
+msgstr "Navigatie"
+
+msgid "New Project…"
+msgstr "Nieuw project…"
+
+msgid "Open Project…"
+msgstr "Project openen…"
+
+msgid "Open Sidebar"
+msgstr "Zijbalk openen"
+
+msgid "Open Tabs"
+msgstr "Open tabbladen"
+
+msgid "Open View"
+msgstr "Weergave openen"
+
+msgid "Open as Tab"
+msgstr "Openen als tabblad"
+
+msgid "Open this view in the editor."
+msgstr "Open deze weergave in de editor."
+
+#, python-brace-format
+msgid "Operations ({count})"
+msgstr "Bewerkingen ({count})"
+
+msgid "Organize group addresses and ranges."
+msgstr "Organiseer groepsadressen en adresbereiken."
+
+msgid "Pin"
+msgstr "Vastmaken"
+
+msgid "Pin Alongside"
+msgstr "Ernaast vastmaken"
+
+msgid "Planning"
+msgstr "Planning"
+
+msgid "Project"
+msgstr "Project"
+
+msgid "Queue"
+msgstr "Wachtrij"
+
+msgid "Remove from Stack"
+msgstr "Uit stapel verwijderen"
+
+msgid "Review application messages and errors."
+msgstr "Bekijk meldingen en fouten van de toepassing."
+
+msgid "Review commissioning status across the project."
+msgstr "Controleer de inbedrijfstellingsstatus van het hele project."
+
+msgid "Review events recorded for this project."
+msgstr "Bekijk de gebeurtenissen die voor dit project zijn vastgelegd."
+
+msgid "Right Sidebar"
+msgstr "Rechterzijbalk"
+
+msgid "Select an object to see its properties."
+msgstr "Selecteer een object om de eigenschappen te bekijken."
+
+msgid "Settings"
+msgstr "Instellingen"
+
+msgid "Show Only This Panel"
+msgstr "Alleen dit paneel tonen"
+
+msgid "Shown in one group at a time"
+msgstr "Wordt in één groep tegelijk getoond"
+
+msgid "Split Down"
+msgstr "Omlaag splitsen"
+
+msgid "Split Right"
+msgstr "Naar rechts splitsen"
+
+msgid "Stack Panels"
+msgstr "Panelen stapelen"
+
+msgid "Sync KNX entities with Home Assistant."
+msgstr "Synchroniseer KNX-entiteiten met Home Assistant."
+
+msgid "The left column was collapsed to make room."
+msgstr "De linkerkolom is ingeklapt om ruimte te maken."
+
+msgid "The right sidebar was collapsed to make room."
+msgstr "De rechterzijbalk is ingeklapt om ruimte te maken."
+
+msgid "View device details and program the device."
+msgstr "Bekijk de apparaatgegevens en programmeer het apparaat."
+
+msgid "View manufacturer and product information."
+msgstr "Bekijk informatie over de fabrikant en het product."
+
+msgid "Workspace"
+msgstr "Werkruimte"
+
+#, python-brace-format
+msgid "{count} failed"
+msgid_plural "{count} failed"
+msgstr[0] "{count} mislukt"
+msgstr[1] "{count} mislukt"
+
+#, python-brace-format
+msgid "{count} running"
+msgid_plural "{count} running"
+msgstr[0] "{count} actief"
+msgstr[1] "{count} actief"
+
+#, python-brace-format
+msgid "{label} · {badge}"
+msgstr "{label} · {badge}"

@@ -1,0 +1,236 @@
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: xknx-editor editor_shell 1.0\n"
+"Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
+"POT-Creation-Date: 2026-12-28 16:04+0100\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: ja\n"
+"Language-Team: ja <LL@li.org>\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.19.0\n"
+
+msgid "All Panels"
+msgstr "すべてのパネル"
+
+msgid "Available inside Home Assistant."
+msgstr "Home Assistant 内で利用できます。"
+
+msgid "Back"
+msgstr "戻る"
+
+msgid "Browse areas, lines and devices."
+msgstr "エリア、ライン、デバイスを確認します。"
+
+msgid "Bus"
+msgstr "バス"
+
+msgid "Bus monitor"
+msgstr "バス・モニター"
+
+msgid "Catalog"
+msgstr "カタログ"
+
+msgid "Check"
+msgstr "チェック"
+
+msgid "Choose a view to open it here."
+msgstr "ビューを選ぶとここに開きます。"
+
+msgid "Close Group"
+msgstr "グループを閉じる"
+
+msgid "Close Tab"
+msgstr "タブを閉じる"
+
+msgid "Collapse"
+msgstr "折りたたむ"
+
+msgid "Commissioning"
+msgstr "コミッショニング"
+
+msgid "Compare and adjust project data."
+msgstr "プロジェクトのデータを比較し、調整します。"
+
+msgid "Connected"
+msgstr "接続済み"
+
+msgid "Ctrl+click: open alongside"
+msgstr "Ctrl+クリックで並べて開く"
+
+msgid "Diagnostics & Service"
+msgstr "診断とサービス"
+
+msgid "Edit Here"
+msgstr "ここで編集"
+
+msgid "Edit device parameters and group objects."
+msgstr "デバイスのパラメーターとグループオブジェクトを編集します。"
+
+msgid "Edit the comment for the selected device."
+msgstr "選択したデバイスのコメントを編集します。"
+
+msgid "Editor Group Actions"
+msgstr "エディターグループの操作"
+
+#, python-brace-format
+msgid "Editor Group {number}"
+msgstr "エディターグループ {number}"
+
+msgid "Expand"
+msgstr "展開"
+
+msgid "Export & Signing"
+msgstr "エクスポートと署名"
+
+msgid "Focus"
+msgstr "集中モード"
+
+msgid "Focus – Esc to exit"
+msgstr "集中モード – Esc で終了"
+
+msgid "Forward"
+msgstr "進む"
+
+msgid "Handover"
+msgstr "引き渡し"
+
+msgid "Inspector"
+msgstr "インスペクター"
+
+msgid "Keyring"
+msgstr "キーリング"
+
+msgid "Link multiple group addresses and group objects."
+msgstr "複数のグループアドレスとグループオブジェクトをリンクします。"
+
+msgid "List"
+msgstr "リスト"
+
+msgid "Lists"
+msgstr "リスト"
+
+msgid "Menu"
+msgstr "メニュー"
+
+#, python-brace-format
+msgid "Move to Group {number}"
+msgstr "グループ {number} に移動"
+
+msgid "Navigation"
+msgstr "ナビゲーション"
+
+msgid "New Project…"
+msgstr "新しいプロジェクト…"
+
+msgid "Open Project…"
+msgstr "プロジェクトを開く…"
+
+msgid "Open Sidebar"
+msgstr "サイドバーを開く"
+
+msgid "Open Tabs"
+msgstr "開いているタブ"
+
+msgid "Open View"
+msgstr "ビューを開く"
+
+msgid "Open as Tab"
+msgstr "タブとして開く"
+
+msgid "Open this view in the editor."
+msgstr "このビューをエディターで開きます。"
+
+#, python-brace-format
+msgid "Operations ({count})"
+msgstr "操作 ({count})"
+
+msgid "Organize group addresses and ranges."
+msgstr "グループアドレスとアドレス範囲を整理します。"
+
+msgid "Pin"
+msgstr "ピン留め"
+
+msgid "Pin Alongside"
+msgstr "並べて固定"
+
+msgid "Planning"
+msgstr "計画"
+
+msgid "Project"
+msgstr "プロジェクト"
+
+msgid "Queue"
+msgstr "キュー"
+
+msgid "Remove from Stack"
+msgstr "スタックから削除"
+
+msgid "Review application messages and errors."
+msgstr "アプリのメッセージとエラーを確認します。"
+
+msgid "Review commissioning status across the project."
+msgstr "プロジェクト全体のコミッショニング状況を確認します。"
+
+msgid "Review events recorded for this project."
+msgstr "このプロジェクトに記録されたイベントを確認します。"
+
+msgid "Right Sidebar"
+msgstr "右サイドバー"
+
+msgid "Select an object to see its properties."
+msgstr "オブジェクトを選択するとプロパティが表示されます。"
+
+msgid "Settings"
+msgstr "設定"
+
+msgid "Show Only This Panel"
+msgstr "このパネルだけを表示"
+
+msgid "Shown in one group at a time"
+msgstr "一度に表示できるのは1つのグループです"
+
+msgid "Split Down"
+msgstr "下に分割"
+
+msgid "Split Right"
+msgstr "右に分割"
+
+msgid "Stack Panels"
+msgstr "パネルを重ねる"
+
+msgid "Sync KNX entities with Home Assistant."
+msgstr "KNX エンティティを Home Assistant と同期します。"
+
+msgid "The left column was collapsed to make room."
+msgstr "スペースを確保するために左の列を折りたたみました。"
+
+msgid "The right sidebar was collapsed to make room."
+msgstr "スペースを確保するために右サイドバーを折りたたみました。"
+
+msgid "View device details and program the device."
+msgstr "デバイスの詳細を確認し、プログラムを書き込みます。"
+
+msgid "View manufacturer and product information."
+msgstr "メーカーと製品の情報を確認します。"
+
+msgid "Workspace"
+msgstr "ワークスペース"
+
+#, python-brace-format
+msgid "{count} failed"
+msgid_plural "{count} failed"
+msgstr[0] "{count}件失敗"
+
+#, python-brace-format
+msgid "{count} running"
+msgid_plural "{count} running"
+msgstr[0] "{count}件実行中"
+
+#, python-brace-format
+msgid "{label} · {badge}"
+msgstr "{label} · {badge}"

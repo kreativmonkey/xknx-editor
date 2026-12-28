@@ -2,6 +2,7 @@
   "include": [
     "apps/editor-gui/src",
     "apps/editor-mcp/src",
+    "apps/editor-shell/src",
     "packages/editor-app/src",
     "apps/editor-gui/scripts",
     "packages/catalog/src",
