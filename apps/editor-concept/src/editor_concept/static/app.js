@@ -151,7 +151,7 @@ async function start(selected) {
     start(file.name)
   }
   const form = el("form", "sheet open")
-  form.selection = () => ({ selected, copy: copy.checked, password: password.value })
+  form.selection = () => ({ selected, copy: copy.checked })
   const list = el("div", "scroll files")
   const action = el("span", "")
   function choose(name, focus = false) {
@@ -260,7 +260,6 @@ async function start(selected) {
     choose(choice.selected)
     copy.checked = choice.copy
     original.checked = !choice.copy
-    password.value = choice.password
   } else choose(selected ?? files[0]?.name)
 }
 function remember() {

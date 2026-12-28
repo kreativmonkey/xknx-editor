@@ -442,7 +442,7 @@ def outage(page: Page, fixture: Fixture) -> None:
     # The panel loads a new document after renewing its session.
     page.evaluate("() => {const f=document.querySelector('iframe'); f.src=f.src}")
     page.wait_for_timeout(350)
-    expect(password).to_have_value("keep this")
+    expect(password).to_have_value("")  # A password is never kept.
     frame.locator("form .primary").click()
     expect(frame.locator("h1")).to_have_text("Wohnzimmer")
     frame.get_by_label("Umbenennen").click()
