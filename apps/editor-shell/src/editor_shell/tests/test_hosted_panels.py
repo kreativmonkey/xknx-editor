@@ -62,7 +62,10 @@ def _wrap_panel(
 @pytest.mark.usefixtures("context")
 @pytest.mark.parametrize("width", [1280, 400])
 def test_every_panel_balances_the_hosted_id_stack(
-    app: ShellApp, monkeypatch: pytest.MonkeyPatch, width: int
+    app: ShellApp,
+    monkeypatch: pytest.MonkeyPatch,
+    width: int,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     drawn: list[str] = []
 
@@ -93,6 +96,7 @@ def test_every_panel_balances_the_hosted_id_stack(
     app.shell.open("operations")
     frame(app.shell, width)
     assert drawn.count("operations") == 1
+    assert "internal error" not in caplog.text
 
 
 @pytest.mark.usefixtures("context")

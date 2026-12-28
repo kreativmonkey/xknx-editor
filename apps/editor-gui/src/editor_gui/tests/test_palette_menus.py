@@ -86,6 +86,13 @@ def test_the_palette_has_every_item_of_the_menus(
         )
     monkeypatch.setattr("editor_gui.zoom.can_step", lambda _way: True)
     offered = {item.label for item in KnxGuiApp._palette_commands(app)}
+    # The checked interface, like the current theme, has no action to run.
+    for name, label in interfaces.choices():
+        if name == interfaces.preference():
+            assert label not in offered
+            offered.add(label)
+        else:
+            assert label in offered
     offered |= {w.label.split("##")[0] for w in app.windows}
     offered.add("House.xknx")  # see recent_items
     shown = [
