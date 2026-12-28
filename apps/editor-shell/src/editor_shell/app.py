@@ -11,6 +11,7 @@ from editor_gui.plugins.keyring.strings import S as KeyringS
 from editor_gui.shortcuts import SHORTCUT
 from editor_gui.strings import get_locale
 from imgui_bundle import hello_imgui, imgui
+from xknx.telegram.apci import GroupValueRead
 
 from editor_shell.host import (
     DirectAction,
@@ -21,14 +22,19 @@ from editor_shell.host import (
 )
 from editor_shell.shell import Shell
 from editor_shell.strings import S
-from editor_shell.views import GROUP_ADDRESS_KINDS
+from editor_shell.views import GROUP_ADDRESS_KINDS, group_addresses_view
+from editor_shell.views_ga.expansion import expansion_setting
+from editor_shell.views_ga.group_value import GroupValueReads
+from editor_shell.views_ga.link_drop import LinkDrop
 from editor_shell.widgets import tokens
 from xknxeditor.app.device import device_label
+from xknxeditor.app.dpt_formats import shown_master_names
 from xknxeditor.app.plugins.base import PanelDefinition as BasePanel
 from xknxeditor.app.plugins.connection.service import ConnectionService, ConnectionState
 from xknxeditor.app.plugins.monitor.service import MonitorKind
 from xknxeditor.app.plugins.project.program_queue import OperationState
 from xknxeditor.app.plugins.project.service import ProjectService
+from xknxeditor.app.settings_model import Setting
 
 
 class ShellApp(KnxGuiApp):
@@ -48,7 +54,34 @@ class ShellApp(KnxGuiApp):
         self._monitor_plugin.set_layout_toggler(
             self._monitor_plugin.toggle_monitor_extended
         )
-        self.shell = Shell(self)
+        table = self._project_plugin._configure_panel._group_objects_table  # pyright: ignore[reportPrivateUsage]
+        links = LinkDrop(self.project_service, self._flash_toast, self._warn_toast)
+        links.fallback = table.row_drop
+        table.drag_object = links.drag_object
+        table.row_drop = links
+        self.group_reads = GroupValueReads(
+            self.connection_service.can_reach_bus,
+            lambda address: self.connection_service.send_group_value(
+                address, GroupValueRead()
+            ),
+            project_generation=lambda: self.project_service.generation,
+        )
+        self.shell = Shell(
+            self,
+            natives=(
+                group_addresses_view(
+                    self.project_service,
+                    self._warn_toast,
+                    lambda: shown_master_names(self.connection_service.master),
+                    link_notify=self._flash_toast,
+                    group_reads=self.group_reads,
+                    latest_value=self._monitor_plugin.service.latest_text,
+                ),
+            ),
+        )
+
+    def _general_settings(self) -> list[Setting]:
+        return [*super()._general_settings(), expansion_setting()]
 
     def configure_layout(
         self, runner_params: hello_imgui.RunnerParams, ini_path: Path
@@ -78,6 +111,7 @@ class ShellApp(KnxGuiApp):
 
     def draw_workspace(self) -> None:
         self.poll_frame()
+        self.group_reads.pump()
         bg = imgui.get_style().color_(imgui.Col_.window_bg)
         tokens.set_theme(
             tokens.Theme.LIGHT if bg.x + bg.y + bg.z > 1.5 else tokens.Theme.DARK

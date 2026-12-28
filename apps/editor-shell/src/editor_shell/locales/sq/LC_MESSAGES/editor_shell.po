@@ -14,8 +14,20 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.19.0\n"
 
+msgid "Address Range"
+msgstr "Intervali i adresave"
+
 msgid "All Panels"
 msgstr "Të gjitha panelet"
+
+msgid "All expanded"
+msgstr "Të gjitha të zgjeruara"
+
+msgid "All group addresses in this range are in use."
+msgstr "Të gjitha adresat e grupit në këtë interval janë në përdorim."
+
+msgid "All middle group numbers are in use."
+msgstr "Të gjithë numrat e grupeve të mesme janë në përdorim."
 
 msgid "Available inside Home Assistant."
 msgstr "I disponueshëm në Home Assistant."
@@ -35,11 +47,23 @@ msgstr "Monitori i busit"
 msgid "Catalog"
 msgstr "Katalogu"
 
+msgid "Change Address"
+msgstr "Ndrysho adresën"
+
+msgid "Change Address…"
+msgstr "Ndrysho adresën…"
+
+msgid "Change…"
+msgstr "Ndrysho…"
+
 msgid "Check"
 msgstr "Kontrolli"
 
 msgid "Choose a view to open it here."
 msgstr "Zgjidhni një pamje për ta hapur këtu."
+
+msgid "Clear Filter"
+msgstr "Pastro filtrin"
 
 msgid "Close Group"
 msgstr "Mbyll grupin"
@@ -50,6 +74,12 @@ msgstr "Mbyll skedën"
 msgid "Collapse"
 msgstr "Palos"
 
+msgid "Collapse All"
+msgstr "Palos të gjitha"
+
+msgid "Collapsed"
+msgstr "E palosur"
+
 msgid "Commissioning"
 msgstr "Vënia në punë"
 
@@ -59,8 +89,31 @@ msgstr "Krahasoni dhe përshtatni të dhënat e projektit."
 msgid "Connected"
 msgstr "I lidhur"
 
+msgid "Contains"
+msgstr "Përmban"
+
+msgid "Copy To…"
+msgstr "Kopjo te…"
+
+msgid "Create Middle Group and Move"
+msgstr "Krijo grupin e ndërmjetëm dhe zhvendos"
+
+#, python-brace-format
+msgid "Create Middle Group {address} and Move"
+msgstr "Krijo grupin e mesëm {address} dhe zhvendos"
+
+#, python-brace-format
+msgid "Create {address}"
+msgstr "Krijo {address}"
+
 msgid "Ctrl+click: open alongside"
 msgstr "Ctrl+klikim: hape pranë"
+
+msgid "Delete this group address? This can be undone."
+msgstr "Të fshihet kjo adresë grupi? Ky veprim mund të zhbëhet."
+
+msgid "Delete…"
+msgstr "Fshi…"
 
 msgid "Diagnostics & Service"
 msgstr "Diagnostikimi dhe shërbimi"
@@ -81,11 +134,23 @@ msgstr "Veprimet e grupit të redaktimit"
 msgid "Editor Group {number}"
 msgstr "Grupi i redaktimit {number}"
 
+msgid "End Address"
+msgstr "Adresa fundore"
+
 msgid "Expand"
 msgstr "Zgjero"
 
+msgid "Expand All"
+msgstr "Zgjero të gjitha"
+
 msgid "Export & Signing"
 msgstr "Eksportimi dhe nënshkrimi"
+
+msgid "Filter addresses…"
+msgstr "Filtro adresat…"
+
+msgid "Flags"
+msgstr "Flamujt"
 
 msgid "Focus"
 msgstr "Përqendrim"
@@ -95,6 +160,12 @@ msgstr "Përqendrim – shtypni Esc për të dalë"
 
 msgid "Forward"
 msgstr "Përpara"
+
+msgid "Group Address Tree Expansion"
+msgstr "Zgjerimi i pemës së adresave të grupit"
+
+msgid "Group Ranges"
+msgstr "Intervale grupesh"
 
 msgid "Handover"
 msgstr "Dorëzimi"
@@ -108,14 +179,26 @@ msgstr "Vargu i çelësave"
 msgid "Link multiple group addresses and group objects."
 msgstr "Lidhni disa adresa grupi dhe objekte grupi."
 
+msgid "Linked"
+msgstr "Lidhur"
+
+msgid "Linked Group Objects"
+msgstr "Objekte të lidhura të grupit"
+
 msgid "List"
 msgstr "Lista"
 
 msgid "Lists"
 msgstr "Listat"
 
+msgid "Main groups expanded"
+msgstr "Grupet kryesore të zgjeruara"
+
 msgid "Menu"
 msgstr "Menyja"
+
+msgid "Middle Groups"
+msgstr "Grupe të mesme"
 
 #, python-brace-format
 msgid "Move to Group {number}"
@@ -124,8 +207,26 @@ msgstr "Zhvendos te grupi {number}"
 msgid "Navigation"
 msgstr "Navigimi"
 
+msgid "New Address"
+msgstr "Adresë e re"
+
+msgid "New Group Address"
+msgstr "Adresë grupi e re"
+
+msgid "New Middle Group"
+msgstr "Grup i ri i mesëm"
+
 msgid "New Project…"
 msgstr "Projekt i ri…"
+
+msgid "No group addresses yet."
+msgstr "Nuk ka ende adresa grupi."
+
+msgid "No group objects are linked to this address."
+msgstr "Asnjë objekt grupi nuk është i lidhur me këtë adresë."
+
+msgid "No middle groups yet."
+msgstr "Nuk ka ende grupe të mesme."
 
 msgid "Open Project…"
 msgstr "Hap projektin…"
@@ -170,6 +271,9 @@ msgstr "Radha"
 msgid "Remove from Stack"
 msgstr "Hiqe nga stiva"
 
+msgid "Rename"
+msgstr "Riemërto"
+
 msgid "Review application messages and errors."
 msgstr "Shikoni mesazhet dhe gabimet e aplikacionit."
 
@@ -206,11 +310,58 @@ msgstr "Vendosi panelet në stivë"
 msgid "Sync KNX entities with Home Assistant."
 msgstr "Sinkronizoni entitetet KNX me Home Assistant."
 
+msgid "The address format does not match the project's group address style."
+msgstr "Formati i adresës nuk përputhet me stilin e adresave të grupit në projekt."
+
+msgid "The group address format is invalid."
+msgstr "Formati i adresës së grupit është i pavlefshëm."
+
+msgid "The group address is already in use."
+msgstr "Adresa e grupit është tashmë në përdorim."
+
+msgid "The group address is out of range."
+msgstr "Adresa e grupit është jashtë intervalit të lejuar."
+
+msgid "The group address is valid."
+msgstr "Adresa e grupit është e vlefshme."
+
 msgid "The left column was collapsed to make room."
 msgstr "Kolona majtas u palos për të liruar vend."
 
+msgid "The main group does not exist."
+msgstr "Grupi kryesor nuk ekziston."
+
+msgid "The name cannot be empty"
+msgstr "Emri nuk mund të jetë bosh"
+
+msgid ""
+"The number is no longer available. Start again to use the next free "
+"number."
+msgstr ""
+"Numri nuk është më i lirë. Fillo përsëri për të përdorur numrin tjetër të"
+" lirë."
+
+msgid "The project changed during the drag"
+msgstr "Projekti ndryshoi gjatë tërheqjes"
+
 msgid "The right sidebar was collapsed to make room."
 msgstr "Shiriti anësor djathtas u palos për të liruar vend."
+
+msgid ""
+"This deletes the group, all groups and addresses it contains, and their "
+"links."
+msgstr ""
+"Kjo fshin grupin, të gjitha grupet dhe adresat që ai përmban, si edhe "
+"lidhjet e tyre."
+
+msgid "This is the current address."
+msgstr "Kjo është adresa aktuale."
+
+msgid "This project has no group addresses."
+msgstr "Ky projekt nuk ka adresa grupi."
+
+msgid "Unlinked group address"
+msgstr "Adresë grupi e palidhur"
 
 msgid "View device details and program the device."
 msgstr "Shikoni detajet e pajisjes dhe programojeni atë."
@@ -221,11 +372,38 @@ msgstr "Shikoni informacionin për prodhuesin dhe produktin."
 msgid "Workspace"
 msgstr "Hapësira e punës"
 
+msgid "You can undo the deletion in History."
+msgstr "Mund ta zhbësh fshirjen në historik."
+
 #, python-brace-format
 msgid "{count} failed"
 msgid_plural "{count} failed"
 msgstr[0] "{count} dështoi"
 msgstr[1] "{count} dështuan"
+
+#, python-brace-format
+msgid "{count} group address"
+msgid_plural "{count} group addresses"
+msgstr[0] "{count} adresë grupi"
+msgstr[1] "{count} adresa grupi"
+
+#, python-brace-format
+msgid "{count} group object link"
+msgid_plural "{count} group object links"
+msgstr[0] "{count} lidhje me një objekt grupi"
+msgstr[1] "{count} lidhje me objekte grupi"
+
+#, python-brace-format
+msgid "{count} group range"
+msgid_plural "{count} group ranges"
+msgstr[0] "{count} interval grupi"
+msgstr[1] "{count} intervale grupesh"
+
+#, python-brace-format
+msgid "{count} middle group"
+msgid_plural "{count} middle groups"
+msgstr[0] "{count} grup i mesëm"
+msgstr[1] "{count} grupe të mesme"
 
 #, python-brace-format
 msgid "{count} running"

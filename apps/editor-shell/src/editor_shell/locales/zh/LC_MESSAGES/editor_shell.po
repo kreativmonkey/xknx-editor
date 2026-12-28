@@ -14,8 +14,20 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.19.0\n"
 
+msgid "Address Range"
+msgstr "地址范围"
+
 msgid "All Panels"
 msgstr "所有面板"
+
+msgid "All expanded"
+msgstr "已全部展开"
+
+msgid "All group addresses in this range are in use."
+msgstr "此范围内的组地址均已使用。"
+
+msgid "All middle group numbers are in use."
+msgstr "所有中间组编号均已使用。"
 
 msgid "Available inside Home Assistant."
 msgstr "可在 Home Assistant 中使用。"
@@ -35,11 +47,23 @@ msgstr "总线监视器"
 msgid "Catalog"
 msgstr "产品目录"
 
+msgid "Change Address"
+msgstr "更改地址"
+
+msgid "Change Address…"
+msgstr "更改地址…"
+
+msgid "Change…"
+msgstr "更改…"
+
 msgid "Check"
 msgstr "检查"
 
 msgid "Choose a view to open it here."
 msgstr "选择一个视图以在此打开。"
+
+msgid "Clear Filter"
+msgstr "清除筛选"
 
 msgid "Close Group"
 msgstr "关闭组"
@@ -50,6 +74,12 @@ msgstr "关闭标签页"
 msgid "Collapse"
 msgstr "折叠"
 
+msgid "Collapse All"
+msgstr "全部折叠"
+
+msgid "Collapsed"
+msgstr "已折叠"
+
 msgid "Commissioning"
 msgstr "调试"
 
@@ -59,8 +89,31 @@ msgstr "比较并调整项目数据。"
 msgid "Connected"
 msgstr "已连接"
 
+msgid "Contains"
+msgstr "包含"
+
+msgid "Copy To…"
+msgstr "复制到…"
+
+msgid "Create Middle Group and Move"
+msgstr "创建中间组并移动"
+
+#, python-brace-format
+msgid "Create Middle Group {address} and Move"
+msgstr "创建中间组 {address} 并移动"
+
+#, python-brace-format
+msgid "Create {address}"
+msgstr "创建 {address}"
+
 msgid "Ctrl+click: open alongside"
 msgstr "Ctrl+单击：在旁边打开"
+
+msgid "Delete this group address? This can be undone."
+msgstr "删除此组地址？此操作可以撤销。"
+
+msgid "Delete…"
+msgstr "删除…"
 
 msgid "Diagnostics & Service"
 msgstr "诊断与服务"
@@ -81,11 +134,23 @@ msgstr "编辑器组操作"
 msgid "Editor Group {number}"
 msgstr "编辑器组 {number}"
 
+msgid "End Address"
+msgstr "结束地址"
+
 msgid "Expand"
 msgstr "展开"
 
+msgid "Expand All"
+msgstr "全部展开"
+
 msgid "Export & Signing"
 msgstr "导出与签名"
+
+msgid "Filter addresses…"
+msgstr "筛选地址…"
+
+msgid "Flags"
+msgstr "标志"
 
 msgid "Focus"
 msgstr "专注"
@@ -95,6 +160,12 @@ msgstr "专注 – 按 Esc 退出"
 
 msgid "Forward"
 msgstr "前进"
+
+msgid "Group Address Tree Expansion"
+msgstr "组地址树展开方式"
+
+msgid "Group Ranges"
+msgstr "组范围"
 
 msgid "Handover"
 msgstr "移交"
@@ -108,14 +179,26 @@ msgstr "密钥环"
 msgid "Link multiple group addresses and group objects."
 msgstr "关联多个组地址和组对象。"
 
+msgid "Linked"
+msgstr "已关联"
+
+msgid "Linked Group Objects"
+msgstr "已关联的组对象"
+
 msgid "List"
 msgstr "列表"
 
 msgid "Lists"
 msgstr "列表"
 
+msgid "Main groups expanded"
+msgstr "已展开主组"
+
 msgid "Menu"
 msgstr "菜单"
+
+msgid "Middle Groups"
+msgstr "中间组"
 
 #, python-brace-format
 msgid "Move to Group {number}"
@@ -124,8 +207,26 @@ msgstr "移至组 {number}"
 msgid "Navigation"
 msgstr "导航"
 
+msgid "New Address"
+msgstr "新地址"
+
+msgid "New Group Address"
+msgstr "新建组地址"
+
+msgid "New Middle Group"
+msgstr "新建中间组"
+
 msgid "New Project…"
 msgstr "新建项目…"
+
+msgid "No group addresses yet."
+msgstr "尚无组地址。"
+
+msgid "No group objects are linked to this address."
+msgstr "此地址没有关联任何组对象。"
+
+msgid "No middle groups yet."
+msgstr "尚无中间组。"
 
 msgid "Open Project…"
 msgstr "打开项目…"
@@ -170,6 +271,9 @@ msgstr "队列"
 msgid "Remove from Stack"
 msgstr "从堆叠中移除"
 
+msgid "Rename"
+msgstr "重命名"
+
 msgid "Review application messages and errors."
 msgstr "查看应用程序消息和错误。"
 
@@ -206,11 +310,54 @@ msgstr "堆叠面板"
 msgid "Sync KNX entities with Home Assistant."
 msgstr "将 KNX 实体与 Home Assistant 同步。"
 
+msgid "The address format does not match the project's group address style."
+msgstr "地址格式与项目的组地址样式不符。"
+
+msgid "The group address format is invalid."
+msgstr "组地址格式无效。"
+
+msgid "The group address is already in use."
+msgstr "组地址已被使用。"
+
+msgid "The group address is out of range."
+msgstr "组地址超出允许范围。"
+
+msgid "The group address is valid."
+msgstr "组地址有效。"
+
 msgid "The left column was collapsed to make room."
 msgstr "左侧栏已折叠以腾出空间。"
 
+msgid "The main group does not exist."
+msgstr "主组不存在。"
+
+msgid "The name cannot be empty"
+msgstr "名称不能为空"
+
+msgid ""
+"The number is no longer available. Start again to use the next free "
+"number."
+msgstr "该编号已不可用。请重新开始以使用下一个空闲编号。"
+
+msgid "The project changed during the drag"
+msgstr "拖动期间项目已更改"
+
 msgid "The right sidebar was collapsed to make room."
 msgstr "右侧边栏已折叠以腾出空间。"
+
+msgid ""
+"This deletes the group, all groups and addresses it contains, and their "
+"links."
+msgstr "这将删除该组、其中的所有组和地址，以及它们的关联。"
+
+msgid "This is the current address."
+msgstr "这是当前地址。"
+
+msgid "This project has no group addresses."
+msgstr "此项目没有组地址。"
+
+msgid "Unlinked group address"
+msgstr "未关联的组地址"
 
 msgid "View device details and program the device."
 msgstr "查看设备详情并对设备进行编程。"
@@ -221,10 +368,33 @@ msgstr "查看制造商和产品信息。"
 msgid "Workspace"
 msgstr "工作区"
 
+msgid "You can undo the deletion in History."
+msgstr "你可以在历史记录中撤销删除。"
+
 #, python-brace-format
 msgid "{count} failed"
 msgid_plural "{count} failed"
 msgstr[0] "{count}项失败"
+
+#, python-brace-format
+msgid "{count} group address"
+msgid_plural "{count} group addresses"
+msgstr[0] "{count} 个组地址"
+
+#, python-brace-format
+msgid "{count} group object link"
+msgid_plural "{count} group object links"
+msgstr[0] "{count} 个组对象关联"
+
+#, python-brace-format
+msgid "{count} group range"
+msgid_plural "{count} group ranges"
+msgstr[0] "{count} 个组范围"
+
+#, python-brace-format
+msgid "{count} middle group"
+msgid_plural "{count} middle groups"
+msgstr[0] "{count} 个中间组"
 
 #, python-brace-format
 msgid "{count} running"

@@ -15,8 +15,20 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.19.0\n"
 
+msgid "Address Range"
+msgstr "Rozsah adries"
+
 msgid "All Panels"
 msgstr "Všetky panely"
+
+msgid "All expanded"
+msgstr "Všetko rozbalené"
+
+msgid "All group addresses in this range are in use."
+msgstr "Všetky skupinové adresy v tomto rozsahu sa používajú."
+
+msgid "All middle group numbers are in use."
+msgstr "Všetky čísla stredných skupín sa používajú."
 
 msgid "Available inside Home Assistant."
 msgstr "Dostupné v Home Assistante."
@@ -36,11 +48,23 @@ msgstr "Monitor zbernice"
 msgid "Catalog"
 msgstr "Katalóg"
 
+msgid "Change Address"
+msgstr "Zmeniť adresu"
+
+msgid "Change Address…"
+msgstr "Zmeniť adresu…"
+
+msgid "Change…"
+msgstr "Zmeniť…"
+
 msgid "Check"
 msgstr "Kontrola"
 
 msgid "Choose a view to open it here."
 msgstr "Vyberte zobrazenie, ktoré sa tu otvorí."
+
+msgid "Clear Filter"
+msgstr "Vymazať filter"
 
 msgid "Close Group"
 msgstr "Zavrieť skupinu"
@@ -51,6 +75,12 @@ msgstr "Zavrieť kartu"
 msgid "Collapse"
 msgstr "Zbaliť"
 
+msgid "Collapse All"
+msgstr "Zbaliť všetko"
+
+msgid "Collapsed"
+msgstr "Zbalené"
+
 msgid "Commissioning"
 msgstr "Uvedenie do prevádzky"
 
@@ -60,8 +90,31 @@ msgstr "Porovnajte a upravte údaje projektu."
 msgid "Connected"
 msgstr "Pripojené"
 
+msgid "Contains"
+msgstr "Obsahuje"
+
+msgid "Copy To…"
+msgstr "Kopírovať do…"
+
+msgid "Create Middle Group and Move"
+msgstr "Vytvoriť strednú skupinu a presunúť"
+
+#, python-brace-format
+msgid "Create Middle Group {address} and Move"
+msgstr "Vytvoriť strednú skupinu {address} a presunúť"
+
+#, python-brace-format
+msgid "Create {address}"
+msgstr "Vytvoriť {address}"
+
 msgid "Ctrl+click: open alongside"
 msgstr "Ctrl+kliknutie: otvoriť vedľa"
+
+msgid "Delete this group address? This can be undone."
+msgstr "Odstrániť túto skupinovú adresu? Túto akciu možno vrátiť späť."
+
+msgid "Delete…"
+msgstr "Odstrániť…"
 
 msgid "Diagnostics & Service"
 msgstr "Diagnostika a servis"
@@ -82,11 +135,23 @@ msgstr "Akcie skupiny editora"
 msgid "Editor Group {number}"
 msgstr "Skupina editora {number}"
 
+msgid "End Address"
+msgstr "Koncová adresa"
+
 msgid "Expand"
 msgstr "Rozbaliť"
 
+msgid "Expand All"
+msgstr "Rozbaliť všetko"
+
 msgid "Export & Signing"
 msgstr "Export a podpisovanie"
+
+msgid "Filter addresses…"
+msgstr "Filtrovať adresy…"
+
+msgid "Flags"
+msgstr "Príznaky"
 
 msgid "Focus"
 msgstr "Sústredenie"
@@ -96,6 +161,12 @@ msgstr "Sústredenie – ukončíte klávesom Esc"
 
 msgid "Forward"
 msgstr "Dopredu"
+
+msgid "Group Address Tree Expansion"
+msgstr "Rozbalenie stromu skupinových adries"
+
+msgid "Group Ranges"
+msgstr "Rozsahy skupín"
 
 msgid "Handover"
 msgstr "Odovzdanie"
@@ -109,14 +180,26 @@ msgstr "Zväzok kľúčov"
 msgid "Link multiple group addresses and group objects."
 msgstr "Prepojte viacero skupinových adries a skupinových objektov."
 
+msgid "Linked"
+msgstr "Prepojené"
+
+msgid "Linked Group Objects"
+msgstr "Prepojené skupinové objekty"
+
 msgid "List"
 msgstr "Zoznam"
 
 msgid "Lists"
 msgstr "Zoznamy"
 
+msgid "Main groups expanded"
+msgstr "Hlavné skupiny rozbalené"
+
 msgid "Menu"
 msgstr "Ponuka"
+
+msgid "Middle Groups"
+msgstr "Stredné skupiny"
 
 #, python-brace-format
 msgid "Move to Group {number}"
@@ -125,8 +208,26 @@ msgstr "Presunúť do skupiny {number}"
 msgid "Navigation"
 msgstr "Navigácia"
 
+msgid "New Address"
+msgstr "Nová adresa"
+
+msgid "New Group Address"
+msgstr "Nová skupinová adresa"
+
+msgid "New Middle Group"
+msgstr "Nová stredná skupina"
+
 msgid "New Project…"
 msgstr "Nový projekt…"
+
+msgid "No group addresses yet."
+msgstr "Zatiaľ žiadne skupinové adresy."
+
+msgid "No group objects are linked to this address."
+msgstr "K tejto adrese nie sú pripojené žiadne skupinové objekty."
+
+msgid "No middle groups yet."
+msgstr "Zatiaľ žiadne stredné skupiny."
 
 msgid "Open Project…"
 msgstr "Otvoriť projekt…"
@@ -171,6 +272,9 @@ msgstr "Front"
 msgid "Remove from Stack"
 msgstr "Odstrániť zo stohu"
 
+msgid "Rename"
+msgstr "Premenovať"
+
 msgid "Review application messages and errors."
 msgstr "Prezrite si správy a chyby aplikácie."
 
@@ -207,11 +311,56 @@ msgstr "Usporiadať panely do stohu"
 msgid "Sync KNX entities with Home Assistant."
 msgstr "Synchronizujte entity KNX s Home Assistantom."
 
+msgid "The address format does not match the project's group address style."
+msgstr "Formát adresy nezodpovedá štýlu skupinových adries projektu."
+
+msgid "The group address format is invalid."
+msgstr "Formát skupinovej adresy je neplatný."
+
+msgid "The group address is already in use."
+msgstr "Skupinová adresa sa už používa."
+
+msgid "The group address is out of range."
+msgstr "Skupinová adresa je mimo povoleného rozsahu."
+
+msgid "The group address is valid."
+msgstr "Skupinová adresa je platná."
+
 msgid "The left column was collapsed to make room."
 msgstr "Ľavý stĺpec bol zbalený, aby uvoľnil miesto."
 
+msgid "The main group does not exist."
+msgstr "Hlavná skupina neexistuje."
+
+msgid "The name cannot be empty"
+msgstr "Názov nesmie byť prázdny"
+
+msgid ""
+"The number is no longer available. Start again to use the next free "
+"number."
+msgstr "Číslo už nie je voľné. Začnite znova, aby ste použili ďalšie voľné číslo."
+
+msgid "The project changed during the drag"
+msgstr "Projekt sa počas presúvania zmenil"
+
 msgid "The right sidebar was collapsed to make room."
 msgstr "Pravý bočný panel bol zbalený, aby uvoľnil miesto."
+
+msgid ""
+"This deletes the group, all groups and addresses it contains, and their "
+"links."
+msgstr ""
+"Odstráni sa skupina, všetky skupiny a adresy, ktoré obsahuje, aj ich "
+"prepojenia."
+
+msgid "This is the current address."
+msgstr "Toto je aktuálna adresa."
+
+msgid "This project has no group addresses."
+msgstr "Tento projekt nemá žiadne skupinové adresy."
+
+msgid "Unlinked group address"
+msgstr "Neprepojená skupinová adresa"
 
 msgid "View device details and program the device."
 msgstr "Zobrazte podrobnosti o zariadení a naprogramujte ho."
@@ -222,12 +371,43 @@ msgstr "Zobrazte informácie o výrobcovi a produkte."
 msgid "Workspace"
 msgstr "Pracovný priestor"
 
+msgid "You can undo the deletion in History."
+msgstr "Odstránenie môžete vrátiť v histórii."
+
 #, python-brace-format
 msgid "{count} failed"
 msgid_plural "{count} failed"
 msgstr[0] "{count} zlyhala"
 msgstr[1] "{count} zlyhali"
 msgstr[2] "{count} zlyhalo"
+
+#, python-brace-format
+msgid "{count} group address"
+msgid_plural "{count} group addresses"
+msgstr[0] "{count} skupinová adresa"
+msgstr[1] "{count} skupinové adresy"
+msgstr[2] "{count} skupinových adries"
+
+#, python-brace-format
+msgid "{count} group object link"
+msgid_plural "{count} group object links"
+msgstr[0] "{count} odkaz na skupinový objekt"
+msgstr[1] "{count} odkazy na skupinové objekty"
+msgstr[2] "{count} odkazov na skupinové objekty"
+
+#, python-brace-format
+msgid "{count} group range"
+msgid_plural "{count} group ranges"
+msgstr[0] "{count} rozsah skupiny"
+msgstr[1] "{count} rozsahy skupín"
+msgstr[2] "{count} rozsahov skupín"
+
+#, python-brace-format
+msgid "{count} middle group"
+msgid_plural "{count} middle groups"
+msgstr[0] "{count} stredná skupina"
+msgstr[1] "{count} stredné skupiny"
+msgstr[2] "{count} stredných skupín"
 
 #, python-brace-format
 msgid "{count} running"

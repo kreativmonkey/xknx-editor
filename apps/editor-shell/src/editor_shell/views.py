@@ -20,7 +20,11 @@ from xknxeditor.app.plugins.project.messages import S as PROJECT_M
 if TYPE_CHECKING:
     from editor_shell.host import DirectAction, MenuAction, PanelDefinition, ShellHost
     from editor_shell.navigation import Selection
+    from editor_shell.views_ga.expansion import TreeLocation
+    from editor_shell.views_ga.group_value import GroupValueReads
+    from editor_shell.views_ga.model import TreeRows
     from editor_shell.widgets.inspector import Inspector
+    from xknxeditor.app.plugins.project.service import ProjectService
 
 PANEL = "panel"
 GROUP_ADDRESSES = "groupAddresses"
@@ -90,6 +94,7 @@ class NativeView:
     replaces: str | None = None
     keep_hosted: bool = False
     tab_render: Callable[[ViewHost], None] | None = None
+    ga_trees: Mapping[TreeLocation, Callable[[], TreeRows]] | None = None
 
 
 @dataclass(frozen=True)
@@ -114,6 +119,48 @@ class MenuView:
     id: MenuAction
     label: str
     icon: str
+
+
+def group_addresses_view(
+    project: ProjectService,
+    notify: Callable[[str], None],
+    dpt_names: Callable[[], Mapping[str, str]] = dict,
+    *,
+    link_notify: Callable[[str], None] | None = None,
+    group_reads: GroupValueReads | None = None,
+    latest_value: Callable[[str, str | None], tuple[str, str, float] | None]
+    | None = None,
+) -> NativeView:
+    from editor_shell.views_ga.tree import GroupAddressTree
+
+    tree = GroupAddressTree(
+        project,
+        notify,
+        dpt_names,
+        link_notify=link_notify,
+        group_reads=group_reads,
+        latest_value=latest_value,
+    )
+    tab_tree = GroupAddressTree(
+        project,
+        notify,
+        dpt_names,
+        link_notify=link_notify,
+        rows=tree.rows.fork(),
+        group_reads=group_reads,
+    )
+    return NativeView(
+        GROUP_ADDRESSES,
+        PROJECT_M.PANEL_GROUP_ADDRESSES,
+        panel_icon("group_addresses"),
+        tree.render,
+        tree.render_editor,
+        kinds=tuple(GROUP_ADDRESS_KINDS),
+        replaces="group_addresses",
+        keep_hosted=True,
+        tab_render=tab_tree.render,
+        ga_trees={"sidebar": tree.live_rows, "tab": tab_tree.live_rows},
+    )
 
 
 @dataclass(frozen=True)

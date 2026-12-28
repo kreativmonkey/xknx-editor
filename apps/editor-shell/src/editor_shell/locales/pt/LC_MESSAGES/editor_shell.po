@@ -15,8 +15,20 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.19.0\n"
 
+msgid "Address Range"
+msgstr "Intervalo de endereços"
+
 msgid "All Panels"
 msgstr "Todos os painéis"
+
+msgid "All expanded"
+msgstr "Tudo expandido"
+
+msgid "All group addresses in this range are in use."
+msgstr "Todos os endereços de grupo neste intervalo estão em uso."
+
+msgid "All middle group numbers are in use."
+msgstr "Todos os números de grupo intermédio estão em uso."
 
 msgid "Available inside Home Assistant."
 msgstr "Disponível no Home Assistant."
@@ -36,11 +48,23 @@ msgstr "Monitor de bus"
 msgid "Catalog"
 msgstr "Catálogo"
 
+msgid "Change Address"
+msgstr "Alterar endereço"
+
+msgid "Change Address…"
+msgstr "Alterar endereço…"
+
+msgid "Change…"
+msgstr "Alterar…"
+
 msgid "Check"
 msgstr "Verificação"
 
 msgid "Choose a view to open it here."
 msgstr "Escolha uma vista para a abrir aqui."
+
+msgid "Clear Filter"
+msgstr "Limpar filtro"
 
 msgid "Close Group"
 msgstr "Fechar grupo"
@@ -51,6 +75,12 @@ msgstr "Fechar separador"
 msgid "Collapse"
 msgstr "Recolher"
 
+msgid "Collapse All"
+msgstr "Recolher tudo"
+
+msgid "Collapsed"
+msgstr "Recolhida"
+
 msgid "Commissioning"
 msgstr "Colocação em serviço"
 
@@ -60,8 +90,31 @@ msgstr "Compare e ajuste os dados do projeto."
 msgid "Connected"
 msgstr "Ligado"
 
+msgid "Contains"
+msgstr "Contém"
+
+msgid "Copy To…"
+msgstr "Copiar para…"
+
+msgid "Create Middle Group and Move"
+msgstr "Criar grupo intermédio e mover"
+
+#, python-brace-format
+msgid "Create Middle Group {address} and Move"
+msgstr "Criar grupo intermédio {address} e mover"
+
+#, python-brace-format
+msgid "Create {address}"
+msgstr "Criar {address}"
+
 msgid "Ctrl+click: open alongside"
 msgstr "Ctrl+clique: abrir ao lado"
+
+msgid "Delete this group address? This can be undone."
+msgstr "Eliminar este endereço de grupo? Esta ação pode ser desfeita."
+
+msgid "Delete…"
+msgstr "Eliminar…"
 
 msgid "Diagnostics & Service"
 msgstr "Diagnóstico e assistência"
@@ -82,11 +135,23 @@ msgstr "Ações do grupo de edição"
 msgid "Editor Group {number}"
 msgstr "Grupo de edição {number}"
 
+msgid "End Address"
+msgstr "Endereço final"
+
 msgid "Expand"
 msgstr "Expandir"
 
+msgid "Expand All"
+msgstr "Expandir tudo"
+
 msgid "Export & Signing"
 msgstr "Exportação e Assinatura"
+
+msgid "Filter addresses…"
+msgstr "Filtrar endereços…"
+
+msgid "Flags"
+msgstr "Sinalizadores"
 
 msgid "Focus"
 msgstr "Foco"
@@ -96,6 +161,12 @@ msgstr "Foco – prima Esc para sair"
 
 msgid "Forward"
 msgstr "Avançar"
+
+msgid "Group Address Tree Expansion"
+msgstr "Expansão da árvore de endereços de grupo"
+
+msgid "Group Ranges"
+msgstr "Intervalos de grupo"
 
 msgid "Handover"
 msgstr "Entrega"
@@ -109,14 +180,26 @@ msgstr "Chaveiro"
 msgid "Link multiple group addresses and group objects."
 msgstr "Associe vários endereços de grupo e objetos de grupo."
 
+msgid "Linked"
+msgstr "Associado"
+
+msgid "Linked Group Objects"
+msgstr "Objetos de grupo associados"
+
 msgid "List"
 msgstr "Lista"
 
 msgid "Lists"
 msgstr "Listas"
 
+msgid "Main groups expanded"
+msgstr "Grupos principais expandidos"
+
 msgid "Menu"
 msgstr "Menu"
+
+msgid "Middle Groups"
+msgstr "Grupos intermédios"
 
 #, python-brace-format
 msgid "Move to Group {number}"
@@ -125,8 +208,26 @@ msgstr "Mover para o grupo {number}"
 msgid "Navigation"
 msgstr "Navegação"
 
+msgid "New Address"
+msgstr "Novo endereço"
+
+msgid "New Group Address"
+msgstr "Novo Endereço de Grupo"
+
+msgid "New Middle Group"
+msgstr "Novo grupo intermédio"
+
 msgid "New Project…"
 msgstr "Novo Projeto…"
+
+msgid "No group addresses yet."
+msgstr "Ainda não há endereços de grupo."
+
+msgid "No group objects are linked to this address."
+msgstr "Não há objetos de grupo associados a este endereço."
+
+msgid "No middle groups yet."
+msgstr "Ainda não há grupos intermédios."
 
 msgid "Open Project…"
 msgstr "Abrir Projeto…"
@@ -171,6 +272,9 @@ msgstr "Fila"
 msgid "Remove from Stack"
 msgstr "Remover da pilha"
 
+msgid "Rename"
+msgstr "Mudar nome"
+
 msgid "Review application messages and errors."
 msgstr "Consulte as mensagens e os erros da aplicação."
 
@@ -207,11 +311,60 @@ msgstr "Empilhar painéis"
 msgid "Sync KNX entities with Home Assistant."
 msgstr "Sincronize as entidades KNX com o Home Assistant."
 
+msgid "The address format does not match the project's group address style."
+msgstr ""
+"O formato do endereço não corresponde ao estilo de endereços de grupo do "
+"projeto."
+
+msgid "The group address format is invalid."
+msgstr "O formato do endereço de grupo é inválido."
+
+msgid "The group address is already in use."
+msgstr "O endereço de grupo já está em uso."
+
+msgid "The group address is out of range."
+msgstr "O endereço de grupo está fora do intervalo permitido."
+
+msgid "The group address is valid."
+msgstr "O endereço de grupo é válido."
+
 msgid "The left column was collapsed to make room."
 msgstr "A coluna esquerda foi recolhida para libertar espaço."
 
+msgid "The main group does not exist."
+msgstr "O grupo principal não existe."
+
+msgid "The name cannot be empty"
+msgstr "O nome não pode estar vazio"
+
+msgid ""
+"The number is no longer available. Start again to use the next free "
+"number."
+msgstr ""
+"O número já não está disponível. Recomece para usar o próximo número "
+"livre."
+
+msgid "The project changed during the drag"
+msgstr "O projeto foi alterado durante o arraste"
+
 msgid "The right sidebar was collapsed to make room."
 msgstr "A barra lateral direita foi recolhida para libertar espaço."
+
+msgid ""
+"This deletes the group, all groups and addresses it contains, and their "
+"links."
+msgstr ""
+"Isto elimina o grupo, todos os grupos e endereços que contém e as "
+"respetivas ligações."
+
+msgid "This is the current address."
+msgstr "Este é o endereço atual."
+
+msgid "This project has no group addresses."
+msgstr "Este projeto não tem endereços de grupo."
+
+msgid "Unlinked group address"
+msgstr "Endereço de grupo não associado"
 
 msgid "View device details and program the device."
 msgstr "Consulte os detalhes do dispositivo e programe-o."
@@ -222,12 +375,43 @@ msgstr "Consulte as informações do fabricante e do produto."
 msgid "Workspace"
 msgstr "Área de trabalho"
 
+msgid "You can undo the deletion in History."
+msgstr "Pode anular a eliminação no histórico."
+
 #, python-brace-format
 msgid "{count} failed"
 msgid_plural "{count} failed"
 msgstr[0] "{count} com falha"
 msgstr[1] "{count} com falha"
 msgstr[2] "{count} com falha"
+
+#, python-brace-format
+msgid "{count} group address"
+msgid_plural "{count} group addresses"
+msgstr[0] "{count} endereço de grupo"
+msgstr[1] "{count} endereços de grupo"
+msgstr[2] "{count} endereços de grupo"
+
+#, python-brace-format
+msgid "{count} group object link"
+msgid_plural "{count} group object links"
+msgstr[0] "{count} ligação a um objeto de grupo"
+msgstr[1] "{count} ligações a objetos de grupo"
+msgstr[2] "{count} ligações a objetos de grupo"
+
+#, python-brace-format
+msgid "{count} group range"
+msgid_plural "{count} group ranges"
+msgstr[0] "{count} intervalo de grupo"
+msgstr[1] "{count} intervalos de grupo"
+msgstr[2] "{count} intervalos de grupo"
+
+#, python-brace-format
+msgid "{count} middle group"
+msgid_plural "{count} middle groups"
+msgstr[0] "{count} grupo intermédio"
+msgstr[1] "{count} grupos intermédios"
+msgstr[2] "{count} grupos intermédios"
 
 #, python-brace-format
 msgid "{count} running"

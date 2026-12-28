@@ -50,14 +50,16 @@ class Drop:
 _dragged: Dragged | None = None
 
 
-def drag_source(dragged: Dragged, label: str) -> None:
+def drag_source(dragged: Dragged, label: str, flags: int = 0) -> bool:
     """Make the item just drawn draggable as ``dragged``, ``label`` shown at the pointer."""
     global _dragged
-    if imgui.begin_drag_drop_source():
+    if imgui.begin_drag_drop_source(flags):
         _dragged = dragged
         imgui.set_drag_drop_payload_py_id(_PAYLOAD, dragged.ids[0])
         imgui.text_unformatted(label)
         imgui.end_drag_drop_source()
+        return True
+    return False
 
 
 def dragging() -> Dragged | None:

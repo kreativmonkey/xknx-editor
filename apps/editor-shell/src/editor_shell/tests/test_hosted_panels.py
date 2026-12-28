@@ -1,52 +1,17 @@
 """Exercise the hosted panels with a real project in a private data folder."""
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from dataclasses import replace
-from pathlib import Path
 
 import pytest
-from editor_gui.scripts.generate_catalog import generate_catalog
-from editor_gui.scripts.generate_demo import generate_demo
-from editor_gui.widgets import icons
 from imgui_bundle import imgui
 
 from editor_shell.app import ShellApp
 from editor_shell.host import PanelDefinition
+from editor_shell.tests.demo import app as app
 from editor_shell.tests.support import click, frame
 from editor_shell.tests.support import context as context
 from editor_shell.tests.support import data_dir as data_dir
-from xknxeditor.app import cache, master_data, settings
-
-
-@pytest.fixture
-def app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[ShellApp]:
-    monkeypatch.setattr(settings, "config_dir", lambda: tmp_path)
-    monkeypatch.setattr(cache, "cache_dir", lambda: tmp_path / "cache")
-
-    def offline() -> tuple[bytes, str]:
-        raise OSError("No master data in the test catalog")
-
-    monkeypatch.setattr(master_data, "_load_bytes", offline)
-    # Keep product rendering active, but skip the GPU upload in headless ImGui.
-    monkeypatch.setattr(icons, "_texture", lambda *_args: None)
-    monkeypatch.setattr(icons, "_cache", {})
-    monkeypatch.setattr(icons, "_pictures", {})
-    fixture = (
-        Path(__file__).resolve().parents[5]
-        / "packages/prod/tests/fixtures/gira_2gang_button_interface.knxprod"
-    )
-    catalog = tmp_path / "catalog.xknxcatalog"
-    demo = tmp_path / "demo.xknx"
-    generate_catalog(catalog, [fixture])
-    generate_demo(demo, catalog)
-    app = ShellApp(catalog)
-    app.project_service.open(demo)
-    assert app.project_service.devices
-    app.project_service.selected_device = app.project_service.devices[0]
-    try:
-        yield app
-    finally:
-        app.shutdown()
 
 
 def _wrap_panel(
@@ -89,7 +54,9 @@ def test_every_panel_balances_the_hosted_id_stack(
         if panel.name == "operations":
             continue
         drawn.clear()
-        app.shell.open_panel(panel.name)
+        app.shell.open(
+            panel.name
+        ) if panel.name == "group_addresses" else app.shell.open_panel(panel.name)
         frame(app.shell, width)
         assert drawn == [panel.name]
     drawn.clear()

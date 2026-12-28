@@ -14,8 +14,20 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.19.0\n"
 
+msgid "Address Range"
+msgstr "Adres Aralığı"
+
 msgid "All Panels"
 msgstr "Tüm paneller"
+
+msgid "All expanded"
+msgstr "Tümü genişletilmiş"
+
+msgid "All group addresses in this range are in use."
+msgstr "Bu aralıktaki tüm grup adresleri kullanımda."
+
+msgid "All middle group numbers are in use."
+msgstr "Tüm orta grup numaraları kullanımda."
 
 msgid "Available inside Home Assistant."
 msgstr "Home Assistant içinde kullanılabilir."
@@ -35,11 +47,23 @@ msgstr "Bus izleme"
 msgid "Catalog"
 msgstr "Katalog"
 
+msgid "Change Address"
+msgstr "Adresi Değiştir"
+
+msgid "Change Address…"
+msgstr "Adresi Değiştir…"
+
+msgid "Change…"
+msgstr "Değiştir…"
+
 msgid "Check"
 msgstr "Kontrol"
 
 msgid "Choose a view to open it here."
 msgstr "Burada açmak için bir görünüm seçin."
+
+msgid "Clear Filter"
+msgstr "Filtreyi Temizle"
 
 msgid "Close Group"
 msgstr "Grubu Kapat"
@@ -50,6 +74,12 @@ msgstr "Sekmeyi kapat"
 msgid "Collapse"
 msgstr "Daralt"
 
+msgid "Collapse All"
+msgstr "Tümünü daralt"
+
+msgid "Collapsed"
+msgstr "Daraltılmış"
+
 msgid "Commissioning"
 msgstr "Devreye alma"
 
@@ -59,8 +89,31 @@ msgstr "Proje verilerini karşılaştırın ve düzenleyin."
 msgid "Connected"
 msgstr "Bağlı"
 
+msgid "Contains"
+msgstr "İçerik"
+
+msgid "Copy To…"
+msgstr "Şuraya Kopyala…"
+
+msgid "Create Middle Group and Move"
+msgstr "Orta Grup Oluştur ve Taşı"
+
+#, python-brace-format
+msgid "Create Middle Group {address} and Move"
+msgstr "{address} Orta Grubunu Oluştur ve Taşı"
+
+#, python-brace-format
+msgid "Create {address}"
+msgstr "{address} Oluştur"
+
 msgid "Ctrl+click: open alongside"
 msgstr "Ctrl+tıklama: yanında aç"
+
+msgid "Delete this group address? This can be undone."
+msgstr "Bu grup adresi silinsin mi? Bu işlem geri alınabilir."
+
+msgid "Delete…"
+msgstr "Sil…"
 
 msgid "Diagnostics & Service"
 msgstr "Teşhis ve servis"
@@ -81,11 +134,23 @@ msgstr "Düzenleyici Grubu İşlemleri"
 msgid "Editor Group {number}"
 msgstr "Düzenleyici Grubu {number}"
 
+msgid "End Address"
+msgstr "Bitiş Adresi"
+
 msgid "Expand"
 msgstr "Genişlet"
 
+msgid "Expand All"
+msgstr "Tümünü genişlet"
+
 msgid "Export & Signing"
 msgstr "Dışa Aktarma ve İmzalama"
+
+msgid "Filter addresses…"
+msgstr "Adresleri filtrele…"
+
+msgid "Flags"
+msgstr "Bayraklar"
 
 msgid "Focus"
 msgstr "Odak"
@@ -95,6 +160,12 @@ msgstr "Odak – çıkmak için Esc tuşuna basın"
 
 msgid "Forward"
 msgstr "İleri"
+
+msgid "Group Address Tree Expansion"
+msgstr "Grup adresi ağacını genişletme"
+
+msgid "Group Ranges"
+msgstr "Grup Aralıkları"
 
 msgid "Handover"
 msgstr "Teslim"
@@ -108,14 +179,26 @@ msgstr "Anahtarlık"
 msgid "Link multiple group addresses and group objects."
 msgstr "Birden çok grup adresini ve grup nesnesini bağlayın."
 
+msgid "Linked"
+msgstr "Bağlı"
+
+msgid "Linked Group Objects"
+msgstr "Bağlı Grup Nesneleri"
+
 msgid "List"
 msgstr "Liste"
 
 msgid "Lists"
 msgstr "Listeler"
 
+msgid "Main groups expanded"
+msgstr "Ana gruplar genişletilmiş"
+
 msgid "Menu"
 msgstr "Menü"
+
+msgid "Middle Groups"
+msgstr "Orta Gruplar"
 
 #, python-brace-format
 msgid "Move to Group {number}"
@@ -124,8 +207,26 @@ msgstr "{number}. Gruba Taşı"
 msgid "Navigation"
 msgstr "Gezinti"
 
+msgid "New Address"
+msgstr "Yeni Adres"
+
+msgid "New Group Address"
+msgstr "Yeni Grup Adresi"
+
+msgid "New Middle Group"
+msgstr "Yeni Orta Grup"
+
 msgid "New Project…"
 msgstr "Yeni Proje…"
+
+msgid "No group addresses yet."
+msgstr "Henüz grup adresi yok."
+
+msgid "No group objects are linked to this address."
+msgstr "Bu adrese bağlı grup nesnesi yok."
+
+msgid "No middle groups yet."
+msgstr "Henüz orta grup yok."
 
 msgid "Open Project…"
 msgstr "Proje Aç…"
@@ -170,6 +271,9 @@ msgstr "Kuyruk"
 msgid "Remove from Stack"
 msgstr "Yığından Kaldır"
 
+msgid "Rename"
+msgstr "Yeniden Adlandır"
+
 msgid "Review application messages and errors."
 msgstr "Uygulama iletilerini ve hatalarını inceleyin."
 
@@ -206,11 +310,58 @@ msgstr "Panelleri Yığınla"
 msgid "Sync KNX entities with Home Assistant."
 msgstr "KNX varlıklarını Home Assistant ile eşitleyin."
 
+msgid "The address format does not match the project's group address style."
+msgstr "Adres biçimi projenin grup adresi stiliyle uyuşmuyor."
+
+msgid "The group address format is invalid."
+msgstr "Grup adresinin biçimi geçersiz."
+
+msgid "The group address is already in use."
+msgstr "Grup adresi zaten kullanılıyor."
+
+msgid "The group address is out of range."
+msgstr "Grup adresi izin verilen aralığın dışında."
+
+msgid "The group address is valid."
+msgstr "Grup adresi geçerli."
+
 msgid "The left column was collapsed to make room."
 msgstr "Yer açmak için sol sütun daraltıldı."
 
+msgid "The main group does not exist."
+msgstr "Ana grup mevcut değil."
+
+msgid "The name cannot be empty"
+msgstr "Ad boş olamaz"
+
+msgid ""
+"The number is no longer available. Start again to use the next free "
+"number."
+msgstr ""
+"Numara artık kullanılamıyor. Bir sonraki boş numarayı kullanmak için "
+"yeniden başlayın."
+
+msgid "The project changed during the drag"
+msgstr "Sürükleme sırasında proje değişti"
+
 msgid "The right sidebar was collapsed to make room."
 msgstr "Yer açmak için sağ kenar çubuğu daraltıldı."
+
+msgid ""
+"This deletes the group, all groups and addresses it contains, and their "
+"links."
+msgstr ""
+"Bu işlem grubu, içerdiği tüm grupları ve adresleri ve bunların "
+"bağlantılarını siler."
+
+msgid "This is the current address."
+msgstr "Bu, geçerli adrestir."
+
+msgid "This project has no group addresses."
+msgstr "Bu projede grup adresi yok."
+
+msgid "Unlinked group address"
+msgstr "Bağlanmamış grup adresi"
 
 msgid "View device details and program the device."
 msgstr "Cihaz ayrıntılarını görüntüleyin ve cihazı programlayın."
@@ -221,11 +372,38 @@ msgstr "Üretici ve ürün bilgilerini görüntüleyin."
 msgid "Workspace"
 msgstr "Çalışma alanı"
 
+msgid "You can undo the deletion in History."
+msgstr "Silmeyi geçmişten geri alabilirsiniz."
+
 #, python-brace-format
 msgid "{count} failed"
 msgid_plural "{count} failed"
 msgstr[0] "{count} başarısız"
 msgstr[1] "{count} başarısız"
+
+#, python-brace-format
+msgid "{count} group address"
+msgid_plural "{count} group addresses"
+msgstr[0] "{count} grup adresi"
+msgstr[1] "{count} grup adresi"
+
+#, python-brace-format
+msgid "{count} group object link"
+msgid_plural "{count} group object links"
+msgstr[0] "{count} grup nesnesi bağlantısı"
+msgstr[1] "{count} grup nesnesi bağlantısı"
+
+#, python-brace-format
+msgid "{count} group range"
+msgid_plural "{count} group ranges"
+msgstr[0] "{count} grup aralığı"
+msgstr[1] "{count} grup aralığı"
+
+#, python-brace-format
+msgid "{count} middle group"
+msgid_plural "{count} middle groups"
+msgstr[0] "{count} orta grup"
+msgstr[1] "{count} orta grup"
 
 #, python-brace-format
 msgid "{count} running"

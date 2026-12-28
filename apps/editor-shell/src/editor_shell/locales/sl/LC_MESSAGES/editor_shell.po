@@ -15,8 +15,20 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.19.0\n"
 
+msgid "Address Range"
+msgstr "Obseg naslovov"
+
 msgid "All Panels"
 msgstr "Vse plošče"
+
+msgid "All expanded"
+msgstr "Vse razširjeno"
+
+msgid "All group addresses in this range are in use."
+msgstr "Vsi skupinski naslovi v tem obsegu so v uporabi."
+
+msgid "All middle group numbers are in use."
+msgstr "Vse številke srednjih skupin so v uporabi."
 
 msgid "Available inside Home Assistant."
 msgstr "Na voljo v sistemu Home Assistant."
@@ -36,11 +48,23 @@ msgstr "Monitor vodila"
 msgid "Catalog"
 msgstr "Katalog"
 
+msgid "Change Address"
+msgstr "Spremeni naslov"
+
+msgid "Change Address…"
+msgstr "Spremeni naslov…"
+
+msgid "Change…"
+msgstr "Spremeni…"
+
 msgid "Check"
 msgstr "Preverjanje"
 
 msgid "Choose a view to open it here."
 msgstr "Izberite pogled, da se odpre tukaj."
+
+msgid "Clear Filter"
+msgstr "Počisti filter"
 
 msgid "Close Group"
 msgstr "Zapri skupino"
@@ -51,6 +75,12 @@ msgstr "Zapri zavihek"
 msgid "Collapse"
 msgstr "Strni"
 
+msgid "Collapse All"
+msgstr "Strni vse"
+
+msgid "Collapsed"
+msgstr "Strnjeno"
+
 msgid "Commissioning"
 msgstr "Zagon"
 
@@ -60,8 +90,31 @@ msgstr "Primerjajte in prilagodite podatke projekta."
 msgid "Connected"
 msgstr "Povezano"
 
+msgid "Contains"
+msgstr "Vsebuje"
+
+msgid "Copy To…"
+msgstr "Kopiraj v…"
+
+msgid "Create Middle Group and Move"
+msgstr "Ustvari vmesno skupino in premakni"
+
+#, python-brace-format
+msgid "Create Middle Group {address} and Move"
+msgstr "Ustvari srednjo skupino {address} in premakni"
+
+#, python-brace-format
+msgid "Create {address}"
+msgstr "Ustvari {address}"
+
 msgid "Ctrl+click: open alongside"
 msgstr "Ctrl+klik: odpri zraven"
+
+msgid "Delete this group address? This can be undone."
+msgstr "Izbrišem ta skupinski naslov? Dejanje lahko razveljavite."
+
+msgid "Delete…"
+msgstr "Izbriši…"
 
 msgid "Diagnostics & Service"
 msgstr "Diagnostika in servis"
@@ -82,11 +135,23 @@ msgstr "Dejanja skupine urejevalnika"
 msgid "Editor Group {number}"
 msgstr "Skupina urejevalnika {number}"
 
+msgid "End Address"
+msgstr "Končni naslov"
+
 msgid "Expand"
 msgstr "Razširi"
 
+msgid "Expand All"
+msgstr "Razširi vse"
+
 msgid "Export & Signing"
 msgstr "Izvoz in podpisovanje"
+
+msgid "Filter addresses…"
+msgstr "Filtriraj naslove…"
+
+msgid "Flags"
+msgstr "Zastavice"
 
 msgid "Focus"
 msgstr "Osredotočenost"
@@ -96,6 +161,12 @@ msgstr "Osredotočenost – za izhod pritisnite Esc"
 
 msgid "Forward"
 msgstr "Naprej"
+
+msgid "Group Address Tree Expansion"
+msgstr "Razširitev drevesa skupinskih naslovov"
+
+msgid "Group Ranges"
+msgstr "Obsegi skupin"
 
 msgid "Handover"
 msgstr "Predaja"
@@ -109,14 +180,26 @@ msgstr "Obesek za ključe"
 msgid "Link multiple group addresses and group objects."
 msgstr "Povežite več skupinskih naslovov in skupinskih objektov."
 
+msgid "Linked"
+msgstr "Povezano"
+
+msgid "Linked Group Objects"
+msgstr "Povezani skupinski objekti"
+
 msgid "List"
 msgstr "Seznam"
 
 msgid "Lists"
 msgstr "Seznami"
 
+msgid "Main groups expanded"
+msgstr "Glavne skupine razširjene"
+
 msgid "Menu"
 msgstr "Meni"
+
+msgid "Middle Groups"
+msgstr "Srednje skupine"
 
 #, python-brace-format
 msgid "Move to Group {number}"
@@ -125,8 +208,26 @@ msgstr "Premakni v skupino {number}"
 msgid "Navigation"
 msgstr "Krmarjenje"
 
+msgid "New Address"
+msgstr "Nov naslov"
+
+msgid "New Group Address"
+msgstr "Nov skupinski naslov"
+
+msgid "New Middle Group"
+msgstr "Nova srednja skupina"
+
 msgid "New Project…"
 msgstr "Nov projekt…"
+
+msgid "No group addresses yet."
+msgstr "Skupinskih naslovov še ni."
+
+msgid "No group objects are linked to this address."
+msgstr "S tem naslovom ni povezan noben skupinski objekt."
+
+msgid "No middle groups yet."
+msgstr "Srednjih skupin še ni."
 
 msgid "Open Project…"
 msgstr "Odpri projekt…"
@@ -171,6 +272,9 @@ msgstr "Čakalna vrsta"
 msgid "Remove from Stack"
 msgstr "Odstrani iz sklada"
 
+msgid "Rename"
+msgstr "Preimenuj"
+
 msgid "Review application messages and errors."
 msgstr "Oglejte si sporočila in napake aplikacije."
 
@@ -207,11 +311,56 @@ msgstr "Zloži plošče"
 msgid "Sync KNX entities with Home Assistant."
 msgstr "Sinhronizirajte entitete KNX s sistemom Home Assistant."
 
+msgid "The address format does not match the project's group address style."
+msgstr "Oblika naslova se ne ujema s slogom skupinskih naslovov projekta."
+
+msgid "The group address format is invalid."
+msgstr "Oblika skupinskega naslova ni veljavna."
+
+msgid "The group address is already in use."
+msgstr "Skupinski naslov je že v uporabi."
+
+msgid "The group address is out of range."
+msgstr "Skupinski naslov je zunaj dovoljenega obsega."
+
+msgid "The group address is valid."
+msgstr "Skupinski naslov je veljaven."
+
 msgid "The left column was collapsed to make room."
 msgstr "Levi stolpec je bil strnjen, da je na voljo več prostora."
 
+msgid "The main group does not exist."
+msgstr "Glavna skupina ne obstaja."
+
+msgid "The name cannot be empty"
+msgstr "Ime ne sme biti prazno"
+
+msgid ""
+"The number is no longer available. Start again to use the next free "
+"number."
+msgstr "Številka ni več na voljo. Začni znova z naslednjo prosto številko."
+
+msgid "The project changed during the drag"
+msgstr "Projekt se je med vlečenjem spremenil"
+
 msgid "The right sidebar was collapsed to make room."
 msgstr "Desna stranska vrstica je bila strnjena, da je na voljo več prostora."
+
+msgid ""
+"This deletes the group, all groups and addresses it contains, and their "
+"links."
+msgstr ""
+"S tem izbrišeš skupino, vse skupine in naslove v njej ter njihove "
+"povezave."
+
+msgid "This is the current address."
+msgstr "To je trenutni naslov."
+
+msgid "This project has no group addresses."
+msgstr "Ta projekt nima skupinskih naslovov."
+
+msgid "Unlinked group address"
+msgstr "Nepovezan skupinski naslov"
 
 msgid "View device details and program the device."
 msgstr "Oglejte si podrobnosti naprave in jo programirajte."
@@ -222,6 +371,9 @@ msgstr "Oglejte si podatke o proizvajalcu in izdelku."
 msgid "Workspace"
 msgstr "Delovni prostor"
 
+msgid "You can undo the deletion in History."
+msgstr "Izbris lahko razveljaviš v zgodovini."
+
 #, python-brace-format
 msgid "{count} failed"
 msgid_plural "{count} failed"
@@ -229,6 +381,38 @@ msgstr[0] "{count} neuspešna"
 msgstr[1] "{count} neuspešni"
 msgstr[2] "{count} neuspešne"
 msgstr[3] "{count} neuspešnih"
+
+#, python-brace-format
+msgid "{count} group address"
+msgid_plural "{count} group addresses"
+msgstr[0] "{count} skupinski naslov"
+msgstr[1] "{count} skupinska naslova"
+msgstr[2] "{count} skupinski naslovi"
+msgstr[3] "{count} skupinskih naslovov"
+
+#, python-brace-format
+msgid "{count} group object link"
+msgid_plural "{count} group object links"
+msgstr[0] "{count} povezava s skupinskim objektom"
+msgstr[1] "{count} povezavi s skupinskima objektoma"
+msgstr[2] "{count} povezave s skupinskimi objekti"
+msgstr[3] "{count} povezav s skupinskimi objekti"
+
+#, python-brace-format
+msgid "{count} group range"
+msgid_plural "{count} group ranges"
+msgstr[0] "{count} obseg skupine"
+msgstr[1] "{count} obsega skupin"
+msgstr[2] "{count} obsegi skupin"
+msgstr[3] "{count} obsegov skupin"
+
+#, python-brace-format
+msgid "{count} middle group"
+msgid_plural "{count} middle groups"
+msgstr[0] "{count} srednja skupina"
+msgstr[1] "{count} srednji skupini"
+msgstr[2] "{count} srednje skupine"
+msgstr[3] "{count} srednjih skupin"
 
 #, python-brace-format
 msgid "{count} running"

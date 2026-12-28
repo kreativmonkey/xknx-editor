@@ -14,8 +14,20 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.19.0\n"
 
+msgid "Address Range"
+msgstr "Adresseinterval"
+
 msgid "All Panels"
 msgstr "Alle paneler"
+
+msgid "All expanded"
+msgstr "Alt foldet ud"
+
+msgid "All group addresses in this range are in use."
+msgstr "Alle gruppeadresser i dette interval er i brug."
+
+msgid "All middle group numbers are in use."
+msgstr "Alle mellemgruppenumre er i brug."
 
 msgid "Available inside Home Assistant."
 msgstr "Tilgængelig i Home Assistant."
@@ -35,11 +47,23 @@ msgstr "Busovervågning"
 msgid "Catalog"
 msgstr "Kataloger"
 
+msgid "Change Address"
+msgstr "Skift adresse"
+
+msgid "Change Address…"
+msgstr "Skift adresse…"
+
+msgid "Change…"
+msgstr "Skift…"
+
 msgid "Check"
 msgstr "Kontrol"
 
 msgid "Choose a view to open it here."
 msgstr "Vælg en visning for at åbne den her."
+
+msgid "Clear Filter"
+msgstr "Ryd filter"
 
 msgid "Close Group"
 msgstr "Luk gruppe"
@@ -50,6 +74,12 @@ msgstr "Luk fane"
 msgid "Collapse"
 msgstr "Skjul"
 
+msgid "Collapse All"
+msgstr "Fold alle sammen"
+
+msgid "Collapsed"
+msgstr "Foldet sammen"
+
 msgid "Commissioning"
 msgstr "Idriftsættelse"
 
@@ -59,8 +89,31 @@ msgstr "Sammenlign og juster projektdata."
 msgid "Connected"
 msgstr "Forbundet"
 
+msgid "Contains"
+msgstr "Indeholder"
+
+msgid "Copy To…"
+msgstr "Kopiér til…"
+
+msgid "Create Middle Group and Move"
+msgstr "Opret mellemgruppe og flyt"
+
+#, python-brace-format
+msgid "Create Middle Group {address} and Move"
+msgstr "Opret mellemgruppe {address} og flyt"
+
+#, python-brace-format
+msgid "Create {address}"
+msgstr "Opret {address}"
+
 msgid "Ctrl+click: open alongside"
 msgstr "Ctrl+klik: åbn ved siden af"
+
+msgid "Delete this group address? This can be undone."
+msgstr "Vil du slette denne gruppeadresse? Handlingen kan fortrydes."
+
+msgid "Delete…"
+msgstr "Slet…"
 
 msgid "Diagnostics & Service"
 msgstr "Diagnose og service"
@@ -81,11 +134,23 @@ msgstr "Handlinger for editorgruppe"
 msgid "Editor Group {number}"
 msgstr "Editorgruppe {number}"
 
+msgid "End Address"
+msgstr "Slutadresse"
+
 msgid "Expand"
 msgstr "Udvid"
 
+msgid "Expand All"
+msgstr "Fold alle ud"
+
 msgid "Export & Signing"
 msgstr "Eksport og signering"
+
+msgid "Filter addresses…"
+msgstr "Filtrer adresser…"
+
+msgid "Flags"
+msgstr "Flag"
 
 msgid "Focus"
 msgstr "Fokus"
@@ -95,6 +160,12 @@ msgstr "Fokus – tryk Esc for at afslutte"
 
 msgid "Forward"
 msgstr "Frem"
+
+msgid "Group Address Tree Expansion"
+msgstr "Udfoldning af gruppeadressetræ"
+
+msgid "Group Ranges"
+msgstr "Gruppeintervaller"
 
 msgid "Handover"
 msgstr "Overdragelse"
@@ -108,14 +179,26 @@ msgstr "Nøglering"
 msgid "Link multiple group addresses and group objects."
 msgstr "Forbind flere gruppeadresser og gruppeobjekter."
 
+msgid "Linked"
+msgstr "Tilknyttet"
+
+msgid "Linked Group Objects"
+msgstr "Tilknyttede gruppeobjekter"
+
 msgid "List"
 msgstr "Liste"
 
 msgid "Lists"
 msgstr "Lister"
 
+msgid "Main groups expanded"
+msgstr "Hovedgrupper foldet ud"
+
 msgid "Menu"
 msgstr "Menu"
+
+msgid "Middle Groups"
+msgstr "Mellemgrupper"
 
 #, python-brace-format
 msgid "Move to Group {number}"
@@ -124,8 +207,26 @@ msgstr "Flyt til gruppe {number}"
 msgid "Navigation"
 msgstr "Navigation"
 
+msgid "New Address"
+msgstr "Ny adresse"
+
+msgid "New Group Address"
+msgstr "Ny gruppeadresse"
+
+msgid "New Middle Group"
+msgstr "Ny mellemgruppe"
+
 msgid "New Project…"
 msgstr "Nyt projekt…"
+
+msgid "No group addresses yet."
+msgstr "Ingen gruppeadresser endnu."
+
+msgid "No group objects are linked to this address."
+msgstr "Ingen gruppeobjekter er tilknyttet denne adresse."
+
+msgid "No middle groups yet."
+msgstr "Ingen mellemgrupper endnu."
 
 msgid "Open Project…"
 msgstr "Åbn projekt…"
@@ -170,6 +271,9 @@ msgstr "Kø"
 msgid "Remove from Stack"
 msgstr "Fjern fra stak"
 
+msgid "Rename"
+msgstr "Omdøb"
+
 msgid "Review application messages and errors."
 msgstr "Se beskeder og fejl fra programmet."
 
@@ -206,11 +310,58 @@ msgstr "Stabl paneler"
 msgid "Sync KNX entities with Home Assistant."
 msgstr "Synkroniser KNX-entiteter med Home Assistant."
 
+msgid "The address format does not match the project's group address style."
+msgstr "Adresseformatet svarer ikke til projektets gruppeadressestil."
+
+msgid "The group address format is invalid."
+msgstr "Gruppeadressens format er ugyldigt."
+
+msgid "The group address is already in use."
+msgstr "Gruppeadressen er allerede i brug."
+
+msgid "The group address is out of range."
+msgstr "Gruppeadressen er uden for det tilladte interval."
+
+msgid "The group address is valid."
+msgstr "Gruppeadressen er gyldig."
+
 msgid "The left column was collapsed to make room."
 msgstr "Den venstre kolonne blev skjult for at give plads."
 
+msgid "The main group does not exist."
+msgstr "Hovedgruppen findes ikke."
+
+msgid "The name cannot be empty"
+msgstr "Navnet må ikke være tomt"
+
+msgid ""
+"The number is no longer available. Start again to use the next free "
+"number."
+msgstr ""
+"Nummeret er ikke længere ledigt. Start igen for at bruge det næste ledige"
+" nummer."
+
+msgid "The project changed during the drag"
+msgstr "Projektet blev ændret, mens du trak"
+
 msgid "The right sidebar was collapsed to make room."
 msgstr "Det højre sidepanel blev skjult for at give plads."
+
+msgid ""
+"This deletes the group, all groups and addresses it contains, and their "
+"links."
+msgstr ""
+"Dette sletter gruppen, alle dens grupper og adresser samt deres "
+"tilknytninger."
+
+msgid "This is the current address."
+msgstr "Dette er den nuværende adresse."
+
+msgid "This project has no group addresses."
+msgstr "Dette projekt har ingen gruppeadresser."
+
+msgid "Unlinked group address"
+msgstr "Gruppeadresse uden tilknytning"
 
 msgid "View device details and program the device."
 msgstr "Se enhedsoplysninger, og programmér enheden."
@@ -221,11 +372,38 @@ msgstr "Se oplysninger om producent og produkt."
 msgid "Workspace"
 msgstr "Arbejdsområde"
 
+msgid "You can undo the deletion in History."
+msgstr "Du kan fortryde sletningen i historikken."
+
 #, python-brace-format
 msgid "{count} failed"
 msgid_plural "{count} failed"
 msgstr[0] "{count} mislykkedes"
 msgstr[1] "{count} mislykkedes"
+
+#, python-brace-format
+msgid "{count} group address"
+msgid_plural "{count} group addresses"
+msgstr[0] "{count} gruppeadresse"
+msgstr[1] "{count} gruppeadresser"
+
+#, python-brace-format
+msgid "{count} group object link"
+msgid_plural "{count} group object links"
+msgstr[0] "{count} gruppeobjekttilknytning"
+msgstr[1] "{count} gruppeobjekttilknytninger"
+
+#, python-brace-format
+msgid "{count} group range"
+msgid_plural "{count} group ranges"
+msgstr[0] "{count} gruppeinterval"
+msgstr[1] "{count} gruppeintervaller"
+
+#, python-brace-format
+msgid "{count} middle group"
+msgid_plural "{count} middle groups"
+msgstr[0] "{count} mellemgruppe"
+msgstr[1] "{count} mellemgrupper"
 
 #, python-brace-format
 msgid "{count} running"

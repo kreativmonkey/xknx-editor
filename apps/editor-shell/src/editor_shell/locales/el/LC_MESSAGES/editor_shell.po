@@ -14,8 +14,20 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.19.0\n"
 
+msgid "Address Range"
+msgstr "Εύρος διευθύνσεων"
+
 msgid "All Panels"
 msgstr "Όλα τα πάνελ"
+
+msgid "All expanded"
+msgstr "Όλα ανεπτυγμένα"
+
+msgid "All group addresses in this range are in use."
+msgstr "Όλες οι διευθύνσεις ομάδας σε αυτό το εύρος χρησιμοποιούνται."
+
+msgid "All middle group numbers are in use."
+msgstr "Όλοι οι αριθμοί μεσαίων ομάδων χρησιμοποιούνται."
 
 msgid "Available inside Home Assistant."
 msgstr "Διατίθεται μέσα στο Home Assistant."
@@ -35,11 +47,23 @@ msgstr "Παρακολούθηση bus"
 msgid "Catalog"
 msgstr "Κατάλογος"
 
+msgid "Change Address"
+msgstr "Αλλαγή διεύθυνσης"
+
+msgid "Change Address…"
+msgstr "Αλλαγή διεύθυνσης…"
+
+msgid "Change…"
+msgstr "Αλλαγή…"
+
 msgid "Check"
 msgstr "Έλεγχος"
 
 msgid "Choose a view to open it here."
 msgstr "Επιλέξτε μια προβολή για να ανοίξει εδώ."
+
+msgid "Clear Filter"
+msgstr "Εκκαθάριση φίλτρου"
 
 msgid "Close Group"
 msgstr "Κλείσιμο ομάδας"
@@ -50,6 +74,12 @@ msgstr "Κλείσιμο καρτέλας"
 msgid "Collapse"
 msgstr "Σύμπτυξη"
 
+msgid "Collapse All"
+msgstr "Σύμπτυξη όλων"
+
+msgid "Collapsed"
+msgstr "Συμπτυγμένο"
+
 msgid "Commissioning"
 msgstr "Θέση σε λειτουργία"
 
@@ -59,8 +89,31 @@ msgstr "Συγκρίνετε και προσαρμόστε τα δεδομένα
 msgid "Connected"
 msgstr "Συνδέθηκε"
 
+msgid "Contains"
+msgstr "Περιέχει"
+
+msgid "Copy To…"
+msgstr "Αντιγραφή σε…"
+
+msgid "Create Middle Group and Move"
+msgstr "Δημιουργία μεσαίας ομάδας και μετακίνηση"
+
+#, python-brace-format
+msgid "Create Middle Group {address} and Move"
+msgstr "Δημιουργία μεσαίας ομάδας {address} και μετακίνηση"
+
+#, python-brace-format
+msgid "Create {address}"
+msgstr "Δημιουργία {address}"
+
 msgid "Ctrl+click: open alongside"
 msgstr "Ctrl+κλικ: άνοιγμα δίπλα"
+
+msgid "Delete this group address? This can be undone."
+msgstr "Να διαγραφεί αυτή η διεύθυνση ομάδας; Η ενέργεια μπορεί να αναιρεθεί."
+
+msgid "Delete…"
+msgstr "Διαγραφή…"
 
 msgid "Diagnostics & Service"
 msgstr "Διάγνωση και σέρβις"
@@ -81,11 +134,23 @@ msgstr "Ενέργειες ομάδας επεξεργασίας"
 msgid "Editor Group {number}"
 msgstr "Ομάδα επεξεργασίας {number}"
 
+msgid "End Address"
+msgstr "Τελική διεύθυνση"
+
 msgid "Expand"
 msgstr "Ανάπτυξη"
 
+msgid "Expand All"
+msgstr "Ανάπτυξη όλων"
+
 msgid "Export & Signing"
 msgstr "Εξαγωγή και Υπογραφή"
+
+msgid "Filter addresses…"
+msgstr "Φιλτράρισμα διευθύνσεων…"
+
+msgid "Flags"
+msgstr "Flags"
 
 msgid "Focus"
 msgstr "Εστίαση"
@@ -95,6 +160,12 @@ msgstr "Εστίαση – πατήστε Esc για έξοδο"
 
 msgid "Forward"
 msgstr "Εμπρός"
+
+msgid "Group Address Tree Expansion"
+msgstr "Ανάπτυξη δέντρου ομαδικών διευθύνσεων"
+
+msgid "Group Ranges"
+msgstr "Εύρη ομάδων"
 
 msgid "Handover"
 msgstr "Παράδοση"
@@ -108,14 +179,26 @@ msgstr "Κλειδοθήκη"
 msgid "Link multiple group addresses and group objects."
 msgstr "Συνδέστε πολλαπλές διευθύνσεις και αντικείμενα ομάδας."
 
+msgid "Linked"
+msgstr "Συνδεδεμένο"
+
+msgid "Linked Group Objects"
+msgstr "Συνδεδεμένα αντικείμενα ομάδας"
+
 msgid "List"
 msgstr "Λίστα"
 
 msgid "Lists"
 msgstr "Λίστες"
 
+msgid "Main groups expanded"
+msgstr "Ανεπτυγμένες κύριες ομάδες"
+
 msgid "Menu"
 msgstr "Μενού"
+
+msgid "Middle Groups"
+msgstr "Μεσαίες ομάδες"
 
 #, python-brace-format
 msgid "Move to Group {number}"
@@ -124,8 +207,26 @@ msgstr "Μετακίνηση στην ομάδα {number}"
 msgid "Navigation"
 msgstr "Πλοήγηση"
 
+msgid "New Address"
+msgstr "Νέα διεύθυνση"
+
+msgid "New Group Address"
+msgstr "Νέα Διεύθυνση Ομάδας"
+
+msgid "New Middle Group"
+msgstr "Νέα μεσαία ομάδα"
+
 msgid "New Project…"
 msgstr "Νέο Έργο…"
+
+msgid "No group addresses yet."
+msgstr "Δεν υπάρχουν ακόμη διευθύνσεις ομάδας."
+
+msgid "No group objects are linked to this address."
+msgstr "Δεν υπάρχουν αντικείμενα ομάδας συνδεδεμένα με αυτή τη διεύθυνση."
+
+msgid "No middle groups yet."
+msgstr "Δεν υπάρχουν ακόμη μεσαίες ομάδες."
 
 msgid "Open Project…"
 msgstr "Άνοιγμα Έργου…"
@@ -170,6 +271,9 @@ msgstr "Ουρά"
 msgid "Remove from Stack"
 msgstr "Αφαίρεση από τη στοίβα"
 
+msgid "Rename"
+msgstr "Μετονομασία"
+
 msgid "Review application messages and errors."
 msgstr "Δείτε μηνύματα και σφάλματα της εφαρμογής."
 
@@ -206,11 +310,60 @@ msgstr "Στοίβαξη πινάκων"
 msgid "Sync KNX entities with Home Assistant."
 msgstr "Συγχρονίστε οντότητες KNX με το Home Assistant."
 
+msgid "The address format does not match the project's group address style."
+msgstr ""
+"Η μορφή της διεύθυνσης δεν ταιριάζει με το στυλ διευθύνσεων ομάδας του "
+"έργου."
+
+msgid "The group address format is invalid."
+msgstr "Η μορφή της διεύθυνσης ομάδας δεν είναι έγκυρη."
+
+msgid "The group address is already in use."
+msgstr "Η διεύθυνση ομάδας χρησιμοποιείται ήδη."
+
+msgid "The group address is out of range."
+msgstr "Η διεύθυνση ομάδας είναι εκτός επιτρεπόμενου εύρους."
+
+msgid "The group address is valid."
+msgstr "Η διεύθυνση ομάδας είναι έγκυρη."
+
 msgid "The left column was collapsed to make room."
 msgstr "Η αριστερή στήλη συμπτύχθηκε για εξοικονόμηση χώρου."
 
+msgid "The main group does not exist."
+msgstr "Η κύρια ομάδα δεν υπάρχει."
+
+msgid "The name cannot be empty"
+msgstr "Το όνομα δεν μπορεί να είναι κενό"
+
+msgid ""
+"The number is no longer available. Start again to use the next free "
+"number."
+msgstr ""
+"Ο αριθμός δεν είναι πλέον διαθέσιμος. Ξεκινήστε ξανά για να "
+"χρησιμοποιήσετε τον επόμενο διαθέσιμο αριθμό."
+
+msgid "The project changed during the drag"
+msgstr "Το έργο άλλαξε κατά τη μεταφορά"
+
 msgid "The right sidebar was collapsed to make room."
 msgstr "Η δεξιά πλευρική στήλη συμπτύχθηκε για εξοικονόμηση χώρου."
+
+msgid ""
+"This deletes the group, all groups and addresses it contains, and their "
+"links."
+msgstr ""
+"Διαγράφονται η ομάδα, όλες οι ομάδες και οι διευθύνσεις που περιέχει, "
+"καθώς και οι συνδέσεις τους."
+
+msgid "This is the current address."
+msgstr "Αυτή είναι η τρέχουσα διεύθυνση."
+
+msgid "This project has no group addresses."
+msgstr "Αυτό το έργο δεν έχει διευθύνσεις ομάδων."
+
+msgid "Unlinked group address"
+msgstr "Μη συνδεδεμένη διεύθυνση ομάδας"
 
 msgid "View device details and program the device."
 msgstr "Δείτε τα στοιχεία της συσκευής και προγραμματίστε την."
@@ -221,11 +374,38 @@ msgstr "Δείτε πληροφορίες κατασκευαστή και προ
 msgid "Workspace"
 msgstr "Χώρος εργασίας"
 
+msgid "You can undo the deletion in History."
+msgstr "Μπορείτε να αναιρέσετε τη διαγραφή στο ιστορικό."
+
 #, python-brace-format
 msgid "{count} failed"
 msgid_plural "{count} failed"
 msgstr[0] "{count} απέτυχε"
 msgstr[1] "{count} απέτυχαν"
+
+#, python-brace-format
+msgid "{count} group address"
+msgid_plural "{count} group addresses"
+msgstr[0] "{count} διεύθυνση ομάδας"
+msgstr[1] "{count} διευθύνσεις ομάδας"
+
+#, python-brace-format
+msgid "{count} group object link"
+msgid_plural "{count} group object links"
+msgstr[0] "{count} σύνδεση αντικειμένου ομάδας"
+msgstr[1] "{count} συνδέσεις αντικειμένων ομάδας"
+
+#, python-brace-format
+msgid "{count} group range"
+msgid_plural "{count} group ranges"
+msgstr[0] "{count} εύρος ομάδας"
+msgstr[1] "{count} εύρη ομάδων"
+
+#, python-brace-format
+msgid "{count} middle group"
+msgid_plural "{count} middle groups"
+msgstr[0] "{count} μεσαία ομάδα"
+msgstr[1] "{count} μεσαίες ομάδες"
 
 #, python-brace-format
 msgid "{count} running"

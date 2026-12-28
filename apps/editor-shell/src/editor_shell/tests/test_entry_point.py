@@ -68,7 +68,8 @@ def test_every_language_has_the_shell_catalog() -> None:
     source = Path(strings.__file__)
     messages = {
         node.args[0].value
-        for node in ast.walk(ast.parse(source.read_bytes()))
+        for path in source.parent.rglob("strings.py")
+        for node in ast.walk(ast.parse(path.read_bytes()))
         if isinstance(node, ast.Call)
         and ast.unparse(node.func) in {"_", "_.plural"}
         and isinstance(node.args[0], ast.Constant)

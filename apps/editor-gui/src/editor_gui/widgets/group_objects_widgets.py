@@ -491,7 +491,8 @@ class GroupObjectsTable:
         self._set_keep_link_window = set_keep_link_window
         self._dpt_names = dpt_names
         self._type_size = type_size
-        self._row_drop = row_drop
+        self.row_drop = row_drop
+        self.drag_object: Callable[[Device, ComObject], None] | None = None
         self._jump = jump
         self._checked_edits = checked_edits
         # The checked objects as the table is drawn, in its order.
@@ -740,7 +741,7 @@ class GroupObjectsTable:
         else:
             data_table_headers()
 
-        drop = self._row_drop
+        drop = self.row_drop
         if drop is not None and not drop.dragging:
             drop = None
         tops = self._render_rows(
@@ -1283,6 +1284,8 @@ class GroupObjectsTable:
 
         imgui.table_set_column_index(1)
         _cell_text(com_object_display_name(com_object), font)
+        if self.drag_object is not None:
+            self.drag_object(device, com_object)
         # The per-instance @Description (free-text note) has no column of its own; show it on hover.
         if com_object.description and imgui.is_item_hovered():
             imgui.set_tooltip(com_object.description)

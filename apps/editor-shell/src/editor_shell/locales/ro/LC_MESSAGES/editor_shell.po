@@ -15,8 +15,20 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.19.0\n"
 
+msgid "Address Range"
+msgstr "Interval de adrese"
+
 msgid "All Panels"
 msgstr "Toate panourile"
+
+msgid "All expanded"
+msgstr "Totul extins"
+
+msgid "All group addresses in this range are in use."
+msgstr "Toate adresele de grup din acest interval sunt ocupate."
+
+msgid "All middle group numbers are in use."
+msgstr "Toate numerele de grup median sunt ocupate."
 
 msgid "Available inside Home Assistant."
 msgstr "Disponibil în Home Assistant."
@@ -36,11 +48,23 @@ msgstr "Monitor de magistrală"
 msgid "Catalog"
 msgstr "Catalog"
 
+msgid "Change Address"
+msgstr "Schimbă adresa"
+
+msgid "Change Address…"
+msgstr "Schimbă adresa…"
+
+msgid "Change…"
+msgstr "Schimbă…"
+
 msgid "Check"
 msgstr "Verificare"
 
 msgid "Choose a view to open it here."
 msgstr "Alegeți o vizualizare pentru a o deschide aici."
+
+msgid "Clear Filter"
+msgstr "Golește filtrul"
 
 msgid "Close Group"
 msgstr "Închide grupul"
@@ -51,6 +75,12 @@ msgstr "Închide fila"
 msgid "Collapse"
 msgstr "Restrânge"
 
+msgid "Collapse All"
+msgstr "Restrânge tot"
+
+msgid "Collapsed"
+msgstr "Restrâns"
+
 msgid "Commissioning"
 msgstr "Punere în funcțiune"
 
@@ -60,8 +90,31 @@ msgstr "Compară și ajustează datele proiectului."
 msgid "Connected"
 msgstr "Conectat"
 
+msgid "Contains"
+msgstr "Conține"
+
+msgid "Copy To…"
+msgstr "Copiază în…"
+
+msgid "Create Middle Group and Move"
+msgstr "Creează grupul intermediar și mută"
+
+#, python-brace-format
+msgid "Create Middle Group {address} and Move"
+msgstr "Creează grupul median {address} și mută"
+
+#, python-brace-format
+msgid "Create {address}"
+msgstr "Creează {address}"
+
 msgid "Ctrl+click: open alongside"
 msgstr "Ctrl+clic: deschide alături"
+
+msgid "Delete this group address? This can be undone."
+msgstr "Ștergi această adresă de grup? Acțiunea poate fi anulată."
+
+msgid "Delete…"
+msgstr "Șterge…"
 
 msgid "Diagnostics & Service"
 msgstr "Diagnoză și service"
@@ -82,11 +135,23 @@ msgstr "Acțiuni pentru grupul de editare"
 msgid "Editor Group {number}"
 msgstr "Grup de editare {number}"
 
+msgid "End Address"
+msgstr "Adresă finală"
+
 msgid "Expand"
 msgstr "Extinde"
 
+msgid "Expand All"
+msgstr "Extinde tot"
+
 msgid "Export & Signing"
 msgstr "Export și semnare"
+
+msgid "Filter addresses…"
+msgstr "Filtrează adresele…"
+
+msgid "Flags"
+msgstr "Indicatori"
 
 msgid "Focus"
 msgstr "Concentrare"
@@ -96,6 +161,12 @@ msgstr "Concentrare – apasă Esc pentru a ieși"
 
 msgid "Forward"
 msgstr "Înainte"
+
+msgid "Group Address Tree Expansion"
+msgstr "Extinderea arborelui adreselor de grup"
+
+msgid "Group Ranges"
+msgstr "Intervale de grup"
 
 msgid "Handover"
 msgstr "Predare"
@@ -109,14 +180,26 @@ msgstr "Inel de chei"
 msgid "Link multiple group addresses and group objects."
 msgstr "Asociază mai multe adrese și obiecte de grup."
 
+msgid "Linked"
+msgstr "Asociat"
+
+msgid "Linked Group Objects"
+msgstr "Obiecte de grup asociate"
+
 msgid "List"
 msgstr "Listă"
 
 msgid "Lists"
 msgstr "Liste"
 
+msgid "Main groups expanded"
+msgstr "Grupurile principale extinse"
+
 msgid "Menu"
 msgstr "Meniu"
+
+msgid "Middle Groups"
+msgstr "Grupuri mediane"
 
 #, python-brace-format
 msgid "Move to Group {number}"
@@ -125,8 +208,26 @@ msgstr "Mută în grupul {number}"
 msgid "Navigation"
 msgstr "Navigare"
 
+msgid "New Address"
+msgstr "Adresă nouă"
+
+msgid "New Group Address"
+msgstr "Adresă de grup nouă"
+
+msgid "New Middle Group"
+msgstr "Grup median nou"
+
 msgid "New Project…"
 msgstr "Proiect nou…"
+
+msgid "No group addresses yet."
+msgstr "Nu există încă adrese de grup."
+
+msgid "No group objects are linked to this address."
+msgstr "Niciun obiect de grup nu este asociat acestei adrese."
+
+msgid "No middle groups yet."
+msgstr "Nu există încă grupuri mediane."
 
 msgid "Open Project…"
 msgstr "Deschide proiectul…"
@@ -171,6 +272,9 @@ msgstr "Coadă"
 msgid "Remove from Stack"
 msgstr "Elimină din stivă"
 
+msgid "Rename"
+msgstr "Redenumește"
+
 msgid "Review application messages and errors."
 msgstr "Consultă mesajele și erorile aplicației."
 
@@ -207,11 +311,58 @@ msgstr "Stivuiește panourile"
 msgid "Sync KNX entities with Home Assistant."
 msgstr "Sincronizează entitățile KNX cu Home Assistant."
 
+msgid "The address format does not match the project's group address style."
+msgstr "Formatul adresei nu corespunde stilului de adrese de grup al proiectului."
+
+msgid "The group address format is invalid."
+msgstr "Formatul adresei de grup este nevalid."
+
+msgid "The group address is already in use."
+msgstr "Adresa de grup este deja utilizată."
+
+msgid "The group address is out of range."
+msgstr "Adresa de grup este în afara intervalului permis."
+
+msgid "The group address is valid."
+msgstr "Adresa de grup este validă."
+
 msgid "The left column was collapsed to make room."
 msgstr "Coloana din stânga a fost restrânsă pentru a face loc."
 
+msgid "The main group does not exist."
+msgstr "Grupul principal nu există."
+
+msgid "The name cannot be empty"
+msgstr "Numele nu poate fi gol"
+
+msgid ""
+"The number is no longer available. Start again to use the next free "
+"number."
+msgstr ""
+"Numărul nu mai este disponibil. Reia operația pentru a folosi următorul "
+"număr liber."
+
+msgid "The project changed during the drag"
+msgstr "Proiectul s-a schimbat în timpul tragerii"
+
 msgid "The right sidebar was collapsed to make room."
 msgstr "Bara laterală dreaptă a fost restrânsă pentru a face loc."
+
+msgid ""
+"This deletes the group, all groups and addresses it contains, and their "
+"links."
+msgstr ""
+"Această acțiune șterge grupul, toate grupurile și adresele pe care le "
+"conține și legăturile lor."
+
+msgid "This is the current address."
+msgstr "Aceasta este adresa curentă."
+
+msgid "This project has no group addresses."
+msgstr "Acest proiect nu are adrese de grup."
+
+msgid "Unlinked group address"
+msgstr "Adresă de grup neasociată"
 
 msgid "View device details and program the device."
 msgstr "Vezi detaliile dispozitivului și programează-l."
@@ -222,12 +373,43 @@ msgstr "Vezi informațiile despre producător și produs."
 msgid "Workspace"
 msgstr "Spațiu de lucru"
 
+msgid "You can undo the deletion in History."
+msgstr "Poți anula ștergerea din istoric."
+
 #, python-brace-format
 msgid "{count} failed"
 msgid_plural "{count} failed"
 msgstr[0] "{count} eșuată"
 msgstr[1] "{count} eșuate"
 msgstr[2] "{count} eșuate"
+
+#, python-brace-format
+msgid "{count} group address"
+msgid_plural "{count} group addresses"
+msgstr[0] "{count} adresă de grup"
+msgstr[1] "{count} adrese de grup"
+msgstr[2] "{count} de adrese de grup"
+
+#, python-brace-format
+msgid "{count} group object link"
+msgid_plural "{count} group object links"
+msgstr[0] "{count} legătură cu un obiect de grup"
+msgstr[1] "{count} legături cu obiecte de grup"
+msgstr[2] "{count} de legături cu obiecte de grup"
+
+#, python-brace-format
+msgid "{count} group range"
+msgid_plural "{count} group ranges"
+msgstr[0] "{count} interval de grup"
+msgstr[1] "{count} intervale de grup"
+msgstr[2] "{count} de intervale de grup"
+
+#, python-brace-format
+msgid "{count} middle group"
+msgid_plural "{count} middle groups"
+msgstr[0] "{count} grup median"
+msgstr[1] "{count} grupuri mediane"
+msgstr[2] "{count} de grupuri mediane"
 
 #, python-brace-format
 msgid "{count} running"

@@ -14,8 +14,20 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.19.0\n"
 
+msgid "Address Range"
+msgstr "Címtartomány"
+
 msgid "All Panels"
 msgstr "Összes panel"
+
+msgid "All expanded"
+msgstr "Minden kibontva"
+
+msgid "All group addresses in this range are in use."
+msgstr "A tartomány összes csoportcíme foglalt."
+
+msgid "All middle group numbers are in use."
+msgstr "Minden középcsoportszám foglalt."
 
 msgid "Available inside Home Assistant."
 msgstr "A Home Assistantban érhető el."
@@ -35,11 +47,23 @@ msgstr "Buszmonitor"
 msgid "Catalog"
 msgstr "Katalógus"
 
+msgid "Change Address"
+msgstr "Cím módosítása"
+
+msgid "Change Address…"
+msgstr "Cím módosítása…"
+
+msgid "Change…"
+msgstr "Módosítás…"
+
 msgid "Check"
 msgstr "Ellenőrzés"
 
 msgid "Choose a view to open it here."
 msgstr "Válasszon egy nézetet, hogy itt megnyíljon."
+
+msgid "Clear Filter"
+msgstr "Szűrő törlése"
 
 msgid "Close Group"
 msgstr "Csoport bezárása"
@@ -50,6 +74,12 @@ msgstr "Lap bezárása"
 msgid "Collapse"
 msgstr "Összecsukás"
 
+msgid "Collapse All"
+msgstr "Összes összecsukása"
+
+msgid "Collapsed"
+msgstr "Összecsukva"
+
 msgid "Commissioning"
 msgstr "Üzembe helyezés"
 
@@ -59,8 +89,31 @@ msgstr "Hasonlítsa össze és módosítsa a projekt adatait."
 msgid "Connected"
 msgstr "Kapcsolódva"
 
+msgid "Contains"
+msgstr "Tartalma"
+
+msgid "Copy To…"
+msgstr "Másolás ide…"
+
+msgid "Create Middle Group and Move"
+msgstr "Középcsoport létrehozása és áthelyezés"
+
+#, python-brace-format
+msgid "Create Middle Group {address} and Move"
+msgstr "A(z) {address} középcsoport létrehozása és áthelyezés"
+
+#, python-brace-format
+msgid "Create {address}"
+msgstr "{address} létrehozása"
+
 msgid "Ctrl+click: open alongside"
 msgstr "Ctrl+kattintás: megnyitás mellé"
+
+msgid "Delete this group address? This can be undone."
+msgstr "Törli ezt a csoportcímet? A művelet visszavonható."
+
+msgid "Delete…"
+msgstr "Törlés…"
 
 msgid "Diagnostics & Service"
 msgstr "Diagnosztika és szerviz"
@@ -81,11 +134,23 @@ msgstr "Szerkesztőcsoport műveletei"
 msgid "Editor Group {number}"
 msgstr "Szerkesztőcsoport {number}"
 
+msgid "End Address"
+msgstr "Záró cím"
+
 msgid "Expand"
 msgstr "Kibontás"
 
+msgid "Expand All"
+msgstr "Összes kibontása"
+
 msgid "Export & Signing"
 msgstr "Exportálás és aláírás"
+
+msgid "Filter addresses…"
+msgstr "Címek szűrése…"
+
+msgid "Flags"
+msgstr "Flagek"
 
 msgid "Focus"
 msgstr "Fókusz"
@@ -95,6 +160,12 @@ msgstr "Fókusz – kilépés az Esc billentyűvel"
 
 msgid "Forward"
 msgstr "Előre"
+
+msgid "Group Address Tree Expansion"
+msgstr "Csoportcímfa kibontása"
+
+msgid "Group Ranges"
+msgstr "Csoporttartományok"
 
 msgid "Handover"
 msgstr "Átadás"
@@ -108,14 +179,26 @@ msgstr "Kulcstartó"
 msgid "Link multiple group addresses and group objects."
 msgstr "Kapcsoljon össze több csoportcímet és csoportobjektumot."
 
+msgid "Linked"
+msgstr "Összekapcsolva"
+
+msgid "Linked Group Objects"
+msgstr "Kapcsolt csoportobjektumok"
+
 msgid "List"
 msgstr "Lista"
 
 msgid "Lists"
 msgstr "Listák"
 
+msgid "Main groups expanded"
+msgstr "Főcsoportok kibontva"
+
 msgid "Menu"
 msgstr "Menü"
+
+msgid "Middle Groups"
+msgstr "Középcsoportok"
 
 #, python-brace-format
 msgid "Move to Group {number}"
@@ -124,8 +207,26 @@ msgstr "Áthelyezés ide: {number}. csoport"
 msgid "Navigation"
 msgstr "Navigáció"
 
+msgid "New Address"
+msgstr "Új cím"
+
+msgid "New Group Address"
+msgstr "Új csoportcím"
+
+msgid "New Middle Group"
+msgstr "Új középcsoport"
+
 msgid "New Project…"
 msgstr "Új projekt…"
+
+msgid "No group addresses yet."
+msgstr "Még nincsenek csoportcímek."
+
+msgid "No group objects are linked to this address."
+msgstr "Ehhez a címhez nincs csoportobjektum kapcsolva."
+
+msgid "No middle groups yet."
+msgstr "Még nincsenek középcsoportok."
 
 msgid "Open Project…"
 msgstr "Projekt megnyitása…"
@@ -170,6 +271,9 @@ msgstr "Várólista"
 msgid "Remove from Stack"
 msgstr "Eltávolítás a kötegből"
 
+msgid "Rename"
+msgstr "Átnevezés"
+
 msgid "Review application messages and errors."
 msgstr "Tekintse át az alkalmazás üzeneteit és hibáit."
 
@@ -206,11 +310,56 @@ msgstr "Panelek egymás alá rendezése"
 msgid "Sync KNX entities with Home Assistant."
 msgstr "Szinkronizálja a KNX-entitásokat a Home Assistanttal."
 
+msgid "The address format does not match the project's group address style."
+msgstr "A cím formátuma nem felel meg a projekt csoportcímstílusának."
+
+msgid "The group address format is invalid."
+msgstr "A csoportcím formátuma érvénytelen."
+
+msgid "The group address is already in use."
+msgstr "A csoportcím már használatban van."
+
+msgid "The group address is out of range."
+msgstr "A csoportcím a megengedett tartományon kívül esik."
+
+msgid "The group address is valid."
+msgstr "A csoportcím érvényes."
+
 msgid "The left column was collapsed to make room."
 msgstr "A bal oszlop összecsukódott, hogy helyet szabadítson fel."
 
+msgid "The main group does not exist."
+msgstr "A főcsoport nem létezik."
+
+msgid "The name cannot be empty"
+msgstr "A név nem lehet üres"
+
+msgid ""
+"The number is no longer available. Start again to use the next free "
+"number."
+msgstr "A szám már foglalt. Kezdje újra a következő szabad számmal."
+
+msgid "The project changed during the drag"
+msgstr "A projekt megváltozott a húzás közben"
+
 msgid "The right sidebar was collapsed to make room."
 msgstr "A jobb oldalsáv összecsukódott, hogy helyet szabadítson fel."
+
+msgid ""
+"This deletes the group, all groups and addresses it contains, and their "
+"links."
+msgstr ""
+"Ezzel a csoport, a benne lévő összes csoport és cím, valamint a hozzájuk "
+"tartozó kapcsolatok törlődnek."
+
+msgid "This is the current address."
+msgstr "Ez a jelenlegi cím."
+
+msgid "This project has no group addresses."
+msgstr "Ebben a projektben nincsenek csoportcímek."
+
+msgid "Unlinked group address"
+msgstr "Nem kapcsolt csoportcím"
 
 msgid "View device details and program the device."
 msgstr "Tekintse meg az eszköz adatait, és programozza be az eszközt."
@@ -221,11 +370,38 @@ msgstr "Tekintse meg a gyártó és a termék adatait."
 msgid "Workspace"
 msgstr "Munkaterület"
 
+msgid "You can undo the deletion in History."
+msgstr "A törlés visszavonható az előzményekben."
+
 #, python-brace-format
 msgid "{count} failed"
 msgid_plural "{count} failed"
 msgstr[0] "{count} sikertelen"
 msgstr[1] "{count} sikertelen"
+
+#, python-brace-format
+msgid "{count} group address"
+msgid_plural "{count} group addresses"
+msgstr[0] "{count} csoportcím"
+msgstr[1] "{count} csoportcím"
+
+#, python-brace-format
+msgid "{count} group object link"
+msgid_plural "{count} group object links"
+msgstr[0] "{count} csoportobjektum-kapcsolat"
+msgstr[1] "{count} csoportobjektum-kapcsolat"
+
+#, python-brace-format
+msgid "{count} group range"
+msgid_plural "{count} group ranges"
+msgstr[0] "{count} csoporttartomány"
+msgstr[1] "{count} csoporttartomány"
+
+#, python-brace-format
+msgid "{count} middle group"
+msgid_plural "{count} middle groups"
+msgstr[0] "{count} középcsoport"
+msgstr[1] "{count} középcsoport"
 
 #, python-brace-format
 msgid "{count} running"

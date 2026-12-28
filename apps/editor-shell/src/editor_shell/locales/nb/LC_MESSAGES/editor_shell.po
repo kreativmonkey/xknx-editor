@@ -14,8 +14,20 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.19.0\n"
 
+msgid "Address Range"
+msgstr "Adresseområde"
+
 msgid "All Panels"
 msgstr "Alle paneler"
+
+msgid "All expanded"
+msgstr "Alt utvidet"
+
+msgid "All group addresses in this range are in use."
+msgstr "Alle gruppeadressene i dette området er i bruk."
+
+msgid "All middle group numbers are in use."
+msgstr "Alle mellomgruppenumrene er i bruk."
 
 msgid "Available inside Home Assistant."
 msgstr "Tilgjengelig i Home Assistant."
@@ -35,11 +47,23 @@ msgstr "Busmonitor"
 msgid "Catalog"
 msgstr "Katalog"
 
+msgid "Change Address"
+msgstr "Endre adresse"
+
+msgid "Change Address…"
+msgstr "Endre adresse…"
+
+msgid "Change…"
+msgstr "Endre…"
+
 msgid "Check"
 msgstr "Kontroll"
 
 msgid "Choose a view to open it here."
 msgstr "Velg en visning for å åpne den her."
+
+msgid "Clear Filter"
+msgstr "Tøm filter"
 
 msgid "Close Group"
 msgstr "Lukk gruppe"
@@ -50,6 +74,12 @@ msgstr "Lukk fane"
 msgid "Collapse"
 msgstr "Skjul"
 
+msgid "Collapse All"
+msgstr "Skjul alle"
+
+msgid "Collapsed"
+msgstr "Sammenfoldet"
+
 msgid "Commissioning"
 msgstr "Igangkjøring"
 
@@ -59,8 +89,31 @@ msgstr "Sammenlign og juster prosjektdata."
 msgid "Connected"
 msgstr "Tilkoblet"
 
+msgid "Contains"
+msgstr "Inneholder"
+
+msgid "Copy To…"
+msgstr "Kopier til…"
+
+msgid "Create Middle Group and Move"
+msgstr "Opprett mellomgruppe og flytt"
+
+#, python-brace-format
+msgid "Create Middle Group {address} and Move"
+msgstr "Opprett mellomgruppe {address} og flytt"
+
+#, python-brace-format
+msgid "Create {address}"
+msgstr "Opprett {address}"
+
 msgid "Ctrl+click: open alongside"
 msgstr "Ctrl+klikk: åpne ved siden av"
+
+msgid "Delete this group address? This can be undone."
+msgstr "Vil du slette denne gruppeadressen? Handlingen kan angres."
+
+msgid "Delete…"
+msgstr "Slett…"
 
 msgid "Diagnostics & Service"
 msgstr "Diagnose og service"
@@ -81,11 +134,23 @@ msgstr "Handlinger for redigeringsgruppen"
 msgid "Editor Group {number}"
 msgstr "Redigeringsgruppe {number}"
 
+msgid "End Address"
+msgstr "Sluttadresse"
+
 msgid "Expand"
 msgstr "Utvid"
 
+msgid "Expand All"
+msgstr "Utvid alle"
+
 msgid "Export & Signing"
 msgstr "Eksport og signering"
+
+msgid "Filter addresses…"
+msgstr "Filtrer adresser…"
+
+msgid "Flags"
+msgstr "Flagg"
 
 msgid "Focus"
 msgstr "Fokus"
@@ -95,6 +160,12 @@ msgstr "Fokus – trykk Esc for å avslutte"
 
 msgid "Forward"
 msgstr "Fram"
+
+msgid "Group Address Tree Expansion"
+msgstr "Utvidelse av gruppeadressetreet"
+
+msgid "Group Ranges"
+msgstr "Gruppeområder"
 
 msgid "Handover"
 msgstr "Overlevering"
@@ -108,14 +179,26 @@ msgstr "Nøkkelring"
 msgid "Link multiple group addresses and group objects."
 msgstr "Koble sammen flere gruppeadresser og gruppeobjekter."
 
+msgid "Linked"
+msgstr "Koblet"
+
+msgid "Linked Group Objects"
+msgstr "Tilknyttede gruppeobjekter"
+
 msgid "List"
 msgstr "Liste"
 
 msgid "Lists"
 msgstr "Lister"
 
+msgid "Main groups expanded"
+msgstr "Hovedgrupper utvidet"
+
 msgid "Menu"
 msgstr "Meny"
+
+msgid "Middle Groups"
+msgstr "Mellomgrupper"
 
 #, python-brace-format
 msgid "Move to Group {number}"
@@ -124,8 +207,26 @@ msgstr "Flytt til gruppe {number}"
 msgid "Navigation"
 msgstr "Navigasjon"
 
+msgid "New Address"
+msgstr "Ny adresse"
+
+msgid "New Group Address"
+msgstr "Ny gruppeadresse"
+
+msgid "New Middle Group"
+msgstr "Ny mellomgruppe"
+
 msgid "New Project…"
 msgstr "Nytt prosjekt…"
+
+msgid "No group addresses yet."
+msgstr "Ingen gruppeadresser ennå."
+
+msgid "No group objects are linked to this address."
+msgstr "Ingen gruppeobjekter er knyttet til denne adressen."
+
+msgid "No middle groups yet."
+msgstr "Ingen mellomgrupper ennå."
 
 msgid "Open Project…"
 msgstr "Åpne prosjekt…"
@@ -170,6 +271,9 @@ msgstr "Kø"
 msgid "Remove from Stack"
 msgstr "Fjern fra stabel"
 
+msgid "Rename"
+msgstr "Gi nytt navn"
+
 msgid "Review application messages and errors."
 msgstr "Se programmets meldinger og feil."
 
@@ -206,11 +310,58 @@ msgstr "Stable paneler"
 msgid "Sync KNX entities with Home Assistant."
 msgstr "Synkroniser KNX-entiteter med Home Assistant."
 
+msgid "The address format does not match the project's group address style."
+msgstr "Adresseformatet samsvarer ikke med prosjektets gruppeadressestil."
+
+msgid "The group address format is invalid."
+msgstr "Gruppeadressen har ugyldig format."
+
+msgid "The group address is already in use."
+msgstr "Gruppeadressen er allerede i bruk."
+
+msgid "The group address is out of range."
+msgstr "Gruppeadressen er utenfor det tillatte området."
+
+msgid "The group address is valid."
+msgstr "Gruppeadressen er gyldig."
+
 msgid "The left column was collapsed to make room."
 msgstr "Venstre kolonne ble skjult for å gi plass."
 
+msgid "The main group does not exist."
+msgstr "Hovedgruppen finnes ikke."
+
+msgid "The name cannot be empty"
+msgstr "Navnet kan ikke være tomt"
+
+msgid ""
+"The number is no longer available. Start again to use the next free "
+"number."
+msgstr ""
+"Nummeret er ikke lenger ledig. Start på nytt for å bruke neste ledige "
+"nummer."
+
+msgid "The project changed during the drag"
+msgstr "Prosjektet ble endret mens du dro"
+
 msgid "The right sidebar was collapsed to make room."
 msgstr "Høyre sidefelt ble skjult for å gi plass."
+
+msgid ""
+"This deletes the group, all groups and addresses it contains, and their "
+"links."
+msgstr ""
+"Dette sletter gruppen, alle gruppene og adressene den inneholder, og "
+"tilknytningene deres."
+
+msgid "This is the current address."
+msgstr "Dette er den gjeldende adressen."
+
+msgid "This project has no group addresses."
+msgstr "Dette prosjektet har ingen gruppeadresser."
+
+msgid "Unlinked group address"
+msgstr "Gruppadresse uten kobling"
 
 msgid "View device details and program the device."
 msgstr "Se enhetsopplysninger og programmer enheten."
@@ -221,11 +372,38 @@ msgstr "Se informasjon om produsenten og produktet."
 msgid "Workspace"
 msgstr "Arbeidsområde"
 
+msgid "You can undo the deletion in History."
+msgstr "Du kan angre slettingen i historikken."
+
 #, python-brace-format
 msgid "{count} failed"
 msgid_plural "{count} failed"
 msgstr[0] "{count} mislyktes"
 msgstr[1] "{count} mislyktes"
+
+#, python-brace-format
+msgid "{count} group address"
+msgid_plural "{count} group addresses"
+msgstr[0] "{count} gruppeadresse"
+msgstr[1] "{count} gruppeadresser"
+
+#, python-brace-format
+msgid "{count} group object link"
+msgid_plural "{count} group object links"
+msgstr[0] "{count} gruppeobjekttilknytning"
+msgstr[1] "{count} gruppeobjekttilknytninger"
+
+#, python-brace-format
+msgid "{count} group range"
+msgid_plural "{count} group ranges"
+msgstr[0] "{count} gruppeområde"
+msgstr[1] "{count} gruppeområder"
+
+#, python-brace-format
+msgid "{count} middle group"
+msgid_plural "{count} middle groups"
+msgstr[0] "{count} mellomgruppe"
+msgstr[1] "{count} mellomgrupper"
 
 #, python-brace-format
 msgid "{count} running"

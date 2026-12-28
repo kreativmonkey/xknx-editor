@@ -315,6 +315,28 @@ class ComObjectsMixin(Declared):
 
         return self._svc.row(self._pid, ComObjectRow, co_db_id)
 
+    def com_object_link_error(self, object_id: int, address_id: int) -> str | None:
+        """Preview security checks for one link without making an edit or logging a refusal."""
+        if self._pid is None or object_id not in self._objects_by_id():
+            return S.GA_SECURE_LINK_REFUSED
+        with self._svc.address_for_link(self._pid, address_id, object_id) as ga:
+            if ga is None:
+                return S.GA_SECURE_LINK_REFUSED
+            device, _ = self._objects_by_id()[object_id]
+            if ga.effective_security_mode == "On" and not self.secure_commissioning(
+                device
+            ):
+                return S.GA_SECURE_LINK_REFUSED
+            return self._link_security_error(object_id, ga, False)
+
+    def _link_security_error(
+        self, object_id: int, ga: "LinkAddress", sending: bool
+    ) -> str | None:
+        if self._link_would_unsecure(object_id, ga):
+            return S.GA_SECURE_REQUIRED
+        full = self._security_tables_overflow(object_id, ga, is_sending=sending)
+        return S.GA_SECURE_TABLES_FULL.format(device=full) if full is not None else None
+
     def link_com_object_to_ga(
         self,
         com_object_id: int,
@@ -340,14 +362,9 @@ class ComObjectsMixin(Declared):
         ) as ga:
             if ga is None:
                 return None
-            if self._link_would_unsecure(com_object_id, ga):
-                refuse(S.GA_SECURE_REQUIRED)
-                return None
-            full = self._security_tables_overflow(
-                com_object_id, ga, is_sending=is_sending
-            )
-            if full is not None:
-                refuse(S.GA_SECURE_TABLES_FULL.format(device=full))
+            error = self._link_security_error(com_object_id, ga, is_sending)
+            if error is not None:
+                refuse(error)
                 return None
             derive = self._dpt_to_derive_on_link(com_object_id, ga)
             step = functools.partial(

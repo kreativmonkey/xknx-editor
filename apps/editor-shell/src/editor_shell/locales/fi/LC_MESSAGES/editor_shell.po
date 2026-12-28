@@ -14,8 +14,20 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.19.0\n"
 
+msgid "Address Range"
+msgstr "Osoitealue"
+
 msgid "All Panels"
 msgstr "Kaikki paneelit"
+
+msgid "All expanded"
+msgstr "Kaikki laajennettu"
+
+msgid "All group addresses in this range are in use."
+msgstr "Kaikki tämän alueen ryhmäosoitteet ovat käytössä."
+
+msgid "All middle group numbers are in use."
+msgstr "Kaikki keskiryhmien numerot ovat käytössä."
 
 msgid "Available inside Home Assistant."
 msgstr "Käytettävissä Home Assistantissa."
@@ -35,11 +47,23 @@ msgstr "Väylän seuranta"
 msgid "Catalog"
 msgstr "Luettelo"
 
+msgid "Change Address"
+msgstr "Vaihda osoite"
+
+msgid "Change Address…"
+msgstr "Muuta osoitetta…"
+
+msgid "Change…"
+msgstr "Vaihda…"
+
 msgid "Check"
 msgstr "Tarkistus"
 
 msgid "Choose a view to open it here."
 msgstr "Valitse näkymä avataksesi sen tähän."
+
+msgid "Clear Filter"
+msgstr "Tyhjennä suodatin"
 
 msgid "Close Group"
 msgstr "Sulje ryhmä"
@@ -50,6 +74,12 @@ msgstr "Sulje välilehti"
 msgid "Collapse"
 msgstr "Tiivistä"
 
+msgid "Collapse All"
+msgstr "Supista kaikki"
+
+msgid "Collapsed"
+msgstr "Supistettu"
+
 msgid "Commissioning"
 msgstr "Käyttöönotto"
 
@@ -59,8 +89,31 @@ msgstr "Vertaa ja muokkaa projektin tietoja."
 msgid "Connected"
 msgstr "Yhdistetty"
 
+msgid "Contains"
+msgstr "Sisältää"
+
+msgid "Copy To…"
+msgstr "Kopioi kohteeseen…"
+
+msgid "Create Middle Group and Move"
+msgstr "Luo keskiryhmä ja siirrä"
+
+#, python-brace-format
+msgid "Create Middle Group {address} and Move"
+msgstr "Luo keskiryhmä {address} ja siirrä"
+
+#, python-brace-format
+msgid "Create {address}"
+msgstr "Luo {address}"
+
 msgid "Ctrl+click: open alongside"
 msgstr "Ctrl+napsautus: avaa rinnalle"
+
+msgid "Delete this group address? This can be undone."
+msgstr "Poistetaanko tämä ryhmäosoite? Toiminnon voi kumota."
+
+msgid "Delete…"
+msgstr "Poista…"
 
 msgid "Diagnostics & Service"
 msgstr "Diagnostiikka ja huolto"
@@ -81,11 +134,23 @@ msgstr "Muokkainryhmän toiminnot"
 msgid "Editor Group {number}"
 msgstr "Muokkainryhmä {number}"
 
+msgid "End Address"
+msgstr "Loppuosoite"
+
 msgid "Expand"
 msgstr "Laajenna"
 
+msgid "Expand All"
+msgstr "Laajenna kaikki"
+
 msgid "Export & Signing"
 msgstr "Vienti ja Allekirjoitus"
+
+msgid "Filter addresses…"
+msgstr "Suodata osoitteita…"
+
+msgid "Flags"
+msgstr "Merkit"
 
 msgid "Focus"
 msgstr "Keskittyminen"
@@ -95,6 +160,12 @@ msgstr "Keskittyminen – poistu painamalla Esc"
 
 msgid "Forward"
 msgstr "Eteenpäin"
+
+msgid "Group Address Tree Expansion"
+msgstr "Ryhmäosoitepuun laajennus"
+
+msgid "Group Ranges"
+msgstr "Ryhmäalueet"
 
 msgid "Handover"
 msgstr "Luovutus"
@@ -108,14 +179,26 @@ msgstr "Avainnippu"
 msgid "Link multiple group addresses and group objects."
 msgstr "Linkitä useita ryhmäosoitteita ja ryhmäobjekteja."
 
+msgid "Linked"
+msgstr "Linkitetty"
+
+msgid "Linked Group Objects"
+msgstr "Linkitetyt ryhmäobjektit"
+
 msgid "List"
 msgstr "Luettelo"
 
 msgid "Lists"
 msgstr "Luettelot"
 
+msgid "Main groups expanded"
+msgstr "Pääryhmät laajennettu"
+
 msgid "Menu"
 msgstr "Valikko"
+
+msgid "Middle Groups"
+msgstr "Keskiryhmät"
 
 #, python-brace-format
 msgid "Move to Group {number}"
@@ -124,8 +207,26 @@ msgstr "Siirrä ryhmään {number}"
 msgid "Navigation"
 msgstr "Navigointi"
 
+msgid "New Address"
+msgstr "Uusi osoite"
+
+msgid "New Group Address"
+msgstr "Uusi ryhmäosoite"
+
+msgid "New Middle Group"
+msgstr "Uusi keskiryhmä"
+
 msgid "New Project…"
 msgstr "Uusi Projekti…"
+
+msgid "No group addresses yet."
+msgstr "Ei vielä ryhmäosoitteita."
+
+msgid "No group objects are linked to this address."
+msgstr "Tähän osoitteeseen ei ole linkitetty ryhmäobjekteja."
+
+msgid "No middle groups yet."
+msgstr "Ei vielä keskiryhmiä."
 
 msgid "Open Project…"
 msgstr "Avaa Projekti…"
@@ -170,6 +271,9 @@ msgstr "Jono"
 msgid "Remove from Stack"
 msgstr "Poista pinosta"
 
+msgid "Rename"
+msgstr "Nimeä uudelleen"
+
 msgid "Review application messages and errors."
 msgstr "Katso sovelluksen viestit ja virheet."
 
@@ -206,11 +310,58 @@ msgstr "Pinoa paneelit"
 msgid "Sync KNX entities with Home Assistant."
 msgstr "Synkronoi KNX-entiteetit Home Assistantin kanssa."
 
+msgid "The address format does not match the project's group address style."
+msgstr "Osoitteen muoto ei vastaa projektin ryhmäosoitetyyliä."
+
+msgid "The group address format is invalid."
+msgstr "Ryhmäosoitteen muoto on virheellinen."
+
+msgid "The group address is already in use."
+msgstr "Ryhmäosoite on jo käytössä."
+
+msgid "The group address is out of range."
+msgstr "Ryhmäosoite on sallitun alueen ulkopuolella."
+
+msgid "The group address is valid."
+msgstr "Ryhmäosoite on kelvollinen."
+
 msgid "The left column was collapsed to make room."
 msgstr "Vasen sarake supistettiin tilan säästämiseksi."
 
+msgid "The main group does not exist."
+msgstr "Pääryhmää ei ole olemassa."
+
+msgid "The name cannot be empty"
+msgstr "Nimi ei voi olla tyhjä"
+
+msgid ""
+"The number is no longer available. Start again to use the next free "
+"number."
+msgstr ""
+"Numero ei ole enää vapaa. Aloita uudelleen, niin saat seuraavan vapaan "
+"numeron."
+
+msgid "The project changed during the drag"
+msgstr "Projekti muuttui vetämisen aikana"
+
 msgid "The right sidebar was collapsed to make room."
 msgstr "Oikea sivupalkki supistettiin tilan säästämiseksi."
+
+msgid ""
+"This deletes the group, all groups and addresses it contains, and their "
+"links."
+msgstr ""
+"Tämä poistaa ryhmän, kaikki sen sisältämät ryhmät ja osoitteet sekä "
+"niiden linkit."
+
+msgid "This is the current address."
+msgstr "Tämä on nykyinen osoite."
+
+msgid "This project has no group addresses."
+msgstr "Tässä projektissa ei ole ryhmäosoitteita."
+
+msgid "Unlinked group address"
+msgstr "Linkittämätön ryhmäosoite"
 
 msgid "View device details and program the device."
 msgstr "Katso laitteen tiedot ja ohjelmoi laite."
@@ -221,11 +372,38 @@ msgstr "Katso valmistajan ja tuotteen tiedot."
 msgid "Workspace"
 msgstr "Työtila"
 
+msgid "You can undo the deletion in History."
+msgstr "Voit kumota poiston historiassa."
+
 #, python-brace-format
 msgid "{count} failed"
 msgid_plural "{count} failed"
 msgstr[0] "{count} epäonnistui"
 msgstr[1] "{count} epäonnistui"
+
+#, python-brace-format
+msgid "{count} group address"
+msgid_plural "{count} group addresses"
+msgstr[0] "{count} ryhmäosoite"
+msgstr[1] "{count} ryhmäosoitetta"
+
+#, python-brace-format
+msgid "{count} group object link"
+msgid_plural "{count} group object links"
+msgstr[0] "{count} ryhmäobjektilinkki"
+msgstr[1] "{count} ryhmäobjektilinkkiä"
+
+#, python-brace-format
+msgid "{count} group range"
+msgid_plural "{count} group ranges"
+msgstr[0] "{count} ryhmäalue"
+msgstr[1] "{count} ryhmäaluetta"
+
+#, python-brace-format
+msgid "{count} middle group"
+msgid_plural "{count} middle groups"
+msgstr[0] "{count} keskiryhmä"
+msgstr[1] "{count} keskiryhmää"
 
 #, python-brace-format
 msgid "{count} running"

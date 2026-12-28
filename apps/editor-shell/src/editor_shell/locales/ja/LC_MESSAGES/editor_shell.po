@@ -14,8 +14,20 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.19.0\n"
 
+msgid "Address Range"
+msgstr "アドレス範囲"
+
 msgid "All Panels"
 msgstr "すべてのパネル"
+
+msgid "All expanded"
+msgstr "すべて展開済み"
+
+msgid "All group addresses in this range are in use."
+msgstr "この範囲のグループアドレスはすべて使用されています。"
+
+msgid "All middle group numbers are in use."
+msgstr "中間グループの番号はすべて使用されています。"
 
 msgid "Available inside Home Assistant."
 msgstr "Home Assistant 内で利用できます。"
@@ -35,11 +47,23 @@ msgstr "バス・モニター"
 msgid "Catalog"
 msgstr "カタログ"
 
+msgid "Change Address"
+msgstr "アドレスを変更"
+
+msgid "Change Address…"
+msgstr "アドレスを変更…"
+
+msgid "Change…"
+msgstr "変更…"
+
 msgid "Check"
 msgstr "チェック"
 
 msgid "Choose a view to open it here."
 msgstr "ビューを選ぶとここに開きます。"
+
+msgid "Clear Filter"
+msgstr "フィルターをクリア"
 
 msgid "Close Group"
 msgstr "グループを閉じる"
@@ -50,6 +74,12 @@ msgstr "タブを閉じる"
 msgid "Collapse"
 msgstr "折りたたむ"
 
+msgid "Collapse All"
+msgstr "すべて折りたたむ"
+
+msgid "Collapsed"
+msgstr "折りたたみ"
+
 msgid "Commissioning"
 msgstr "コミッショニング"
 
@@ -59,8 +89,31 @@ msgstr "プロジェクトのデータを比較し、調整します。"
 msgid "Connected"
 msgstr "接続済み"
 
+msgid "Contains"
+msgstr "含まれる項目"
+
+msgid "Copy To…"
+msgstr "コピー先を選択…"
+
+msgid "Create Middle Group and Move"
+msgstr "中間グループを作成して移動"
+
+#, python-brace-format
+msgid "Create Middle Group {address} and Move"
+msgstr "中間グループ {address} を作成して移動"
+
+#, python-brace-format
+msgid "Create {address}"
+msgstr "{address} を作成"
+
 msgid "Ctrl+click: open alongside"
 msgstr "Ctrl+クリックで並べて開く"
+
+msgid "Delete this group address? This can be undone."
+msgstr "このグループアドレスを削除しますか？この操作は元に戻せます。"
+
+msgid "Delete…"
+msgstr "削除…"
 
 msgid "Diagnostics & Service"
 msgstr "診断とサービス"
@@ -81,11 +134,23 @@ msgstr "エディターグループの操作"
 msgid "Editor Group {number}"
 msgstr "エディターグループ {number}"
 
+msgid "End Address"
+msgstr "終了アドレス"
+
 msgid "Expand"
 msgstr "展開"
 
+msgid "Expand All"
+msgstr "すべて展開"
+
 msgid "Export & Signing"
 msgstr "エクスポートと署名"
+
+msgid "Filter addresses…"
+msgstr "アドレスを絞り込む…"
+
+msgid "Flags"
+msgstr "フラグ"
 
 msgid "Focus"
 msgstr "集中モード"
@@ -95,6 +160,12 @@ msgstr "集中モード – Esc で終了"
 
 msgid "Forward"
 msgstr "進む"
+
+msgid "Group Address Tree Expansion"
+msgstr "グループアドレスツリーの展開"
+
+msgid "Group Ranges"
+msgstr "グループ範囲"
 
 msgid "Handover"
 msgstr "引き渡し"
@@ -108,14 +179,26 @@ msgstr "キーリング"
 msgid "Link multiple group addresses and group objects."
 msgstr "複数のグループアドレスとグループオブジェクトをリンクします。"
 
+msgid "Linked"
+msgstr "リンク済み"
+
+msgid "Linked Group Objects"
+msgstr "リンクされたグループオブジェクト"
+
 msgid "List"
 msgstr "リスト"
 
 msgid "Lists"
 msgstr "リスト"
 
+msgid "Main groups expanded"
+msgstr "メイングループを展開"
+
 msgid "Menu"
 msgstr "メニュー"
+
+msgid "Middle Groups"
+msgstr "中間グループ"
 
 #, python-brace-format
 msgid "Move to Group {number}"
@@ -124,8 +207,26 @@ msgstr "グループ {number} に移動"
 msgid "Navigation"
 msgstr "ナビゲーション"
 
+msgid "New Address"
+msgstr "新しいアドレス"
+
+msgid "New Group Address"
+msgstr "新しいグループ・アドレス"
+
+msgid "New Middle Group"
+msgstr "新しい中間グループ"
+
 msgid "New Project…"
 msgstr "新しいプロジェクト…"
+
+msgid "No group addresses yet."
+msgstr "グループアドレスはまだありません。"
+
+msgid "No group objects are linked to this address."
+msgstr "このアドレスにはグループオブジェクトがリンクされていません。"
+
+msgid "No middle groups yet."
+msgstr "中間グループはまだありません。"
 
 msgid "Open Project…"
 msgstr "プロジェクトを開く…"
@@ -170,6 +271,9 @@ msgstr "キュー"
 msgid "Remove from Stack"
 msgstr "スタックから削除"
 
+msgid "Rename"
+msgstr "名前を変更"
+
 msgid "Review application messages and errors."
 msgstr "アプリのメッセージとエラーを確認します。"
 
@@ -206,11 +310,54 @@ msgstr "パネルを重ねる"
 msgid "Sync KNX entities with Home Assistant."
 msgstr "KNX エンティティを Home Assistant と同期します。"
 
+msgid "The address format does not match the project's group address style."
+msgstr "アドレスの形式がプロジェクトのグループアドレススタイルと一致しません。"
+
+msgid "The group address format is invalid."
+msgstr "グループアドレスの形式が無効です。"
+
+msgid "The group address is already in use."
+msgstr "グループアドレスはすでに使用されています。"
+
+msgid "The group address is out of range."
+msgstr "グループアドレスが許容範囲外です。"
+
+msgid "The group address is valid."
+msgstr "グループアドレスは有効です。"
+
 msgid "The left column was collapsed to make room."
 msgstr "スペースを確保するために左の列を折りたたみました。"
 
+msgid "The main group does not exist."
+msgstr "メイングループが存在しません。"
+
+msgid "The name cannot be empty"
+msgstr "名前を空にすることはできません"
+
+msgid ""
+"The number is no longer available. Start again to use the next free "
+"number."
+msgstr "この番号は使用できなくなりました。やり直して次の空き番号を使用してください。"
+
+msgid "The project changed during the drag"
+msgstr "ドラッグ中にプロジェクトが変更されました"
+
 msgid "The right sidebar was collapsed to make room."
 msgstr "スペースを確保するために右サイドバーを折りたたみました。"
+
+msgid ""
+"This deletes the group, all groups and addresses it contains, and their "
+"links."
+msgstr "このグループと、含まれるすべてのグループとアドレス、およびそれらのリンクが削除されます。"
+
+msgid "This is the current address."
+msgstr "これは現在のアドレスです。"
+
+msgid "This project has no group addresses."
+msgstr "このプロジェクトにはグループ・アドレスがありません。"
+
+msgid "Unlinked group address"
+msgstr "未リンクのグループアドレス"
 
 msgid "View device details and program the device."
 msgstr "デバイスの詳細を確認し、プログラムを書き込みます。"
@@ -221,10 +368,33 @@ msgstr "メーカーと製品の情報を確認します。"
 msgid "Workspace"
 msgstr "ワークスペース"
 
+msgid "You can undo the deletion in History."
+msgstr "履歴から削除を元に戻せます。"
+
 #, python-brace-format
 msgid "{count} failed"
 msgid_plural "{count} failed"
 msgstr[0] "{count}件失敗"
+
+#, python-brace-format
+msgid "{count} group address"
+msgid_plural "{count} group addresses"
+msgstr[0] "{count} 件のグループアドレス"
+
+#, python-brace-format
+msgid "{count} group object link"
+msgid_plural "{count} group object links"
+msgstr[0] "{count} 件のグループオブジェクトへのリンク"
+
+#, python-brace-format
+msgid "{count} group range"
+msgid_plural "{count} group ranges"
+msgstr[0] "{count} 個のグループ範囲"
+
+#, python-brace-format
+msgid "{count} middle group"
+msgid_plural "{count} middle groups"
+msgstr[0] "{count} 個の中間グループ"
 
 #, python-brace-format
 msgid "{count} running"

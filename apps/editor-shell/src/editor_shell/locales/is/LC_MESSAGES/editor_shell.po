@@ -14,8 +14,20 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.19.0\n"
 
+msgid "Address Range"
+msgstr "Vistfangabil"
+
 msgid "All Panels"
 msgstr "Allir gluggar"
+
+msgid "All expanded"
+msgstr "Allt útvíkkað"
+
+msgid "All group addresses in this range are in use."
+msgstr "Öll hópvistföng á þessu bili eru í notkun."
+
+msgid "All middle group numbers are in use."
+msgstr "Öll miðhópanúmer eru í notkun."
 
 msgid "Available inside Home Assistant."
 msgstr "Í boði í Home Assistant."
@@ -35,11 +47,23 @@ msgstr "Brautarvöktun"
 msgid "Catalog"
 msgstr "Vörulisti"
 
+msgid "Change Address"
+msgstr "Breyta vistfangi"
+
+msgid "Change Address…"
+msgstr "Breyta vistfangi…"
+
+msgid "Change…"
+msgstr "Breyta…"
+
 msgid "Check"
 msgstr "Athugun"
 
 msgid "Choose a view to open it here."
 msgstr "Veldu sýn til að opna hana hér."
+
+msgid "Clear Filter"
+msgstr "Hreinsa síu"
 
 msgid "Close Group"
 msgstr "Loka hópi"
@@ -50,6 +74,12 @@ msgstr "Loka flipa"
 msgid "Collapse"
 msgstr "Fella saman"
 
+msgid "Collapse All"
+msgstr "Draga saman allt"
+
+msgid "Collapsed"
+msgstr "Samandregið"
+
 msgid "Commissioning"
 msgstr "Gangsetning"
 
@@ -59,8 +89,31 @@ msgstr "Berðu saman og lagaðu gögn verkefnisins."
 msgid "Connected"
 msgstr "Tengt"
 
+msgid "Contains"
+msgstr "Inniheldur"
+
+msgid "Copy To…"
+msgstr "Afrita í…"
+
+msgid "Create Middle Group and Move"
+msgstr "Búa til millihóp og færa"
+
+#, python-brace-format
+msgid "Create Middle Group {address} and Move"
+msgstr "Stofna miðhóp {address} og færa"
+
+#, python-brace-format
+msgid "Create {address}"
+msgstr "Búa til {address}"
+
 msgid "Ctrl+click: open alongside"
 msgstr "Ctrl+smellur: opna við hliðina"
+
+msgid "Delete this group address? This can be undone."
+msgstr "Eyða þessu hópvistfangi? Hægt er að afturkalla aðgerðina."
+
+msgid "Delete…"
+msgstr "Eyða…"
 
 msgid "Diagnostics & Service"
 msgstr "Greining og þjónusta"
@@ -81,11 +134,23 @@ msgstr "Aðgerðir ritilhóps"
 msgid "Editor Group {number}"
 msgstr "Ritilhópur {number}"
 
+msgid "End Address"
+msgstr "Lokavistfang"
+
 msgid "Expand"
 msgstr "Stækka"
 
+msgid "Expand All"
+msgstr "Víkka út allt"
+
 msgid "Export & Signing"
 msgstr "Útflutningur og undirritun"
+
+msgid "Filter addresses…"
+msgstr "Sía vistföng…"
+
+msgid "Flags"
+msgstr "Flögg"
 
 msgid "Focus"
 msgstr "Einbeiting"
@@ -95,6 +160,12 @@ msgstr "Einbeiting – ýttu á Esc til að hætta"
 
 msgid "Forward"
 msgstr "Áfram"
+
+msgid "Group Address Tree Expansion"
+msgstr "Útvíkkun hópvistfangatrés"
+
+msgid "Group Ranges"
+msgstr "Hópabil"
 
 msgid "Handover"
 msgstr "Afhending"
@@ -108,14 +179,26 @@ msgstr "Lyklakippa"
 msgid "Link multiple group addresses and group objects."
 msgstr "Tengdu saman mörg hópvistföng og hóphluti."
 
+msgid "Linked"
+msgstr "Tengt"
+
+msgid "Linked Group Objects"
+msgstr "Tengdir hóphlutir"
+
 msgid "List"
 msgstr "Listi"
 
 msgid "Lists"
 msgstr "Listar"
 
+msgid "Main groups expanded"
+msgstr "Aðalhópar útvíkkaðir"
+
 msgid "Menu"
 msgstr "Valmynd"
+
+msgid "Middle Groups"
+msgstr "Miðhópar"
 
 #, python-brace-format
 msgid "Move to Group {number}"
@@ -124,8 +207,26 @@ msgstr "Færa í hóp {number}"
 msgid "Navigation"
 msgstr "Leiðsögn"
 
+msgid "New Address"
+msgstr "Nýtt vistfang"
+
+msgid "New Group Address"
+msgstr "Nýtt hópvistfang"
+
+msgid "New Middle Group"
+msgstr "Nýr miðhópur"
+
 msgid "New Project…"
 msgstr "Nýtt verkefni…"
+
+msgid "No group addresses yet."
+msgstr "Engin hópvistföng enn."
+
+msgid "No group objects are linked to this address."
+msgstr "Engir hóphlutir eru tengdir þessu vistfangi."
+
+msgid "No middle groups yet."
+msgstr "Engir miðhópar enn."
 
 msgid "Open Project…"
 msgstr "Opna verkefni…"
@@ -170,6 +271,9 @@ msgstr "Biðröð"
 msgid "Remove from Stack"
 msgstr "Fjarlægja úr stafla"
 
+msgid "Rename"
+msgstr "Endurnefna"
+
 msgid "Review application messages and errors."
 msgstr "Skoðaðu skilaboð og villur forritsins."
 
@@ -206,11 +310,56 @@ msgstr "Stafla spjöldum"
 msgid "Sync KNX entities with Home Assistant."
 msgstr "Samstilltu KNX-einingar við Home Assistant."
 
+msgid "The address format does not match the project's group address style."
+msgstr "Snið vistfangsins samræmist ekki stíl hópvistfanga í verkefninu."
+
+msgid "The group address format is invalid."
+msgstr "Snið hópvistfangsins er ógilt."
+
+msgid "The group address is already in use."
+msgstr "Hópvistfangið er þegar í notkun."
+
+msgid "The group address is out of range."
+msgstr "Hópvistfangið er utan leyfilegs bils."
+
+msgid "The group address is valid."
+msgstr "Hópvistfangið er gilt."
+
 msgid "The left column was collapsed to make room."
 msgstr "Vinstri dálkurinn var felldur saman til að rýma til."
 
+msgid "The main group does not exist."
+msgstr "Aðalhópurinn er ekki til."
+
+msgid "The name cannot be empty"
+msgstr "Nafnið má ekki vera tómt"
+
+msgid ""
+"The number is no longer available. Start again to use the next free "
+"number."
+msgstr "Númerið er ekki lengur laust. Byrjaðu aftur til að nota næsta lausa númer."
+
+msgid "The project changed during the drag"
+msgstr "Verkefnið breyttist á meðan dregið var"
+
 msgid "The right sidebar was collapsed to make room."
 msgstr "Hægri hliðarstikan var felld saman til að rýma til."
+
+msgid ""
+"This deletes the group, all groups and addresses it contains, and their "
+"links."
+msgstr ""
+"Við þetta eyðast hópurinn, allir hópar og vistföng sem hann inniheldur og"
+" tengingar þeirra."
+
+msgid "This is the current address."
+msgstr "Þetta er núverandi vistfang."
+
+msgid "This project has no group addresses."
+msgstr "Þetta verkefni hefur engin hópvistföng."
+
+msgid "Unlinked group address"
+msgstr "Ótengt hópvistfang"
 
 msgid "View device details and program the device."
 msgstr "Skoðaðu upplýsingar um tækið og forritaðu það."
@@ -221,11 +370,38 @@ msgstr "Skoðaðu upplýsingar um framleiðanda og vöru."
 msgid "Workspace"
 msgstr "Vinnusvæði"
 
+msgid "You can undo the deletion in History."
+msgstr "Þú getur afturkallað eyðinguna í ferlinum."
+
 #, python-brace-format
 msgid "{count} failed"
 msgid_plural "{count} failed"
 msgstr[0] "{count} mistókst"
 msgstr[1] "{count} mistókust"
+
+#, python-brace-format
+msgid "{count} group address"
+msgid_plural "{count} group addresses"
+msgstr[0] "{count} hópvistfang"
+msgstr[1] "{count} hópvistföng"
+
+#, python-brace-format
+msgid "{count} group object link"
+msgid_plural "{count} group object links"
+msgstr[0] "{count} tenging við hóphlut"
+msgstr[1] "{count} tengingar við hóphluti"
+
+#, python-brace-format
+msgid "{count} group range"
+msgid_plural "{count} group ranges"
+msgstr[0] "{count} hópabil"
+msgstr[1] "{count} hópabil"
+
+#, python-brace-format
+msgid "{count} middle group"
+msgid_plural "{count} middle groups"
+msgstr[0] "{count} miðhópur"
+msgstr[1] "{count} miðhópar"
 
 #, python-brace-format
 msgid "{count} running"

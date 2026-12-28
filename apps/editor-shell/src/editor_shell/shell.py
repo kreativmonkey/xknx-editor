@@ -98,6 +98,8 @@ from xknxeditor.app.settings import load_settings, save_settings
 
 if TYPE_CHECKING:
     from editor_shell.host import PanelDefinition
+    from editor_shell.views_ga.expansion import ExpansionAction, TreeLocation
+    from editor_shell.views_ga.model import Row, TreeRows
 
 __all__ = ["FocusRequest", "Shell", "ShellHost"]
 
@@ -489,6 +491,47 @@ class Shell:
         ):
             self._left.panels = (key,)
             self._save_columns()
+
+    def group_address_tree(self, location: TreeLocation) -> TreeRows:
+        """The live rows for one of the two native Group Addresses trees."""
+        view = self.views().get(GROUP_ADDRESSES)
+        if not isinstance(view, NativeView) or view.ga_trees is None:
+            raise ValueError("the native Group Addresses trees are unavailable")
+        return view.ga_trees[location]()
+
+    def set_group_address_tree_expansion(
+        self, location: TreeLocation, action: ExpansionAction, range_id: int | None
+    ) -> int | None:
+        """Apply a tree disclosure or menu action, waiting for an active edit if needed."""
+        self._sync_project()
+        rows = self.group_address_tree(location)
+
+        def branch(ident: int) -> Row:
+            row = rows.by_key.get(("garange", ident))
+            if row is None:
+                raise ValueError(f"no group range with id {ident}")
+            if not row.children:
+                raise ValueError(f"group range {ident} has no children")
+            return row
+
+        if range_id is None and action in ("expand", "collapse"):
+            raise ValueError("expand and collapse require group_range_id")
+        if range_id is not None and action in ("expand_all", "collapse_all"):
+            raise ValueError("omit group_range_id for expand_all and collapse_all")
+        if range_id is not None:
+            branch(range_id)
+
+        def change() -> None:
+            self.group_address_tree(location)
+            if range_id is None:
+                rows.set_expansion("all" if action == "expand_all" else "collapsed")
+            else:
+                rows.set_branch_expanded(branch(range_id), action == "expand")
+
+        if self._navigation_waiting():
+            return self._queue_navigation(change)
+        change()
+        return None
 
     def state(self) -> dict[str, Any]:
         """What the shell shows: the workspace, its columns and the open tabs."""

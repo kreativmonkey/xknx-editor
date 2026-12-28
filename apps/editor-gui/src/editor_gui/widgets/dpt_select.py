@@ -129,6 +129,8 @@ def dpt_combo(
     names: Mapping[str, str],
     filter_hint: str,
     mains: frozenset[int] | None = None,
+    *,
+    option_height: float = 0,
 ) -> tuple[bool, str]:
     """A drop-down of all data point types; returns ``(changed, token)`` with ``""`` for none.
     A filter above the list narrows it. With ``mains`` it lists only these main types and
@@ -137,6 +139,7 @@ def dpt_combo(
     changed = False
     choices = _cached_choices(names, mains)
     size = _popup_size(choices)
+    row_size = imgui.ImVec2(0, option_height)
     imgui.set_next_window_size_constraints(size, size)
     if begin_combo(f"##{widget_id}", dpt_choice_label(current, names)):
         appearing = imgui.is_window_appearing()
@@ -150,7 +153,11 @@ def dpt_combo(
         needle = text.strip().lower()
         # The list scrolls below the filter, which stays in place.
         if imgui.begin_child(f"##{widget_id}_list"):
-            if mains is None and not needle and imgui.selectable("-", not current)[0]:
+            if (
+                mains is None
+                and not needle
+                and imgui.selectable("-", not current, 0, row_size)[0]
+            ):
                 current, changed = "", True
                 imgui.close_current_popup()
             for choice in choices:
@@ -161,7 +168,9 @@ def dpt_combo(
                 selected = choice.token == current
                 if choice.subtype:
                     imgui.indent(px(_INDENT))
-                if imgui.selectable(f"{choice.label}##{choice.token}", selected)[0]:
+                if imgui.selectable(
+                    f"{choice.label}##{choice.token}", selected, 0, row_size
+                )[0]:
                     current, changed = choice.token, True
                     imgui.close_current_popup()
                 if choice.subtype:
