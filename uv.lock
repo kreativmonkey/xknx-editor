@@ -2302,18 +2302,22 @@ source = { editable = "apps/editor-shell" }
 dependencies = [
     { name = "fastmcp" },
     { name = "imgui-bundle" },
+    { name = "xknx" },
     { name = "xknx-editor-app" },
     { name = "xknx-editor-mcp" },
     { name = "xknxeditor-gui" },
+    { name = "xknxeditor-proj" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "fastmcp", specifier = ">=4.2.6" },
     { name = "imgui-bundle", specifier = ">=1.93.0" },
+    { name = "xknx", specifier = ">=4.1.1,<5" },
     { name = "xknx-editor-app", editable = "packages/editor-app" },
     { name = "xknx-editor-mcp", editable = "apps/editor-mcp" },
     { name = "xknxeditor-gui", editable = "apps/editor-gui" },
+    { name = "xknxeditor-proj", editable = "packages/proj" },
 ]
 
 [[package]]
