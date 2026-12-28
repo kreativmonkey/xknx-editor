@@ -104,3 +104,22 @@ def test_quick_theme_can_switch_to_base(
         app._render_view_menu()
         assert checked[names["xknx_light"]] and not checked[light]
     assert theme.configure(runner) == classic.LIGHT_THEME.name
+
+
+def test_customize_theme_survives_restart(
+    app: ShellApp, runner: hello_imgui.RunnerParams, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app._set_theme(classic.LIGHT_THEME.name)
+    monkeypatch.setattr(classic, "begin_combo", lambda *_: True)
+    monkeypatch.setattr(classic, "end_combo", lambda: None)
+    monkeypatch.setattr(
+        imgui,
+        "selectable",
+        lambda label, *_: (label == classic.theme_name(classic.DARK_THEME), False),
+    )
+    imgui.new_frame()
+    imgui.begin("Customize")
+    app._theme_window._render_theme(runner.imgui_window_params.tweaked_theme)
+    imgui.end()
+    imgui.render()
+    assert theme.configure(hello_imgui.RunnerParams()) == classic.DARK_THEME.name

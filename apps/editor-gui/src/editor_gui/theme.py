@@ -762,6 +762,7 @@ class ThemeWindow:
         self.open = False
         self._demo = False
         self._color_filter = ""
+        self.on_theme_selected: Callable[[str], None] | None = None
 
     def render(self) -> None:
         if self._demo:
@@ -796,8 +797,11 @@ class ThemeWindow:
         if begin_combo("##theme", theme_name(tweaked.theme)):
             for theme in themes():
                 if imgui.selectable(theme_name(theme), theme == tweaked.theme)[0]:
-                    tweaked.theme = theme
-                    apply_theme(tweaked)
+                    if self.on_theme_selected is None:
+                        tweaked.theme = theme
+                        apply_theme(tweaked)
+                    else:
+                        self.on_theme_selected(theme.name)
             end_combo()
         imgui.separator_text(S.THEME_SECTION_ADJUSTMENTS)
         changed = False
