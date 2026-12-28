@@ -549,3 +549,13 @@ def test_range_uses_only_peers(model: Model) -> None:
     assert row["address"].startswith("1/1/") and any(
         "Light" in note["text"] for note in row["notes"]
     )
+
+
+def test_revision_releases_address_and_building_indexes(model: Model) -> None:
+    from weakref import ref
+
+    from editor_concept.model.views import Addresses, Building
+
+    old_addresses = ref(Addresses(model.p))
+    old_structure = ref(Building(model.p, model.revision))
+    assert old_addresses() is None and old_structure() is None

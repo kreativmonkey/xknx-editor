@@ -29,39 +29,39 @@ class Building:
         self.locations: dict[int, list[str]] = {}
         view = p.buildings_view()
 
-        def leaf(d: SpaceDeviceInfo, path: list[str]) -> c.Node:
-            self.locations[d.id] = path
-            node = c.Node(
-                id=d.id,
-                kind="device",
-                type="Device",
-                name=d.name or d.product_name or d.hardware_name,
-                address=d.individual_address or None,
-                children=[],
-            )
-            self.devices[d.id] = node
-            return node
-
-        def branch(s: SpaceInfo, path: list[str]) -> c.Node:
-            path = [*path, s.name]
-            self.paths[s.id] = path
-            node = c.Node(
-                id=s.id,
-                kind="space",
-                type=s.space_type,
-                name=s.name,
-                address=None,
-                children=[branch(child, path) for child in s.children]
-                + [leaf(d, path) for d in s.devices],
-            )
-            self.spaces[s.id] = node
-            return node
-
         self.tree = c.Tree(
             revision=revision,
-            spaces=[branch(s, []) for s in view.spaces],
-            unplaced=[leaf(d, []) for d in view.unassigned],
+            spaces=[self.branch(s, []) for s in view.spaces],
+            unplaced=[self.leaf(d, []) for d in view.unassigned],
         )
+
+    def leaf(self, d: SpaceDeviceInfo, path: list[str]) -> c.Node:
+        self.locations[d.id] = path
+        node = c.Node(
+            id=d.id,
+            kind="device",
+            type="Device",
+            name=d.name or d.product_name or d.hardware_name,
+            address=d.individual_address or None,
+            children=[],
+        )
+        self.devices[d.id] = node
+        return node
+
+    def branch(self, s: SpaceInfo, path: list[str]) -> c.Node:
+        path = [*path, s.name]
+        self.paths[s.id] = path
+        node = c.Node(
+            id=s.id,
+            kind="space",
+            type=s.space_type,
+            name=s.name,
+            address=None,
+            children=[self.branch(child, path) for child in s.children]
+            + [self.leaf(d, path) for d in s.devices],
+        )
+        self.spaces[s.id] = node
+        return node
 
 
 class Addresses:
@@ -70,16 +70,16 @@ class Addresses:
         self.ranges: dict[int, GroupRangeInfo] = {}
         paths: dict[int, list[str]] = {}
 
-        def visit(folder: GroupRangeInfo, path: list[str]) -> None:
-            path = [*path, folder.name]
+        stack: list[tuple[GroupRangeInfo, list[str]]] = [
+            (folder, []) for folder in p.get_group_range_tree()
+        ]
+        while stack:
+            folder, parents = stack.pop()
+            path = [*parents, folder.name]
             for ga in folder.group_addresses:
                 self.ranges[ga.id] = folder
                 paths[ga.id] = path
-            for child in folder.children:
-                visit(child, path)
-
-        for folder in p.get_group_range_tree():
-            visit(folder, [])
+            stack.extend((child, path) for child in folder.children)
         self.by_id = {
             g.id: c.GroupAddress(
                 id=g.id,

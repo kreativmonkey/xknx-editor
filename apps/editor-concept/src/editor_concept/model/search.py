@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from array import array
 from collections import defaultdict
 from sys import intern
 from typing import TYPE_CHECKING, Literal
@@ -40,7 +41,7 @@ class Index:
     def __init__(self, v: Views) -> None:
         self.rows: list[Row] = []
         self.slices: dict[int, slice] = {}
-        self.words: dict[str, list[int]] = defaultdict(list)
+        self.words: dict[str, array[int]] = defaultdict(lambda: array("I"))
         for id, node in v.building.spaces.items():
             self.add(
                 "space", str(id), node["name"], " / ".join(v.building.paths[id][:-1])
@@ -94,8 +95,9 @@ class Index:
         )
 
     def append(self, row: Row) -> None:
+        index = len(self.rows)
         for token in row[3]:
-            self.words[token].append(len(self.rows))
+            self.words[token].append(index)
         self.rows.append(row)
 
     def retain(self, v: Views, old: Index, id: int) -> None:
