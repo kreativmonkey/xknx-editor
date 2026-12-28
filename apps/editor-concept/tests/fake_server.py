@@ -1,0 +1,547 @@
+"""Loopback-only development fixture. No editor imports, storage or bus access."""
+
+from copy import deepcopy
+from pathlib import Path
+from typing import Any
+
+import uvicorn
+from starlette.applications import Starlette
+from starlette.datastructures import UploadFile
+from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
+from starlette.requests import Request
+from starlette.responses import JSONResponse, Response
+from starlette.routing import Mount, Route, WebSocketRoute
+from starlette.staticfiles import StaticFiles
+from starlette.websockets import WebSocket, WebSocketDisconnect
+
+type Data = dict[str, Any]
+STATIC = Path(__file__).parents[1] / "src/editor_concept/static"
+HOUSE = "Haus Lindenweg.xknx"
+LARGE = "Campus.knxproj"
+MARKUP = '<img src=x onerror="alert(1)"> & Test'
+PREFIX = "/ingress/demo/"
+CSP = "default-src 'self'; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'"
+
+
+def node(
+    i: int, name: str, kind: str, *children: Data, address: str | None = None
+) -> Data:
+    return dict(
+        id=i,
+        name=name,
+        type=kind,
+        kind="device" if kind == "Device" else "space",
+        children=list(children),
+        address=address,
+    )
+
+
+class Sample:
+    def __init__(self) -> None:
+        self.files = [HOUSE, LARGE]
+        self.state: Data = dict(
+            project=None,
+            file=None,
+            revision=0,
+            is_copy=False,
+            busy=None,
+            undo=None,
+            redo=None,
+            language="de",
+            home_assistant=True,
+            version="2027",
+        )
+        self.clients: set[WebSocket] = set()
+        self.pending: Data = {}
+        self.history: list[Data] = []
+        self.future: list[Data] = []
+        self.data: Data = {}
+        self.serial = 0
+
+    def open(self, name: str, copy: bool, new: bool = False) -> None:
+        large = name == LARGE
+        self.state.update(
+            project=Path(name).stem, file=name, is_copy=copy, undo=None, redo=None
+        )
+        self.history.clear()
+        self.future.clear()
+        self.pending.clear()
+        self.data = dict(spaces=[], unplaced=[], devices={}, groups={}, values={})
+        if new:
+            return
+        living = node(3, "Wohnzimmer", "Room")
+        kitchen = node(7, "Küche", "Room")
+        self.data["spaces"] = [
+            node(
+                1,
+                "Wohnhaus",
+                "Building",
+                node(2, "Erdgeschoss", "Floor", living, kitchen),
+            )
+        ]
+        names = [
+            "Deckenlicht",
+            "Stehlampe",
+            "Leselicht",
+            "Wandleuchte",
+            "Küchenlicht",
+            "Arbeitsplatte",
+            "Esstisch",
+            "Vitrine",
+        ]
+        for g, label in enumerate(names, 1):
+            self.data["groups"][g] = dict(
+                id=g,
+                address=f"1/0/{g}",
+                name=label if not large or g != 8 else "",
+                dpt="1.001",
+                range=["Licht", "Erdgeschoss"],
+                links=0,
+            )
+        self.device(living, 4, "Taster Eingang", "1.1.12", [1, 2, 0, 0])
+        self.device(living, 5, "Taster Sofa", "1.1.13", [0, 0, 3, 4])
+        self.device(living, 6, "Schaltaktor", "1.1.20", [1, 2, 3, 4], True)
+        self.device(kitchen, 8, "Taster Küche", "1.1.14", [5, 6, 7, 8])
+        self.device(kitchen, 9, "Küchenaktor", "1.1.21", [5, 6, 7, 8], True)
+        if large:
+            for i in range(10, 305):
+                self.device(
+                    living,
+                    i,
+                    MARKUP if i == 10 else f"Gerät {i}",
+                    f"1.{i // 250 + 2}.{i % 250}",
+                    [0] * 4,
+                    i % 2 == 0,
+                )
+            self.data["unplaced"].append(living["children"].pop())
+
+    def device(
+        self,
+        room: Data,
+        i: int,
+        name: str,
+        address: str,
+        groups: list[int],
+        load: bool = False,
+    ) -> None:
+        room["children"].append(node(i, name, "Device", address=address))
+        loaded = i % 13 != 0
+        unknown = i >= 10 and i % 5 == 0
+        side = "unknown" if unknown else "load" if load else "control"
+        product = "Schaltaktor 4-fach" if load else "Tastsensor 4-fach"
+        if i >= 10:
+            product += (
+                " mit individueller Konfiguration für jede einzelne Funktionsgruppe" * 5
+            )
+        card = dict(
+            id=i,
+            name=name,
+            address=address,
+            product=product,
+            manufacturer="Lindenweg",
+            order_number=f"KNX-{i}",
+            side=side,
+            points=4 if loaded else 0,
+            linked_points=sum(bool(g) for g in groups) if loaded else 0,
+            loaded=loaded,
+            problem=None if loaded else "Produktdaten fehlen",
+        )
+        points: list[Data] = []
+        for j, g in enumerate(groups if loaded else []):
+            label = (
+                self.data["groups"][g]["name"]
+                if load and g
+                else f"Wippe {j + 1}"
+                if not load
+                else f"Kanal {j + 1}"
+            )
+            oid = i * 10 + j
+            obj = dict(
+                id=oid,
+                number=j + 1,
+                name=label,
+                function="Schalten",
+                dpt="1.001",
+                dpt_name="Schalten",
+                size="1 bit",
+                flags="C-W--" if load else "C--T-",
+                role="unknown" if unknown else "command",
+                can_send=not load,
+                can_receive=load,
+                links=[],
+            )
+            if g:
+                obj["links"].append(self.link(g, not load))
+            objects = [obj]
+            if unknown:
+                objects.append(
+                    dict(obj, id=oid + 10000, function="Status", number=j + 5, links=[])
+                )
+            points.append(
+                dict(
+                    id=f"{i}:{j}",
+                    device_id=i,
+                    device_name=name,
+                    device_address=address,
+                    space=room["name"],
+                    label=label,
+                    side=side,
+                    reason="Herstellerangabe · " + label,
+                    objects=objects,
+                    main_object_id=None if unknown else oid,
+                )
+            )
+        self.data["devices"][i] = dict(
+            card=card,
+            description="",
+            path=["Erdgeschoss", room["name"]],
+            points=points,
+            pages=[
+                dict(id=str(j), label=p["label"], children=[])
+                for j, p in enumerate(points)
+            ],
+        )
+
+    def link(self, g: int, sending: bool) -> Data:
+        group = self.data["groups"][g]
+        return dict(
+            group_address_id=g,
+            address=group["address"],
+            name=group["name"],
+            sending=sending,
+        )
+
+    def objects(self) -> dict[int, tuple[Data, Data]]:
+        return {
+            o["id"]: (p, o)
+            for d in self.data["devices"].values()
+            for p in d["points"]
+            for o in p["objects"]
+        }
+
+    def participants(self) -> dict[int, Data]:
+        return {
+            i: dict(
+                object_id=i,
+                device_id=p["device_id"],
+                device=p["device_name"],
+                space=p["space"],
+                label=p["label"],
+                role=o["role"],
+                sends=o["can_send"],
+            )
+            for i, (p, o) in self.objects().items()
+        }
+
+    def members(self, g: int) -> list[int]:
+        return [
+            i
+            for i, (_, o) in self.objects().items()
+            if any(link["group_address_id"] == g for link in o["links"])
+        ]
+
+    def preview(self, b: Data) -> Data:
+        people = self.participants()
+        objects = self.objects()
+        groups = self.data["groups"]
+        rows: list[Data] = []
+        extra: list[int] = []
+        if "links" in b:
+            specs = [
+                (x["group_address_id"], [], [x["object_id"]], {}) for x in b["links"]
+            ]
+        else:
+            left, right = b["sources"], b["targets"]
+            pairs = b["mode"] == "pairs"
+            if pairs:
+                extra = left[len(right) :] + right[len(left) :]
+            specs = []
+            for j, a in enumerate(b["addresses"]):
+                ids = [left[j], right[j]] if pairs else left + right
+                g = a.get("group_address_id")
+                if a["kind"] == "suggest":
+                    links = objects[ids[-1]][1]["links"]
+                    if links:
+                        g = links[0]["group_address_id"]
+                specs.append((g, ids, [], a))
+        for j, (g, add, remove, a) in enumerate(specs):
+            group = groups.get(
+                g,
+                dict(
+                    address=a.get("address", f"1/0/{len(groups) + j + 1}"),
+                    name=a.get("name", "Licht"),
+                ),
+            )
+            ids = self.members(g) if g else []
+            rows.append(
+                dict(
+                    group_address_id=g,
+                    address=group["address"],
+                    name=group["name"],
+                    dpt="1.001",
+                    added=[people[i] for i in add if i not in ids],
+                    removed=[people[i] for i in remove],
+                    others=[people[i] for i in ids if i not in remove],
+                    notes=[],
+                )
+            )
+        self.serial += 1
+        token = str(self.serial)
+        self.pending[token] = rows
+        return dict(
+            revision=self.state["revision"],
+            rows=rows,
+            token=token,
+            unpaired=extra,
+            notes=[],
+        )
+
+    def apply(self, rows: list[Data]) -> None:
+        objects = self.objects()
+        groups = self.data["groups"]
+        for change in rows:
+            g = change["group_address_id"]
+            if g is None:
+                g = max(groups, default=0) + 1
+                groups[g] = dict(
+                    id=g,
+                    address=change["address"],
+                    name=change["name"],
+                    range=[],
+                    dpt="1.001",
+                    links=0,
+                )
+            for x in change["added"]:
+                objects[x["object_id"]][1]["links"].append(self.link(g, x["sends"]))
+            for x in change["removed"]:
+                o = objects[x["object_id"]][1]
+                o["links"] = [
+                    link for link in o["links"] if link["group_address_id"] != g
+                ]
+
+    def reply(self, path: str, b: Data, q: dict[str, str]) -> Any:
+        rev = self.state["revision"]
+        if path == "state":
+            return self.state
+        if path == "files":
+            return [
+                dict(
+                    name=f,
+                    modified="2026-12-01",
+                    size=123456,
+                    open=f == self.state["file"],
+                )
+                for f in self.files
+            ]
+        if path == "interface/classic":
+            return dict(text="Ab dem nächsten Start")
+        if path.startswith("project/"):
+            self.open(b["name"], b.get("copy", False), path == "project/new")
+            self.state["revision"] += 1
+            return self.state
+        devices: dict[int, Data] = self.data["devices"]
+        groups: dict[int, Data] = self.data["groups"]
+        spaces: list[Data] = self.data["spaces"]
+        nodes = spaces + [
+            n for s in spaces for f in s["children"] for n in [f, *f["children"]]
+        ]
+        if path == "tree":
+            return dict(revision=rev, spaces=spaces, unplaced=self.data["unplaced"])
+        parts = path.split("/")
+        if parts[0] in ("spaces", "devices"):
+            i = int(parts[1])
+            if parts[0] == "spaces":
+                space = next(s for s in nodes if s["id"] == i)
+                return dict(
+                    id=i,
+                    revision=rev,
+                    name=space["name"],
+                    type=space["type"],
+                    path=["Wohnhaus", "Erdgeschoss"] if i > 2 else [],
+                    devices=[
+                        devices[n["id"]]["card"]
+                        for n in space["children"]
+                        if n["kind"] == "device"
+                    ],
+                )
+            if len(parts) == 2:
+                return dict(devices[i], revision=rev)
+            if not b:
+                page = q["page"]
+                ref = f"{i}:{page}"
+                value = self.data["values"].get(ref, "0")
+                choices = [
+                    dict(value=str(j), label=s)
+                    for j, s in enumerate(["Umschalten", "Einschalten", "Ausschalten"])
+                ]
+                parameter = dict(
+                    ref_id=ref,
+                    label="Tastendruck",
+                    kind="choice",
+                    value=value,
+                    shown=choices[int(value)]["label"],
+                    changed=value != "0",
+                    editable=True,
+                    choices=choices,
+                    minimum=None,
+                    maximum=None,
+                    unit="",
+                    help="",
+                )
+                return dict(revision=rev, page=page, parameters=[parameter])
+        if path == "points":
+            return [
+                p
+                for d in devices.values()
+                for p in d["points"]
+                if q.get("side", p["side"]) == p["side"]
+                and q.get("device", str(p["device_id"])) == str(p["device_id"])
+            ]
+        if path == "group-addresses":
+            return [dict(g, links=len(self.members(i))) for i, g in groups.items()]
+        if parts[0] == "group-addresses":
+            i = int(parts[1])
+            people = self.participants()
+            members = self.members(i)
+            return dict(
+                revision=rev,
+                address=dict(groups[i], links=len(members)),
+                participants=[people[x] for x in members],
+            )
+        if path == "check":
+            return [
+                dict(
+                    severity="info",
+                    text=f"{d['card']['name']} · {p['label']} frei",
+                    device_id=i,
+                    group_address_id=None,
+                )
+                for i, d in devices.items()
+                for p in d["points"]
+                if not p["objects"][0]["links"]
+            ]
+        if path == "search":
+            hits: list[Data] = []
+            for kind, items in [
+                ("space", nodes),
+                ("device", [d["card"] for d in devices.values()]),
+                ("group_address", list(groups.values())),
+            ]:
+                for n in items:
+                    text = n["name"] + " " + (n.get("address") or "")
+                    if q["q"].lower() in text.lower():
+                        hits.append(
+                            dict(
+                                kind=kind,
+                                id=str(n["id"]),
+                                title=n["name"],
+                                context=n.get("address") or "",
+                                exact=q["q"] == n.get("address"),
+                            )
+                        )
+            return sorted(hits, key=lambda x: not x["exact"])
+        if path == "links/candidates":
+            return [
+                dict(object_id=i, fits=o["can_receive"], reason="")
+                for i, (_, o) in self.objects().items()
+            ]
+        if path.startswith("links/preview"):
+            return self.preview(b)
+        if path in ("undo", "redo"):
+            source, target = (
+                (self.history, self.future)
+                if path == "undo"
+                else (self.future, self.history)
+            )
+            target.append(self.data)
+            self.data = source.pop()
+        else:
+            self.history.append(deepcopy(self.data))
+            self.future.clear()
+            if path == "links/apply":
+                self.apply(self.pending[b["token"]])
+            elif path == "rename":
+                i = b["id"]
+                if b["kind"] == "device":
+                    devices[i]["card"]["name"] = b["name"]
+                    for p in devices[i]["points"]:
+                        p["device_name"] = b["name"]
+                if b["kind"] == "group_address":
+                    groups[i]["name"] = b["name"]
+                for n in nodes + [c for s in nodes for c in s["children"]]:
+                    if n["id"] == i:
+                        n["name"] = b["name"]
+            elif path.endswith("/parameters"):
+                self.data["values"][b["ref_id"]] = b["value"]
+        self.pending.clear()
+        self.state.update(
+            revision=rev + 1,
+            undo="Bearbeiten" if self.history else None,
+            redo="Bearbeiten" if self.future else None,
+        )
+        for d in self.data["devices"].values():
+            d["card"]["linked_points"] = sum(
+                any(o["links"] for o in p["objects"]) for p in d["points"]
+            )
+        return dict(revision=rev + 1, step="Gespeichert", notes=[])
+
+    async def api(self, request: Request) -> Response:
+        path = request.path_params["path"]
+        body: Data = {}
+        rev = self.state["revision"]
+        if request.method == "POST":
+            if path == "files":
+                async with request.form() as form:
+                    file = form["file"]
+                    assert isinstance(file, UploadFile) and file.filename
+                    self.files.append(file.filename)
+                    return JSONResponse(self.reply("files", {}, {})[-1])
+            body = await request.json()
+            if body.get("revision", rev) != rev or (
+                path == "links/apply" and body["token"] not in self.pending
+            ):
+                return JSONResponse(
+                    {"error": {"code": "stale", "text": "Geändert"}}, 409
+                )
+            if self.state["busy"]:
+                return JSONResponse(
+                    {"error": {"code": "busy", "text": self.state["busy"]}}, 423
+                )
+        result = self.reply(path, body, dict(request.query_params))
+        if self.state["revision"] != rev:
+            for ws in list(self.clients):
+                await ws.send_json(
+                    dict(kind="changed", revision=self.state["revision"])
+                )
+        return JSONResponse(result)
+
+    async def events(self, ws: WebSocket) -> None:
+        await ws.accept()
+        self.clients.add(ws)
+        try:
+            while True:
+                await ws.receive_text()
+        except WebSocketDisconnect:
+            self.clients.discard(ws)
+
+
+async def headers(request: Request, call_next: RequestResponseEndpoint) -> Response:
+    response = await call_next(request)
+    response.headers["Content-Security-Policy"] = CSP
+    return response
+
+
+def app(sample: Sample) -> Starlette:
+    application = Starlette(
+        routes=[
+            WebSocketRoute(PREFIX + "api/events", sample.events),
+            Route(PREFIX + "api/{path:path}", sample.api, methods=["GET", "POST"]),
+            Mount(PREFIX, app=StaticFiles(directory=STATIC, html=True)),
+        ]
+    )
+    application.add_middleware(BaseHTTPMiddleware, dispatch=headers)
+    return application
+
+
+if __name__ == "__main__":
+    uvicorn.run(app(Sample()), host="127.0.0.1", port=8741)
