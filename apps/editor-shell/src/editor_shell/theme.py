@@ -1,11 +1,14 @@
 """Shell palettes layered over the editor's spacing and font settings."""
 
 from editor_gui.theme import (
+    DARK_THEME,
     LIGHT_THEME,
     _disabled_button,  # pyright: ignore[reportPrivateUsage]
     system_theme,
     theme_menu_groups,
 )
+from editor_gui.widgets.choice import set_choice_colors
+from editor_gui.widgets.hint_colors import set_hint_colors
 from imgui_bundle import hello_imgui, imgui
 
 from editor_shell.strings import S
@@ -15,10 +18,16 @@ from xknxeditor.app.settings import load_settings
 THEMES = {"xknx_light": tokens.Theme.LIGHT, "xknx_dark": tokens.Theme.DARK}
 
 
-def choices() -> list[tuple[str, str]]:
+def xknx_choices() -> list[tuple[str, str]]:
     return [
         ("xknx_light", S.THEME_XKNX_LIGHT),
         ("xknx_dark", S.THEME_XKNX_DARK),
+    ]
+
+
+def choices() -> list[tuple[str, str]]:
+    return [
+        *xknx_choices(),
         *(
             (theme.name, label)
             for group in theme_menu_groups()
@@ -35,12 +44,14 @@ def configure(params: hello_imgui.RunnerParams) -> str:
     if isinstance(name, str) and name in legacy:
         window.tweaked_theme.theme = legacy[name]
         return name
-    window.tweaked_theme.theme = system_theme()
     if not isinstance(name, str) or name not in THEMES:
-        name = (
-            "xknx_light" if window.tweaked_theme.theme == LIGHT_THEME else "xknx_dark"
-        )
+        name = "xknx_light" if system_theme() == LIGHT_THEME else "xknx_dark"
+    window.tweaked_theme.theme = base_theme(name)
     return name
+
+
+def base_theme(name: str) -> hello_imgui.ImGuiTheme_:
+    return LIGHT_THEME if THEMES[name] == tokens.Theme.LIGHT else DARK_THEME
 
 
 def _c(role: str, alpha: float = 1.0) -> tuple[str, float]:
@@ -125,6 +136,8 @@ def apply_xknx(t: tokens.Theme) -> None:
     """Build the whole imgui style from the tokens of ``t``: every color slot (:data:`COL_ROLES`),
     the radii (0 for panels, 4 for controls, 6 for popups and dialogs).
     Token lookups follow the theme from here on."""
+    set_choice_colors(None)
+    set_hint_colors(None)
     tokens.set_theme(t)
     style = imgui.get_style()
     for col, (role, alpha) in COL_ROLES.items():

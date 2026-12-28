@@ -141,6 +141,7 @@ class ShellApp(KnxGuiApp):
     def _set_theme(self, name: object) -> None:
         value = str(name)
         if value in theme.THEMES:
+            super()._set_theme(theme.base_theme(value).name)
             theme.apply_xknx(theme.THEMES[value])
         else:
             super()._set_theme(value)

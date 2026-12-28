@@ -1,7 +1,12 @@
 import pytest
+from editor_gui import theme as classic
+from editor_gui.widgets.choice import choice_colors
+from editor_gui.widgets.hint_colors import hint_colors
 from imgui_bundle import hello_imgui, imgui
 
 from editor_shell import theme
+from editor_shell.app import ShellApp
+from editor_shell.tests.demo import app as app
 from editor_shell.tests.support import context as context
 from editor_shell.tests.support import data_dir as data_dir
 from editor_shell.widgets import tokens
@@ -32,3 +37,38 @@ def test_shell_theme_covers_every_color_and_restores_the_choice(
     assert bg.x == tokens.color("bg.surface").x
     assert (bg.x > 0.5) == (name == "xknx_light")
     assert imgui.get_style().frame_rounding == 4
+
+
+@pytest.fixture
+def runner(
+    context: imgui.IO, monkeypatch: pytest.MonkeyPatch
+) -> hello_imgui.RunnerParams:
+    params = hello_imgui.RunnerParams()
+    monkeypatch.setattr(hello_imgui, "get_runner_params", lambda: params)
+    params.imgui_window_params.tweaked_theme.theme = classic.LIGHT_THEME
+    return params
+
+
+def test_dark_replaces_light_widget_colors(runner: hello_imgui.RunnerParams) -> None:
+    classic.apply_style()
+    assert choice_colors() and hint_colors()
+    theme.apply_xknx(tokens.Theme.DARK)
+    assert choice_colors() is None and hint_colors() is None
+
+
+def test_matching_base_on_start_and_live_switch(
+    app: ShellApp, runner: hello_imgui.RunnerParams, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(theme, "system_theme", lambda: classic.LIGHT_THEME)
+    save_settings("app", {"shell_theme": "xknx_dark"})
+    theme.configure(runner)
+    base = runner.imgui_window_params.tweaked_theme
+    assert base.theme == classic.DARK_THEME
+    for name in ("xknx_light", "xknx_dark"):
+        app._set_theme(classic.LIGHT_THEME.name)
+        assert choice_colors() and hint_colors()
+        app._set_theme(name)
+        assert base.theme == (
+            classic.LIGHT_THEME if name == "xknx_light" else classic.DARK_THEME
+        )
+        assert choice_colors() is None and hint_colors() is None
