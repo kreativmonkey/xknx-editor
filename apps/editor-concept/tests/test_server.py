@@ -225,7 +225,7 @@ def test_traversal_and_upload(client, tmp_path, monkeypatch):
     )
 
 
-def test_import(client):
+def test_import(client, tmp_path):
     archive = (
         ROOT / "packages/proj/tests/fixtures/xknx_test_project_no_password.knxproj"
     )
@@ -238,6 +238,13 @@ def test_import(client):
     )
     assert result.status_code == 200, result.text
     assert result.json()["project"] and result.json()["is_copy"]
+    guid = project_guid(tmp_path / "files" / result.json()["file"])
+    other = (
+        client.post("api/project/open", json={"name": "House.knxproj", "copy": False})
+        .raise_for_status()
+        .json()
+    )
+    assert guid and guid != project_guid(tmp_path / "files" / other["file"])
 
 
 def free_port():
@@ -590,6 +597,7 @@ def test_cleanup_staged_files(tmp_path, server):
     root = tmp_path / "files"
     stale = root / (".xknx-concept-upload-99999999-" + "a" * 32 + ".part")
     stale.touch()
+    (root / (f".xknx-concept-upload-{os.getpid()}-" + "b" * 32 + ".part")).touch()
     keep = [".other.part", ".xknx-concept-upload-mine.part", stale.name + ".xknx"]
     for name in keep:
         (root / name).touch()

@@ -103,7 +103,7 @@ class Files:
             if match is None or path.is_symlink() or not path.is_file():
                 continue
             # Another editor may share this folder. Windows locks open files.
-            if os.name == "posix":
+            if os.name == "posix" and int(match[1]) != os.getpid():
                 try:
                     os.kill(int(match[1]), 0)
                 except ProcessLookupError:
