@@ -627,7 +627,21 @@ class Sample:
                     unit="",
                     help="",
                 )
-                return dict(revision=rev, page=page, parameters=[parameter])
+                fields = [parameter]
+                for key in ["A", "B"]:
+                    delay = self.data["values"].get(ref + key, "85")
+                    fields.append(
+                        dict(
+                            parameter,
+                            ref_id=ref + key,
+                            label="Sendeverzögerung",
+                            kind="number",
+                            choices=[],
+                            value=delay,
+                            shown=delay,
+                        )
+                    )
+                return dict(revision=rev, page=page, parameters=fields)
         if path == "points":
             allowed = {
                 child["id"]
@@ -778,6 +792,20 @@ class Sample:
                     self.files.append(file.filename)
                     return JSONResponse(self.reply("files", {}, {})[-1])
             body = await request.json()
+            if (
+                path == "devices/4/parameters"
+                and body["ref_id"] == "4:0"
+                and not body["confirm_lost_links"]
+            ):
+                return JSONResponse(
+                    {
+                        "error": {
+                            "code": "loses_links",
+                            "text": "Deckenlicht 1/0/1\nStehlampe 1/0/2",
+                        }
+                    },
+                    422,
+                )
             if path == "rename" and not body["name"].strip():
                 return JSONResponse(
                     {"error": {"code": "refused", "text": "Name fehlt"}}, 422

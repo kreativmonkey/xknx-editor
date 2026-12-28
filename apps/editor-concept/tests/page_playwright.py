@@ -403,11 +403,138 @@ def trial(page: Page, fixture: Fixture) -> None:
     page.get_by_text(TRIAL).click()
     expect(page.get_by_label("Continue", exact=True)).to_be_checked()
     page.get_by_text("Haus Lindenweg.xknx").click()
-    expect(page.get_by_label("Try a copy")).to_be_checked()
+    expect(page.get_by_label("Try a copy", exact=True)).to_be_checked()
     page.get_by_text(TRIAL).click()
     page.locator("form .primary").click()
     expect(page.locator("h1")).to_have_text("Wohnzimmer")
     assert fixture.sample.last_open == {"name": TRIAL, "copy": False}
+
+
+def form(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    page.locator(".tab").nth(1).click()
+    expect(page.locator(".param input")).to_have_count(2)
+
+
+def refresh(page: Page, fixture: Fixture) -> None:
+    form(page, fixture)
+    field = page.locator(".param input").last
+    field.fill("7")
+    element = field.element_handle()
+    fixture.send("changed")
+    page.wait_for_timeout(500)
+    assert not fixture.sample.data["values"], fixture.sample.data["values"]
+    assert element and element.evaluate("e=>e===document.activeElement")
+    expect(page.locator(".param").last).to_contain_text("Nicht gespeichert")
+    field.press("5")
+    field.press("Enter")
+    expect(page.locator(".message")).to_have_text("Gespeichert")
+    assert fixture.sample.data["values"] == {"4:0B": "75"}
+
+
+def duplicate(page: Page, fixture: Fixture) -> None:
+    form(page, fixture)
+    page.get_by_label("Arbeitsfläche teilen").click()
+    fields = page.locator(".param input")
+    expect(fields).to_have_count(4)
+    fields.last.fill("1")
+    fixture.sample.state["revision"] += 7
+    fixture.send("changed")
+    page.wait_for_timeout(500)
+    expect(fields.last).to_be_focused()
+    expect(fields.nth(2)).to_have_value("85")
+    expect(fields.first).to_have_value("85")
+    expect(page.locator(".param").last).to_contain_text("Nicht gespeichert")
+    fields.last.press("2")
+    fields.last.press("Tab")
+    expect(page.locator(".message")).to_have_text("Gespeichert")
+    assert fixture.sample.data["values"] == {"4:0B": "12"}
+
+
+def losses(page: Page, fixture: Fixture) -> None:
+    form(page, fixture)
+    field = page.locator(".param select")
+    for action in ["Escape", "Schließen", "Abbrechen"]:
+        field.select_option("1")
+        dialog = page.locator("dialog")
+        expect(dialog).to_contain_text("Stehlampe")
+        if action == "Escape":
+            page.keyboard.press("Escape")
+        else:
+            dialog.get_by_label(action).click()
+        expect(field).to_have_value("0")
+    field.select_option("1")
+    expect(dialog.locator("li")).to_have_count(2)
+    fixture.sample.state["revision"] += 3
+    fixture.send("changed")
+    expect(dialog).not_to_be_visible()
+    expect(field).to_have_value("0")
+    assert not fixture.sample.data["values"]
+
+
+def foreign(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    page.get_by_label("Umbenennen").click()
+    page.locator("dialog input").fill("Neuer Raum")
+    fixture.sample.state["revision"] += 4
+    fixture.send("changed")
+    page.wait_for_timeout(450)
+    expect(page.locator("dialog input")).to_have_value("Neuer Raum")
+    page.locator("dialog .primary").click()
+    expect(page.locator("h1")).to_have_text("Neuer Raum")
+
+
+def rapid(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    page.evaluate("""() => {
+        const original=window.fetch
+        window.fetch=async (path,options)=>{
+            if (path==="api/devices/5" && !window.slow) {
+                window.slow=true
+                await new Promise(resolve=>setTimeout(resolve,700))
+            }
+            return original(path,options)
+        }
+    }""")
+    page.locator(".face").nth(2).click()
+    page.locator(".tab").nth(1).click()
+    expect(page.locator("h1")).to_have_text("Taster Sofa")
+    page.wait_for_timeout(800)
+    page.locator(".tab").nth(2).click()
+    expect(page.locator("h1")).to_have_text("Taster Sofa")
+
+
+def partial(page: Page, fixture: Fixture) -> None:
+    form(page, fixture)
+    page.route(
+        "**/api/devices/4/parameters?*",
+        lambda route: route.fulfill(
+            status=422,
+            json={"error": {"code": "refused", "text": "Parameter werden geladen."}},
+        ),
+    )
+    fixture.sample.state["revision"] += 1
+    fixture.send("changed")
+    page.wait_for_timeout(450)
+    expect(page.locator(".param input")).to_have_count(2)
+    page.locator(".tab").nth(2).click()
+    banks(page, 4, 6)
+    page.route("**/api/points", lambda route: route.fulfill(json=[]), times=1)
+    fixture.sample.state["revision"] += 1
+    fixture.send("changed")
+    page.wait_for_timeout(450)
+    expect(page.locator(".banks select").last).to_have_value("6")
+    expect(page.locator("[data-target]")).to_have_count(4)
+    fixture.send("changed")
+    page.wait_for_timeout(450)
+    expect(page.locator(".banks select").last).to_have_value("6")
+
+
+def table_text(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    page.locator(".tab").nth(2).click()
+    page.get_by_label("Tabelle", exact=True).click()
+    expect(page.locator(".table")).not_to_contain_text("false")
 
 
 def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
@@ -437,6 +564,17 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
         trial(page, fixture)
         journey(page, fixture, directory, theme)
         if theme == "light":
+            for check in [
+                refresh,
+                duplicate,
+                losses,
+                foreign,
+                rapid,
+                partial,
+                table_text,
+            ]:
+                check(page, fixture)
+            journey(page, fixture, None, theme)
             edits(page, fixture)
             campus(page, fixture)
             ingress(page, fixture)

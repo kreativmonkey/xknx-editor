@@ -96,8 +96,6 @@ async function space(ctx) {
   const { p, tree, r, go, redraw } = ctx
   if (r.id == null) return [title(ctx.state.project), hint(t("Keine Einträge"))]
   const s = await api("spaces/" + r.id)
-  p.room = s.id
-  p.device = s.devices[0]?.id
   const find = (nodes) =>
     nodes.find((n) => n.id === s.id && n.kind === "space") || nodes.map((n) => find(n.children)).find(Boolean)
   const children = find(tree.spaces)?.children.filter((n) => n.kind === "space") || []
@@ -181,8 +179,24 @@ async function space(ctx) {
 }
 function parameter(ctx, x) {
   if (x.kind === "heading") return el("h3", "", x.label)
-  const update = (value) =>
-    ctx.edit("devices/" + ctx.r.id + "/parameters", { ref_id: x.ref_id, value, confirm_lost_links: false })
+  const draft = el("div", "row draft")
+  draft.hidden = true
+  let saved = x.value
+  const update = (value) => {
+    // Drop-downs and checkboxes show the committed value until the server accepts.
+    if (x.kind === "choice") control.value = saved
+    if (x.kind === "check") control.checked = ["1", "true"].includes(saved)
+    return ctx.edit(
+      "devices/" + ctx.r.id + "/parameters",
+      { ref_id: x.ref_id, value, confirm_lost_links: false },
+      () => {
+        saved = value
+        if (x.kind === "choice") control.value = value
+        if (x.kind === "check") control.checked = value === "1"
+        if (control.value === value) draft.hidden = true
+      },
+    )
+  }
   let control = el("span", "", x.shown)
   if (x.editable) {
     if (x.kind === "choice")
@@ -200,13 +214,34 @@ function parameter(ctx, x) {
       if (x.maximum != null) control.max = x.maximum
       control.step = "any"
       if (x.kind === "text" && x.maximum != null) control.maxLength = x.maximum
-      control.onchange = () => {
-        if (control.reportValidity()) update(check ? (control.checked ? "1" : "0") : control.value)
+      if (check) control.onchange = () => update(control.checked ? "1" : "0")
+      else {
+        function save() {
+          if (!draft.hidden && control.reportValidity()) update(control.value)
+        }
+        function undo() {
+          control.value = saved
+          draft.hidden = true
+        }
+        draft.append(
+          el("span", "grow", t("Nicht gespeichert")),
+          button(t("Übernehmen"), "check", save, "outline"),
+          tool(t("Verwerfen"), "undo", undo),
+        )
+        control.oninput = () => (draft.hidden = control.value === saved)
+        // Removing focused nodes can dispatch change and blur, even on an
+        // unsolicited refresh. Commit only from a deliberate user action.
+        control.onkeydown = (e) => {
+          if (e.isComposing || e.repeat) return
+          if (e.key === "Enter" || e.key === "Tab") save()
+          if (e.key === "Escape") undo()
+        }
       }
     }
+    control.dataset.refId = x.ref_id
   }
   const label = x.label + (x.changed ? " •" : "") + (x.unit ? " (" + x.unit + ")" : "")
-  return el("div", "param", field(label, control), x.help && hint(x.help))
+  return el("div", "param", field(label, control), draft, x.help && hint(x.help))
 }
 async function parameters(ctx, d) {
   const { r, go } = ctx
@@ -228,10 +263,12 @@ async function device(ctx) {
   const { r, p, go } = ctx
   if (r.id == null) return [title(t("Gerät auswählen")), hint(t("Wähle ein Gerät im Gebäude."))]
   const d = await api("devices/" + r.id)
-  p.device = r.id
+  if (ctx.refresh && r.kind === "parameters" && (!d.card.loaded || !d.pages.length)) return null
   const card = d.card
   p.noLinks = emptyDevice(card)
   p.noPages = card.loaded && !card.problem && !d.pages.length
+  if (p.noLinks) ctx.hideTab("links")
+  if (p.noPages) ctx.hideTab("parameters")
   const head = hero(ctx, card, card.product, d.path)
   if (!card.loaded)
     return [

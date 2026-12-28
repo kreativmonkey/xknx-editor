@@ -52,6 +52,7 @@ export const field = (label, control) => el("label", "field", label, control)
 export const dialog = document.querySelector("dialog")
 export const close = () => dialog.close()
 export function pop(text, ...body) {
+  dialog.revisionBound = false
   dispose(dialog)
   dialog.replaceChildren(title(text, tool(t("Schließen"), "close", close)), ...body)
   dialog.querySelector("h2").id = "popTitle"

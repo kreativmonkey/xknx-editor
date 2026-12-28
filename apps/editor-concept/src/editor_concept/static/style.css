@@ -1772,3 +1772,9 @@ body {
 #knx27 dialog .row:has(> .outline) {
   flex-wrap: wrap;
 }
+#knx27 .draft {
+  color: var(--gold);
+  background: var(--warm);
+  padding: 6px 12px;
+  border-radius: 8px;
+}

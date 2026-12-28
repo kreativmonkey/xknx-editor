@@ -10,6 +10,7 @@ import {
   select,
   field,
   close,
+  dialog,
   pop,
   api,
   windowed,
@@ -91,6 +92,7 @@ function summary(ctx, result, again, chosen = new Set()) {
     button(t("Übernehmen"), "check", result.token ? apply : null, "primary"),
   )
   pop(t("Vorschau"), ...body, ...notes(result.notes), actions)
+  dialog.revisionBound = true
 }
 export async function removal(ctx, object_id, group_address_id) {
   const result = await api("links/preview-removal", {
@@ -195,9 +197,15 @@ function draw(rows, low, high) {
 export async function board(ctx, hero) {
   const { r, go, redraw } = ctx
   const [all, device] = await Promise.all([ctx.points(), r.id == null ? null : api("devices/" + r.id)])
+  if (
+    ctx.refresh &&
+    (!all.length ||
+      (device && !device.card.loaded) ||
+      [r.left, r.right].some((id) => id && !all.some((p) => p.device_id === id)))
+  )
+    return null
   if (device && !device.card.loaded)
     return [title(t("Nicht geladen")), hint(device.card.problem), button(t("Erneut laden"), "undo", redraw)]
-  if (device) ctx.p.device = device.card.id
   const head = device ? hero(ctx, device.card, device.card.product, device.path) : title(ctx.state.project)
   if (!all.length) return [head, hint(t("Keine Einträge"))]
   const byId = new Map()
@@ -346,7 +354,7 @@ export async function board(ctx, hero) {
         el("b", "clamp", point.label),
         el("small", "clip", point.device_name + " · " + (point.device_address || point.space)),
       ),
-      !r.table && el("span", "socket" + (b.groups.size ? " used" : "")),
+      ...(!r.table ? [el("span", "socket" + (b.groups.size ? " used" : ""))] : []),
     )
     if (isSource) {
       b.dataset.source = ""

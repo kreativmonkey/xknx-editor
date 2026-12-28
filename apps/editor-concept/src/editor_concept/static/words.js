@@ -1,4 +1,6 @@
 const words = {
+  "Nicht gespeichert": "Unsaved",
+  Verwerfen: "Discard",
   Funktionen: "Functions",
   "Wirkt auf mehrere Kanäle": "Acts on several channels",
   Befehl: "Command",

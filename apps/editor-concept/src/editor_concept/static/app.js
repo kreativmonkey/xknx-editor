@@ -438,12 +438,42 @@ function redraw() {
   remember()
   return render()
 }
-async function render(background = false) {
+function setContext(p) {
+  const r = p.current
+  if (r.kind === "space") {
+    p.room = r.id
+    p.device = firstDevice.get(r.id)
+  } else if (["device", "parameters", "links"].includes(r.kind) && r.id != null) {
+    p.device = r.id
+    p.room = deviceRoom.get(r.id)
+  }
+}
+const firstDevice = new Map(),
+  deviceRoom = new Map()
+function indexTree(spaces) {
+  for (const space of spaces) {
+    for (const n of space.children) {
+      if (n.kind === "space") indexTree([n])
+      else {
+        deviceRoom.set(n.id, space.id)
+        if (!firstDevice.has(space.id)) firstDevice.set(space.id, n.id)
+      }
+    }
+  }
+}
+function editing(panel) {
+  return !!panel?.querySelector(".draft:not([hidden]),input:focus")
+}
+async function render(background = false, loadOnly = false) {
   const id = ++generation
+  const previous = [...root.querySelectorAll(".desktop>.pane")]
+  const current = (i) => !!panes[i] && previous[i]?.route === panes[i].current
   const focused = document.activeElement
-  const focus = focused?.ariaLabel
-  const field = focused?.closest(".work") && focused.matches("input") ? focused : null
+  const focusedPane = previous.indexOf(focused?.closest(".pane"))
+  const ref = focused?.dataset.refId
+  const focus = focused?.matches("button") ? focused.ariaLabel : null
   const panels = panes.map((p, i) => {
+    setContext(p)
     const r = p.current
     const work = el("div", "work", hint(t("Wird geladen …")))
     work.dataset.pane = i
@@ -518,12 +548,40 @@ async function render(background = false) {
       tool(t("Suche"), "find", search, "mobile"),
     )
     const pane = el("section", "pane", bar, work)
-    pane.onfocusin = pane.onpointerdown = () => (active = i)
+    pane.route = r
+    pane.onpointerdown = () => (active = i)
+    pane.addEventListener("focusin", pane.onpointerdown)
     if (narrow.matches && i !== active) pane.hidden = true
     return pane
   })
   function show() {
-    replace(...navigation(panes[active]), el("main", "desktop", ...panels))
+    let desktop = root.querySelector(".desktop")
+    if (!desktop) {
+      desktop = el("main", "desktop")
+      replace(desktop)
+    }
+    for (const node of [...root.children])
+      if (node !== desktop) {
+        dispose(node)
+        node.remove()
+      }
+    for (const node of navigation(panes[active])) {
+      desktop.before(node)
+      mount(node)
+    }
+    desktop.inert = side && narrow.matches
+    previous.forEach((old, i) => {
+      if (current(i) && (editing(old) || (background && views[i] == null))) {
+        old.querySelector(".tabs").replaceWith(panels[i].querySelector(".tabs"))
+        old.hidden = panels[i].hidden
+        panels[i] = old
+      } else {
+        dispose(old)
+        if (panels[i]) old.replaceWith(panels[i])
+        else old.remove()
+      }
+    })
+    for (const panel of panels) if (!panel.isConnected) desktop.append(panel)
     const list = root.querySelector(".tree.scroll")
     if (list) list.scrollTop = treeScroll
     if (side && narrow.matches) {
@@ -535,20 +593,25 @@ async function render(background = false) {
   const views = await Promise.all(
     panes.map((p, i) => {
       const width = root.querySelectorAll(".work")[i]?.clientWidth || innerWidth
-      const revision = state.revision
+      const refresh = background && current(i) && previous[i].querySelector(".inner")
+      if (current(i) && (editing(previous[i]) || (loadOnly && previous[i].querySelector(".param"))))
+        return null
       return view({
+        refresh,
         width,
         points,
         r: p.current,
         tree,
         state,
         go: (route) => go(p, route),
-        edit: (path, data, done) => edit(path, { revision, ...data }, done),
+        edit,
         redraw,
-        p,
+        p: { ...p },
+        hideTab: (key) => panels[i].querySelector('[data-tab="' + key + '"]')?.remove(),
       }).catch((error) => {
         if (!error.code) throw error
         if (error.code === "no_project") reload()
+        if (refresh && error.code === "refused") return null
         return [hint(error.text), button(t("Erneut laden"), "undo", () => reload(), "outline")]
       })
     }),
@@ -559,22 +622,18 @@ async function render(background = false) {
     show()
   }
   panes.forEach((p, i) => {
+    if (panels[i] === previous[i] || views[i] == null) return
     const r = p.current,
       work = panels[i].querySelector(".work")
     work.replaceChildren(el("div", "inner", ...views[i]))
-    if (r.kind === "device" || r.kind === "parameters") {
-      if (p.noLinks) panels[i].querySelector("[data-tab=links]")?.remove()
-      if (p.noPages) panels[i].querySelector("[data-tab=parameters]")?.remove()
-    }
     mount(work)
     work.scrollTop = r.scroll || 0
     if (i === active && !dialog.open && !work.closest("[inert]")) {
       const target =
-        focus && [...panels[i].querySelectorAll("[aria-label]")].find((b) => b.ariaLabel === focus)
-      if (field && target?.matches("input") && target.type === field.type) {
-        target.value = field.value
-        if (field.type === "text") target.setSelectionRange(field.selectionStart, field.selectionEnd)
-      }
+        focusedPane === i &&
+        (ref != null
+          ? [...work.querySelectorAll("[data-ref-id]")].find((x) => x.dataset.refId === ref)
+          : focus && [...panels[i].querySelectorAll("button")].find((b) => b.ariaLabel === focus))
       ;(target || work).focus({ preventScroll: true })
     }
   })
@@ -588,6 +647,7 @@ async function reload(changed = false) {
   const s = await api("state")
   if (id !== generation) return
   language(s.language)
+  const loadOnly = state?.revision === s.revision && !changed
   const closed = state?.project && !s.project
   const reset = !state || state.file !== s.file || state.project !== s.project
   pointData = null
@@ -605,6 +665,9 @@ async function reload(changed = false) {
   const next = await api("tree")
   if (id !== generation) return
   tree = next
+  firstDevice.clear()
+  deviceRoom.clear()
+  indexTree(tree.spaces)
   if (!panes.length) {
     const first = (nodes) =>
       nodes.find((n) => n.type === "Room") || nodes.map((n) => first(n.children)).find(Boolean)
@@ -613,11 +676,11 @@ async function reload(changed = false) {
     active = 0
   }
   if (changed) {
-    close()
+    if (dialog.revisionBound) close()
     notify(t("Das Projekt wurde geändert. Bitte prüfe deine Auswahl erneut."))
   }
   remember()
-  await render(!reset && !!root.querySelector(".desktop"))
+  await render(!reset && !!root.querySelector(".desktop"), loadOnly)
   if (s.busy) notify(s.busy)
 }
 async function edit(path, data, done) {
@@ -638,12 +701,20 @@ async function edit(path, data, done) {
     if (e.code !== "loses_links") throw e
     pop(
       t("Verbindungen entfernen?"),
-      hint(e.text),
+      el(
+        "ul",
+        "",
+        ...e.text
+          .split("\n")
+          .filter(Boolean)
+          .map((line) => el("li", "", line)),
+      ),
       row(
         button(t("Abbrechen"), null, close, "outline"),
         button(t("Übernehmen"), "check", () => edit(path, { ...data, confirm_lost_links: true }), "primary"),
       ),
     )
+    dialog.revisionBound = true
   } finally {
     writing = false
     flush()
