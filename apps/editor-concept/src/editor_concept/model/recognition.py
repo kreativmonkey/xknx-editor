@@ -123,12 +123,12 @@ def role(obj: ComObject) -> c.Role:
         return "value"
     if w and d in {"17.001", "18.001"} and text in {"szene", "scene"}:
         return "other"
+    if re.match(INPUT, name):
+        return "command" if t else "unknown"
     if (name.startswith("control_") and (not w or re.search(STATUS, text))) or (
         name.startswith("status_") and (w or text == "control")
     ):
         return "unknown"
-    if t and not w and re.match(INPUT, name):
-        return "command"
     if not w and (
         name.startswith("status_") or text == "status" or text.endswith(" - status")
     ):

@@ -543,3 +543,15 @@ def test_no_input_from_a_user_label() -> None:
     assert fixed("F{{ChNo}}: {{0}}", "F1: Central") == "F1: "
     assert fixed("{{0}}: Schalten", "PM 1: Schalten") == ": Schalten"
     assert fixed("{{0:Counter 3}}: Switch", "Kitchen: Switch") == ": Switch"
+
+
+def test_climate_wired_bidirectional_input_is_a_source() -> None:
+    pts = points(
+        [
+            obj(1, "Control_ On/Off", "0-Off;1-On", flags="WT"),
+            obj(2, "Status_ In1 - Switching", "0-Off;1-On", flags="WT"),
+        ],
+        "",
+    )
+    assert pts[0]["side"] == "load" and pts[0]["main_source_id"] is None
+    assert pts[1]["side"] == "control" and pts[1]["main_source_id"] == 2
