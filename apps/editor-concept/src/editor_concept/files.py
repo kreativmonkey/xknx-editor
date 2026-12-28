@@ -1,13 +1,14 @@
 """Project switches and files in the browser's folder."""
 
 import os
-import shutil
+import re
+import secrets
 import sqlite3
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
-from tempfile import NamedTemporaryFile, TemporaryDirectory
+from tempfile import TemporaryDirectory
 from typing import BinaryIO
 
 from editor_gui.web.files import FileFolder, safe_name
@@ -23,6 +24,7 @@ from xknxeditor.proj import InvalidProjectPassword, ProjectPasswordRequired
 from xknxeditor.proj.core.addressing import GroupAddressStyle
 from xknxeditor.proj.core.service import give_copy_new_guid
 
+_STAGING = re.compile(r"\.xknx-concept-upload-([1-9][0-9]{0,8})-[a-f0-9]{32}\.part")
 _SUFFIXES = {".xknx", ".knxproj"}
 
 
@@ -38,6 +40,8 @@ def checked(name: str) -> str:
 def file_errors() -> Generator[None]:
     try:
         yield
+    except TimeoutError:
+        raise
     except (
         InvalidPasswordException,
         InvalidProjectPassword,
@@ -60,6 +64,7 @@ def file_errors() -> Generator[None]:
 class Files:
     def __init__(self, root: Path, project: ProjectService) -> None:
         self.folder = FileFolder(root)
+        self._clean_uploads()
         self.projects = ProjectFiles(project)
         self.trial: Path | None = None
 
@@ -92,20 +97,37 @@ class Files:
                 dest.unlink(missing_ok=True)
             raise
 
-    def stage(self, data: BinaryIO) -> Path:
-        """Write off the services thread, out of sight of the file list."""
-        with (
-            file_errors(),
-            NamedTemporaryFile(dir=self.folder.root, prefix=".", delete=False) as tmp,
-        ):
+    def _clean_uploads(self) -> None:
+        for path in self.folder.root.glob(".xknx-concept-upload-*.part"):
+            match = _STAGING.fullmatch(path.name)
+            if match is None or path.is_symlink() or not path.is_file():
+                continue
+            # Another editor may share this folder. Windows locks open files.
+            if os.name == "posix":
+                try:
+                    os.kill(int(match[1]), 0)
+                except ProcessLookupError:
+                    pass
+                except PermissionError:
+                    continue
+                else:
+                    continue
             try:
-                shutil.copyfileobj(data, tmp)
-                tmp.close()
-                return Path(tmp.name)
-            except Exception:
-                tmp.close()
-                Path(tmp.name).unlink(missing_ok=True)
-                raise
+                path.unlink(missing_ok=True)
+            except PermissionError:
+                continue
+
+    @contextmanager
+    def staging(self) -> Generator[tuple[Path, BinaryIO]]:
+        name = f".xknx-concept-upload-{os.getpid()}-{secrets.token_hex(16)}.part"
+        path = self.folder.root / name
+        with file_errors():
+            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            try:
+                with os.fdopen(fd, "wb") as target:
+                    yield path, target
+            finally:
+                path.unlink(missing_ok=True)
 
     def publish(self, name: str, staged: Path) -> ProjectFile:
         with file_errors(), self._reserve(name) as dest:

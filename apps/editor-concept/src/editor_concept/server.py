@@ -1,9 +1,10 @@
 """ASGI front end. Only the services thread calls the model."""
 
 import logging
+import threading
 from collections.abc import AsyncGenerator, Callable
 from pathlib import Path
-from typing import Any, TypedDict
+from typing import Any, BinaryIO, TypedDict
 
 from editor_gui.web.access import FRAMING, MAX_UPLOAD, WebAccess, login_page
 from pydantic import TypeAdapter, ValidationError
@@ -44,7 +45,27 @@ class TooLarge(MultiPartException):
     pass
 
 
-async def upload(request: Request, files: Files) -> tuple[str, Path]:
+class StagedUpload(MultiPartParser):
+    """Keep Starlette's validation and threaded writes, directing them to the file folder."""
+
+    target: BinaryIO
+    complete = False
+
+    def on_headers_finished(self) -> None:
+        super().on_headers_finished()
+        item = self._current_part.file
+        if not item or not item.filename or self._current_part.field_name != "file":
+            raise MultiPartException("Choose a project file.")
+        checked(item.filename)
+        # Starlette has only read headers. Its empty in-memory spool never receives data.
+        item.file.close()
+        item.file = self.target
+
+    def on_end(self) -> None:
+        self.complete = True
+
+
+async def upload(request: Request, target: BinaryIO) -> str:
     async def limited() -> AsyncGenerator[bytes]:
         size = 0
         async for part in request.stream():
@@ -54,20 +75,20 @@ async def upload(request: Request, files: Files) -> tuple[str, Path]:
             yield part
 
     try:
-        form = await MultiPartParser(
-            request.headers, limited(), max_files=1, max_fields=0
-        ).parse()
+        parser = StagedUpload(request.headers, limited(), max_files=1, max_fields=0)
+        parser.target = target
+        form = await parser.parse()
     except TooLarge as exc:
         raise ApiError(413, "refused", exc.message) from exc
     except MultiPartException as exc:
         raise ApiError(422, "refused", exc.message) from exc
     try:
         item = form.get("file")
-        if not isinstance(item, UploadFile) or not item.filename:
+        if not parser.complete or not isinstance(item, UploadFile) or not item.filename:
             raise ApiError(422, "refused", "Choose a project file.")
         if item.size is None or item.size > MAX_UPLOAD:
             raise ApiError(413, "refused", "File too large.")
-        return checked(item.filename), await run_in_threadpool(files.stage, item.file)
+        return item.filename
     finally:
         await form.close()
 
@@ -107,6 +128,7 @@ class Server(WebAccess):
         self.host_link = link
         self.runtime = runtime
         self.files = Files(files, runtime.project)
+        self._upload = threading.Lock()
         from editor_concept.model import Model
 
         self.model = Model(runtime)
@@ -197,13 +219,27 @@ class Server(WebAccess):
             self.runtime.executor.submit(self._finish)
         return run(lambda: self._locked(self._state))
 
+    async def _receive_file(self, request: Request) -> Response:
+        if not self._upload.acquire(blocking=False):
+            raise busy("Another upload is in progress.")
+        try:
+            with self.files.staging() as (staged, target):
+                name = await upload(request, target)
+
+                def publish() -> api.ProjectFile:
+                    return self._locked(lambda: self.files.publish(name, staged))
+
+                result = await run_in_threadpool(self.runtime.executor.run, publish)
+                return JSONResponse(result, headers=_HEADERS)
+        finally:
+            self._upload.release()
+
     async def _api(self, request: Request) -> Response:
         try:
             if not self._authorized(request) or not self._same_origin(request):
                 raise ApiError(403, "refused", "Access denied.")
             path = request.path_params["path"]
             data: dict[str, Any] = {}
-            uploaded = None
             if request.method == "POST":
                 media = (
                     request.headers.get("content-type", "")
@@ -212,18 +248,14 @@ class Server(WebAccess):
                     .lower()
                 )
                 if path == "files" and media == "multipart/form-data":
-                    uploaded = await upload(request, self.files)
+                    return await self._receive_file(request)
                 elif media == "application/json" and path != "files":
                     data = TypeAdapter(dict[str, Any]).validate_json(
                         await request.body(), strict=True
                     )
                 else:
                     raise ApiError(415, "refused", "Expected JSON or a file upload.")
-            try:
-                result = await run_in_threadpool(self._handle, request, data, uploaded)
-            finally:
-                if uploaded is not None:
-                    uploaded[1].unlink(missing_ok=True)
+            result = await run_in_threadpool(self._handle, request, data)
             return JSONResponse(result, headers=_HEADERS)
         except ApiError as exc:
             return error(exc)
@@ -237,9 +269,7 @@ class Server(WebAccess):
                 ApiError(500, "refused", "The editor could not complete the request.")
             )
 
-    def _handle(
-        self, request: Request, data: dict[str, Any], uploaded: tuple[str, Path] | None
-    ) -> object:
+    def _handle(self, request: Request, data: dict[str, Any]) -> object:
         path: str = request.path_params["path"]
         if request.method == "POST":
             if path == "project/open":
@@ -258,8 +288,6 @@ class Server(WebAccess):
                 and self._opening is not None
             ):
                 return {**self._opening, "busy": self._event.get("text")}
-            if uploaded is not None:
-                return self._locked(lambda upload=uploaded: self.files.publish(*upload))
             return self._locked(lambda: self._route(request, path, data))
 
         return self.runtime.executor.run(dispatch)

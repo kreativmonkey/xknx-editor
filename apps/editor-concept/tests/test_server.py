@@ -537,3 +537,61 @@ def test_mcp_port_in_use(tmp_path, monkeypatch, caplog):
         app.start(Start(args, [], []))
     assert served == [True]
     assert f"port {port} is already in use" in caplog.text
+
+
+async def test_stream_upload(server, tmp_path):
+    import asyncio
+
+    root = tmp_path / "files"
+    transport = httpx.ASGITransport(app=server.app(), client=("testclient", 1234))
+    async with httpx.AsyncClient(
+        transport=transport, base_url="http://localhost"
+    ) as client:
+        await client.post("/login", data={"password": "test"})
+        headers = {"content-type": "multipart/form-data; boundary=example"}
+        start = b'--example\r\nContent-Disposition: form-data; name="file"; filename="house.xknx"\r\n\r\n'
+        block = b"x" * (2 * 1024 * 1024)
+        ready = asyncio.Event()
+        resume = asyncio.Event()
+
+        async def chunks():
+            yield start + block
+            ready.set()
+            await resume.wait()
+            yield b"tail\r\n--example--\r\n"
+
+        task = asyncio.create_task(
+            client.post("/api/files", content=chunks(), headers=headers)
+        )
+        try:
+            await asyncio.wait_for(ready.wait(), timeout=5)
+            (staged,) = root.iterdir()
+            assert staged.name.startswith(".xknx-concept-upload-")
+            assert staged.stat().st_size > 1024 * 1024
+            other = await client.post(
+                "/api/files", files={"file": ("blocked.xknx", b"data")}
+            )
+            assert other.status_code == 423 and other.json()["error"]["code"] == "busy"
+        finally:
+            resume.set()
+            result = await task
+        assert result.status_code == 200, result.text
+        assert (root / "house.xknx").read_bytes() == block + b"tail"
+        truncated = await client.post(
+            "/api/files", headers=headers, content=start + b"unfinished"
+        )
+        assert truncated.status_code == 422
+        assert list(root.iterdir()) == [root / "house.xknx"]
+
+
+def test_cleanup_staged_files(tmp_path, server):
+    from editor_concept.files import Files
+
+    root = tmp_path / "files"
+    stale = root / (".xknx-concept-upload-99999999-" + "a" * 32 + ".part")
+    stale.touch()
+    keep = [".other.part", ".xknx-concept-upload-mine.part", stale.name + ".xknx"]
+    for name in keep:
+        (root / name).touch()
+    Files(root, server.runtime.project)
+    assert {p.name for p in root.iterdir()} == set(keep)
