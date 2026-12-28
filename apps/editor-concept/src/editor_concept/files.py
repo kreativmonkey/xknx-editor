@@ -18,6 +18,7 @@ from xknxproject.exceptions import InvalidPasswordException
 
 from editor_concept.contract import OpenRequest, ProjectFile
 from editor_concept.errors import ApiError
+from editor_concept.model.common import tr
 from xknxeditor.app.plugins.backups.store import BackupError, snapshot
 from xknxeditor.app.plugins.project.service import ProjectService
 from xknxeditor.app.runtime.projects import OpenFailed, ProjectFiles
@@ -52,7 +53,12 @@ def is_trial(path: Path | None) -> bool:
 def checked(name: str) -> str:
     if name != safe_name(name) or Path(name).suffix.lower() not in _SUFFIXES:
         raise ApiError(
-            422, "refused", "Choose a .xknx or .knxproj file in the project folder."
+            422,
+            "refused",
+            tr(
+                "Choose a .xknx or .knxproj file in the project folder.",
+                "Bitte eine .xknx- oder .knxproj-Datei im Projektordner auswählen.",
+            ),
         )
     return name
 
@@ -62,7 +68,9 @@ def file_errors() -> Generator[None]:
     try:
         yield
     except ImportCancelled as exc:
-        raise ApiError(423, "busy", "Import cancelled.") from exc
+        raise ApiError(
+            423, "busy", tr("Import cancelled.", "Import abgebrochen.")
+        ) from exc
     except TimeoutError:
         raise
     except (
@@ -71,7 +79,12 @@ def file_errors() -> Generator[None]:
         ProjectPasswordRequired,
     ) as exc:
         raise ApiError(
-            422, "refused", "Enter the project password and try again."
+            422,
+            "refused",
+            tr(
+                "Enter the project password and try again.",
+                "Bitte das Projektpasswort eingeben und erneut versuchen.",
+            ),
         ) from exc
     except (
         BackupError,
@@ -211,14 +224,25 @@ class Files:
     def new(self, name: str) -> None:
         name = name.strip()
         if not name or safe_name(name) != name:
-            raise ApiError(422, "refused", "Enter a project name without a path.")
+            raise ApiError(
+                422,
+                "refused",
+                tr(
+                    "Enter a project name without a path.",
+                    "Bitte einen Projektnamen ohne Pfad eingeben.",
+                ),
+            )
         with file_errors(), self._reserve(f"{name}.xknx") as dest:
             self.projects.new(dest, GroupAddressStyle.THREE_LEVEL, name)
 
     def open(self, request: OpenRequest, progress: Callable[[int, int], None]) -> None:
         path = self.folder.file(checked(request["name"]))
         if path is None or path.is_symlink():
-            raise ApiError(404, "not_found", "Project file not found.")
+            raise ApiError(
+                404,
+                "not_found",
+                tr("Project file not found.", "Projektdatei nicht gefunden."),
+            )
         self.open_path(path, request.get("password") or None, request["copy"], progress)
 
     def open_path(

@@ -22,7 +22,9 @@ from editor_concept import contract as api
 from editor_concept import events
 from editor_concept.errors import ApiError
 from editor_concept.files import Files, checked, file_errors, is_trial
+from editor_concept.model.common import tr
 from xknxeditor.app import interfaces, running_tasks
+from xknxeditor.app.i18n import in_locale
 from xknxeditor.app.integrations.home_assistant.host_link import HostLink
 from xknxeditor.app.messages import S
 from xknxeditor.app.runtime import Runtime
@@ -55,7 +57,9 @@ class StagedUpload(MultiPartParser):
         super().on_headers_finished()
         item = self._current_part.file
         if not item or not item.filename or self._current_part.field_name != "file":
-            raise MultiPartException("Choose a project file.")
+            raise MultiPartException(
+                tr("Choose a project file.", "Bitte eine Projektdatei auswählen.")
+            )
         checked(item.filename)
         # Starlette has only read headers. Its empty in-memory spool never receives data.
         item.file.close()
@@ -71,7 +75,7 @@ async def upload(request: Request, target: BinaryIO) -> str:
         async for part in request.stream():
             size += len(part)
             if size > MAX_UPLOAD + 65536:
-                raise TooLarge("File too large.")
+                raise TooLarge(tr("File too large.", "Datei zu groß."))
             yield part
 
     try:
@@ -81,13 +85,21 @@ async def upload(request: Request, target: BinaryIO) -> str:
     except TooLarge as exc:
         raise ApiError(413, "refused", exc.message) from exc
     except MultiPartException as exc:
-        raise ApiError(422, "refused", exc.message) from exc
+        raise ApiError(
+            422,
+            "refused",
+            tr("Choose a project file.", "Bitte eine Projektdatei auswählen."),
+        ) from exc
     try:
         item = form.get("file")
         if not parser.complete or not isinstance(item, UploadFile) or not item.filename:
-            raise ApiError(422, "refused", "Choose a project file.")
+            raise ApiError(
+                422,
+                "refused",
+                tr("Choose a project file.", "Bitte eine Projektdatei auswählen."),
+            )
         if item.size is None or item.size > MAX_UPLOAD:
-            raise ApiError(413, "refused", "File too large.")
+            raise ApiError(413, "refused", tr("File too large.", "Datei zu groß."))
         return item.filename
     finally:
         await form.close()
@@ -101,15 +113,28 @@ def error(exc: ApiError) -> JSONResponse:
     )
 
 
-def busy(text: str = "The editor is busy. Try again shortly.") -> ApiError:
+def busy(text: str | None = None) -> ApiError:
+    if text is None:
+        text = tr(
+            "The editor is busy. Try again shortly.",
+            "Der Editor ist beschäftigt. Bitte gleich noch einmal versuchen.",
+        )
     return ApiError(423, "busy", text)
 
 
 def classic() -> dict[str, str]:
     interfaces.choose(interfaces.CLASSIC, lambda _: None)
     if interfaces.preference() != interfaces.CLASSIC:
-        raise ApiError(422, "refused", "Could not save the selected interface.")
-    return {"text": S.INTERFACE_NEXT_START}
+        raise ApiError(
+            422,
+            "refused",
+            tr(
+                "Could not save the selected interface.",
+                "Die gewählte Oberfläche konnte nicht gespeichert werden.",
+            ),
+        )
+    with in_locale(tr("en", "de")):
+        return {"text": S.INTERFACE_NEXT_START}
 
 
 class Server(WebAccess):
@@ -160,7 +185,7 @@ class Server(WebAccess):
 
     async def _static(self, request: Request) -> Response:
         if not self._host_allowed(request):
-            return PlainTextResponse("Forbidden", 403)
+            return PlainTextResponse(tr("Forbidden", "Zugriff verweigert"), 403)
         if (
             request.method == "HEAD"
             and request.path_params.get("name") == "favicon.png"
@@ -209,7 +234,9 @@ class Server(WebAccess):
         self._progress(0, 0)
 
     def _progress(self, done: int, total: int) -> None:
-        text = "Opening project…" + (f" {done}/{total}" if total else "")
+        text = tr("Opening project…", "Projekt wird geöffnet…") + (
+            f" {done}/{total}" if total else ""
+        )
         self._event = api.Event(
             kind="busy", revision=self._event["revision"], text=text
         )
@@ -222,7 +249,10 @@ class Server(WebAccess):
         run = self.runtime.executor.run
         run(lambda: self._locked(self._begin))
         try:
-            with running_tasks.running("Opening project"), self.runtime.project.io_lock:
+            with (
+                running_tasks.running(tr("Opening project", "Projekt wird geöffnet")),
+                self.runtime.project.io_lock,
+            ):
                 change()
         finally:
             self.runtime.executor.submit(self._finish)
@@ -230,7 +260,9 @@ class Server(WebAccess):
 
     async def _receive_file(self, request: Request) -> Response:
         if not self._upload.acquire(blocking=False):
-            raise busy("Another upload is in progress.")
+            raise busy(
+                tr("Another upload is in progress.", "Es läuft bereits ein Upload.")
+            )
         try:
             with self.files.staging() as (staged, target):
                 name = await upload(request, target)
@@ -246,7 +278,9 @@ class Server(WebAccess):
     async def _api(self, request: Request) -> Response:
         try:
             if not self._authorized(request) or not self._same_origin(request):
-                raise ApiError(403, "refused", "Access denied.")
+                raise ApiError(
+                    403, "refused", tr("Access denied.", "Zugriff verweigert.")
+                )
             path = request.path_params["path"]
             data: dict[str, Any] = {}
             if request.method == "POST":
@@ -263,7 +297,14 @@ class Server(WebAccess):
                         await request.body(), strict=True
                     )
                 else:
-                    raise ApiError(415, "refused", "Expected JSON or a file upload.")
+                    raise ApiError(
+                        415,
+                        "refused",
+                        tr(
+                            "Expected JSON or a file upload.",
+                            "JSON oder ein Dateiupload erwartet.",
+                        ),
+                    )
             result = await run_in_threadpool(self._handle, request, data)
             return JSONResponse(result, headers=_HEADERS)
         except ApiError as exc:
@@ -271,11 +312,20 @@ class Server(WebAccess):
         except TimeoutError:
             return error(busy())
         except (ValidationError, KeyError, ValueError):
-            return error(ApiError(422, "refused", "Invalid request."))
+            return error(
+                ApiError(422, "refused", tr("Invalid request.", "Ungültige Anfrage."))
+            )
         except Exception:
             _LOG.exception("Request failed")
             return error(
-                ApiError(500, "refused", "The editor could not complete the request.")
+                ApiError(
+                    500,
+                    "refused",
+                    tr(
+                        "The editor could not complete the request.",
+                        "Der Editor konnte die Anfrage nicht abschließen.",
+                    ),
+                )
             )
 
     def _handle(self, request: Request, data: dict[str, Any]) -> object:
@@ -307,7 +357,9 @@ class Server(WebAccess):
 
         def number(text: str) -> int:
             if not text.isdecimal():
-                raise ApiError(422, "refused", "Expected an ID.")
+                raise ApiError(
+                    422, "refused", tr("Expected an ID.", "Eine ID wurde erwartet.")
+                )
             return int(text)
 
         def optional(key: str) -> int | None:
@@ -335,7 +387,9 @@ class Server(WebAccess):
             case "GET", ["points"]:
                 side = q.get("side")
                 if side not in (None, "control", "load", "both", "unknown"):
-                    raise ApiError(422, "refused", "Invalid side.")
+                    raise ApiError(
+                        422, "refused", tr("Invalid side.", "Ungültige Seite.")
+                    )
                 return m.points(side, optional("device"), optional("space"))
             case "GET", ["group-addresses"]:
                 return m.group_addresses()
@@ -376,4 +430,6 @@ class Server(WebAccess):
             case "POST", ["interface", "classic"]:
                 return classic()
             case _:
-                raise ApiError(404, "not_found", "Unknown request.")
+                raise ApiError(
+                    404, "not_found", tr("Unknown request.", "Unbekannte Anfrage.")
+                )

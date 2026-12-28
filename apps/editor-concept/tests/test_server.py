@@ -762,3 +762,39 @@ def test_cleanup_after_install(server, tmp_path):
     with server.files.staging() as (staged, _):
         Files(root, server.runtime.project)
         assert staged.exists()
+
+
+@pytest.mark.parametrize("locale", ["de_DE", "en", "fr"])
+def test_server_language(client, server, locale, monkeypatch):
+    from editor_concept.server import busy
+
+    from xknxeditor.app import i18n
+
+    monkeypatch.setattr(i18n, "_current_locale", locale)
+    german = locale.startswith("de")
+    invalid = client.post("api/project/new", json={"name": "../x"})
+    assert invalid.json()["error"]["text"] == (
+        "Bitte einen Projektnamen ohne Pfad eingeben."
+        if german
+        else "Enter a project name without a path."
+    )
+    monkeypatch.setattr("editor_concept.server.MAX_UPLOAD", 1)
+    large = client.post("api/files", files={"file": ("a.xknx", b"xx")})
+    assert large.json()["error"]["text"] == (
+        "Datei zu groß." if german else "File too large."
+    )
+    assert busy().text == (
+        "Der Editor ist beschäftigt. Bitte gleich noch einmal versuchen."
+        if german
+        else "The editor is busy. Try again shortly."
+    )
+    server._progress(1, 2)
+    assert server._event["text"] == (
+        "Projekt wird geöffnet… 1/2" if german else "Opening project… 1/2"
+    )
+    response = client.post("api/interface/classic", json={})
+    assert response.json()["text"] == (
+        "Die Benutzeroberfläche ändert sich beim nächsten Start des Editors."
+        if german
+        else "The user interface will change the next time you start the editor."
+    )
