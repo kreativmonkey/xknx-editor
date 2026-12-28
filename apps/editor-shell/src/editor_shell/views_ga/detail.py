@@ -28,6 +28,7 @@ from editor_shell.widgets.inline_rename import (
     cancel_rename,
     inline_rename,
 )
+from editor_shell.widgets.literal import literal_text_button
 from editor_shell.widgets.tokens import (
     Density,
     TypeStyle,
@@ -971,32 +972,3 @@ class GroupAddressDetail:
             shell.open_object(
                 child.key[0], str(child.key[1]), child.title, pin=pin_child
             )
-
-
-def literal_text_button(str_id: str, text: str, size: imgui.ImVec2) -> bool:
-    """Draw a button with a separate ID and a label that may contain literal hashes."""
-    pressed = imgui.button(f"###{str_id}", size)
-    if not imgui.is_item_visible():
-        return pressed
-    low, high = imgui.get_item_rect_min(), imgui.get_item_rect_max()
-    style = imgui.get_style()
-    padding_x = style.frame_padding.x
-    room = high.x - low.x - 2 * padding_x
-    if room <= 0:
-        return pressed
-    label = fit_text(text, room)
-    measured = imgui.calc_text_size(label)
-    align = style.button_text_align
-    pos = imgui.ImVec2(
-        low.x + padding_x + max(0, room - measured.x) * align.x,
-        low.y + max(0, high.y - low.y - measured.y) * align.y,
-    )
-    imgui.get_window_draw_list().add_text(
-        imgui.get_font(),
-        imgui.get_font_size(),
-        pos,
-        imgui.get_color_u32(imgui.Col_.text),
-        label,
-        cpu_fine_clip_rect=imgui.ImVec4(low.x, low.y, high.x - padding_x, high.y),
-    )
-    return pressed

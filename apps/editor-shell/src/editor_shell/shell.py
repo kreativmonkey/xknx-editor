@@ -237,7 +237,8 @@ class Shell:
         self._router = FocusRouter(self._focus_request)
         self._generation: int | None = None
         self._revision: int | None = None
-        self._edit_revision = 0
+        self._edit_revision = -1
+        self._history_head: object = None
         self._navigation: deque[_QueuedNavigation] = deque()
         self._navigation_serial = 0
         self._navigation_results: deque[dict[str, int | str]] = deque(maxlen=10)
@@ -1192,7 +1193,7 @@ class Shell:
         self._activated(key, keep_list=keep_list)
 
     def list_drop_applied(self) -> None:
-        self._edit_revision = self._host.project_service.revision
+        self._edited()
 
     def activate(self, key: str) -> None:
         self._sync_project()
@@ -1699,15 +1700,30 @@ class Shell:
         ):
             self._save_columns()
 
+    def _edited(self) -> bool:
+        """Only new history entries pin a preview. Undo and redo retain the same head."""
+        project = self._host.project_service
+        if project.revision == self._edit_revision or project.loading:
+            return False
+        self._edit_revision = project.revision
+        history = project.history()
+        if not history:
+            self._history_head = None
+            return False
+        head = history[0]
+        token = (head.id, head.timestamp)
+        changed = token != self._history_head
+        self._history_head = token
+        return changed and not head.reverted and not head.download
+
     def _sync_project(self) -> None:
         project = self._host.project_service
         generation, revision = project.generation, project.revision
         previous_generation = self._generation
         switched = previous_generation != generation
-        edited = not switched and revision != self._edit_revision
+        edited = self._edited() and not switched
         active = self.tabs.active
         self._generation = generation
-        self._edit_revision = revision
         if switched:
             while self._navigation:
                 self._record_navigation(
@@ -2476,7 +2492,7 @@ class Shell:
         view = self._views[key]
         if isinstance(view, (MenuView, DirectView)):
             return self._host.shell_action_summary(view.id)
-        panel = self._panels.get(key)
+        panel = self._panels.get("group_addresses" if key == GROUP_ADDRESSES else key)
         if panel is not None and panel.summary is not None:
             return panel.summary()
         return ""
@@ -2763,11 +2779,10 @@ class Shell:
                 self._render_active(group)
                 if (
                     project.revision != before
-                    and project.revision != self._edit_revision
+                    and self._edited()
+                    and painted_tab is not None
                 ):
-                    self._edit_revision = project.revision
-                    if painted_tab is not None:
-                        strip.pin(painted_tab)
+                    strip.pin(painted_tab)
             else:
                 self._render_empty_state()
             if (

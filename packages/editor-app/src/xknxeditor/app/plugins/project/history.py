@@ -14,3 +14,4 @@ class HistoryEntry:
     # When the step was made (UTC); None when unknown.
     timestamp: datetime.datetime | None = None
     origin: HistoryOrigin = "user"
+    download: bool = False

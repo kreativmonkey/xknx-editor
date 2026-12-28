@@ -824,6 +824,12 @@ class UndoPasteMixin(Declared):
                 reverted=entry.reverted,
                 timestamp=entry.timestamp,
                 origin=entry.origin,
+                download=bool(entry.data.get("download"))
+                if entry.event_type != "Composite"
+                else all(
+                    data.get("download")
+                    for _, data in _single_events(entry.event_type, entry.data)
+                ),
             )
             for entry in self._svc.history(self._pid, after=after)
         ]

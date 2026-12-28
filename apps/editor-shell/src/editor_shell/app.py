@@ -1,13 +1,16 @@
 """Host the workspace window on the editor's GUI runtime."""
 
+from functools import partial
 from pathlib import Path
 
 from editor_gui.app.palette_places import tab_items
 from editor_gui.classic import _DOCK_LABELS, KnxGuiApp, PaletteItem  # pyright: ignore[reportPrivateUsage]
 from editor_gui.draw_guard import guarded
+from editor_gui.plugins.bus_diagram.strings import S as Diagram
 from editor_gui.plugins.connection.strings import S as _connection_strings
 from editor_gui.plugins.home_assistant.plugin import HomeAssistantPlugin
 from editor_gui.plugins.keyring.strings import S as KeyringS
+from editor_gui.plugins.project.strings import S as Project
 from editor_gui.shortcuts import SHORTCUT
 from editor_gui.strings import get_locale
 from imgui_bundle import hello_imgui, imgui
@@ -20,6 +23,7 @@ from editor_shell.host import (
     MonitorAction,
     PanelDefinition,
 )
+from editor_shell.navigation import Selection
 from editor_shell.shell import Shell
 from editor_shell.strings import S
 from editor_shell.views import GROUP_ADDRESS_KINDS, group_addresses_view
@@ -27,12 +31,15 @@ from editor_shell.views_ga.expansion import expansion_setting
 from editor_shell.views_ga.group_value import GroupValueReads
 from editor_shell.views_ga.link_drop import LinkDrop
 from editor_shell.widgets import tokens
+from editor_shell.widgets.literal import literal_text_button
+from editor_shell.widgets.tokens import touch_height
 from xknxeditor.app.device import device_label
 from xknxeditor.app.dpt_formats import shown_master_names
 from xknxeditor.app.plugins.base import PanelDefinition as BasePanel
 from xknxeditor.app.plugins.connection.service import ConnectionService, ConnectionState
 from xknxeditor.app.plugins.monitor.service import MonitorKind
-from xknxeditor.app.plugins.project.program_queue import OperationState
+from xknxeditor.app.plugins.project.messages import S as Messages
+from xknxeditor.app.plugins.project.program_queue import OperationState, QueueItem
 from xknxeditor.app.plugins.project.service import ProjectService
 from xknxeditor.app.settings_model import Setting
 
@@ -42,6 +49,7 @@ class ShellApp(KnxGuiApp):
 
     def __init__(self, catalog_path: Path) -> None:
         super().__init__(catalog_path)
+        self._project_plugin._program_queue_panel.draw_device = self._operation_device  # pyright: ignore[reportPrivateUsage]
         self._focus_requests: list[FocusRequest] = []
         self._shell_panel_source: tuple[str, tuple[BasePanel, ...]] | None = None
         self._shell_panels: list[PanelDefinition] = []
@@ -188,6 +196,17 @@ class ShellApp(KnxGuiApp):
                     guarded(
                         f"panel {p.name}", p.render, not_saved=self._show_not_saved
                     ),
+                    summary=partial(self._summary, p.name, p.label),
+                    render_bound=partial(self._render_bound, p.name)
+                    if p.name
+                    in {
+                        "editor",
+                        "manufacturer",
+                        "device",
+                        "comment",
+                        "group_addresses",
+                    }
+                    else None,
                     projectless=p.name in {"catalog", "logger", "monitor", "recover"},
                     singleton="configure"
                     if p.name in {"editor", "device", "manufacturer"}
@@ -196,6 +215,91 @@ class ShellApp(KnxGuiApp):
                 for p in source[1]
             ]
         return self._shell_panels
+
+    def _operation_device(self, item: QueueItem, label: str) -> None:
+        if (
+            item.generation != self.project_service.download_generation
+            or not self.selection_exists("device", str(item.node_id))
+        ):
+            imgui.text_unformatted(label)
+            return
+        width = min(
+            imgui.get_content_region_avail().x,
+            imgui.calc_text_size(label).x + 2 * imgui.get_style().frame_padding.x,
+        )
+        if literal_text_button("device", label, imgui.ImVec2(width, touch_height(0))):
+            self.shell.select_operation_device(item.node_id)
+
+    def _summary(self, name: str, label: str) -> str:
+        project = self.project_service
+        if name == "logger":
+            return f"{label} ({len(self._log_service.get_records())})"
+        if name == "catalog":
+            return f"{label} ({len(self._catalog_service.get_products())})"
+        if name == "recover":
+            return f"{S.EXPORT_SUMMARY_DEVICES} ({len(self._recover_plugin.service.entries)})"
+        if name == "monitor":
+            return str(
+                len(
+                    self._monitor_plugin.service.channel(
+                        MonitorKind.BUS
+                        if self.monitor_destination == "bus_monitor"
+                        else MonitorKind.GROUP
+                    ).log
+                )
+            )
+        if not project.is_open or project.loading:
+            return ""
+        if name == "buildings":
+            return f"{label} ({len(project.get_space_tree())})"
+        if name == "history":
+            return (
+                entries[0].display_text
+                if (entries := project.history())
+                else Project.HISTORY_NO_HISTORY
+            )
+        if name == "bus_diagram":
+            lines = sum(len(project.get_lines(area.id)) for area in project.get_areas())
+            devices = len(project.devices) + len(project.unloaded_devices)
+            return f"{Diagram.BUS_DIAGRAM_COL_LINES} ({lines}) · {Diagram.BUS_DIAGRAM_COL_DEVICES} ({devices})"
+        if name == "project_info":
+            return f"{Project.TOOLS_DIFF_DEVICES} ({len(project.devices) + len(project.unloaded_devices)}) · {Messages.PANEL_GROUP_ADDRESSES} ({len(project.group_addresses)})"
+        if name == "group_addresses":
+            count = len(project.group_addresses)
+            return S.STATUS_GROUP_ADDRESSES(count).format(count=count)
+        return ""
+
+    def _render_bound(self, name: str, selection: Selection) -> bool:
+        """A tab owns its target even when another panel changes the global selection."""
+        plugin = self._project_plugin
+        kind, ref = selection
+        kind = GROUP_ADDRESS_KINDS.get(kind, kind)
+        ident = int(ref)
+        before = self.selection()
+
+        def render() -> None:
+            if name == "comment":
+                plugin._comment_panel.render((kind, ident))  # pyright: ignore[reportPrivateUsage]
+            elif name == "group_addresses":
+                plugin._group_addresses_panel.render(ident)  # pyright: ignore[reportPrivateUsage]
+            elif kind == "device":
+                device = self.project_service.find_device_by_node_id(ident)
+                if device is None:
+                    return
+                panel = plugin._configure_panel  # pyright: ignore[reportPrivateUsage]
+                if name == "editor":
+                    panel.render(device)
+                elif name == "device":
+                    panel.render_device(device)
+                else:
+                    panel.render_manufacturer(device)
+            elif name == "device":
+                plugin._render_details(  # pyright: ignore[reportPrivateUsage]
+                    ("space", ident) if kind == "space" else ("element", (kind, ident))
+                )
+
+        guarded(f"panel {name}", render, not_saved=self._show_not_saved)()
+        return self.selection() != before
 
     @property
     def _home_assistant(self) -> HomeAssistantPlugin | None:

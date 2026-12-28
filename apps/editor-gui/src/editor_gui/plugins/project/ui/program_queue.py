@@ -90,6 +90,7 @@ class ProgramQueuePanel:
             False: WeakKeyDictionary(),
         }
         self._heights_font_size = 0.0
+        self.draw_device: Callable[[QueueItem, str], None] | None = None
 
     def select_active(self) -> None:
         """Bring the Active tab to the front on the next frame, or the History tab when nothing
@@ -216,11 +217,15 @@ class ProgramQueuePanel:
         if marked:
             _warning_icon()
             imgui.same_line()
-        imgui.text(
+        label = (
             bus_operation_text(*item.bus_operation)
             if item.bus_operation is not None
             else f"{item.address} {item.name}".strip()
         )
+        if self.draw_device is not None and item.node_id and item.bus_operation is None:
+            self.draw_device(item, label)
+        else:
+            imgui.text(label)
         if item.origin is not None:
             imgui.same_line()
             imgui.text_disabled(item.origin)

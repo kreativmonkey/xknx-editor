@@ -581,15 +581,22 @@ class GroupAddressesPanel:
         self._hover_key = None
         self._com_names_key = None
 
-    def render(self) -> None:
+    def render(self, bound: int | None = None) -> None:
         if self._session.switched():
             # Before a requested selection is taken: that one is for this project.
             self._forget_project()
         tree, real = self._read_tree()
         self._pump_reads()
+        if bound is not None and (
+            self._selection.lead != bound or self._selected_range_id is not None
+        ):
+            self._selection.choose(bound)
+            self._detailed_ga_id = bound
+            self._selected_range_id = None
+            self._reveal_ga_id = bound
 
         # Adopt an externally requested selection (Health navigation) once, before drawing.
-        if self._take_requested_ga is not None:
+        if bound is None and self._take_requested_ga is not None:
             requested = self._take_requested_ga()
             if requested is not None:
                 if requested not in self._without_link:

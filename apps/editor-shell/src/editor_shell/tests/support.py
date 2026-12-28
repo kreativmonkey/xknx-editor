@@ -74,6 +74,7 @@ class Host:
         self.project_service = SimpleNamespace(
             generation=0,
             revision=0,
+            history=list,
             loading=False,
             selected_node_ids=set(),
             path=Path("/projects/Musterhaus.xknx"),

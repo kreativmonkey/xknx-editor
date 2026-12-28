@@ -26,11 +26,13 @@ class CommentPanel:
         self._comment = RichTextEdit("comment")
         project.subscribe("storing", self._store)
 
-    def render(self) -> None:
+    def render(self, bound: tuple[str, int] | None = None) -> None:
         if self._project.loading:
             # Without the comments. What is being typed stays in the fields until they are back.
             return
-        target = self._project.comment_target if self._project.is_open else None
+        target = (
+            (bound or self._project.comment_target) if self._project.is_open else None
+        )
         comment = None if target is None else self._project.comment(*target)
         if target is None or comment is None:
             imgui.text_disabled(S.COMMENT_NOTHING_SELECTED)

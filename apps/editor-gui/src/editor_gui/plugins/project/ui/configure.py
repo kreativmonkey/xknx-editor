@@ -749,7 +749,7 @@ class ConfigurePanel:
         if self._tunnel_group_addresses is not None:
             self._tunnel_group_addresses.reset()
 
-    def _current_device(self) -> Device | None:
+    def _current_device(self, bound: Device | None = None) -> Device | None:
         """The selected device, defaulting to the first one.
 
         A field stores its edit when it loses the focus, which is reported to the field a frame
@@ -760,7 +760,7 @@ class ConfigurePanel:
         devices = self._get_devices()
         if not devices:
             return None
-        device = self._get_selected_device()
+        device = bound or self._get_selected_device()
         if device is None:
             device = devices[0]
             self._set_selected_device(device)
@@ -836,28 +836,28 @@ class ConfigurePanel:
             S.READOUT_HARDWARE,
         )
 
-    def render_device(self) -> None:
+    def render_device(self, bound: Device | None = None) -> None:
         """Device panel: name, address, description and the device actions."""
         self._follow_project("device")
         self._begin_details()
-        if self._current_device() is None:
+        if self._current_device(bound) is None:
             imgui.text_disabled(S.CONFIGURE_NO_DEVICES)
             return
-        self._render_device_section()
+        self._render_device_section(bound)
 
-    def render_manufacturer(self) -> None:
+    def render_manufacturer(self, bound: Device | None = None) -> None:
         """Manufacturer panel: product and application details of the selected device."""
         self._follow_project("manufacturer")
         self._begin_details()
-        device = self._current_device()
+        device = self._current_device(bound)
         if device is None:
             imgui.text_disabled(S.CONFIGURE_NO_DEVICES)
             return
         self._render_manufacturer_section(device)
 
-    def _render_device_section(self) -> None:
+    def _render_device_section(self, bound: Device | None = None) -> None:
         """Name, address, description and actions of the selected device."""
-        device = self._current_device()
+        device = self._current_device(bound)
         if device is None:
             return
 
@@ -1557,9 +1557,9 @@ class ConfigurePanel:
         )
         self._render_load_procedures(device)
 
-    def render(self) -> None:
+    def render(self, bound: Device | None = None) -> None:
         self._follow_project("editor")
-        device = self._current_device()
+        device = self._current_device(bound)
         if device is None:
             imgui.text_disabled(S.CONFIGURE_NO_DEVICES)
             return
@@ -1567,7 +1567,7 @@ class ConfigurePanel:
         self._render_title_row(device)
         imgui.separator()
         # For every tab with parameters, whichever is open.
-        joint = self._joint_devices(device)
+        joint = self._joint_devices(device, bound=bound is not None)
         self._multi_targets = [d.node_id for d in joint] if len(joint) > 1 else []
         if self._render_while_loading(device, joint):
             return
@@ -1977,7 +1977,7 @@ class ConfigurePanel:
         )
         return True
 
-    def _joint_devices(self, primary: Device) -> list[Device]:
+    def _joint_devices(self, primary: Device, *, bound: bool = False) -> list[Device]:
         """Selected devices (incl. the primary) that share the primary's application. The primary is
         first, because the history names a joint edit after the first device it changes. The others
         keep the order of ``get_devices``. Only these can be jointly edited (ref_ids are app-scoped).
@@ -1995,6 +1995,8 @@ class ConfigurePanel:
                 return [primary]
         else:
             ids = self._get_selected_node_ids()
+            if bound and primary.node_id not in ids:
+                return [primary]
         if len(ids) <= 1:
             return [primary]
         app_id = getattr(primary.app, "id", None)
