@@ -663,44 +663,57 @@ def test_trial_restart(client, server, tmp_path):
     assert not opened("Office.xknx", False)["is_copy"]
 
 
-def test_stop_import(server, monkeypatch, tmp_path):
+@pytest.mark.parametrize("startup", [False, True])
+def test_stop_import(startup, monkeypatch, tmp_path):
     import signal
 
     from editor_concept import app
-    from editor_concept.errors import ApiError
 
+    from xknxeditor.app.interfaces import Start
+    from xknxeditor.app.runtime.projects import ProjectFiles
     from xknxeditor.prod.errors import check_cancelled
 
-    options = app.web.web_options(
-        ["editor", "--web", "--web-no-browser", "--web-no-tray"]
-    )
+    root = tmp_path / "files"
+    root.mkdir()
+    archive = root / "House.knxproj"
+    archive.write_bytes(b"fixture")
+    args = [
+        "editor",
+        "--web=127.0.0.1:0",
+        "--web-no-browser",
+        "--web-no-tray",
+        f"--web-files={root}",
+    ]
+    if startup:
+        args.append(str(archive))
     cancelled = []
 
     def importing(*args, cancel=None, **kwargs):
-        os.kill(os.getpid(), signal.SIGTERM)
-        if cancel is not None and cancel.wait(3):
-            cancelled.append(True)
+        # Invoke the installed handler directly. Sending SIGTERM with os.kill
+        # on Windows would terminate the test process unconditionally.
+        stop = signal.getsignal(signal.SIGTERM)
+        assert callable(stop)
+        stop(signal.SIGTERM, None)
+        assert cancel is not None and cancel.is_set()
+        cancelled.append(True)
         check_cancelled(cancel)
 
     def serve(http, sockets):
         http.started = True
-        try:
-            server.files.open_path(
-                tmp_path / "House.knxproj", None, True, lambda *_: None
+        with TestClient(http.config.app, base_url="http://localhost") as client:
+            response = client.post(
+                "api/project/open", json={"name": archive.name, "copy": True}
             )
-        except ApiError as exc:
-            cancelled.append(exc.code)
+            cancelled.append(response.json()["error"]["code"])
 
+    monkeypatch.delenv("XKNX_WEB_PASSWORD", raising=False)
+    monkeypatch.setattr(host, "_current", host.host_options(args))
     monkeypatch.setattr(app, "_mcp", lambda runtime: None)
-    monkeypatch.setattr(server.files.projects, "import_knxproj", importing)
+    monkeypatch.setattr(ProjectFiles, "import_knxproj", importing)
     monkeypatch.setattr(app.uvicorn.Server, "run", serve)
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        app._serve(
-            server, sock, options, threading.Event(), app.Start(["editor"], [], [])
-        )
-    assert cancelled == [True, "busy"]
-    assert not list((tmp_path / "files").iterdir())
+    app.start(Start(args, [], []))
+    assert cancelled == ([True] if startup else [True, "busy"])
+    assert list(root.iterdir()) == [archive]
 
 
 def test_interrupted_reservation(server, tmp_path):
