@@ -209,6 +209,7 @@ def ingress(page: Page, fixture: Fixture) -> None:
     frame.locator("dialog .primary").click()
     expect(frame.locator("h1")).to_have_text(MARKUP)
     expect(frame.locator("img")).to_have_count(0)
+    fixture.sample.files.remove("Datei.xknx")
 
 
 def campus(page: Page, fixture: Fixture) -> None:
