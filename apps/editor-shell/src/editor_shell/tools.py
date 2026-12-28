@@ -302,7 +302,7 @@ def register(
             target.select_operation_device(device.node_id)
             return target.state()
 
-        return ctx.run_on_ui(change)
+        return ctx.run_locked(change)
 
     @tool("write")
     def shell_close_tab(key: str) -> dict[str, Any]:

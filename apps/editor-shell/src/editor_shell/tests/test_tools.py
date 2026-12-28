@@ -619,6 +619,10 @@ async def test_app_registers_operation_selection_only_for_the_current_project(
         )
         assert state["active_tab"] == "panel:catalog"
         assert app.selection() == ("device", str(device.node_id))
+        from editor_mcp.tests.server_support import _hold_project_lock
+
+        with _hold_project_lock(ctx), pytest.raises(ToolError, match="project busy"):
+            await _data(client, "shell_select_operation_device", node_id=device.node_id)
         item.generation -= 1
         with pytest.raises(ToolError, match="does not have an Operations entry"):
             await _data(client, "shell_select_operation_device", node_id=device.node_id)
