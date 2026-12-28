@@ -1,38 +1,53 @@
-const paths={
- logo:'<path d="M4 5l6 7-6 7M20 5l-6 7 6 7" stroke-width="3.3" stroke="#93e3be"/><path d="M9 19L20 5" stroke="white" stroke-width="3.3"/>',
- home:'<path d="m3 10 9-7 9 7v10H3zM9 20v-7h6v7"/>',
- tree:'<path d="M5 3v15q0 1 1 1h4M5 8h5"/><rect x="10" y="5" width="10" height="6" rx="1"/><rect x="10" y="16" width="10" height="6" rx="1"/>',
- find:'<circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>',
- box:'<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M3 12h18M12 3v18"/>',
- layers:'<path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/>',
- link:'<path d="M9 15l6-6m-5-3 2-2a5.6 5.6 0 0 1 8 8l-3 3m-3 3-2 2a5.6 5.6 0 0 1-8-8l3-3"/>',
- wire:'<rect x="2" y="3" width="6" height="6" rx="1.5"/><rect x="16" y="15" width="6" height="6" rx="1.5"/><path d="M8 6h7a3 3 0 0 1 0 6H9a3 3 0 0 0 0 6h7"/>',
- chip:'<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 1v3m8-3v3M8 20v3m8-3v3M1 8h3m-3 8h3m16-8h3m-3 8h3M9 9h6v6H9z"/>',
- moon:'<path d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/>',
- sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1"/>',
- undo:'<path d="M8 4 3 9l5 5m-5-5h11a6 6 0 0 1 0 12h-2"/>',
- right:'<path d="m9 6 6 6-6 6"/>',left:'<path d="m15 6-6 6 6 6"/>',down:'<path d="m6 9 6 6 6-6"/>',
- pin:'<path d="m14 3 7 7-3 1-4 4v4l-9-9h4l4-4zM9 15l-6 6"/>',
- close:'<path d="M6 6l12 12M6 18 18 6"/>',plus:'<path d="M12 5v14M5 12h14"/>',
- split:'<rect x="2" y="4" width="20" height="16" rx="2"/><path d="M12 4v16"/>',
- stack:'<rect x="2" y="4" width="20" height="16" rx="2"/><path d="M2 12h20"/>',
- check:'<path d="m5 12 4 4L19 6"/>',pair:'<path d="M3 6h18l-3-3M3 18h18l-3-3M3 12h18l-3-3"/>',
- sl:'<path d="M3 6h5m5 0h8M3 18h10m5 0h3"/><circle cx="10.5" cy="6" r="2.5"/><circle cx="15.5" cy="18" r="2.5"/>',
- info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7v.5"/>',
- couch:'<path d="M5 12V7a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v5M5 18v2m14-2v2M6 14h12v-2a2 2 0 0 1 4 0v5a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-5a2 2 0 0 1 4 0z"/>',
- off:'<path d="M3 3 21 21M8 12l-4 4 4 4 4-4m0-8 4-4 4 4-4 4M2 22l4-4M18 6l4-4"/>',
- lamp0:'<path d="M12 2v6m-8 8v-1a8 7 0 0 1 16 0v1zM10 19a2 2 0 0 0 4 0"/>',
- lamp1:'<path d="M8 3h8l3 9H5zM12 12v9m-4 0h8M16 12v3"/>',
- lamp2:'<path d="M3 21h11m-6 0 5-8-6-5 5-4 3 2m4 0-5 5 7 2z"/>',
- lamp3:'<path d="M4 6v13m0-5h8V9M8 9h10l-2-6h-6zM10 15l-2 3m6-3 2 3"/>',
- matrix:'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18m6-18v18"/>',
- table:'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M10 3v18"/>',
- menu:'<path d="M3 6h18M3 12h18M3 18h18"/>'
+const paths = {
+  logo: '<path d="M4 5l6 7-6 7M20 5l-6 7 6 7" stroke-width="3.3" stroke="#93e3be"/><path d="M9 19L20 5" stroke="white" stroke-width="3.3"/>',
+  home: '<path d="m3 10 9-7 9 7v10H3zM9 20v-7h6v7"/>',
+  tree: '<path d="M5 3v15q0 1 1 1h4M5 8h5"/><rect x="10" y="5" width="10" height="6" rx="1"/><rect x="10" y="16" width="10" height="6" rx="1"/>',
+  find: '<circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>',
+  box: '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M3 12h18M12 3v18"/>',
+  layers: '<path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/>',
+  link: '<path d="M9 15l6-6m-5-3 2-2a5.6 5.6 0 0 1 8 8l-3 3m-3 3-2 2a5.6 5.6 0 0 1-8-8l3-3"/>',
+  wire: '<rect x="2" y="3" width="6" height="6" rx="1.5"/><rect x="16" y="15" width="6" height="6" rx="1.5"/><path d="M8 6h7a3 3 0 0 1 0 6H9a3 3 0 0 0 0 6h7"/>',
+  chip: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 1v3m8-3v3M8 20v3m8-3v3M1 8h3m-3 8h3m16-8h3m-3 8h3M9 9h6v6H9z"/>',
+  moon: '<path d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1"/>',
+  undo: '<path d="M8 4 3 9l5 5m-5-5h11a6 6 0 0 1 0 12h-2"/>',
+  right: '<path d="m9 6 6 6-6 6"/>',
+  left: '<path d="m15 6-6 6 6 6"/>',
+  down: '<path d="m6 9 6 6 6-6"/>',
+  pin: '<path d="m14 3 7 7-3 1-4 4v4l-9-9h4l4-4zM9 15l-6 6"/>',
+  close: '<path d="M6 6l12 12M6 18 18 6"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  split: '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="M12 4v16"/>',
+  stack: '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="M2 12h20"/>',
+  check: '<path d="m5 12 4 4L19 6"/>',
+  pair: '<path d="M3 6h18l-3-3M3 18h18l-3-3M3 12h18l-3-3"/>',
+  sl: '<path d="M3 6h5m5 0h8M3 18h10m5 0h3"/><circle cx="10.5" cy="6" r="2.5"/><circle cx="15.5" cy="18" r="2.5"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7v.5"/>',
+  couch:
+    '<path d="M5 12V7a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v5M5 18v2m14-2v2M6 14h12v-2a2 2 0 0 1 4 0v5a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-5a2 2 0 0 1 4 0z"/>',
+  off: '<path d="M3 3 21 21M8 12l-4 4 4 4 4-4m0-8 4-4 4 4-4 4M2 22l4-4M18 6l4-4"/>',
+  lamp0: '<path d="M12 2v6m-8 8v-1a8 7 0 0 1 16 0v1zM10 19a2 2 0 0 0 4 0"/>',
+  lamp1: '<path d="M8 3h8l3 9H5zM12 12v9m-4 0h8M16 12v3"/>',
+  lamp2: '<path d="M3 21h11m-6 0 5-8-6-5 5-4 3 2m4 0-5 5 7 2z"/>',
+  lamp3: '<path d="M4 6v13m0-5h8V9M8 9h10l-2-6h-6zM10 15l-2 3m6-3 2 3"/>',
+  matrix: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18m6-18v18"/>',
+  table: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M10 3v18"/>',
+  menu: '<path d="M3 6h18M3 12h18M3 18h18"/>',
 }
-const svg=s=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${s}</svg>`,icon=n=>svg(paths[n])
-const keyIcon=i=>svg([0,1,2,3].map(j=>`<rect x="${3+j%2*10}" y="${3+Math.floor(j/2)*10}" width="7.5" height="7.5" stroke-width="1.4" rx="1.4" fill="${j===i?'currentColor':'none'}"/>`).join(''))
+const svg = (s) =>
+    `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${s}</svg>`,
+  icon = (n) => svg(paths[n])
+const keyIcon = (i) =>
+  svg(
+    [0, 1, 2, 3]
+      .map(
+        (j) =>
+          `<rect x="${3 + (j % 2) * 10}" y="${3 + Math.floor(j / 2) * 10}" width="7.5" height="7.5" stroke-width="1.4" rx="1.4" fill="${j === i ? "currentColor" : "none"}"/>`,
+      )
+      .join(""),
+  )
 
-const art=`<svg class="art" viewBox="0 0 430 180" preserveAspectRatio="xMaxYMax meet" aria-hidden="true">
+const art = `<svg class="art" viewBox="0 0 430 180" preserveAspectRatio="xMaxYMax meet" aria-hidden="true">
 <path fill="#f3d9b4" opacity=".42" d="M58 180c-17-80 62-85 112-118S260-33 340 9s45 1 90-9v180"/>
 <rect x="244" y="12" width="136" height="123" rx="8" fill="#fffff5"/><rect x="251" y="19" width="122" height="107" rx="3" fill="#b9e2dd"/>
 <circle cx="340" cy="45" r="15" fill="#ffdb85"/>
@@ -55,16 +70,16 @@ const art=`<svg class="art" viewBox="0 0 430 180" preserveAspectRatio="xMaxYMax 
 <path fill="#6faa71" d="M357 114q0-34 25-42-2 26-25 42M352 128q-30-4-31-19 21-4 31 19M358 131q8-11 30-7-13 13-30 7"/>
 <path d="M335 132h43l-5 30q-2 7-16 7t-17-7" fill="#d89553"/><rect x="333" y="130" width="47" height="8" rx="3" fill="#edb169"/>
 </svg>`
-Object.assign(paths,{
- edit:'<path d="m4 16 13-13 4 4L8 20l-5 1zM14 6l4 4"/>',
- play:'<path d="M7 4v16l13-8z"/>',
- list:'<path d="M9 5h12M9 12h12M9 19h12M3 5h1M3 12h1M3 19h1"/>',
- catalog:'<path d="M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10M7 5l9 5"/>',
- audit:'<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2h6v2m-6 9 2 2 4-5"/>',
- door:'<path d="M5 21V3h14v18M2 21h20M14 12h1"/>',
- arrow:'<path d="M3 12h17m-6-6 6 6-6 6"/>'
+Object.assign(paths, {
+  edit: '<path d="m4 16 13-13 4 4L8 20l-5 1zM14 6l4 4"/>',
+  play: '<path d="M7 4v16l13-8z"/>',
+  list: '<path d="M9 5h12M9 12h12M9 19h12M3 5h1M3 12h1M3 19h1"/>',
+  catalog: '<path d="M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10M7 5l9 5"/>',
+  audit: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2h6v2m-6 9 2 2 4-5"/>',
+  door: '<path d="M5 21V3h14v18M2 21h20M14 12h1"/>',
+  arrow: '<path d="M3 12h17m-6-6 6 6-6 6"/>',
 })
-const buildingArt=`<svg class="art" viewBox="0 0 430 180" preserveAspectRatio="xMaxYMax meet" aria-hidden="true">
+const buildingArt = `<svg class="art" viewBox="0 0 430 180" preserveAspectRatio="xMaxYMax meet" aria-hidden="true">
 <circle cx="301" cy="106" r="115" fill="#f3d9b4" opacity=".42"/>
 <circle cx="345" cy="46" r="23" fill="#ffdb85"/>
 <path d="M37 156Q116 77 219 113T430 89V180H37Z" fill="#92c8b3"/>
@@ -82,16 +97,19 @@ const buildingArt=`<svg class="art" viewBox="0 0 430 180" preserveAspectRatio="x
 <ellipse cx="80" cy="108" rx="24" ry="35" fill="#347766"/><ellipse cx="363" cy="92" rx="27" ry="45" fill="#276754"/>
 <path d="M302 157q3-24 23-19 18-21 32 4 22-4 24 15Z" fill="#85b477"/>
 </svg>`
-function hardware(n){
- return `<svg class="hardware" viewBox="0 0 118 92" aria-hidden="true">
+function hardware(n) {
+  return `<svg class="hardware" viewBox="0 0 118 92" aria-hidden="true">
  <ellipse cx="60" cy="82" rx="43" ry="5" fill="#223e3a" opacity=".11"/>
- ${n.kind?`<rect x="14" y="12" width="91" height="66" rx="5" fill="#95a7a5"/>
+ ${
+   n.kind
+     ? `<rect x="14" y="12" width="91" height="66" rx="5" fill="#95a7a5"/>
  <rect x="12" y="8" width="91" height="66" rx="5" fill="#fffdf8" stroke="#cfdbd6"/>
  <path fill="#dbe4e1" d="M13 21h89v6H13zM13 58h89v4H13z"/>
- ${ix.map(i=>`<g transform="translate(${21+i*21},0)"><rect y="11" width="11" height="8" rx="2" fill="#5a7272"/><circle cx="5.5" cy="15" r="2.6" fill="#c0cdca"/><rect y="32" width="11" height="13" rx="2" fill="#d8e3df"/><rect x="2" y="34" width="7" height="6" rx="1" fill="#3c5956"/><circle cx="5.5" cy="51" r="2" fill="#26aa86"/><rect y="64" width="11" height="7" rx="2" fill="#5a7272"/></g>`).join('')}`:
- `<rect x="25" y="9" width="72" height="73" rx="8" fill="#afc0bb"/>
+ ${ix.map((i) => `<g transform="translate(${21 + i * 21},0)"><rect y="11" width="11" height="8" rx="2" fill="#5a7272"/><circle cx="5.5" cy="15" r="2.6" fill="#c0cdca"/><rect y="32" width="11" height="13" rx="2" fill="#d8e3df"/><rect x="2" y="34" width="7" height="6" rx="1" fill="#3c5956"/><circle cx="5.5" cy="51" r="2" fill="#26aa86"/><rect y="64" width="11" height="7" rx="2" fill="#5a7272"/></g>`).join("")}`
+     : `<rect x="25" y="9" width="72" height="73" rx="8" fill="#afc0bb"/>
  <rect x="22" y="6" width="72" height="73" rx="8" fill="#fffefa" stroke="#cdd8d5"/>
- ${ix.map(i=>`<g transform="translate(${29+i%2*30},${13+Math.floor(i/2)*30})"><rect y="1" width="28" height="28" rx="3" fill="#b9c9c5"/><rect width="28" height="27" rx="3" fill="#f3f6f5" stroke="#d5ddda"/><rect x="11" y="20" width="6" height="2" rx="1" fill="${n.led?'#46b89e':'#c6cfcc'}"/></g>`).join('')}`}</svg>`
+ ${ix.map((i) => `<g transform="translate(${29 + (i % 2) * 30},${13 + Math.floor(i / 2) * 30})"><rect y="1" width="28" height="28" rx="3" fill="#b9c9c5"/><rect width="28" height="27" rx="3" fill="#f3f6f5" stroke="#d5ddda"/><rect x="11" y="20" width="6" height="2" rx="1" fill="${n.led ? "#46b89e" : "#c6cfcc"}"/></g>`).join("")}`
+ }</svg>`
 }
-const ix = [0,1,2,3]
-export {icon, keyIcon, art, buildingArt, hardware}
+const ix = [0, 1, 2, 3]
+export { icon, keyIcon, art, buildingArt, hardware }
