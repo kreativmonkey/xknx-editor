@@ -19,6 +19,7 @@ from xknxeditor.app.cache import product_cache_dir
 from xknxeditor.app.integrations.home_assistant.host_link import HostLink
 from xknxeditor.app.integrations.home_assistant.wiring import build_home_assistant
 from xknxeditor.app.interfaces import Start
+from xknxeditor.app.ports import PortInUseError
 from xknxeditor.app.runtime import Runtime, RuntimeHooks, RuntimeOptions, build_runtime
 from xknxeditor.app.settings import config_dir, load_settings
 from xknxeditor.prod import MasterData, parse_master_xml
@@ -50,8 +51,19 @@ def _mcp(runtime: Runtime) -> None:
         if options.mcp_port is not None
         else None
     )
+    if (
+        config.host not in ("localhost", "127.0.0.1", "::1")
+        and not (config.token or os.environ.get("XKNX_MCP_AUTH_TOKEN", "")).strip()
+    ):
+        _LOG.warning(
+            "MCP server not started: a non-local address requires an authentication token."
+        )
+        return
     plugin = McpServerPlugin.attach(runtime, config, allow_open_world=False)
-    plugin.start(config.host, int(config.port or "8765"), config.token)
+    try:
+        plugin.start(config.host, int(config.port or "8765"), config.token)
+    except PortInUseError as exc:
+        _LOG.warning("MCP server not started: %s", exc)
 
 
 def _startup_project(server: Server, arguments: Start) -> None:
@@ -89,7 +101,14 @@ def start(arguments: Start) -> None:
         _LOG.warning("%s", message)
     options = web.web_options([*arguments.argv, "--web"])
     assert options is not None
-    password = web.sign_in_password(options)
+    try:
+        password = options.password()
+    except (OSError, ValueError) as exc:
+        raise SystemExit(str(exc)) from exc
+    if not options.local and not (password or "").strip():
+        raise SystemExit(
+            "Serving Concept on a non-local address requires XKNX_WEB_PASSWORD or --web-password-file."
+        )
     web.tell_open_proxy(options, password)
     sock = web.server_socket(options)
     if sock is None:
@@ -137,6 +156,7 @@ def _serve(
         server.app(),
         log_level="warning",
         proxy_headers=False,
+        limit_concurrency=128,
         ws="websockets-sansio",
         ssl_certfile=options.certfile,
         ssl_keyfile=options.keyfile,

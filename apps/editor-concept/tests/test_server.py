@@ -494,3 +494,46 @@ def test_protected_trial(client, server, tmp_path):
     ).raise_for_status()
     assert run(project.ensure_guid) == trial_guid
     assert project_guid(tmp_path / "files" / "Private.xknx") == original
+
+
+@pytest.mark.parametrize("proxy", [False, True])
+def test_network_requires_password(monkeypatch, proxy):
+    from editor_concept.app import start
+
+    from xknxeditor.app.interfaces import Start
+
+    monkeypatch.delenv("XKNX_WEB_PASSWORD", raising=False)
+    args = ["editor", "--web=0.0.0.0:0", "--web-no-browser", "--web-no-tray"]
+    if proxy:
+        args.append("--web-trust-proxy")
+    with pytest.raises(SystemExit, match="requires XKNX_WEB_PASSWORD"):
+        start(Start(args, [], []))
+
+
+def test_mcp_port_in_use(tmp_path, monkeypatch, caplog):
+    from editor_concept import app
+
+    from xknxeditor.app.interfaces import Start
+
+    served = []
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        sock.listen()
+        port = sock.getsockname()[1]
+        args = [
+            "editor",
+            "--web=127.0.0.1:0",
+            "--web-no-browser",
+            "--web-no-tray",
+            f"--web-files={tmp_path}",
+            f"--mcp=127.0.0.1:{port}",
+        ]
+        monkeypatch.setattr(host, "_current", host.host_options(args))
+        monkeypatch.setattr(
+            app,
+            "_serve",
+            lambda server, *args: served.append(server.runtime.connection.offline),
+        )
+        app.start(Start(args, [], []))
+    assert served == [True]
+    assert f"port {port} is already in use" in caplog.text
