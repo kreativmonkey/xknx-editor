@@ -620,9 +620,15 @@ def test_large_multilingual_filter_is_clipped_and_reindexed_only_at_a_revision(
     assert len(rows) == count + 1
     assert rows is render.tree.rows.visible(render.tree.filter)
     assert calls == 1
+    roots = render.tree.rows.roots
     _add_ga(project, "1/2/3", "Revision bump")
     render.frame()
     assert calls == 2
+    assert render.tree.rows.roots is roots
+    ranges = list(ranges)
+    _add_ga(project, "1/2/4", "New tree")
+    render.frame()
+    assert render.tree.rows.roots is not roots
 
 
 def _drag(render: Render, io: imgui.IO, *, copy: bool) -> None:

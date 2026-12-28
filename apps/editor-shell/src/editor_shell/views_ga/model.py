@@ -76,6 +76,7 @@ class _TreeData:
 
     def __init__(self) -> None:
         self.stamp: tuple[int, int] | None = None
+        self._tree: list[GroupRangeInfo] | None = None
         self.style = GroupAddressStyle.THREE_LEVEL
         self.roots: list[Row] = []
         self.by_key: dict[RowKey, Row] = {}
@@ -86,14 +87,22 @@ class _TreeData:
         stamp = (project.generation, project.revision)
         if self.stamp == stamp or project.loading:
             return
-        self.stamp = stamp
-        self.style = project.group_address_style
+        tree = project.get_group_range_tree()
+        style = project.group_address_style
+        previous, self.stamp = self.stamp, stamp
+        if (
+            previous is not None
+            and previous[0] == stamp[0]
+            and style == self.style
+            and tree is self._tree
+        ):
+            return
+        self._tree = tree
+        self.style = style
         self.by_key.clear()
         self.used.clear()
         self.types.clear()
-        self.roots = [
-            self._range(group, None) for group in project.get_group_range_tree()
-        ]
+        self.roots = [self._range(group, None) for group in tree]
 
     def _range(self, group: GroupRangeInfo, parent: Row | None) -> Row:
         depth = 0 if parent is None else parent.depth + 1
