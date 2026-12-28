@@ -107,7 +107,9 @@ def start(arguments: Start) -> None:
         runtime = build_runtime(
             config_dir() / "catalog.xknxcatalog",
             RuntimeHooks(wake=wake.set, wake_for_request=wake.set),
-            options=RuntimeOptions(connect_unasked=False, integrations=integrations),
+            options=RuntimeOptions(
+                connect_unasked=False, integrations=integrations, offline=True
+            ),
             master=_cached_master(),
         )
         try:

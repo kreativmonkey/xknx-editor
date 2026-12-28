@@ -3019,6 +3019,23 @@ async def test_offline_tools(tmp_path: Path) -> None:
         tools = await client.list_tools()
         names = {tool.name for tool in tools}
         assert "project_new" in names
-        assert "connection_scan" not in names
-        assert "connection_connect" not in names
-        assert "connection_program_device" not in names
+        # Adding a new connection tool should require checking its offline behavior.
+        assert {name for name in names if name.startswith("connection_")} <= {
+            "connection_status",
+            "connection_configure",
+            "connection_ip_server",
+            "connection_list_configured",
+            "connection_add_configured",
+            "connection_update_configured",
+            "connection_delete_configured",
+            "connection_set_project_connection",
+            "connection_import_configured",
+            "connection_export_configured",
+            "connection_operations",
+            "connection_clear_operations_history",
+            "connection_abb_ibus_describe",
+            "connection_abb_ibus_load_descriptions",
+        }
+        assert names.isdisjoint(
+            {"monitor_send_read", "monitor_send_write", "home_assistant_send_keys"}
+        )

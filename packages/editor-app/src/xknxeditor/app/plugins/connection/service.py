@@ -404,8 +404,11 @@ def _needs_master(device: Device, scope: DownloadScope) -> bool:
 
 
 class ConnectionService(ConnectionStateMonitor):
-    def __init__(self, *, wake: Callable[[], None] | None = None) -> None:
+    def __init__(
+        self, *, wake: Callable[[], None] | None = None, offline: bool = False
+    ) -> None:
         super().__init__()
+        self._offline = offline
         self._wake = wake
         self._next_progress_wake = 0.0
         self._log: Logger
@@ -767,6 +770,15 @@ class ConnectionService(ConnectionStateMonitor):
         )
         return True
 
+    @property
+    def offline(self) -> bool:
+        return self._offline
+
+    def require_online(self) -> None:
+        """Refuse before a transport, discovery or online operation can start."""
+        if self._offline:
+            raise ConnectionError("KNX access is disabled in offline mode.")
+
     def no_connection_reason(self) -> str | None:
         """Why nothing reaches the bus while no connection is open, when that is not just a
         missing connection: the bus monitor holds the interface."""
@@ -947,6 +959,7 @@ class ConnectionService(ConnectionStateMonitor):
         ``OperationConnector``; the connection closes after the last operation using it. The
         future returned ends as the operation's; it is canceled when the user canceled the
         selection of a connection. Without a connector the operation is refused (None)."""
+        self.require_online()
         connector = self.operation_connector
         if connector is None:
             self.not_connected(op)
@@ -1119,6 +1132,7 @@ class ConnectionService(ConnectionStateMonitor):
         """Search the network for the KNXnet/IP device with ``serial`` (also without a bus
         connection): a future of its IP address, None when it does not answer. None when
         there is no way to search."""
+        self.require_online()
         if self._find_device_ip is None:
             return None
         return self._find_device_ip(serial)
@@ -1181,6 +1195,7 @@ class ConnectionService(ConnectionStateMonitor):
 
     def start_busmonitor(self) -> None:
         """Close the normal connection and connect in bus monitor mode."""
+        self.require_online()
         if self._busmonitor_start is not None and not self.busmonitor_active:
             self._busmonitor_start()
 
@@ -1207,6 +1222,8 @@ class ConnectionService(ConnectionStateMonitor):
         xknx: XKNX | None,
         loop: asyncio.AbstractEventLoop | None,
     ) -> None:
+        if xknx is not None:
+            self.require_online()
         previous = self._xknx
         if previous is not None and previous is not xknx:
             from xknxeditor.download.communication_path import release_installation

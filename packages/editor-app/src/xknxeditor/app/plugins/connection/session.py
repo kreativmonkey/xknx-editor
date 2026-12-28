@@ -592,6 +592,7 @@ class ConnectionSession:
 
     def discovery_runner(self) -> Callable[[Coroutine[Any, Any, None]], None]:
         """Get the scheduler before marking a scan or probe as started."""
+        self._api.connection.require_online()
         if self._use_knx_loop:
             return self._run_async
         loop = self._loop
@@ -1052,6 +1053,7 @@ class ConnectionSession:
         routing opens without any router there, so the search would not be repeated.
         ``configured``: the configured connection the address set is from. A tunnel to the address
         of the project's Bus Connection in use stays the project's."""
+        self._api.connection.require_online()
         if not self._state.can_connect:
             return
         if self._busmonitor_blocks("connect"):
@@ -1108,6 +1110,7 @@ class ConnectionSession:
         one, TCP tunnelling when available, else UDP tunnelling, else routing. A tunnel to the
         interface of the project's Bus Connection in use stays the project's. ``startup``: the
         connection made at startup."""
+        self._api.connection.require_online()
         if not self._state.can_connect:
             return
         if self._busmonitor_blocks("connect"):
@@ -1161,6 +1164,7 @@ class ConnectionSession:
         """Connect through a KNX USB interface. ``startup``: the connection made at startup.
         ``local_device`` chooses local device access (kept as the setting is); None connects as
         chosen."""
+        self._api.connection.require_online()
         if not self._state.can_connect:
             return
         if self._busmonitor_blocks("connect"):
@@ -1235,6 +1239,7 @@ class ConnectionSession:
         """Try again what failed: the same interface over the same connection type, with its
         settings and passwords as they are now. Nothing else is connected when it is gone (see
         ``retry_refusal``)."""
+        self._api.connection.require_online()
         attempt = self._failed_attempt
         if attempt is None or self._busmonitor_blocks("connect"):
             return
@@ -1647,6 +1652,7 @@ class ConnectionSession:
         """Keep ``settings`` of the KNXnet/IP server (checked when it is turned on) and, while
         connected, start it again with them or stop it. Raises ``ValueError`` with the reason
         when they can't be used; the future fails with the reason when it does not start."""
+        self._api.connection.require_online()
         if self._ip_busy:
             raise ValueError(S.IP_SERVER_BUSY)
         if settings.enabled:
@@ -1725,6 +1731,8 @@ class ConnectionSession:
         """Start the KNXnet/IP server on the open connection, when it is on and can run; why it
         does not is its ``error``, told to the user unless it was ``asked_for`` just now, where
         the caller shows it."""
+
+        self._api.connection.require_online()
 
         def failed(log: Callable[..., None], reason: str) -> None:
             event = "KNXnet/IP server not started"
@@ -1851,6 +1859,7 @@ class ConnectionSession:
                 self._opening = None
 
     async def _open_connection(self, reopen: bool) -> None:
+        self._api.connection.require_online()
         if not self._has_target:
             # An empty host would be this computer.
             self.tell(
@@ -2458,6 +2467,7 @@ class ConnectionSession:
         now, else one through the backbone's Bus Connection; when there is none or it fails, the
         user selects one. Done once a connection is open, whoever opened it, canceled when the
         user canceled the selection. Each call is balanced by ``release_operation``."""
+        self._api.connection.require_online()
         self._operation_users += 1
         if self._state == ConnectionState.CONNECTED:
             done: Future[None] = Future()
@@ -2602,6 +2612,7 @@ class ConnectionSession:
         """Keep the connection settings a connection for operations replaces, to restore them
         when it closes. ``False`` when none can be opened now: one is open, or being opened for
         operations or closed, or the bus monitor runs."""
+        self._api.connection.require_online()
         if self._state == ConnectionState.CONNECTED:
             self._serve_waiting_operations()
             return False
@@ -2954,6 +2965,7 @@ class ConnectionSession:
 
     def start_busmonitor(self) -> None:
         """Close the normal connection and connect the gateway in bus monitor mode."""
+        self._api.connection.require_online()
         service = self._api.connection
         if service.busmonitor_active:
             return
@@ -2984,6 +2996,7 @@ class ConnectionSession:
     async def _start_busmonitor_async(
         self, stopping: Coroutine[Any, Any, None] | None = None
     ) -> None:
+        self._api.connection.require_online()
         self._busmonitor_task = asyncio.current_task()
         service = self._api.connection
         await self._still_open_after(stopping, self._session)

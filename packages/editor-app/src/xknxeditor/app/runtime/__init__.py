@@ -38,6 +38,7 @@ class RuntimeOptions:
 
     connect_unasked: bool = False
     integrations: tuple[BuildIntegration, ...] = ()
+    offline: bool = False
 
 
 @dataclass
@@ -164,7 +165,7 @@ def build_runtime(
     catalog = CatalogService(catalog_path, parse_cache_dir=product_cache_dir())
     project = ProjectService(catalog)
     project.wake_ui = hooks.wake
-    connection = ConnectionService(wake=hooks.wake)
+    connection = ConnectionService(wake=hooks.wake, offline=options.offline)
     log = LogService()
     logger = Logger(log, "app")
     project.set_logger(Logger(log, "project"))

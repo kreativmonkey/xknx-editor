@@ -48,6 +48,8 @@ def build_home_assistant(
 
     service.on_telegram = take_telegram
     service.on_history = take_history
+    if api.connection.offline:
+        return service
     # Without a connection of its own the editor sends over Home Assistant's.
     monitor.send_elsewhere = service.send_group
     monitor.elsewhere_available = lambda: service.can_send_group

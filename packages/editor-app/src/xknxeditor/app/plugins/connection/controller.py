@@ -632,6 +632,7 @@ class ConnectionController:
         *,
         connect_from: ConnectionState = ConnectionState.DISCONNECTED,
     ) -> None:
+        self._live.api.connection.require_online()
         context = self.discovery_context
         startup, searches_again = auto_connect, False
         try:
@@ -835,6 +836,7 @@ class ConnectionController:
         submit(self._probe_manual_tcp(endpoint))
 
     async def _probe_manual_tcp(self, endpoint: str) -> None:
+        self._live.api.connection.require_online()
         host, port = split_endpoint(endpoint)
         supported: bool | None = None
         try:
