@@ -405,3 +405,35 @@ async def test_a_failed_export_without_devices_keeps_the_file_before(
 def _has_newer(archive: Path) -> bool:
     with zipfile.ZipFile(archive) as file:
         return any(name.startswith(f"{NEW}/") for name in file.namelist())
+
+
+async def test_offline_export_uses_stale_cache_without_fetching(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import os
+    from zipfile import ZipFile
+
+    from xknxeditor.proj import master_cache_path
+
+    ctx = _build_ctx(tmp_path)
+    ctx.allow_open_world = False
+    ctx.api.project.new(tmp_path / "project.xknx")
+    master = b'<KNX xmlns="http://knx.org/xml/project/23"><MasterData Version="320" Signature="QUJD"/></KNX>'
+    cache = master_cache_path(tmp_path, "23")
+    cache.write_bytes(master)
+    os.utime(cache, (1, 1))
+    monkeypatch.setattr("editor_mcp.tools.project.config_dir", lambda: tmp_path)
+    monkeypatch.setattr("editor_mcp.tools.project.export_schema", lambda: "23")
+    fetch = Mock()
+    monkeypatch.setattr("xknxeditor.proj.core.knxproj_export.fetch_master_xml", fetch)
+    dest = tmp_path / "offline.knxproj"
+    try:
+        async with Client(build_server(ctx)) as client:
+            await _data(client, "project_export_knxproj", dest=str(dest))
+            with ZipFile(dest) as archive:
+                assert archive.read("knx_master.xml") == master
+            cache.unlink()
+            await _data(client, "project_export_knxproj", dest=str(dest))
+            fetch.assert_not_called()
+    finally:
+        ctx.api.project.close()

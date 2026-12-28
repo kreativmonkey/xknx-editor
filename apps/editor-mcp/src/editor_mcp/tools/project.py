@@ -2810,7 +2810,8 @@ def register(mcp: FastMCP, ctx: McpContext) -> None:
                     password=prepared.password,
                     catalog_sources=prepared.catalog_sources,
                     # The current signed master, cached with the app's master data.
-                    fetch_master=True,
+                    fetch_master=ctx.allow_open_world
+                    and not ctx.api.connection.offline,
                     master_cache_dir=config_dir(),
                     module_arguments=inputs.module_arguments,
                     group_object_trees=inputs.group_object_trees,
@@ -2961,7 +2962,8 @@ def register(mcp: FastMCP, ctx: McpContext) -> None:
                         schema=schema,
                         password=prepared.password,
                         catalog_sources=prepared.catalog_sources,
-                        fetch_master=True,
+                        fetch_master=ctx.allow_open_world
+                        and not ctx.api.connection.offline,
                         master_cache_dir=config_dir(),
                         module_arguments=inputs.module_arguments,
                         group_object_trees=inputs.group_object_trees,

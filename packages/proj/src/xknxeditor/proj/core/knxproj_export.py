@@ -698,12 +698,16 @@ def _source_master(master_source: Path | str | None, schema: str) -> bytes | Non
 
 
 def _newest_master(
-    schema: str, cache_dir: Path | str | None, fallbacks: list[bytes | None]
+    schema: str,
+    cache_dir: Path | str | None,
+    fallbacks: list[bytes | None],
+    *,
+    fetch: bool,
 ) -> bytes | None:
     """The current signed master for ``schema``, as every export writes the current master data.
 
     The copy in ``cache_dir`` is used while it is fresh (:func:`master_cache_is_stale`); when it is
-    stale, missing or unusable (or there is no ``cache_dir``), the master is downloaded from the KNX
+    stale, missing or unusable, ``fetch`` allows a fresh copy to be downloaded from the KNX
     update server and cached. Without a download, the newest usable master of the cached copy and
     ``fallbacks`` is taken (the cached copy on a tie); None when there is none."""
     cache = master_cache_path(cache_dir, schema) if cache_dir is not None else None
@@ -711,7 +715,9 @@ def _newest_master(
     if cache is not None:
         with contextlib.suppress(OSError):
             cached = _usable_master(cache.read_bytes(), schema)
-    if cache is not None and cached is not None and not master_cache_is_stale(cache):
+    if not fetch or (
+        cache is not None and cached is not None and not master_cache_is_stale(cache)
+    ):
         current = None
     else:
         try:
@@ -829,11 +835,12 @@ def _resolve_export_sources(
     # (e.g. an ETS6 project/23 archive carrying a device whose product data stays project/20). So the
     # master is obtained AT the project schema and the manufacturer members are emitted as-is; the
     # project schema is NOT bumped to match the master or the product data.
-    if fetch_master:
+    if fetch_master or master_cache_dir is not None:
         newest = _newest_master(
             schema,
             master_cache_dir,
             [effective_master, _source_master(master_source, schema)],
+            fetch=fetch_master,
         )
         if newest is not None:
             effective_master = newest
@@ -993,7 +1000,8 @@ def export_knxproj(
         export performs no network I/O unless asked.
       master_cache_dir: Folder where ``fetch_master`` keeps the current master
         (:func:`master_cache_path`), refreshed once it is older than
-        :data:`MASTER_MAX_AGE_SECONDS`. Without it, every export downloads the master.
+        :data:`MASTER_MAX_AGE_SECONDS`. With ``fetch_master=False``, use this cache and local
+        sources only, even when stale.
       master_version: ``MasterData`` ``Version`` attribute for the generated master (informational;
         only meaningful when the ``knx_master.xml`` is subsequently signed by an external master-data
         signer). Ignored when a signed master is supplied/fetched/reused.
