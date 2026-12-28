@@ -15,7 +15,7 @@ from imgui_bundle import hello_imgui, imgui
 
 from editor_gui import classic as main
 from editor_gui import theme
-from xknxeditor.app import settings, signing_key, trace_key
+from xknxeditor.app import interfaces, settings, signing_key, trace_key
 from xknxeditor.app.plugins.catalog.alternative import AlternativeSettings
 from xknxeditor.app.settings import load_settings, save_settings, take_problems
 
@@ -233,6 +233,8 @@ CHANGES: dict[str, Any] = {
     "persist_telegrams": True,
     "max_telegram_file_mb": 21,
 }
+if alternatives := sorted(interfaces.installed()):
+    CHANGES["interface"] = alternatives[0]
 
 
 def changed_settings(folder: Path, by: str) -> dict[str, Any]:
