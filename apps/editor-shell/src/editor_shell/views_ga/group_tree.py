@@ -31,3 +31,14 @@ def group_name_path(
         return None
 
     return "/".join(filter(None, walk(roots, ()) or ()))
+
+
+def find_group_range(
+    nodes: Iterable["GroupRangeInfo"], range_id: int
+) -> "GroupRangeInfo | None":
+    for node in nodes:
+        if node.id == range_id:
+            return node
+        if (found := find_group_range(node.children, range_id)) is not None:
+            return found
+    return None

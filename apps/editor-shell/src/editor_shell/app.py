@@ -1,7 +1,10 @@
 """Host the workspace window on the editor's GUI runtime."""
 
+from __future__ import annotations
+
 from functools import partial
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from editor_gui.app.palette_places import tab_items
 from editor_gui.classic import _DOCK_LABELS, KnxGuiApp, PaletteItem  # pyright: ignore[reportPrivateUsage]
@@ -42,6 +45,10 @@ from xknxeditor.app.plugins.project.messages import S as Messages
 from xknxeditor.app.plugins.project.program_queue import OperationState, QueueItem
 from xknxeditor.app.plugins.project.service import ProjectService
 from xknxeditor.app.settings_model import Setting
+
+if TYPE_CHECKING:
+    from editor_mcp.context import McpContext
+    from fastmcp import FastMCP
 
 
 class ShellApp(KnxGuiApp):
@@ -87,6 +94,13 @@ class ShellApp(KnxGuiApp):
                 ),
             ),
         )
+
+        self._mcp.register_tools = self._register_tools
+
+    def _register_tools(self, mcp: FastMCP, ctx: McpContext) -> None:
+        from editor_shell.tools import register
+
+        register(mcp, ctx, self.shell, self.group_reads)
 
     def _general_settings(self) -> list[Setting]:
         return [*super()._general_settings(), expansion_setting()]

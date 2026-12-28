@@ -24,6 +24,7 @@ from xknxeditor.app.ports import PortInUseError, bind_port
 
 if TYPE_CHECKING:
     import uvicorn
+    from fastmcp import FastMCP
 
     from editor_mcp.context import McpContext
     from editor_mcp.settings import McpSettings
@@ -201,6 +202,7 @@ class McpServerPlugin:
         }
         if tool_discovery is not None:
             self._context_args["tool_discovery"] = tool_discovery
+        self.register_tools: Callable[[FastMCP, McpContext], None] | None = None
         self._ctx: McpContext | None = None
         self._server: uvicorn.Server | None = None
         self._thread: threading.Thread | None = None
@@ -216,7 +218,9 @@ class McpServerPlugin:
         if self._ctx is None:
             from editor_mcp.context import McpContext
 
-            self._ctx = McpContext(**self._context_args)
+            self._ctx = McpContext(
+                **self._context_args, register_tools=self.register_tools
+            )
         return self._ctx
 
     def start(self, host: str, port: int, token: str = "") -> None:

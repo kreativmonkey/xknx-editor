@@ -4,7 +4,7 @@ dynamic = ["version"]
 description = "Workspace interface for XKNX Editor"
 license = "GPL-2.0-only"
 requires-python = ">=3.13"
-dependencies = ["xknx-editor-app", "xknxeditor-gui", "imgui-bundle>=1.93.0"]
+dependencies = ["xknx-editor-app", "xknx-editor-mcp", "fastmcp>=4.2.6", "xknxeditor-gui", "imgui-bundle>=1.93.0"]
 
 [project.entry-points."xknx_editor.interfaces"]
 new = "editor_shell.interface:INTERFACE"
@@ -20,5 +20,6 @@ path = "../../packages/editor-app/src/xknxeditor/app/__init__.py"
 packages = ["src/editor_shell"]
 
 [tool.uv.sources]
+xknx-editor-mcp = { workspace = true }
 xknx-editor-app = { workspace = true }
 xknxeditor-gui = { workspace = true }

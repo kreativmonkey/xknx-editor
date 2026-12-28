@@ -508,6 +508,8 @@ def build_server(ctx: McpContext, auth: Any = None) -> FastMCP:
         web_files,
     ):
         module.register(mcp, ctx)
+    if ctx.register_tools is not None:
+        ctx.register_tools(mcp, ctx)
     if _SKILLS_DIR.is_dir():
         mcp.add_provider(SkillsDirectoryProvider([str(_SKILLS_DIR)]))
     return mcp

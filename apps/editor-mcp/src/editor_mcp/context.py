@@ -204,6 +204,7 @@ class McpContext:
     tool_discovery: Callable[[], str] = _all_tools
     # The browser starts after the editor has constructed its plugins.
     browser_files: Callable[[], BrowserFiles | None] = lambda: None
+    register_tools: Callable[[FastMCP, McpContext], None] | None = None
     # Held by the product import that runs (see editor_mcp.product_import).
     product_import_lock: threading.Lock = field(default_factory=threading.Lock)
 
