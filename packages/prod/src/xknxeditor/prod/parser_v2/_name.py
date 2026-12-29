@@ -113,13 +113,13 @@ _APPLIED: dict[
 ] = {}
 
 
-# Every evaluation fills the same few texts with the same values again (tens of thousands).
-@lru_cache(maxsize=1 << 16)
 def has_name_fallback(template: str) -> bool:
     """An empty text parameter leaves a visible fallback in this template."""
     return any((m[1] or "").strip() for m in _NAME_PLACEHOLDER.finditer(template))
 
 
+# Every evaluation fills the same few texts with the same values again (tens of thousands).
+@lru_cache(maxsize=1 << 16)
 def fill_name(template: str, name_value: str, *, keep_whitespace: bool = False) -> str:
     """Resolve {{0}}/{{0:fallback}} to name_value (or its fallback) and drop leftover {{...}}.
 

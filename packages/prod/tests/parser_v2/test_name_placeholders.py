@@ -118,3 +118,11 @@ def test_each_argument_is_looked_up_once_per_text() -> None:
         arguments = _Counted({"Key": "4"})
         assert apply_text_args(text, arguments) == "Button 4 of {{Row:none}}"
         assert arguments.lookups == {"Key": 1, "Row": 1}
+
+
+def test_channel_name_fallback() -> None:
+    from xknxeditor.prod.parser_v2._name import has_name_fallback
+
+    assert has_name_fallback("Channel 1 ({{0:...}})")
+    assert not has_name_fallback("Channel 1 (...)")
+    assert not has_name_fallback("{{0}} {{0: }} {{Other:...}}")
