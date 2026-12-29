@@ -1169,6 +1169,10 @@ def address_rows(page: Page, fixture: Fixture) -> None:
         page.set_viewport_size(
             {"width": width, "height": 850 if width == 390 else 1000}
         )
+        if width == 390:
+            # Wait for the breakpoint redraw. Otherwise clear() can see the old
+            # board and then look for its selection while the new board loads.
+            expect(page.locator(".side")).to_have_count(0)
         page.route(
             "**/api/links/preview",
             lambda route: route.fulfill(
