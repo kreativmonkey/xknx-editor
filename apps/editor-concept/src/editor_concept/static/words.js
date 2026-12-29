@@ -1,4 +1,11 @@
 const words = {
+  Startseite: "Home",
+  "Zuletzt verwendet": "Recent Projects",
+  Räume: "Rooms",
+  Fehler: "Error",
+  Fehleranzahl: "Errors",
+  Warnung: "Warning",
+  Warnungen: "Warnings",
   "Kanal benennen": "Name Channel",
   "Für diesen Raum": "For This Room",
   "Noch frei": "Still Available",
@@ -339,7 +346,7 @@ const words = {
   warning: "Warning",
   error: "Error",
 }
-const severity = { info: "Hinweis", warning: "Warnung", error: "Fehler" }
+const severity = { Fehleranzahl: "Fehler", info: "Hinweis", warning: "Warnung", error: "Fehler" }
 export function language(code) {
   document.documentElement.lang = code.toLowerCase().startsWith("de") ? "de" : "en"
 }

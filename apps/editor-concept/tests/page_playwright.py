@@ -5542,6 +5542,58 @@ def additional_text(
     page.keyboard.press("Escape")
 
 
+def home_page(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> None:
+    workshop(page, fixture)
+    page.locator(".face").first.click()
+    if theme.startswith("mobile"):
+        page.get_by_label("Gebäude", exact=True).last.click()
+        page.locator(".project").click()
+    else:
+        page.locator(".logo").click()
+    expect(page.locator(".work .files")).to_be_visible()
+    expect(page.locator("dialog[open]")).to_have_count(0)
+    screen(page, shots, theme, "home")
+    page.get_by_label("Zurück", exact=True).first.click()
+    expect(page.locator("h1")).to_have_text("Taster Eingang")
+    if not theme.startswith("mobile"):
+        page.locator(".project").click()
+        page.locator(".work").get_by_text("Fortsetzen", exact=True).first.click()
+        expect(page.locator("h1")).to_have_text("Taster Eingang")
+
+
+def home_history(page: Page, fixture: Fixture) -> None:
+    form(page, fixture)
+    delay = page.locator(".param input").last
+    delay.fill("88")
+    page.locator(".logo").click()
+    dialog = page.locator("dialog[open]")
+    expect(dialog).to_contain_text("Entwurf")
+    dialog.get_by_label("Abbrechen").click()
+    expect(delay).to_have_value("88")
+    split(page)
+    first, second = page.locator(".pane").all()
+    page.locator(".logo").press("Enter")
+    expect(second.locator(".files")).to_be_visible()
+    second.locator("form .primary").click()
+    expect(dialog).to_contain_text("Entwurf")
+    page.keyboard.press("Escape")
+    expect(first.locator(".param input").last).to_have_value("88")
+    second.get_by_role("button", name="Projekt prüfen", exact=True).click()
+    expect(second.locator(".findings")).to_be_visible()
+    checks: list[str] = []
+    page.on(
+        "request", lambda r: checks.append(r.url) if r.url.endswith("/check") else None
+    )
+    page.locator(".logo").click()
+    expect(second.locator(".shortcuts")).to_contain_text("Fehler")
+    expect(second.locator(".shortcuts")).to_contain_text("Warnung")
+    assert not checks
+    page.get_by_label("Menü", exact=True).click()
+    expect(dialog).to_contain_text("Klassische Oberfläche")
+    expect(dialog).not_to_contain_text("Projekt öffnen")
+    page.keyboard.press("Escape")
+
+
 def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
     from page_parameters import CHECKS  # It uses the helpers above.
 
@@ -5568,6 +5620,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
         )
         for view in (
             found_rows,
+            home_page,
             additional_text,
             channel_jump,
             dock_position,
@@ -5732,6 +5785,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 tree_tab_position,
                 tree_resize_refresh,
                 resize_panes,
+                home_history,
                 tree_resize_shortcuts,
                 pane_narrow,
                 catalog_poll_retry,

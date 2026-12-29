@@ -20,12 +20,10 @@ import {
   windowed,
   mount,
   dispose,
-  image,
   pic,
   showDevice,
   deviceLabel,
 } from "./ui.js"
-import { buildingArt } from "./art.js"
 import { t, language, count } from "./words.js"
 import { addSpace, restoreBuilding } from "./building.js"
 import { view } from "./views.js"
@@ -131,14 +129,7 @@ function replace(...nodes) {
 }
 function menu() {
   pop(
-    t("Projekte"),
-    item(t("Projekt öffnen"), state.file, "home", () => {
-      leave(panes, () => {
-        close()
-        start()
-      })
-    }),
-    item(t("Neues Projekt"), "", "plus", create),
+    t("Menü"),
     item(t("Klassische Oberfläche"), t("Ab dem nächsten Start"), "undo", async () => {
       const result = await api("interface/classic", {})
       close()
@@ -210,11 +201,26 @@ async function openProject(path, body) {
     flush()
   }
 }
-async function start(selected) {
+let checkSummary
+function home() {
+  const pane = panes[active]
+  if (pane.current.kind !== "start") go(pane, { kind: "start" })
+  else if (narrow.matches && side) {
+    side = false
+    redraw()
+  }
+}
+async function start() {
   filesOpen = true
   const id = ++generation
-  const files = await api("files")
+  const contents = await startPage()
   if (id !== generation) return
+  replace(el("main", "pane", el("div", "work", el("div", "inner", ...contents))))
+}
+async function startPage(pane) {
+  let selected
+  const route = pane?.current
+  let files = await api("files")
   const password = input("password", t("Passwort (optional)"))
   const copy = input("radio", t("Kopie zum Ausprobieren")),
     original = input("radio", t("Original öffnen"))
@@ -227,14 +233,19 @@ async function start(selected) {
     const data = new FormData()
     data.append("file", upload.files[0])
     const file = await api("files", data)
-    start(file.name)
+    files = await api("files")
+    if (form.isConnected) choose(file.name, true)
   }
   const form = el("form", "sheet open")
   form.selection = () => ({ selected, copy: copy.checked })
+  function saveSelection() {
+    if (route) route.selection = form.selection()
+  }
+  form.onchange = saveSelection
   const list = el("div", "scroll files")
   const failure = el("p", "notice warning")
   failure.setAttribute("role", "alert")
-  failure.id = "openError"
+  failure.id = "openError" + panes.indexOf(pane)
   failure.hidden = true
   password.setAttribute("aria-describedby", failure.id)
   let attempt = 0
@@ -246,6 +257,7 @@ async function start(selected) {
       password.value = ""
     }
     selected = name
+    submit.disabled = !files.length || !!state.busy
     const trial = files.find((f) => f.name === name)?.trial
     original.checked = !!trial
     copy.checked = !trial
@@ -268,11 +280,11 @@ async function start(selected) {
         return b
       }),
     )
-    mount(list)
+    if (list.isConnected) mount(list)
+    saveSelection()
     if (focus) list.querySelector(".sel")?.focus({ preventScroll: true })
   }
   const submit = el("button", "primary", pic("right"), t("Projekt öffnen"))
-  submit.disabled = !files.length || !!state.busy
   form.append(
     el("h2", "", t("Projekt öffnen")),
     el("label", "radio", copy, t("Kopie zum Ausprobieren")),
@@ -286,80 +298,75 @@ async function start(selected) {
     e.preventDefault()
     failure.hidden = true
     const current = ++attempt
-    openProject("open", {
-      name: selected,
-      copy: copy.checked,
-      ...(password.value ? { password: password.value } : {}),
-    }).catch((error) => {
-      if (error.code === "refused" && current === attempt) {
-        failure.textContent = error.text
-        failure.hidden = false
-      }
-      throw error
-    })
+    leave(panes, () =>
+      openProject("open", {
+        name: selected,
+        copy: copy.checked,
+        ...(password.value ? { password: password.value } : {}),
+      }).catch((error) => {
+        if (error.code === "refused" && current === attempt) {
+          failure.textContent = error.text
+          failure.hidden = false
+        }
+        throw error
+      }),
+    )
   }
-  const head = el(
-    "div",
-    "hero",
-    el(
-      "div",
-      "herotext",
-      el("b", "crumb", "XKNX Editor"),
-      el("h1", "", t("Projekte")),
-      button(t("Neues Projekt"), "plus", create, "outline"),
-    ),
-    image(buildingArt),
-  )
-  replace(
-    el(
-      "main",
-      "pane",
-      el(
-        "div",
-        "work",
-        el(
-          "div",
-          "inner",
-          row(
-            el(
-              "div",
-              "grow",
-              state.project
-                ? button(state.project, "left", () => {
-                    filesOpen = false
-                    reload()
-                  })
-                : "",
-            ),
-            themeButton(),
-            tool(t("Menü"), "menu", menu),
-          ),
-          head,
-          state.busy && hint(state.busy),
-          el(
-            "div",
-            "start",
-            el(
-              "section",
-              "",
-              title(t("Projektdateien")),
-              list,
-              button(t("Hochladen"), "plus", () => upload.click(), "outline"),
-              upload,
-            ),
-            form,
-          ),
-        ),
-      ),
-    ),
-  )
   upload.hidden = true
-  const choice = resume?.selection
+  const choice = route ? route.selection : resume?.selection
   if (choice && files.some((f) => f.name === choice.selected)) {
     choose(choice.selected)
     copy.checked = choice.copy
     original.checked = !choice.copy
+    saveSelection()
   } else choose(selected ?? files[0]?.name)
+  const contents = []
+  if (pane) {
+    const rooms = (nodes) => nodes.reduce(
+      (n, x) => n + (x.type === "Room" ? 1 : 0) + (x.kind === "space" ? rooms(x.children) : 0), 0,
+    )
+    const summary = [
+      state.is_copy ? t("Probekopie") : t("Original"),
+      count(treeDevices.size, "Gerät", "Geräte"),
+      count(rooms(tree.spaces), "Raum", "Räume"),
+    ]
+    const jump = (kind) => go(pane, { kind, id: kind === "space" ? pane.room ?? tree.spaces[0]?.id : undefined })
+    const check = checkSummary?.revision === state.revision ? checkSummary.text : ""
+    contents.push(
+      el("h1", "", state.project),
+      hint(summary.join(" · ")),
+      button(t("Fortsetzen"), "right", () => pane.history.length ? back(pane) : jump("space"), "primary"),
+      el("div", "shortcuts",
+        button(t("Gebäude"), "home", () => jump("space"), "outline"),
+        ...["links", "groups", "catalog", "check"].map((kind) => {
+          const [name, icon] = styles[kind]
+          const label = t(name) + (kind === "check" && check ? " · " + check : "")
+          return button(label, icon, () => jump(kind), "outline")
+        }),
+      ),
+    )
+  } else {
+    contents.push(
+      row(el("div", "grow", "XKNX Editor"), themeButton(), tool(t("Menü"), "menu", menu)),
+      el("h1", "", t("Projekte")),
+    )
+  }
+  return [
+    ...contents,
+    state.busy && hint(state.busy),
+    el("div", "start",
+      el("section", "",
+        title(t("Zuletzt verwendet")),
+        list,
+        row(
+          button(t("Neues Projekt"), "plus", create, "outline"),
+          button(t("Hochladen"), "plus", () => upload.click(), "outline"),
+          upload,
+        ),
+      ),
+      form,
+    ),
+  ]
 }
 function remember() {
   for (const [i, node] of root.querySelectorAll(".work[data-pane]").entries()) {
@@ -931,7 +938,7 @@ function navigation() {
   const rail = el(
     "nav",
     "rail",
-    tool(t("Projekte"), "logo", menu, "logo"),
+    tool(t("Startseite"), "logo", home, "logo"),
     tool(t("Gebäude"), "home", toggle, side ? "chosen" : ""),
     tool(t("Suche"), "find", search),
     ...["links", "groups", "catalog", "check"].map((key) => tool(t(styles[key][0]), styles[key][1], () => jump(key))),
@@ -948,7 +955,7 @@ function navigation() {
   list.onscroll = () => {
     if (list.isConnected) treeOffset = list.scrollTop / rowHeight()
   }
-  const project = item(state.project, state.is_copy ? t("Probekopie") : state.file, "home", menu)
+  const project = item(state.project, state.is_copy ? t("Probekopie") : state.file, "home", home)
   project.classList.add("project")
   const aside = el(
     "aside",
@@ -1189,6 +1196,16 @@ async function render(background = false, loadOnly = false, heading = false) {
       const refresh = current(i) && previous[i].querySelector(".inner")
 
       return view({
+        start: () => startPage(p),
+        checked(findings) {
+          if (generation !== id) return
+          const errors = findings.filter((x) => x.severity === "error").length
+          const warnings = findings.filter((x) => x.severity === "warning").length
+          checkSummary = {
+            revision: state.revision,
+            text: count(errors, "Fehler", "Fehleranzahl") + " · " + count(warnings, "Warnung", "Warnungen"),
+          }
+        },
         refresh,
         current: () => generation === id,
         // A loaded card can identify a previously generic actuator by its commands.
@@ -1387,13 +1404,15 @@ async function refreshProject(changed) {
   own = Math.min(own, s.revision) // another file or a restart counts anew
   if (resume && resume.file !== state.file) resume = null
   if (reset) {
+    checkSummary = null
+    filesOpen = false
     close()
     panes = []
     endDrag()
     active = treeOffset = 0
     tree = null
   }
-  if (!s.project || filesOpen || resume?.selection) {
+  if (!s.project) {
     if (closed) notify(t("Projekt geschlossen"))
     await start()
     restoreDraft()
@@ -1659,7 +1678,7 @@ window.addEventListener("pagehide", () => {
   const draft = {
     path: location.pathname,
     file: state.file,
-    selection: root.querySelector(".open")?.selection(),
+    selection: filesOpen && root.querySelector(".open")?.selection(),
     panes: structuredClone(panes),
     active,
     fields,

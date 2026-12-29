@@ -3515,3 +3515,16 @@ body {
 #knx27 .h88 .option:has(.additional) small {
   -webkit-line-clamp: 1;
 }
+
+#knx27 .shortcuts {
+  margin-block: 20px;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+#knx27 .start section {
+  min-width: 0;
+}
+#knx27 .start .row {
+  flex-wrap: wrap;
+}

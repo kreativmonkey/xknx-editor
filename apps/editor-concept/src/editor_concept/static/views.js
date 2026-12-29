@@ -501,6 +501,8 @@ async function groups(ctx) {
 }
 export async function view(ctx) {
   switch (ctx.r.kind) {
+    case "start":
+      return ctx.start()
     case "space":
       return space(ctx)
     case "groups":
@@ -511,6 +513,7 @@ export async function view(ctx) {
       return catalog(ctx)
     case "check": {
       const findings = await api("check")
+      ctx.checked(findings)
       return [title(t("Projekt prüfen")), checkList(ctx, findings)]
     }
     default:
