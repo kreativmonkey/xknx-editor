@@ -181,7 +181,12 @@ def test_views(model: Model) -> None:
     assert m.parameters(pt["device_id"])["parameters"]
     assert m.search("switch kithcen")[0]["kind"] == "device"
     assert pt["device_address"] and m.search(pt["device_address"])[0]["exact"]
-    assert len(m.candidates(request(m)["sources"])) == 6
+    source, target = request(m)["sources"], request(m)["targets"]
+    assert len(m.candidates(source)) == 6
+    # Seen from the target it is the same pair with the same rating.
+    there = {x["object_id"]: x for x in m.candidates(source)}[target[0]]
+    back = {x["object_id"]: x for x in m.candidates(target, targets=True)}[source[0]]
+    assert (there["fit"], there["reason"]) == (back["fit"], back["reason"])
     assert m.check() is not None
 
 

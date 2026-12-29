@@ -922,10 +922,12 @@ class Sample:
             ]
         if path == "links/candidates":
             objects = self.objects()
-            src = [objects[i][1] for i in b["sources"]]
+            back = "targets" in b
+            src = [objects[i][1] for i in b["targets" if back else "sources"]]
 
             def fit(o: Data) -> str:
-                if not o["can_receive"] or any(s["size"] != o["size"] for s in src):
+                way = "can_send" if back else "can_receive"
+                if not o[way] or any(s["size"] != o["size"] for s in src):
                     return "no"
                 if o["role"] == "unknown":
                     return "check"

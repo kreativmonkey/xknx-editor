@@ -143,18 +143,23 @@ def worst(found: Iterable[tuple[c.Fit, str]]) -> tuple[c.Fit, str]:
     return max(found, key=lambda pair: (ORDER.index(pair[0]), bool(pair[1])))
 
 
-def candidates(v: Views, sources: list[int]) -> list[c.Candidate]:
-    objects = [require(v, id) for id in sources]
+def candidates(
+    v: Views, chosen: list[int], *, targets: bool = False
+) -> list[c.Candidate]:
+    """What suits all of the chosen sources, or all of the chosen targets."""
+    objects = [require(v, id) for id in chosen]
     if not objects:
         refused()
-    key = tuple(sources)
+    key = targets, tuple(chosen)
     if v.last_candidates and v.last_candidates[:2] == (key, len(v.objects)):
         return v.last_candidates[2]
     result: list[c.Candidate] = []
     for id, (_, obj) in v.objects.items():
-        if id in sources:
+        if id in chosen:
             continue
-        fit, reason = worst(conflict(src, obj) for src in objects)
+        fit, reason = worst(
+            conflict(obj, x) if targets else conflict(x, obj) for x in objects
+        )
         result.append(c.Candidate(object_id=id, fit=fit, reason=reason))
     v.last_candidates = key, len(v.objects), result
     return result

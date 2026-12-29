@@ -405,6 +405,8 @@ class Server(WebAccess):
                 )
                 if "group_address_id" in wanted:
                     return m.object_candidates(wanted["group_address_id"])
+                if "targets" in wanted:
+                    return m.candidates(wanted["targets"], targets=True)
                 return m.candidates(wanted.get("sources", []))
             case "POST", ["links", "addresses"]:
                 return m.address_candidates(

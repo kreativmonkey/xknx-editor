@@ -142,9 +142,9 @@ class Views:
         self.menus: dict[int, list[c.Page]] = {}
         self.pending: set[int] = set()
         self.priority: set[int] = set()
-        self.last_candidates: tuple[tuple[int, ...], int, list[c.Candidate]] | None = (
-            None
-        )
+        self.last_candidates: (
+            tuple[tuple[bool, tuple[int, ...]], int, list[c.Candidate]] | None
+        ) = None
         self.problems: dict[int, str] = {}
 
     @cached_property

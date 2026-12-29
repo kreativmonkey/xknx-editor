@@ -3200,3 +3200,26 @@ body {
     transition: none;
   }
 }
+#knx27 .hop {
+  display: contents;
+}
+#knx27 .diagram .fold {
+  width: 100%;
+  justify-content: center;
+  color: var(--dim);
+}
+#knx27 .results .option.cur {
+  outline: 2px solid var(--green);
+  outline-offset: -2px;
+}
+#knx27 .results .option:disabled {
+  opacity: 0.55;
+}
+#knx27 .picked kbd {
+  margin-left: 8px;
+}
+@media (hover: none) {
+  #knx27 .picked kbd {
+    display: none;
+  }
+}

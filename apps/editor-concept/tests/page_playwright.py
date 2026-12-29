@@ -296,6 +296,7 @@ def open_device(page: Page, name: str) -> None:
 
 
 def clear(page: Page) -> None:
+    expect(page.locator(".board")).to_be_visible()
     button = page.locator(".picked").get_by_label("Auswahl aufheben")
     if button.is_visible():
         button.click()
@@ -2633,6 +2634,103 @@ def rows_belong_together(page: Page, fixture: Fixture) -> None:
     expect(line.first.locator("[data-target]")).to_contain_text("Küchenaktor")
 
 
+def suitable_first(page: Page, fixture: Fixture) -> None:
+    """A click sorts the free tiles opposite, typing narrows both sides down."""
+    # Only rows in view are drawn; here all of them are.
+    page.set_viewport_size({"width": 1600, "height": 2600})
+    workshop(page, fixture)
+    page.locator('[data-tab="links"]').click()
+    banks(page, 4, 0)
+    loose = page.locator(".line:has(.apart) ~ .line")
+    source = loose.locator("[data-source]").first
+    targets = loose.locator("[data-target]")
+    fold = page.locator(".fold")
+
+    objects = fixture.sample.objects()
+
+    def rate(route: Route) -> None:
+        answer = route.fetch().json()
+        for x in answer:
+            if objects[x["object_id"]][0]["device_name"] == "Küchenaktor":
+                x["fit"] = "no"
+        route.fulfill(json=answer)
+
+    page.route("**/api/links/candidates", rate)
+    source.scroll_into_view_if_needed()
+    expect(fold).to_have_count(0)
+    before = targets.all_text_contents()
+    place = source.bounding_box()
+    source.click()
+    expect(fold).to_have_attribute("aria-expanded", "false")
+    expect(targets.first).to_have_class(re.compile("fits"))
+    # What was clicked stays under the pointer and keeps the focus.
+    now = source.bounding_box()
+    assert place and now and abs(place["y"] - now["y"]) < 1, (place, now)
+    expect(source).to_be_focused()
+    fitting = targets.all_text_contents()
+    assert len(fitting) < len(before)
+    fold.click()
+    expect(fold).to_have_attribute("aria-expanded", "true")
+    expect(fold).to_be_focused()
+    assert sorted(targets.all_text_contents()) == sorted(before)
+    fold.click()
+    # The order stays while targets are collected, and ends with the selection.
+    lamp = targets.filter(has_text="Leselicht")
+    lamp.click()
+    expect(lamp).to_have_attribute("aria-pressed", "true")
+    assert targets.all_text_contents() == fitting
+    clear(page)
+    expect(fold).to_have_count(0)
+    assert targets.all_text_contents() == before
+    # The other way round the sources are sorted.
+    lamp.click()
+    expect(page.locator(".picked")).to_contain_text(re.compile("mögliche Quelle"))
+    expect(loose.locator("[data-source]").first).to_be_visible()
+    clear(page)
+    # The shortcut searches for a partner of what is picked, suitable ones first.
+    source.click()
+    dialog = page.locator("dialog[open]")
+    page.keyboard.press("Control+k")
+    expect(dialog.locator("h2")).to_have_text("Ziel suchen")
+    expect(dialog).to_contain_text("Wippe 3")
+    options = dialog.locator(".option")
+    expect(options.first).to_be_enabled()
+    expect(options.last).to_be_disabled()
+    # Letters in order are enough, without umlauts and in any field.
+    page.keyboard.type("lesl", delay=20)
+    expect(options.first).to_contain_text("Leselicht")
+    page.keyboard.press("Enter")
+    expect(dialog).to_have_count(0)
+    expect(page.locator(".picked")).to_contain_text("1 Ziel")
+    page.keyboard.press("Control+k")
+    page.keyboard.type("kuche", delay=20)
+    expect(options.first).to_contain_text("Küchenaktor")
+    expect(options.first).to_be_disabled()
+    page.keyboard.press("Enter")
+    expect(dialog).to_have_count(1)
+    # Several in a row without closing it.
+    dialog.locator("#query").fill("schaltaktor")
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("Control+Enter")
+    expect(page.locator(".picked")).to_contain_text("2 Ziele")
+    expect(dialog).to_have_count(1)
+    # Once more leads to the search of the whole project.
+    page.keyboard.press("Control+k")
+    expect(dialog.locator("h2")).to_have_text("Suche")
+    page.keyboard.press("Escape")
+    clear(page)
+    # Typing on the picked tile starts it as well.
+    source.click()
+    page.keyboard.type("wand", delay=60)
+    expect(dialog.locator("#query")).to_have_value("wand")
+    expect(options.first).to_contain_text("Wandleuchte")
+    page.keyboard.press("Escape")
+    clear(page)
+    page.keyboard.press("Control+k")
+    expect(dialog.locator("h2")).to_have_text("Suche")
+    page.keyboard.press("Escape")
+
+
 def one_object(page: Page, fixture: Fixture) -> None:
     """An object by itself: from its tile, a function row, its details and the address."""
     workshop(page, fixture)
@@ -3501,6 +3599,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 table_text,
                 partners,
                 rows_belong_together,
+                suitable_first,
                 one_object,
                 edit_new_address,
                 drop_on_address,

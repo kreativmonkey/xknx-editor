@@ -350,9 +350,10 @@ class Candidate(TypedDict):
 
 
 class CandidateRequest(TypedDict):
-    """Either what fits all of these sources, or what fits a group address."""
+    """What fits all of these sources, all of these targets, or a group address."""
 
     sources: NotRequired[list[int]]
+    targets: NotRequired[list[int]]
     group_address_id: NotRequired[int]
 
 

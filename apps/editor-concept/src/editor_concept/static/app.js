@@ -446,7 +446,10 @@ function search() {
 document.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && panes.length && !filesOpen) {
     e.preventDefault()
-    if (!keepsTyped()) search()
+    if (keepsTyped()) return
+    // With something picked to link, the search is for its partner.
+    const board = !dialog.open && root.querySelectorAll(".desktop>.pane")[active]?.querySelector(".board")
+    if (!board || board.dispatchEvent(new Event("find", { cancelable: true }))) search()
   }
   if (!dialog.open && side && narrow.matches && e.key === "Escape") {
     side = false

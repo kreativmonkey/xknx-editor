@@ -13,6 +13,9 @@ import {
   api,
   windowed,
   notify,
+  input,
+  mount,
+  dispose,
   image,
   pic,
 } from "./ui.js"
@@ -30,6 +33,12 @@ import {
   pointDetails,
   scope,
   score,
+  distance,
+  fitLine,
+  levels,
+  loosely,
+  plain,
+  unfit,
   usable,
   what,
   alike,
@@ -232,16 +241,60 @@ export async function board(ctx, hero) {
   }
   let candidates = new Map()
   const requests = new Map()
-  function fits(ids) {
-    const key = ids.join(",")
+  function fits(ids, targets = false) {
+    const key = targets + ids.join(",")
     if (!requests.has(key))
       requests.set(
         key,
-        api("links/candidates", { sources: ids }).then((data) => new Map(data.map((x) => [x.object_id, x]))),
+        api("links/candidates", { [targets ? "targets" : "sources"]: ids }).then((data) => new Map(data.map((x) => [x.object_id, x]))),
       )
     return requests.get(key)
   }
+  // With one side picked, the other one shows what suits it first. The order stays
+  // while more is picked there, and is gone with the selection.
+  function nextOrder() {
+    const now = r.order ?? null
+    if (r.sources.length && r.targets.length) return now
+    const ids = [...r.sources, ...r.targets]
+    if (!ids.length) return null
+    const side = r.sources.length ? "targets" : "sources"
+    if (now?.side === side && now.ids.join() === ids.join()) return now
+    return { side, ids, start: 0, all: false }
+  }
+  async function rankOf(next) {
+    if (!next) return null
+    const isSource = next.side === "sources"
+    const data = await fits(next.ids, isSource).catch(() => null)
+    const suits = (p) =>
+      p.objects.some((o) => next.ids.includes(o.id))
+        ? unfit
+        : Math.min(...usable(p, isSource).map((o) => score(data.get(o.id))))
+    return data && new Map((isSource ? source : target).map((p) => [p, suits(p)]))
+  }
+  r.order = nextOrder()
+  if (r.order?.ids.some((id) => !net.objects.has(id))) r.order = null
+  let rank = await rankOf(r.order)
+  let sorting = 0,
+    pressed = false
+  async function sort() {
+    const turn = ++sorting
+    const next = nextOrder()
+    if (next === (r.order ?? null)) return
+    const found = next && (await rankOf(next))
+    // Rows replaced under a pressed button would swallow the click.
+    while (pressed && turn === sorting) await new Promise((done) => setTimeout(done, 20))
+    if (turn !== sorting || !area.isConnected) return
+    if (next) next.start = firstLoose()
+    r.order = next
+    rank = found
+    rebuild()
+  }
   const area = el("div", "board")
+  area.addEventListener("pointerdown", () => {
+    pressed = true
+    const done = () => setTimeout(() => (pressed = false))
+    for (const type of ["pointerup", "pointercancel", "dragend"]) addEventListener(type, done, { once: true })
+  })
   const ports = () => area.querySelectorAll(".port")
   let highlights = 0
   async function highlight() {
@@ -418,6 +471,7 @@ export async function board(ctx, hero) {
     const text = [
       from + " → " + count(targets.length, "Ziel", "Ziele"),
       names.length && shortened(names),
+      possible(),
       !targets.length && t("Wähle ein oder mehrere Ziele."),
       !sources.length && t("Wähle die Quelle."),
     ]
@@ -425,10 +479,14 @@ export async function board(ctx, hero) {
     review.replaceChildren(pic("check"), label)
     review.title = review.ariaLabel = label
     review.disabled = !(sources.length && targets.length)
+    const opposite = sources.length ? "Ziel suchen" : "Quelle suchen"
+    const partner = button(t(opposite), "find", () => findPartner(), "outline")
+    partner.append(el("kbd", "", "Ctrl K"))
     const focused = picked.contains(document.activeElement) && document.activeElement.ariaLabel
     picked.hidden = !sources.length && !targets.length
     picked.replaceChildren(
       el("span", "grow", text.filter(Boolean).join(" · ")),
+      partner,
       ...(both() ? [way("shared", "Alle auf eine Adresse"), way("pairs", "Paarweise")] : []),
       tool(t("Auswahl aufheben"), "close", clear),
       review,
@@ -436,6 +494,7 @@ export async function board(ctx, hero) {
     if (focused) [...picked.querySelectorAll("button")].find((b) => b.ariaLabel === focused)?.focus()
     if (pickTarget) pickTarget.disabled = !sources.length
     highlight()
+    sort()
   }
   let pickTarget
   // Finds the object of a tile that suits those opposite, or lets the person choose.
@@ -642,6 +701,20 @@ export async function board(ctx, hero) {
   }
   function side(point, src, loose = false) {
     if (!point) return el("span", "")
+    if (point.fold) {
+      const b = button(
+        count(point.fold, "passt nicht", "passen nicht"),
+        r.order.all ? "up" : "down",
+        () => {
+          r.order.all = !r.order.all
+          rebuild()
+          area.querySelector(".fold")?.focus({ preventScroll: true })
+        },
+        "fold",
+      )
+      b.ariaExpanded = String(r.order.all)
+      return b
+    }
     const b = port(point, src, loose)
     return el(
           "div",
@@ -674,9 +747,11 @@ export async function board(ctx, hero) {
     })
     return b
   }
-  let jump
+  let jump, rest
   function diagram() {
-    const { rows, wires, far, rest, sources, targets } = arrange(left, right, !!r.right && !r.left)
+    const order = rank && { ...r.order, rank }
+    const { rows, wires, far, sources, targets, ...at } = arrange(left, right, !!r.right && !r.left, order)
+    rest = at.rest
     const render = (x) =>
       x.heading
         ? el(
@@ -693,6 +768,7 @@ export async function board(ctx, hero) {
             side(x.target, false, x.loose),
           )
     const list = windowed(rows, rowHeight, render, "diagramRows", () => 1, (box) => draw(box, wires, mark))
+    jump = null
     if (rest) {
       const free = [
         sources && count(sources, "freie Quelle", "freie Quellen"),
@@ -701,16 +777,141 @@ export async function board(ctx, hero) {
       jump = button(
           [t("Zum Verbinden"), ...free].join(" · "),
           "down",
-          () => {
-            const scroller = area.closest(".work")
-            const height = area.querySelector(".line").clientHeight
-            scroller.scrollTop +=
-              list.getBoundingClientRect().top - scroller.getBoundingClientRect().top + rest * height
-          },
+          () => toRow(rest),
           "jump outline",
         )
     }
     area.append(list)
+  }
+  const listTop = () =>
+    area.querySelector(".window").getBoundingClientRect().top - area.closest(".work").getBoundingClientRect().top
+  const lineHeight = () => area.querySelector(".line").clientHeight
+  function toRow(i) {
+    area.closest(".work").scrollTop += listTop() + i * lineHeight()
+  }
+  // The first free row in view, counted from the divider.
+  const firstLoose = () =>
+    r.table || rest == null ? 0 : Math.max(0, Math.ceil(-listTop() / lineHeight()) - rest - 1)
+  // Finds a partner for what is picked: what can be linked first, the rest greyed out.
+  async function findPartner(typed = "") {
+    const isSource = !r.sources.length
+    const ids = isSource ? r.targets : r.sources
+    if (!ids.length) return
+    const wanted = ctx.waiting()
+    const suits = await rankOf({ side: isSource ? "sources" : "targets", ids: [...ids] })
+    if (!wanted()) return
+    const key = isSource ? "sources" : "targets"
+    const texts = (isSource ? source : target).map((p) => {
+      const links = p.objects.flatMap((o) => o.links.map((l) => net.groups.get(l.group_address_id)))
+      const names = [p.label, p.device_name, p.device_address, p.space, ...p.objects.map(what)]
+      return { p, links, text: plain([...names, ...links.flatMap((g) => [g?.address, g?.name])].join(" · ")) }
+    })
+    const q = input("search", t(isSource ? "Quelle suchen …" : "Ziel suchen …"), typed)
+    q.id = "query"
+    const list = el("div", "scroll results")
+    let hits = [],
+      at = 0
+    const entries = () => [...list.querySelectorAll(".option")]
+    const point = (i) => {
+      at = Math.max(0, Math.min(i, entries().length - 1))
+      entries().forEach((b, i) => b.classList.toggle("cur", i === at))
+      entries()[at]?.scrollIntoView({ block: "nearest" })
+    }
+    async function take(p, more) {
+      if (!more) close()
+      await choose(p, key)
+      if (more && list.isConnected) fill(at)
+    }
+    function fill(keep = 0) {
+      const words = plain(q.value).split(/\s+/).filter(Boolean)
+      hits = texts
+        .map((x) => ({ ...x, far: distance(x.text, words), fit: suits?.get(x.p) ?? 0 }))
+        .filter((x) => x.far != null)
+        .map((x) => ({ ...x, order: [x.fit === unfit, x.far >= loosely, x.fit, x.links.length > 0, x.far] }))
+        .sort((a, b) => a.order.reduce((found, v, i) => found || v - b.order[i], 0))
+      const shown = hits.slice(0, 60).map(({ p, links, fit }) => {
+        const where = links[0]?.address ?? t("Frei")
+        const b = item(
+          p.label,
+          [p.device_name, p.device_address, p.space, where].filter(Boolean).join(" · "),
+          r[key].some((id) => owner(id) === p) ? "check" : "chip",
+          fit === unfit ? null : (e) => take(p, e.ctrlKey || e.metaKey),
+        )
+        b.append(fitLine({ fit: levels[fit] }))
+        return b
+      })
+      const rest = hits.length - shown.length
+      list.replaceChildren(
+        ...(shown.length ? shown : [hint(t("Keine Einträge"))]),
+        ...(rest > 0 ? [hint("+" + rest + " " + t("weitere") + " · " + t("Tippe weiter, um einzugrenzen."))] : []),
+      )
+      point(keep)
+    }
+    q.oninput = () => fill()
+    q.onkeydown = (e) => {
+      const step = { ArrowDown: 1, ArrowUp: -1 }[e.key]
+      if (step) point(at + step)
+      // The field would only empty itself first.
+      else if (e.key === "Escape") close()
+      else if (e.key === "Enter" && !e.isComposing) {
+        if (hits[at] && hits[at].fit !== unfit) take(hits[at].p, e.ctrlKey || e.metaKey)
+      } else return
+      e.preventDefault()
+    }
+    pop(
+      t(isSource ? "Quelle suchen" : "Ziel suchen"),
+      hint(
+        t(isSource ? "Passend zu" : "Passend für") + " " +
+          shortened(ids.map((id) => [owner(id).label, owner(id).device_name].join(" · "))),
+      ),
+      q,
+      list,
+      hint(t("Enter wählt aus, Strg+Enter wählt mehrere nacheinander.")),
+    )
+    fill()
+    q.focus()
+  }
+  area.addEventListener("find", (e) => {
+    if (!r.sources.length && !r.targets.length) return
+    e.preventDefault()
+    findPartner()
+  })
+  // Typing on a picked tile starts the search with it.
+  area.addEventListener("keydown", (e) => {
+    if (e.key.length !== 1 || e.key === " " || e.ctrlKey || e.metaKey || e.altKey) return
+    if (!r.sources.length && !r.targets.length) return
+    e.preventDefault()
+    findPartner(e.key)
+  })
+  // How many there are to choose from while the other side is still open.
+  function possible() {
+    if (!rank || (r.sources.length && r.targets.length)) return null
+    const isSource = r.order.side === "sources"
+    const n = (isSource ? left : right).filter((p) => rank.get(p) !== unfit).length
+    return isSource
+      ? count(n, "mögliche Quelle", "mögliche Quellen")
+      : count(n, "mögliches Ziel", "mögliche Ziele")
+  }
+  // Draws the rows again where they are; the fields and the panel stay.
+  function rebuild() {
+    const focused = area.contains(document.activeElement) ? document.activeElement : null
+    const scroller = area.closest(".work")
+    const top = scroller.scrollTop
+    dispose(area)
+    area.replaceChildren()
+    if (r.table) table()
+    else diagram()
+    hop.replaceChildren(...[jump].filter(Boolean))
+    mount(area)
+    // The page was shorter for a moment, which moved it.
+    scroller.scrollTop = top
+    scroller.dispatchEvent(new Event("scroll"))
+    if (focused?.point)
+      [...ports()]
+        .find((b) => b.point === focused.point && b.classList.contains("target") === focused.classList.contains("target"))
+        ?.focus({ preventScroll: true })
+    refresh()
+    mark()
   }
   function table() {
     // Keep actual links together even when the two filters have different orders.
@@ -757,7 +958,7 @@ export async function board(ctx, hero) {
         el(
           "div",
           "scroll results",
-          windowed(right, 76, (point) => {
+          windowed(rank && r.order.side === "targets" ? right.toSorted((a, b) => rank.get(a) - rank.get(b)) : right, 76, (point) => {
             const b = item(
               point.label,
               (point.kind === "central" ? t(scope) + " · " : "") + point.device_name + " · " + point.space,
@@ -782,6 +983,7 @@ export async function board(ctx, hero) {
   }
   if (r.table) table()
   else diagram()
+  const hop = el("span", "hop", jump)
   const change = (table) => {
     r.table = table
     redraw()
@@ -790,7 +992,7 @@ export async function board(ctx, hero) {
     "div",
     "boardTools row",
     el("div", "grow"),
-    jump,
+    hop,
     tool(t("Diagramm"), "wire", () => change(false), !r.table ? "sel" : ""),
     tool(t("Tabelle"), "table", () => change(true), r.table ? "sel" : ""),
   )

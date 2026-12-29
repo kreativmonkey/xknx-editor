@@ -41,6 +41,40 @@ const roleNames = {
 }
 const fitNames = { fits: "Passt", possible: "Möglich", check: "Prüfen", no: "Nicht möglich" }
 const rank = { fits: 0, possible: 1, check: 2, no: 3 }
+export const unfit = rank.no
+export const levels = Object.keys(rank)
+// Text to search in: "kuche" finds "Küche".
+export const plain = (text) =>
+  text.toLowerCase().replaceAll("ß", "ss").normalize("NFD").replace(/\p{M}/gu, "")
+// From here on the letters of a word are only found in order, not in one piece.
+export const loosely = 100
+const starts = (text, word) => text.split(/[^\p{L}\p{N}]+/u).some((x) => x.startsWith(word)) || text.startsWith(word)
+// How far a text is from the words searched, null when one isn't in it.
+export function distance(text, words) {
+  let far = 0
+  for (const word of words) {
+    const i = text.indexOf(word)
+    if (i >= 0) {
+      far += starts(text, word) ? 0 : 1
+      continue
+    }
+    const gap = word.length < 3 ? null : spread(text, word)
+    if (gap == null) return null
+    far += loosely + gap
+  }
+  return far
+}
+// The letters left out where a word's letters stand closest together.
+function spread(text, word) {
+  let best = null
+  for (let start = text.indexOf(word[0]); start >= 0; start = text.indexOf(word[0], start + 1)) {
+    let end = start
+    for (const c of word.slice(1)) if ((end = text.indexOf(c, end + 1)) < 0) return best
+    const gap = end - start + 1 - word.length
+    if (gap <= word.length + 2 && (best == null || gap < best)) best = gap
+  }
+  return best
+}
 export const score = (candidate) => rank[candidate?.fit] ?? rank.check
 export function fitLine(c) {
   const text = [t(fitNames[c.fit]), c.reason].filter(Boolean).join(" · ")

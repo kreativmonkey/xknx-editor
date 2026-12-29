@@ -340,10 +340,12 @@ class Model:
             for f in self.runtime.health.findings()
         ]
 
-    def candidates(self, sources: list[int]) -> list[c.Candidate]:
+    def candidates(
+        self, chosen: list[int], *, targets: bool = False
+    ) -> list[c.Candidate]:
         v = self._view()
         self._load(v, list(v.devices))
-        return candidates(v, sources)
+        return candidates(v, chosen, targets=targets)
 
     def object_candidates(self, group_address_id: int) -> list[c.Candidate]:
         v = self._view()

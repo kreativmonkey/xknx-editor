@@ -1,4 +1,4 @@
-import { addresses, centralLast, speaks } from "./objects.js"
+import { addresses, centralLast, speaks, unfit } from "./objects.js"
 import { api } from "./ui.js"
 import { t } from "./words.js"
 
@@ -66,7 +66,8 @@ export const shortened = (texts) =>
 // a central function doesn't pull everything together. Wires lead to the rest.
 // With "chosen" targets only their addresses count, or the sources of the whole
 // project would stand above the free tiles of one device.
-export function arrange(left, right, chosen = false) {
+// Once one side is picked, "order" sorts the free part of the other one.
+export function arrange(left, right, chosen = false, order = null) {
   const wanted = new Set(chosen ? right.flatMap((p) => groups(p, false)) : [])
   const out = new Map(
     left.map((p) => {
@@ -121,6 +122,19 @@ export function arrange(left, right, chosen = false) {
   const sources = left.filter((p) => !out.get(p).length).sort(byFree)
   const targets = right.filter((p) => !into.get(p).length).sort(byFree)
   const rest = sources.length || targets.length ? rows.length : null
+  const count = (list) => list.filter((p) => !taken(p)).length
+  const free = { sources: count(sources), targets: count(targets) }
+  if (order) {
+    const [list, other] = order.side === "sources" ? [sources, targets] : [targets, sources]
+    list.sort((a, b) => order.rank.get(a) - order.rank.get(b) || byFree(a, b))
+    const from = list.findIndex((p) => order.rank.get(p) === unfit)
+    if (from >= 0) {
+      const hidden = list.splice(from)
+      list.push({ fold: hidden.length }, ...(order.all ? hidden : []))
+    }
+    // They begin beside the rows in view, so what was clicked stays where it is.
+    list.unshift(...Array(Math.min(order.start, other.length)))
+  }
   if (rest != null) rows.push({ heading: true })
   for (let i = 0; i < Math.max(sources.length, targets.length); i++)
     put({ source: sources[i], target: targets[i], loose: true })
@@ -137,6 +151,5 @@ export function arrange(left, right, chosen = false) {
     for (const id of ids) wire(at.source.get(p), at.group.get(id), id, "source")
   for (const [p, ids] of into)
     for (const id of ids) wire(at.group.get(id), at.target.get(p), id, "target")
-  const count = (list) => list.filter((p) => !taken(p)).length
-  return { rows, wires, far, rest, sources: count(sources), targets: count(targets) }
+  return { rows, wires, far, rest, ...free }
 }
