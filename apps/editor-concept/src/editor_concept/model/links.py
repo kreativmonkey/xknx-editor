@@ -81,6 +81,11 @@ def conflict(a: c.ObjectView, b: c.ObjectView) -> tuple[c.Fit, str]:
         return "check", tr(
             "Check the function and DPT manually.", "Funktion und DPT manuell prüfen."
         )
+    if x == "18.001" and y == "17.001" and a["role"] == "other":
+        return "possible", tr(
+            "Saving a scene may not work.",
+            "Das Speichern einer Szene funktioniert möglicherweise nicht.",
+        )
     if switching_status(a, b):
         return "fits", tr(
             "Switching status (1.001 / 1.011)", "Schaltstatus (1.001 / 1.011)"

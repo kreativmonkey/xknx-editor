@@ -803,3 +803,25 @@ def test_repeated_general_page_uses_object_name() -> None:
     )
     pts = points([obj(1, "Gateway", "Status"), obj(2, "Lighting", "Status")], "", pages)
     assert [pt["label"] for pt in pts] == ["General · Gateway", "General · Lighting"]
+
+
+@pytest.mark.parametrize(
+    ("name", "text"),
+    [
+        ("Scene", "Input"),
+        ("Szene", "Eingang"),
+        ("Scene Group", "Main scene trigger"),
+        ("Gruppe", "Szene abrufen"),
+    ],
+)
+def test_scene_match(name: str, text: str) -> None:
+    a = object_view(obj(1, "Key", "Scene", "18.001", "T"), [])
+    b = object_view(obj(2, name, text, "17.001"), [])
+    assert b["role"] == "other"
+    fit, reason = conflict(a, b)
+    assert fit == "possible" and "sav" in reason.lower()
+    assert conflict(a, object_view(obj(2, name, text, "18.001"), []))[0] == "fits"
+    assert role(obj(3, "Voltage exceedance", "Output", "17.001", "T")) == "unknown"
+    override = obj(4, "Scene", "Output", "17.001", "T")
+    override.text_override = "Scene"
+    assert role(override) == "unknown"

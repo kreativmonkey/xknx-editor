@@ -164,7 +164,7 @@ def role(obj: ComObject) -> c.Role:
         return "unknown"
     if text == ("sensor input" if w else "sensor"):
         return "value"
-    if d in {"17.001", "18.001"} and text in {"szene", "scene"}:
+    if d in {"17.001", "18.001"} and re.search(r"szene|scene", both):
         return "other"
     if re.match(INPUT, name):
         return "command" if t else "unknown"
