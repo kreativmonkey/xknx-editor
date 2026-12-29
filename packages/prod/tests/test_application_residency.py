@@ -568,3 +568,13 @@ def test_a_resident_application_returns_its_stored_facts() -> None:
     assert facts == ApplicationFacts.from_program(app.program)
     assert app.available_facts() is facts
     assert app.facts is facts
+
+
+def test_unknown_schema_version_is_filled_on_load() -> None:
+    source = _parse()
+    assert source.version
+    lazy = Application.unloaded(
+        source.id, source.name, "", source.manufacturer_id, lambda: source
+    )
+    lazy.resolved()
+    assert lazy.version == source.version

@@ -341,6 +341,8 @@ class Application:
                     if isinstance(loaded, Application):
                         program, tree_builder, _ = loaded._resolve(with_tree=False)
                         source = loaded.source
+                        if not self.version:
+                            self.version = loaded.version
                     else:
                         program, tree_builder = loaded, None
                 if with_tree and tree_builder is None:
