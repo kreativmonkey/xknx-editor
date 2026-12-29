@@ -863,3 +863,15 @@ def test_central_report(name: str, text: str) -> None:
     items = points([obj(1, name, text, "1.005", "RT"), obj(2, name, "Switch")], "")
     assert [pt["kind"] for pt in items] == ["other", "central"]
     assert items[0]["objects"][0]["id"] == 1
+
+
+@pytest.mark.parametrize("text", ["Status Szene", "Status of scene"])
+def test_scene_feedback(text: str) -> None:
+    assert role(obj(1, "F1", text, "17.001", "WTU")) == "status"
+
+
+def test_named_stop_output() -> None:
+    a = object_view(obj(1, "Stop", "Output", "1.001", "T"), [])
+    b = object_view(obj(2, "A", "Switch"), [])
+    assert a["role"] == "command"
+    assert conflict(a, b)[0] == "check"

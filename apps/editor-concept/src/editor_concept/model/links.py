@@ -42,7 +42,10 @@ def switching_status(a: c.ObjectView, b: c.ObjectView) -> bool:
 
 
 def command_kind(obj: c.ObjectView) -> str:
-    text = re.sub(r"\s*/\s*", "/", obj["function"].casefold())
+    text = " ".join(obj["function"].casefold().split())
+    if re.fullmatch(r"(?:.*[:,] )?(?:output|ausgang)(?: \d+)?", text):
+        text = obj["name"].casefold().rsplit(": ", 1)[-1]
+    text = re.sub(r"\s*/\s*", "/", text)
     if re.search(r"\b(?:setpoint shift|sollwertverschiebung)\b", text):
         return "shift"
     if re.search(r"\bstopp?\b|lamelle|slat", text):
