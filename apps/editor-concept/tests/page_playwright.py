@@ -2770,6 +2770,29 @@ def partner_reload(page: Page, fixture: Fixture) -> None:
     expect(dialog).to_have_count(0)
 
 
+def search_listener(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    dialog = links_of(page)
+    session = page.context.new_cdp_session(page)
+    identity = session.send(
+        "Runtime.evaluate", {"expression": "document.querySelector('dialog')"}
+    )["result"]["objectId"]
+
+    def listeners() -> int:
+        found = session.send("DOMDebugger.getEventListeners", {"objectId": identity})
+        return sum(event["type"] == "close" for event in found["listeners"])
+
+    before = listeners()
+    page.locator("[data-source]").first.click()
+    page.locator(".picked").get_by_label("Ziel suchen").press("Enter")
+    expect(dialog.locator("#query")).to_be_focused()
+    page.keyboard.press("Control+k")
+    expect(dialog.locator("h2")).to_have_text("Suche")
+    assert listeners() == before
+    session.detach()
+    page.keyboard.press("Escape")
+
+
 def shared_blocks(page: Page, fixture: Fixture) -> None:
     workshop(page, fixture)
     objects = fixture.sample.objects()
@@ -4050,6 +4073,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 details_reload,
                 picker_missing,
                 partner_reload,
+                search_listener,
                 shared_blocks,
                 delayed_search,
                 stale_search,

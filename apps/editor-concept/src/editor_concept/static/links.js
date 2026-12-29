@@ -956,10 +956,10 @@ export async function board(ctx, hero) {
       hint(t("Enter wählt aus, Strg+Enter wählt mehrere nacheinander.")),
     )
     dialog.revisionBound = true
-    dialog.addEventListener("close", () => {
-      if (!dialog.open && opener && area.isConnected)
+    dialog.restoreFocus = () => {
+      if (opener && area.isConnected)
         [...picked.querySelectorAll("button")].find((b) => b.ariaLabel === opener)?.focus()
-    }, { once: true })
+    }
 
     // A background product load can replace the board at the same revision.
     const watch = new MutationObserver(() => {
