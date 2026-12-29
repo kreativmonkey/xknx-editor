@@ -54,10 +54,19 @@ export function select(label, options, value, change) {
 export const field = (label, control) => el("label", "field", label, control)
 export const dialog = document.querySelector("dialog")
 export const close = () => dialog.close()
+// A dialog opened from another one leads back there: "back" is set after pop(),
+// as is "entered" for what was typed earlier and isn't applied yet.
+const dismiss = () => (dialog.back ? dialog.back() : close())
+dialog.addEventListener("cancel", (e) => {
+  if (!dialog.back) return
+  e.preventDefault()
+  dialog.back()
+})
 export function pop(text, ...body) {
-  dialog.revisionBound = false
+  dialog.revisionBound = dialog.entered = false
+  dialog.back = null
   dispose(dialog)
-  dialog.replaceChildren(title(text, tool(t("Schließen"), "close", close)), ...body.filter(Boolean))
+  dialog.replaceChildren(title(text, tool(t("Schließen"), "close", dismiss)), ...body.filter(Boolean))
   dialog.querySelector("h2").id = "popTitle"
   if (!dialog.open) dialog.showModal()
   dialog.scrollTop = 0
@@ -80,9 +89,10 @@ dialog.addEventListener("click", (e) => {
   const leaving = pressed && e.detail === 1 && outside(e)
   pressed = false
   if (!leaving) return
-  if (!keepsTyped()) close()
+  if (dialog.back || !keepsTyped()) dismiss()
 })
 export const typed = () =>
+  (dialog.open && dialog.entered) ||
   [...dialog.querySelectorAll("input:not([type=search],[type=checkbox]),select,textarea")].some(
     (x) => x.value !== x.initial,
   )

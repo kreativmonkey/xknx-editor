@@ -19,7 +19,7 @@ import {
   windowed,
 } from "./ui.js"
 import { central, dptOf, network, objectName } from "./network.js"
-import { fitLine, main, manufacturer, picker, scope, score, sideRoles, usable, what } from "./objects.js"
+import { fitLine, flow, main, manufacturer, picker, scope, score, sideRoles, usable, what } from "./objects.js"
 import { count, t } from "./words.js"
 
 // A job is one change on its way from the choice to the preview: mode, sources,
@@ -36,6 +36,12 @@ const single = (sources, targets, address, back) => ({
 const joins = (o, address, back, sends = o.can_send && !(o.can_receive && sendsAlready(o))) =>
   single(sends ? [o.id] : [], sends ? [] : [o.id], address, back)
 const sendsAlready = (o) => o.links.some((l) => l.sending)
+
+// What the person typed for a new address: no way on or back may lose it.
+const isEntered = (a) => !!a && a.kind !== "existing" && !!(a.address || a.name)
+const holds = (job) => !!job?.addresses.some(isEntered)
+// What was entered for a kind of address that isn't chosen at the moment.
+const drafts = new WeakMap()
 
 // A note on one object names it, one on several counts them and lists them on demand.
 const noteText = ({ text, about = [] }) =>
@@ -79,8 +85,10 @@ function editor(job, change, ranges, edited, again) {
   }
   if (ranges.length) {
     const options = ranges.map((r) => [r.id, r.address + " " + r.name])
-    if (change.range_id == null) options.unshift(["", t("Ohne Bereich")])
-    const range = select(t("Bereich"), options, change.range_id ?? "", (id) => {
+    // An address may be in a main group without being in one of its middle groups.
+    const inside = ranges.some((r) => r.id === change.range_id)
+    if (!inside) options.unshift(["", t("Ohne Bereich")])
+    const range = select(t("Bereich"), options, inside ? change.range_id : "", (id) => {
       if (!id) return
       const { name } = group.spec()
       group.spec = () => ({ kind: "suggest", range_id: +id, ...(name == null ? {} : { name }) })
@@ -189,8 +197,15 @@ function summary(ctx, result, net, job = null, ranges = [], again = null) {
   const body = []
   const editors = new Map()
   const chosen = new Set(job && [...job.sources, ...job.targets])
-  async function refresh() {
+  const keep = () => {
     for (const [i, group] of editors) job.addresses[i] = group.spec()
+  }
+  const reopen = () => {
+    keep()
+    return again(job.addresses)
+  }
+  async function refresh() {
+    keep()
     const controls = [...dialog.querySelectorAll("input,select,.actions button")].filter((x) => !x.disabled)
     controls.forEach((x) => (x.disabled = true))
     try {
@@ -200,6 +215,7 @@ function summary(ctx, result, net, job = null, ranges = [], again = null) {
     }
   }
   const pick = (choice, spec) => {
+    keep()
     job.addresses = job.addresses.map((x, i) => (i === choice.request ? spec : x))
     return preview(ctx, job)
   }
@@ -213,7 +229,13 @@ function summary(ctx, result, net, job = null, ranges = [], again = null) {
     ? button(
         t("Adresse wählen …"),
         "right",
-        () => chooseAddress(ctx, net, pair(open), t("Adresse wählen"), (spec) => pick(open, spec)),
+        () => {
+          keep()
+          return chooseAddress(ctx, net, pair(open), t("Adresse wählen"), (spec) => pick(open, spec), {
+            back: () => preview(ctx, job),
+            held: holds(job),
+          })
+        },
         "primary",
       )
     : result.token
@@ -226,7 +248,7 @@ function summary(ctx, result, net, job = null, ranges = [], again = null) {
             }),
           "primary",
         )
-      : again && button(t("Ändern"), "edit", again, "primary")
+      : again && button(t("Ändern"), "edit", reopen, "primary")
   const renew = button(t("Vorschau aktualisieren"), "right", refresh, "primary")
   renew.hidden = true
   const edited = () => {
@@ -255,7 +277,7 @@ function summary(ctx, result, net, job = null, ranges = [], again = null) {
       el(
         "h3",
         "",
-        change.address + " · " + (change.name || t("Ohne Namen")),
+        [change.address, change.name || t("Ohne Namen")].filter(Boolean).join(" · "),
         isNew && el("span", "badge", t("Neu")),
       ),
     )
@@ -294,7 +316,7 @@ function summary(ctx, result, net, job = null, ranges = [], again = null) {
               "grow",
               el("b", "", x.device),
               " · " + x.label,
-              el("small", "", [x.space, t(x.sends ? "Sendet" : "Empfängt")].filter(Boolean).join(" · ")),
+              el("small", "", [x.space, flow(x)].filter(Boolean).join(" · ")),
             ),
           ),
         )
@@ -337,13 +359,14 @@ function summary(ctx, result, net, job = null, ranges = [], again = null) {
       "div",
       "actions",
       button(t("Abbrechen"), null, close, "outline"),
-      result.token && again && button(t("Ändern"), "edit", again),
+      result.token && again && button(t("Ändern"), "edit", reopen),
       next,
       editors.size > 0 && renew,
     ),
   )
   pop(t("Vorschau"), ...body, foot)
   dialog.revisionBound = true
+  dialog.entered = holds(job)
   // The fields are there to be changed, not to be filled in.
   if (next) next.focus({ preventScroll: true })
 }
@@ -376,6 +399,7 @@ export async function preview(ctx, job) {
   job.addresses = Array.from({ length: size }, (_, i) =>
     job.addresses?.[i]?.kind ? job.addresses[i] : { kind: "suggest" },
   )
+  if (job.addresses.some((a) => a.kind === "existing" && !a.group_address_id)) return addresses(ctx, job)
   const request = {
     revision: state.revision,
     mode,
@@ -426,8 +450,17 @@ async function addresses(ctx, job, issues = []) {
     const ids = job.mode === "pairs" ? [job.sources[i], job.targets[i]] : [...job.sources, ...job.targets]
     body.push(hint(ids.map((id) => objectName(net, id)).join(" · ")))
     const fields = el("div", "")
+    // Another kind of address and back again finds what was entered before.
+    const kept = drafts.get(job.addresses[i]) ?? {}
+    drafts.set(a, kept)
+    const parts = { suggest: ["name", "fresh"], new: ["address", "name"], existing: ["group_address_id"] }
     function change(kind) {
-      if (a.kind !== kind) a = choices[i] = { kind }
+      if (a.kind !== kind) {
+        Object.assign(kept, a)
+        a = choices[i] = { kind }
+        for (const key of parts[kind] ?? []) if (kept[key]) a[key] = kept[key]
+        drafts.set(a, kept)
+      }
       validate()
       fields.replaceChildren()
       if (kind === "existing") {
@@ -448,17 +481,26 @@ async function addresses(ctx, job, issues = []) {
           button(
             t("Adresse suchen …"),
             "find",
-            () =>
-              chooseAddress(ctx, net, ids, t("Adresse auswählen"), (spec) => {
+            () => {
+              job.addresses = choices
+              const accept = (spec) => {
+                drafts.set(spec, kept)
                 job.addresses = choices.map((x, j) => (j === i ? spec : x))
                 return job.addresses.every((x) => x.kind) ? preview(ctx, job) : addresses(ctx, job)
-              }),
+              }
+              const entered = kept.address ? { kind: "new", address: kept.address, name: kept.name } : null
+              return chooseAddress(ctx, net, ids, t("Adresse auswählen"), accept, {
+                back: () => addresses(ctx, job, issues),
+                entered,
+                held: holds(job),
+              })
+            },
             "outline",
           ),
         )
       }
-      if (kind === "new") {
-        for (const key of ["address", "name"]) {
+      if (kind === "new" || a.name) {
+        for (const key of kind === "new" ? ["address", "name"] : ["name"]) {
           const label = t(key === "address" ? "Gruppenadresse" : "Name")
           const control = input("text", label, a[key])
           const entry = field(label, control)
@@ -481,7 +523,7 @@ async function addresses(ctx, job, issues = []) {
       ["suggest", t("Assistiert")],
       ["new", t("Neu")],
     ]
-    if (issues.length && a.kind === "suggest") {
+    if (!a.kind || (issues.length && a.kind === "suggest")) {
       options.unshift(["", t("Bitte auswählen")])
       change("")
     }
@@ -491,6 +533,7 @@ async function addresses(ctx, job, issues = []) {
   })
   pop(t("Gruppenadressen"), ...body, review)
   dialog.revisionBound = true
+  dialog.entered = holds(job)
 }
 
 // A list that narrows down while typing, every word anywhere in the entry.
@@ -522,7 +565,7 @@ function candidate(text, sub, c, fn) {
 }
 // Fitting ones first, within them the same data type.
 const byFit = (a, b) => score(a.candidate) - score(b.candidate) || Number(b.same) - Number(a.same)
-async function chooseAddress(ctx, net, ids, heading, accept, ...above) {
+async function chooseAddress(ctx, net, ids, heading, accept, { above = [], back, entered, held } = {}) {
   const candidates = await api("links/addresses", { objects: ids })
   const items = candidates
     .filter((c) => net.groups.has(c.group_address_id))
@@ -542,8 +585,13 @@ async function chooseAddress(ctx, net, ids, heading, accept, ...above) {
   pop(
     heading,
     ...above,
-    item(t("Neue Gruppenadresse anlegen"), t("Adresse wird vorgeschlagen und ist änderbar"), "plus", () =>
-      accept({ kind: "suggest", fresh: true }),
+    item(
+      t("Neue Gruppenadresse anlegen"),
+      entered
+        ? [entered.address, entered.name].filter(Boolean).join(" · ")
+        : t("Adresse wird vorgeschlagen und ist änderbar"),
+      "plus",
+      () => accept(entered ?? { kind: "suggest", fresh: true }),
     ),
     ...(items.length
       ? searchable(t("Adresse, Name, DPT oder Gerät"), items, (x) =>
@@ -554,28 +602,35 @@ async function chooseAddress(ctx, net, ids, heading, accept, ...above) {
       : []),
   )
   dialog.revisionBound = true
+  dialog.back = back
+  dialog.entered = !!(entered || held)
 }
 // "source" is the side of the tile it was started from, null from anywhere else.
-export async function connect(ctx, point, source = null, id = null) {
+// "entered" is a new address the person has typed already.
+export async function connect(ctx, point, source = null, id = null, entered = null) {
   const options = usable(point, source)
   id ??= source == null ? (options.length === 1 ? options[0].id : null) : main(point, source)
-  if (id == null) return picker(point, source, (chosen) => connect(ctx, point, source, chosen))
+  const other = (chosen) => connect(ctx, point, source, chosen, entered)
+  if (id == null) return picker(point, source, other)
   const net = await network(ctx)
   const { object } = net.objects.get(id)
-  const again = () => connect(ctx, point, source, id)
+  const again = ([address]) => connect(ctx, point, source, id, isEntered(address) ? address : null)
   await chooseAddress(
     ctx,
     net,
     [id],
     t("Mit Gruppenadresse verbinden"),
     (address) => preview(ctx, joins(object, address, again, source ?? undefined)),
-    row(
-      hint([point.device_name, point.label, manufacturer(object)].join(" · ")),
-      options.length > 1 &&
-        tool(t("Anderes Objekt wählen"), "sl", () =>
-          picker(point, source, (chosen) => connect(ctx, point, source, chosen)),
+    {
+      entered,
+      above: [
+        row(
+          hint([point.device_name, point.label, manufacturer(object)].join(" · ")),
+          options.length > 1 &&
+            tool(t("Anderes Objekt wählen"), "sl", () => picker(point, source, other)),
         ),
-    ),
+      ],
+    },
   )
 }
 export async function addObject(ctx, address) {

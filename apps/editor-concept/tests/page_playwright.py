@@ -1190,6 +1190,9 @@ def address_rows(page: Page, fixture: Fixture) -> None:
         next_step.click()
         expect(dialog.locator("h2")).to_have_text("Adresse wählen")
         expect(dialog.locator(".candidate").first).to_be_visible()
+        # Closing the search leads back to where it was opened.
+        page.keyboard.press("Escape")
+        expect(dialog.locator("h2")).to_have_text("Vorschau")
         page.keyboard.press("Escape")
         expect(dialog).to_have_count(0)
     page.set_viewport_size({"width": 1600, "height": 1000})
@@ -1300,13 +1303,13 @@ def shutters(page: Page, fixture: Fixture) -> None:
     expect(page.locator(".message")).to_have_text("Wie beim ersten gewählt · Auf/Ab")
     targets.nth(2).click()
     picked = page.locator(".picked")
-    expect(picked).to_contain_text("1 Quelle → 3 Ziele · Auf/Ab")
+    expect(picked).to_contain_text("Wippe 3 · Schalten → 3 Ziele · Auf/Ab")
     expect(picked.locator(".primary")).to_have_text("Vorschau · 3 Ziele")
     # In view however far the page is scrolled, and pairs need several sources.
     expect(picked.locator(".primary")).to_be_in_viewport(ratio=1)
     expect(picked).not_to_contain_text("Paarweise")
     targets.nth(2).click()
-    expect(picked).to_contain_text("1 Quelle → 2 Ziele · Auf/Ab")
+    expect(picked).to_contain_text("Wippe 3 · Schalten → 2 Ziele · Auf/Ab")
     expect(dialog).to_have_count(0)
 
     page.locator(".picked .primary").click()
@@ -1485,6 +1488,354 @@ def address_tree(page: Page, fixture: Fixture) -> None:
     groups.clear()
     groups.update(before)
     del fixture.sample.data["ranges"]
+
+
+def links_of(page: Page, left: int = 4, right: int = 6) -> Locator:
+    """The connections of the workshop between two devices; the dialog over them."""
+    page.locator('[data-tab="links"]').first.click()
+    banks(page, left, right)
+    return page.locator("dialog[open]")
+
+
+def new_address(page: Page) -> Locator:
+    """The preview of a free source on a new address."""
+    dialog = links_of(page)
+    page.locator("[data-source]").nth(2).click()
+    page.locator(".partners").get_by_label("Mit Gruppenadresse verbinden …").click()
+    dialog.get_by_text("Neue Gruppenadresse anlegen").click()
+    expect(dialog.locator(".newAddress")).to_be_visible()
+    return dialog
+
+
+def write(control: Locator, text: str) -> None:
+    """With the keys of a person: fill() sets a value even where typing does nothing."""
+    page = control.page
+    control.click()
+    page.keyboard.press("Control+a")
+    page.keyboard.press("Backspace")
+    expect(control).to_have_value("")
+    page.keyboard.type(text + "x")
+    page.keyboard.press("Backspace")
+    expect(control).to_have_value(text)
+
+
+def beside(page: Page) -> None:
+    page.mouse.click(5, 5)
+
+
+def typing(page: Page, fixture: Fixture) -> None:
+    """Every field takes real keys, and Tab and Escape do what they always do."""
+    workshop(page, fixture)
+    dialog = page.locator("dialog[open]")
+    page.keyboard.press("Control+k")
+    write(page.locator("#query"), "Taster")
+    dialog.get_by_label("Schließen").click()
+    page.get_by_label("Neues Projekt").last.click()
+    write(dialog.locator("input"), "Haus")
+    page.keyboard.press("Escape")
+    page.locator(".hero").get_by_label("Bearbeiten …").click()
+    for control in dialog.locator("input[type=text],textarea").all():
+        write(control, "Raum 1")
+    page.keyboard.press("Escape")
+    page.locator('[data-tab="groups"]').click()
+    write(page.locator(".addressSearch"), "licht")
+
+    links_of(page)
+    page.locator("[data-source]").nth(2).click()
+    page.locator(".partners").get_by_label("Mit Gruppenadresse verbinden …").click()
+    write(dialog.locator("input[type=search]"), "sofa")
+    dialog.get_by_text("Neue Gruppenadresse anlegen").click()
+    address = dialog.get_by_label("Gruppenadresse", exact=True)
+    name = dialog.get_by_label("Name", exact=True)
+    write(address, "1/2/3")
+    page.keyboard.press("Tab")
+    expect(name).to_be_focused()
+    write(name, "Licht Flur")
+    expect(dialog.get_by_label("Vorschau aktualisieren")).to_be_visible()
+    page.keyboard.press("Enter")
+    expect(dialog.locator("h3")).to_contain_text("1/2/3 · Licht Flur")
+    name.click()
+    page.keyboard.press("Escape")
+    expect(dialog).to_have_count(0)
+
+    clear(page)
+    propose(page)
+    dialog.get_by_text("Ändern").click()
+    dialog.locator("select").first.select_option("new")
+    write(dialog.get_by_label("Gruppenadresse", exact=True), "1/2/4")
+    write(dialog.get_by_label("Name", exact=True), "Diele")
+    page.keyboard.press("Escape")
+    page.locator(".tab").nth(3).click()
+    page.locator(".work .option").first.click()
+    page.get_by_label("Objekt hinzufügen …").click()
+    write(dialog.locator("input[type=search]"), "wippe 4")
+    dialog.get_by_label("Schließen").click()
+
+
+def vanished(page: Page, fixture: Fixture) -> None:
+    """What was picked may be gone, by an edit in the other pane, an undo or somebody else."""
+    workshop(page, fixture)
+    open_device(page, "Taster Eingang")
+    links_of(page)
+    split(page)
+    page.locator(".pane").nth(1).locator('[data-tab="parameters"]').click()
+    left = page.locator(".pane").first
+    fields = page.locator(".pane").nth(1).locator(".param input")
+    expect(fields.first).to_be_visible()
+    device = {i: fixture.sample.data["devices"][i] for i in (4, 6)}
+    texts = iter(("11", "12", "13", "14"))
+
+    def saves() -> None:
+        value = next(texts)
+        fields.first.fill(value)
+        fields.first.press("Enter")
+        expect(page.locator(".message")).to_have_text("Gespeichert")
+        assert value in fixture.sample.data["values"].values()
+
+    left.locator("[data-target]").nth(1).click()
+    expect(left.locator(".picked")).to_contain_text("1 Ziel")
+    point = next(
+        p
+        for p in device[6]["points"]
+        if p["label"] in left.locator("[data-target][aria-pressed=true]").inner_text()
+    )
+    device[6]["points"].remove(point)
+    saves()
+    expect(left.locator(".picked")).to_be_hidden()
+    expect(left.locator("[data-target]")).to_have_count(3)
+    saves()
+
+    left.locator("[data-source]").first.click()
+    left.locator("[data-target]").first.click()
+    expect(left.locator(".picked .primary")).to_have_text("Vorschau · 1 Ziel")
+    device[4]["points"].pop(0)
+    saves()
+    expect(left.locator(".picked")).to_contain_text("Wähle die Quelle.")
+    left.locator("[data-source]").first.click()
+    expect(left.locator(".picked .primary")).to_be_enabled()
+
+    # Nothing is left of the device chosen above the diagram.
+    device[6]["points"].clear()
+    saves()
+    expect(left.get_by_label("Ziele", exact=True)).to_have_value("0")
+    expect(left.locator(".picked")).to_contain_text("0 Ziele")
+
+
+def view_fails(page: Page, fixture: Fixture) -> None:
+    """An error of one view stays in its pane."""
+    workshop(page, fixture)
+    open_device(page, "Taster Eingang")
+    links_of(page)
+    split(page)
+    page.locator(".pane").nth(1).locator('[data-tab="parameters"]').click()
+    fields = page.locator(".pane").nth(1).locator(".param input")
+    expect(fields.first).to_be_visible()
+    page.route("**/api/points", lambda route: route.fulfill(json=[{"id": "1:1"}]))
+    for value in ("21", "22"):
+        fields.first.fill(value)
+        fields.first.press("Enter")
+        expect(page.locator(".message")).to_have_text("Gespeichert")
+        assert value in fixture.sample.data["values"].values()
+        expect(page.locator(".pane").first).to_contain_text(
+            "Diese Ansicht kann gerade nicht angezeigt werden."
+        )
+    page.unroute("**/api/points")
+    page.locator(".pane").first.get_by_label("Erneut laden").click()
+    expect(page.locator(".pane").first.locator("[data-source]").first).to_be_visible()
+
+
+def menu_above_panel(page: Page, fixture: Fixture) -> None:
+    page.set_viewport_size({"width": 390, "height": 780})
+    workshop(page, fixture)
+    links_of(page)
+    expect(page.locator(".partners")).to_be_visible()
+    page.get_by_label("Gebäude", exact=True).last.click()
+    undo = page.locator(".side .undo")
+    expect(undo).to_be_visible()
+    # What is painted there, also where nothing can be clicked.
+    assert undo.evaluate("""e => {
+        document.querySelector(".desktop").inert = false
+        const {x, y, width, height} = e.getBoundingClientRect()
+        const at = [[x + width / 2, y + height / 2], [innerWidth - 5, y + height / 2]]
+        const [button, dimmed] = at.map(([x, y]) => document.elementFromPoint(x, y))
+        document.querySelector(".desktop").inert = true
+        return e.contains(button) && dimmed.matches(".scrim")
+    }""")
+    page.set_viewport_size({"width": 1600, "height": 1000})
+
+
+def full_range(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    fixture.sample.data["full"] = [2]
+    dialog = new_address(page)
+    name = dialog.get_by_label("Name", exact=True)
+    write(name, "Licht Flur")
+    bereich = dialog.get_by_label("Bereich", exact=True)
+    first = bereich.input_value()
+    bereich.select_option("2")
+    expect(dialog).to_contain_text("Dieser Gruppenbereich ist voll.")
+    expect(dialog.locator("h2")).to_have_text("Vorschau")
+    expect(bereich).to_have_value("2")
+    expect(name).to_have_value("Licht Flur")
+    expect(dialog.locator("h3")).to_have_text("Licht FlurNeu")
+    expect(dialog.get_by_label("Übernehmen")).to_have_count(0)
+    bereich.select_option(first)
+    expect(dialog.get_by_label("Übernehmen")).to_be_visible()
+    expect(name).to_have_value("Licht Flur")
+    # In a main group, but in none of its middle groups.
+    write(dialog.get_by_label("Gruppenadresse", exact=True), "1/7/1")
+    page.keyboard.press("Enter")
+    expect(dialog.locator("h3")).to_contain_text("1/7/1")
+    expect(bereich.locator("option:checked")).to_have_text("Ohne Bereich")
+
+
+def two_pairs(page: Page) -> Locator:
+    dialog = links_of(page)
+    clear(page)
+    for i in (2, 3):
+        page.locator("[data-source]").nth(i).click()
+    for i in (0, 1):
+        page.locator("[data-target]").nth(i).click()
+    page.get_by_role("button", name="Paarweise", exact=True).click()
+    page.locator(".picked .primary").click()
+    dialog.get_by_text("Ändern").click()
+    expect(dialog.locator("h2")).to_have_text("Gruppenadressen")
+    return dialog
+
+
+def entered_stays(page: Page, fixture: Fixture) -> None:
+    """What was typed for an address survives every way on and back."""
+    workshop(page, fixture)
+    fixture.sample.objects()[63][1]["links"].clear()
+    dialog = new_address(page)
+    name = dialog.get_by_label("Name", exact=True)
+    address = dialog.get_by_label("Gruppenadresse", exact=True)
+    write(address, "1/2/3")
+    write(name, "Licht Flur")
+    # Back to the addresses of one object: its new one is still the typed one.
+    dialog.get_by_text("Ändern").click()
+    dialog.get_by_text("Neue Gruppenadresse anlegen").click()
+    expect(address).to_have_value("1/2/3")
+    expect(name).to_have_value("Licht Flur")
+    # It isn't applied yet, so a click beside the dialog doesn't take it away.
+    beside(page)
+    expect(dialog.locator(".message")).to_contain_text("nicht gespeichert")
+    write(address, "99/9/999")
+    page.keyboard.press("Enter")
+    expect(dialog).to_contain_text("ist keine Gruppenadresse")
+    beside(page)
+    expect(address).to_have_value("99/9/999")
+    dialog.get_by_label("Schließen").click()
+    expect(dialog).to_have_count(0)
+
+    clear(page)
+    page.locator("[data-source]").nth(2).click()
+    page.locator("[data-target]").nth(3).click()
+    page.locator(".picked .primary").click()
+    dialog.get_by_text("Ändern").click()
+    dialog.locator("select").first.select_option("new")
+    write(address, "1/2/5")
+    dialog.locator(".primary").click()
+    expect(dialog.locator("h3")).to_contain_text("1/2/5")
+    write(name, "Diele")
+    dialog.get_by_text("Ändern").click()
+    expect(dialog.locator("select").first).to_have_value("new")
+    expect(address).to_have_value("1/2/5")
+    expect(name).to_have_value("Diele")
+    # Looking at another way to choose the address forgets nothing either.
+    dialog.locator("select").first.select_option("existing")
+    dialog.locator("select").first.select_option("new")
+    expect(address).to_have_value("1/2/5")
+    expect(name).to_have_value("Diele")
+    page.keyboard.press("Escape")
+
+    # A name alone, for the suggested address.
+    clear(page)
+    page.locator("[data-source]").nth(3).click()
+    page.locator("[data-target]").filter(has_text="Wandleuchte").click()
+    page.locator(".picked .primary").click()
+    write(name, "Nur ein Name")
+    dialog.get_by_text("Ändern").click()
+    expect(dialog.locator("select").first).to_have_value("suggest")
+    expect(name).to_have_value("Nur ein Name")
+    dialog.locator(".primary").click()
+    expect(dialog.locator("h3")).to_contain_text("Nur ein Name")
+    page.keyboard.press("Escape")
+
+
+def search_leads_back(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    dialog = two_pairs(page)
+    kinds = dialog.get_by_label("Adressvergabe", exact=True)
+    kinds.first.select_option("new")
+    address = dialog.locator("input").first
+    write(address, "0/0/200")
+    write(dialog.locator("input").last, "Flur")
+    kinds.last.select_option("existing")
+    for leave in (
+        lambda: beside(page),
+        lambda: page.keyboard.press("Escape"),
+        lambda: dialog.get_by_label("Schließen").click(),
+    ):
+        dialog.get_by_text("Adresse suchen …").click()
+        expect(dialog.locator(".candidate").first).to_be_visible()
+        page.keyboard.press("Control+k")
+        expect(dialog.locator(".candidate").first).to_be_visible()
+        leave()
+        expect(kinds.last).to_have_value("existing")
+        expect(address).to_have_value("0/0/200")
+        expect(dialog.locator("input").last).to_have_value("Flur")
+    beside(page)
+    expect(address).to_have_value("0/0/200")
+    # Closed on purpose and opened again, an unfinished choice is asked for once more.
+    dialog.get_by_label("Schließen").click()
+    expect(dialog).to_have_count(0)
+
+
+def linked_only(page: Page, fixture: Fixture) -> None:
+    """An output that no longer sends on an address doesn't receive there either."""
+    workshop(page, fixture)
+    (point, output), _ = [fixture.sample.objects()[i] for i in (40, 60)]
+    assert not output["can_receive"]
+    output["links"][0]["sending"] = False
+    output["links"].append(fixture.sample.link(5, True))
+    people = fixture.sample.participants
+    fixture.sample.participants = lambda: {  # type: ignore[method-assign]
+        i: dict(p, sends=p["sends"] and i != 40) for i, p in people().items()
+    }
+    try:
+        dialog = links_of(page, 0, 0)
+        text = "Verbunden, sendet hier nicht"
+        tile = page.locator(".end:has([data-source])").filter(has_text=point["label"])
+        tile = tile.filter(has_text=point["device_name"]).first
+        tile.locator(".port").click()
+        first = page.locator(".partners section").filter(has_text="1/0/1")
+        expect(first).to_contain_text(text)
+        page.locator(".partners").get_by_label("Mit Gruppenadresse verbinden …").click()
+        dialog.locator("input").fill("1/0/3")
+        dialog.locator(".candidate:enabled").first.click()
+        expect(dialog.locator(".participants")).to_be_visible()
+        page.keyboard.press("Escape")
+        page.locator('[data-tab="groups"]').click()
+        page.locator(".work .option").first.click()
+        row = page.locator(".work .option").filter(has_text=point["label"]).first
+        expect(row).to_contain_text(text)
+        expect(row).not_to_contain_text("Empfängt")
+    finally:
+        del fixture.sample.participants
+
+
+def named_source(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    links_of(page)
+    bar = page.locator(".picked")
+    page.locator("[data-source]").nth(2).click()
+    expect(bar).to_contain_text("Wippe 3 · Schalten → 0 Ziele")
+    for i in range(2):
+        page.locator("[data-target]").nth(i).click()
+    expect(bar).to_contain_text("Wippe 3 · Schalten → 2 Ziele")
+    page.locator("[data-source]").nth(3).click()
+    expect(bar).to_contain_text("2 Quellen → 2 Ziele")
 
 
 def slow_preview(page: Page, fixture: Fixture) -> None:
@@ -3115,6 +3466,15 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 same_warnings,
                 further_addresses,
                 address_tree,
+                typing,
+                vanished,
+                view_fails,
+                menu_above_panel,
+                full_range,
+                entered_stays,
+                search_leads_back,
+                linked_only,
+                named_source,
                 backdrop,
                 details_conflict,
                 edit_during_save,
