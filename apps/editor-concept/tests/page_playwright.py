@@ -5368,6 +5368,24 @@ def local_catalog(page: Page, fixture: Fixture, shots: Path | None, theme: str) 
     expect(page.get_by_label("Upload Product File…")).to_be_visible()
 
 
+def found_rows(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> None:
+    import page_parameters
+
+    page_parameters.form(page, fixture)
+    for query in ("Zyklisch senden", "Helligkeit", "K1 · Wert", "Nachlauf"):
+        page.get_by_role("button", name="Parameter suchen …").click()
+        page.locator("dialog input").fill(query)
+        page.locator("dialog .results button").first.press("Enter")
+        row = page.locator(".param.found")
+        expect(row).to_be_in_viewport()
+        assert row.evaluate(
+            "e => {const s=getComputedStyle(e);"
+            "return parseFloat(s.outlineWidth)+parseFloat(s.outlineOffset)<=0}"
+        )
+        if query == "Helligkeit":
+            screen(page, shots, theme, "found")
+
+
 def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
     from page_parameters import CHECKS  # It uses the helpers above.
 
@@ -5393,6 +5411,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
             ),
         )
         for view in (
+            found_rows,
             building_changes,
             local_catalog,
             opening_progress,
