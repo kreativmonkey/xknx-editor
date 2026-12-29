@@ -5218,7 +5218,7 @@ def local_catalog(page: Page, fixture: Fixture, shots: Path | None, theme: str) 
     page.reload()
     page.locator(".rail").get_by_label("Product Catalog").click()
     expect(page.get_by_text("The catalog is empty.")).to_be_visible()
-    expect(page.get_by_label("Upload Product File …")).to_be_visible()
+    expect(page.get_by_label("Upload Product File…")).to_be_visible()
 
 
 def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:

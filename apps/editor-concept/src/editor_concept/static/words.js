@@ -19,7 +19,7 @@ const words = {
   "Gerätetext im Baum": "Device text in tree",
   Produkt: "Product",
   Produktkatalog: "Product Catalog",
-  "Produktdatei hochladen …": "Upload Product File …",
+  "Produktdatei hochladen …": "Upload Product File…",
   "Die Produkte kommen in den normalen Katalog und werden durch Rückgängig nicht entfernt.":
     "Products go into the regular catalog. Undo does not remove them.",
   "Produkt oder Bestellnummer": "Product or order number",
