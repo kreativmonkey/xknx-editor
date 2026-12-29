@@ -14,7 +14,7 @@ from xknxeditor.prod import MasterData
 
 from .common import tr
 from .pages import Pages
-from .recognition import INPUT, manufacturer, received
+from .recognition import INPUT, manufacturer, plain_status, received
 from .recognition import role as role
 
 
@@ -126,6 +126,20 @@ def function_name(o: ComObject) -> str:
     )
 
 
+def channel_function(obj: c.ObjectView, fixed: ComObject) -> str:
+    text = fixed.function_text.strip().casefold()
+    dpt = obj["dpt"]
+    if obj["role"] == "command" and dpt == "1.001" and not re.search("stopp?", text):
+        return "switch"
+    if obj["role"] == "status" and dpt in {"1.001", "1.011"} and plain_status(text):
+        return "switch"
+    if dpt == "5.001" and "position" in text:
+        return "slat" if re.search("lamellen|slat", text) else "position"
+    if re.search(r" [-\u2013] (?:setting|vorgabe|status)$", text):
+        return function_name(fixed).casefold()
+    return ""
+
+
 def finish(pt: c.Point, fixed: dict[int, ComObject]) -> None:
     commands = [o for o in pt["objects"] if o["role"] == "command"]
     pt["side"] = side(
@@ -177,17 +191,18 @@ def finish(pt: c.Point, fixed: dict[int, ComObject]) -> None:
     pt["main_target_id"] = main(False)
     buckets: dict[str, list[c.ObjectView]] = defaultdict(list)
     for o in pt["objects"]:
-        buckets[function_name(fixed[o["id"]]).casefold()].append(o)
+        product = fixed[o["id"]]
+        key = function_name(product).casefold()
+        if pt["kind"] != "unit":
+            function = channel_function(o, product)
+            key = f"{function}:{o['size']}" if function and o["size"] else ""
+        buckets[key].append(o)
     for key, items in buckets.items():
-        writes = [
-            o for o in items if o["can_receive"] and o["role"] in {"command", "value"}
-        ]
+        writes = [o for o in items if o["can_receive"] and o["role"] == "command"]
         sends = [
             o
             for o in items
-            if o["can_send"]
-            and not o["can_receive"]
-            and o["role"] in {"status", "value"}
+            if o["can_send"] and not o["can_receive"] and o["role"] == "status"
         ]
         pair: list[int] = []
         if pt["kind"] == "unit":

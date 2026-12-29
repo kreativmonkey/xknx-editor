@@ -70,6 +70,16 @@ REPORT = {7, 8, 9, 10, 11, 12, 13, 14, 16, 19, 27, 29}
 ACTION = r"taster|taste\b|button|\bkey\b|ausgang|output|logik|logic|schalten|switch|toggle|szene|scene|sollwert|setpoint|zwang|forced|\bwert senden|wertgeber|value transmitter|\bin\d+\b|threshold|limit|grenzwert|schwell"
 
 
+def plain_status(text: str) -> bool:
+    return bool(
+        re.fullmatch(
+            r"status|schaltstatus|(?:schalten|switching|switch) - status|rückmeldung schalten|switch(?:ing)? (?:status|feedback)|feedback switching",
+            text.strip(),
+            re.I,
+        )
+    )
+
+
 def received(o: ComObject) -> bool:
     text = o.function_text.casefold().strip()
     return o.flags.write and (
@@ -178,7 +188,8 @@ def role(obj: ComObject) -> c.Role:
         (
             d == "1.001"
             and re.fullmatch(
-                r"(?:button|taster|taste|push.button) \d+[:,] (?:ausgang|output)", text
+                r"(?:button|taster|taste|push[ -]?button) \d+[:,] (?:ausgang|output)",
+                text,
             )
         )
         or (d == "1.007" and text in {"setpoint shift", "sollwertverschiebung"})

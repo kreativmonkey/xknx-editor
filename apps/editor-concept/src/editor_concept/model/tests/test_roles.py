@@ -670,3 +670,23 @@ def test_input_as_source() -> None:
 )
 def test_button_output(text: str, dpt: str, expected: str) -> None:
     assert role(obj(1, "{{0}}", text, dpt, "T")) == expected
+
+
+def test_channel_feedback_pairs() -> None:
+    objects = [
+        obj(1, "A", "Switch"),
+        obj(2, "A", "Status", "1.011", "RT"),
+        obj(3, "A", "Active power", "14.056", "RT"),
+        obj(4, "A", "Absolute Position", "5.001"),
+        obj(5, "A", "Status aktuelle Position", "5.001", "T"),
+        obj(6, "A", "Absolute position of slats", "5.001"),
+        obj(7, "A", "Status cur. position of slats", "5.001", "T"),
+        obj(8, "A", "Status upper position", "1.011", "T"),
+    ]
+    funcs = points(objects)[0]["functions"]
+    assert {tuple(f["objects"]) for f in funcs} == {(1, 2), (3,), (4, 5), (6, 7), (8,)}
+    objects.append(obj(9, "A", "Schaltstatus", "1.011", "T"))
+    assert [1, 2] not in [f["objects"] for f in points(objects)[0]["functions"]]
+    objects[4].object_size = "2 Bytes"
+    assert [4, 5] not in [f["objects"] for f in points(objects)[0]["functions"]]
+    assert len(points([objects[0], objects[7]])[0]["functions"]) == 2

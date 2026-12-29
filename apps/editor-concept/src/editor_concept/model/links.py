@@ -13,6 +13,7 @@ from xknxeditor.proj.core.addressing import format_ga, parse_ga
 from xknxeditor.proj.core.service import GroupRangeInfo
 
 from .common import missing, refused, tr
+from .recognition import plain_status
 from .views import Views
 
 
@@ -36,13 +37,7 @@ def switching_status(a: c.ObjectView, b: c.ObjectView) -> bool:
     return (
         a["role"] == b["role"] == "status"
         and {a["dpt"], b["dpt"]} == {"1.001", "1.011"}
-        and bool(
-            re.fullmatch(
-                r"status|schaltstatus|(?:schalten|switching|switch) - status|rückmeldung schalten|switch(?:ing)? (?:status|feedback)|feedback switching",
-                a["function"].strip(),
-                re.I,
-            )
-        )
+        and plain_status(a["function"])
     )
 
 
