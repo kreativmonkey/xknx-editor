@@ -244,7 +244,7 @@ async function device(ctx) {
   if (!card.loaded)
     return [
       head,
-      title(t("Nicht geladen")),
+      title(t("Nicht geladen", true)),
       hint(card.problem),
       button(t("Erneut laden"), "undo", ctx.redraw, "outline"),
     ]
@@ -267,7 +267,7 @@ async function device(ctx) {
   function section(points, label) {
     if (!points.length) return
     contents.push(
-      title(t(label)),
+      title(t(label, true)),
       windowed(points, 88, (point) => {
         const b = item(point.label, functionSummary(point), point.kind === "unit" ? "home" : "chip", () =>
           details(ctx, point),

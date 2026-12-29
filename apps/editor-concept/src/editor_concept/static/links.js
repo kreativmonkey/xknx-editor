@@ -188,8 +188,11 @@ async function addresses(ctx, issues = [], conflicts = new Set()) {
     },
     "primary",
   )
+  const missingAddress = (a) => a.kind === "new" && !a.address?.trim()
   const validate = () => {
-    review.disabled = choices.some((a) => !a.kind || (a.kind === "existing" && !a.group_address_id))
+    review.disabled = choices.some(
+      (a) => !a.kind || (a.kind === "existing" && !a.group_address_id) || missingAddress(a),
+    )
   }
   choices.forEach((a, i) => {
     const ids = r.mode === "pairs" ? [r.sources[i], r.targets[i]] : [...r.sources, ...r.targets]
@@ -220,8 +223,19 @@ async function addresses(ctx, issues = [], conflicts = new Set()) {
         for (const key of ["address", "name"]) {
           const label = t(key === "address" ? "Gruppenadresse" : "Name")
           const control = input("text", label, a[key])
-          control.oninput = () => (a[key] = control.value)
-          fields.append(field(label, control))
+          const entry = field(label, control)
+          fields.append(entry)
+          if (key === "address") {
+            const prompt = hint(t("Bitte gib eine Gruppenadresse ein."))
+            prompt.hidden = !missingAddress(a)
+            control.required = true
+            entry.append(prompt)
+            control.oninput = () => {
+              a.address = control.value
+              prompt.hidden = !missingAddress(a)
+              validate()
+            }
+          } else control.oninput = () => (a.name = control.value)
         }
       }
     }
@@ -281,7 +295,11 @@ export async function board(ctx, hero) {
   )
     return null
   if (device && !device.card.loaded)
-    return [title(t("Nicht geladen")), hint(device.card.problem), button(t("Erneut laden"), "undo", redraw)]
+    return [
+      title(t("Nicht geladen", true)),
+      hint(device.card.problem),
+      button(t("Erneut laden"), "undo", redraw),
+    ]
   const head = device ? hero(ctx, device.card, device.card.product, device.path) : title(ctx.state.project)
   if (!all.length) return [head, hint(t("Keine Einträge"))]
   const byId = new Map()
