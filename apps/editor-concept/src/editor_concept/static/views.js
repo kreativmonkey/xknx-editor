@@ -1,3 +1,4 @@
+import { addSpace, copyDevice, removeDevice } from "./building.js"
 import { loadedParameters, parameterRows } from "./parameters.js"
 import { parameterHead, restoreHelp } from "./help.js"
 import {
@@ -232,7 +233,11 @@ function card(ctx, d) {
 }
 async function space(ctx) {
   const { p, tree, r, go, redraw } = ctx
-  if (r.id == null) return [title(ctx.state.project), hint(t("Keine Einträge"))]
+  if (r.id == null)
+    return [
+      title(ctx.state.project),
+      button(t("Gebäude hinzufügen …"), "plus", () => addSpace(ctx), "primary"),
+    ]
   const s = await api("spaces/" + r.id)
   ctx.deviceClasses(s.devices)
   const find = (nodes) =>
@@ -242,20 +247,27 @@ async function space(ctx) {
     r.compact = compact
     redraw()
   }
-  const content = [hero(ctx, s, count(s.devices.length, "Gerät", "Geräte"), s.path, "space", s), ...notes(s)]
-  if (children.length)
-    content.push(
-      title(t("Gebäudestruktur")),
-      windowed(children, 76, (n) => item(n.name, "", "home", () => go({ kind: "space", id: n.id }))),
-    )
-  if (s.devices.length || !children.length)
+  const summary = s.holds_devices ? count(s.devices.length, "Gerät", "Geräte") : ""
+  const content = [hero(ctx, s, summary, s.path, "space", s), ...notes(s)]
+  if (children.length || s.child_types.length)
     content.push(
       title(
-        t("Geräte"),
-        tool(t("Karten"), "box", () => toggle(false), !r.compact ? "sel" : ""),
-        tool(t("Liste"), "list", () => toggle(true), r.compact ? "sel" : ""),
+        t("Gebäudestruktur"),
+        s.child_types.length > 0 && button(t("Hinzufügen …"), "plus", () => addSpace(ctx, s), "outline"),
       ),
     )
+  if (children.length)
+    content.push(
+      windowed(children, 76, (n) => item(n.name, "", "home", () => go({ kind: "space", id: n.id }))),
+    )
+  if (!s.holds_devices) return content
+  content.push(
+    title(
+      t("Geräte"),
+      tool(t("Karten"), "box", () => toggle(false), !r.compact ? "sel" : ""),
+      tool(t("Liste"), "list", () => toggle(true), r.compact ? "sel" : ""),
+    ),
+  )
   if (s.devices.length < 10) {
     content.push(el("div", "products" + (r.compact ? " dense" : ""), ...s.devices.map((d) => card(ctx, d))))
   } else {
@@ -270,7 +282,7 @@ async function space(ctx) {
       ),
     )
   }
-  if (!children.length && !s.devices.length) content.push(hint(t("Keine Einträge")))
+  if (!s.devices.length) content.push(hint(t("Keine Einträge")))
   if (s.devices.some((d) => d.loaded && ["control", "both"].includes(d.side))) {
     const points = await api("points?side=control&space=" + s.id)
     if (points.length)
@@ -399,9 +411,11 @@ async function device(ctx) {
   if (p.noLinks) ctx.hideTab("links")
   if (p.noPages) ctx.hideTab("parameters")
   const head = hero(ctx, card, card.product, d.path, "device", d)
+  const remove = button(t("Entfernen …"), "trash", () => removeDevice(ctx, d), "outline")
   if (!card.loaded)
     return [
       head,
+      remove,
       title(t("Nicht geladen", true)),
       hint(card.problem),
       ...notes(d),
@@ -416,6 +430,8 @@ async function device(ctx) {
     head,
     title(
       t("Gerät"),
+      button(t("Kopieren …"), "copy", () => copyDevice(ctx, d), "outline"),
+      remove,
       !p.noPages && button(t("Parameter"), "sl", action("parameters"), "outline"),
       !p.noLinks && button(t("Verbinden"), "wire", action("links"), "primary"),
     ),

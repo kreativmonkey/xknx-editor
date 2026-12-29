@@ -688,6 +688,21 @@ def outage(page: Page, fixture: Fixture) -> None:
     frame.locator("dialog .primary").click()
     expect(frame.locator("h1")).to_have_text("Neuer Name")
     expect(frame.locator(".work .note")).to_have_text(["Notiz"])
+    frame.locator(".face").first.click()
+    frame.get_by_label("Kopieren …").click()
+    frame.get_by_role("spinbutton").fill("3")
+    frame.get_by_role("checkbox").check()
+    page.route(
+        "**/api/devices/4/copy",
+        lambda route: route.fulfill(status=401, content_type="text/html", body="login"),
+        times=1,
+    )
+    frame.locator("dialog .primary").click()
+    expect(frame.locator(".message")).to_contain_text("Anmeldung abgelaufen")
+    page.evaluate("() => {const f=document.querySelector('iframe'); f.src=f.src}")
+    expect(frame.get_by_role("spinbutton")).to_have_value("3")
+    expect(frame.get_by_role("checkbox")).to_be_checked()
+    frame.locator("dialog").get_by_label("Schließen").click()
     frame.locator(".tab").nth(1).click()
     delay = frame.locator(".param input").last
     delay.fill("42")
@@ -4986,6 +5001,130 @@ def grouped_check(page: Page, fixture: Fixture, shots: Path | None, theme: str) 
         fixture.sample.state.update(language="de")
 
 
+def building_changes(
+    page: Page, fixture: Fixture, shots: Path | None, theme: str
+) -> None:
+    keyboard = theme.endswith("dark")
+
+    def click(locator: Locator) -> None:
+        if keyboard:
+            locator.press("Enter")
+        else:
+            locator.click()
+
+    fixture.sample.state.update(project=None, file=None, language="de")
+    page.goto(fixture.url)
+    click(page.get_by_label("Neues Projekt", exact=True))
+    dialog = page.locator("dialog[open]")
+    dialog.locator("input").press_sequentially("Haus")
+    click(dialog.locator(".primary"))
+    for name in ("Wohnhaus", "Erdgeschoss", "Büro", "Schrank"):
+        label = "Gebäude hinzufügen …" if name == "Wohnhaus" else "Hinzufügen …"
+        click(page.locator(".work").get_by_label(label, exact=True))
+        kind = dialog.locator("select")
+        if name == "Erdgeschoss":
+            expect(kind).to_have_value("Room")
+            if keyboard:
+                kind.press("Home")
+            else:
+                kind.select_option("Floor")
+        field = dialog.get_by_label("Name", exact=True)
+        field.press_sequentially(name)
+        if name == "Büro":
+            fixture.sample.state["revision"] += 1
+            fixture.send("changed")
+            expect(page.locator(".message")).to_contain_text("geändert")
+            expect(field).to_have_value(name)
+            screen(page, shots, theme, "space-form")
+        click(dialog.locator(".primary"))
+        expect(page.locator("h1")).to_have_text(name)
+        if name == "Büro":
+            expect(page.locator(".work")).to_contain_text("Keine Einträge")
+            screen(page, shots, theme, "new-room")
+    page.keyboard.press("Control+z")
+    expect(page.locator("h1")).to_have_text("Büro")
+
+    fixture.sample.open("Haus.xknx", False)
+    page.goto(fixture.url)
+    page.locator(".face").first.click()
+    screen(page, shots, theme, "device-actions")
+    click(page.get_by_label("Kopieren …", exact=True))
+    links = dialog.get_by_role("checkbox")
+    expect(links).not_to_be_checked()
+    links.press("Space")
+    screen(page, shots, theme, "copy")
+    with page.expect_request("**/devices/4/copy") as req:
+        click(dialog.locator(".primary"))
+    assert req.value.post_data_json["include_links"]
+    expect(page.locator("h1")).to_have_text("Kopie 101")
+    page.keyboard.press("Control+z")
+    expect(page.locator("h1")).to_have_text("Wohnzimmer")
+    page.go_back()
+    expect(page.locator("h1")).to_have_text("Taster Eingang")
+    click(page.get_by_label("Kopieren …", exact=True))
+    copies = dialog.get_by_role("spinbutton")
+    copies.fill("3")
+    if theme == "light":
+        page.route(
+            "**/devices/4/copy",
+            lambda route: route.fulfill(
+                status=422, json={"error": {"code": "refused", "text": "Linie voll"}}
+            ),
+            times=1,
+        )
+        click(dialog.locator(".primary"))
+        expect(dialog.get_by_role("alert")).to_have_text("Linie voll")
+        expect(copies).to_have_value("3")
+        fixture.sample.state["revision"] += 1
+        fixture.send("changed")
+        expect(page.locator(".message")).to_contain_text("geändert")
+        expect(copies).to_have_value("3")
+    click(dialog.locator(".primary"))
+    expect(page.locator("h1")).to_have_text("Wohnzimmer")
+    expect(page.locator(".face")).to_have_count(6)
+    page.locator(".face").first.click()
+    click(page.get_by_label("Entfernen …", exact=True))
+    expect(dialog).to_contain_text("2 Verbindungen")
+    screen(page, shots, theme, "remove")
+    page.keyboard.press("Escape")
+
+
+def removal_panes(page: Page, fixture: Fixture) -> None:
+    fixture.sample.open("Haus.xknx", False)
+    page.goto(fixture.url)
+    page.locator(".face").first.click()
+    split(page)
+    right = page.locator(".pane").last
+    right.locator('[data-tab="parameters"]').click()
+    right.locator(".param input").last.fill("88")
+    page.locator(".pane").first.get_by_label("Entfernen …").click()
+    dialog = page.locator("dialog[open]")
+    expect(dialog).to_contain_text("Entwurf")
+    dialog.get_by_label("Verwerfen").click()
+    page.route(
+        "**/devices/4/remove",
+        lambda route: route.fulfill(
+            status=422,
+            json={"error": {"code": "loses_key", "text": "Schlüssel geht verloren"}},
+        ),
+        times=1,
+    )
+    dialog.locator(".primary").click()
+    expect(dialog).to_contain_text("Schlüssel geht verloren")
+    with page.expect_request("**/devices/4/remove") as req:
+        dialog.get_by_text("Gerät und Schlüssel entfernen").click()
+    assert req.value.post_data_json["confirm_lost_key"]
+    expect(page.locator("h1")).to_have_text(["Wohnzimmer", "Wohnzimmer"])
+    page.locator(".face").first.click()
+    expect(page.locator("h1").first).to_have_text("Taster Sofa")
+    fixture.sample.reply("devices/5/remove", {}, {})
+    fixture.send("changed")
+    expect(page.locator("h1")).to_have_text(["Wohnzimmer", "Wohnzimmer"])
+    page.go_back()
+    expect(page.locator("h1")).to_have_text(["Wohnzimmer", "Wohnzimmer"])
+    expect(page.locator(".work")).to_have_count(2)
+
+
 def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
     from page_parameters import CHECKS  # It uses the helpers above.
 
@@ -5011,6 +5150,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
             ),
         )
         for view in (
+            building_changes,
             opening_progress,
             appearance_keys,
             grouped_check,
@@ -5171,6 +5311,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 tree_resize_refresh,
                 tree_resize_shortcuts,
                 pane_narrow,
+                removal_panes,
                 same_page_twice,
                 slow_other_pane,
                 *CHECKS,

@@ -1,0 +1,196 @@
+import { api, close, dialog, el, field, hint, input, pop, select } from "./ui.js"
+import { count, t } from "./words.js"
+
+// A dialog may outlive its pane's view. Refresh the target, keeping the controls
+// and their typed values in place. Only the latest read can enable submission.
+function editor(ctx, title, action, fields, path, values, show, after) {
+  let revision = ctx.state.revision
+  let reading = 0
+  const error = el("p", "hint note")
+  error.setAttribute("role", "alert")
+  const submit = el("button", "primary", t(action))
+  const form = el("form", "", ...fields, error, submit)
+  let confirmed = false
+  form.refresh = async (next, spaces) => {
+    if (revision === next && !submit.disabled) return
+    const request = ++reading
+    submit.disabled = true
+    try {
+      const update = await show(spaces)
+      if (request !== reading || !form.isConnected) return
+      if (!update) return close()
+      update()
+      revision = next
+      confirmed = false
+      submit.textContent = t(action)
+      error.textContent = ""
+      submit.disabled = false
+    } catch (e) {
+      if (request !== reading || !form.isConnected) return
+      if (e.code === "not_found") return close()
+      error.textContent = e.text || t("Bitte warten …")
+      setTimeout(() => request === reading && form.isConnected && form.refresh(next, spaces), 1500)
+    }
+  }
+  form.onsubmit = async (event) => {
+    event.preventDefault()
+    if (submit.disabled || form.inert) return
+    form.inert = true
+    const focused = document.activeElement
+    const waiting = ctx.waiting?.()
+    let current = false
+    try {
+      const result = await ctx.edit(path, { revision, ...values(confirmed) }, () => {
+        current = dialog.open && form.isConnected && (!waiting || waiting())
+      })
+      if (current && result && !dialog.open) after?.(result)
+    } catch (e) {
+      if (!["refused", "loses_key"].includes(e.code)) throw e
+      if (!form.isConnected || !dialog.open) return
+      error.textContent = e.text
+      if (e.code === "loses_key") {
+        confirmed = true
+        submit.textContent = t("Gerät und Schlüssel entfernen")
+      }
+    } finally {
+      form.inert = false
+      if (form.isConnected) focused.focus()
+    }
+  }
+  pop(t(title), form)
+  return form
+}
+
+function spaceIn(spaces, id) {
+  for (const space of spaces) {
+    if (space.kind !== "space") continue
+    if (space.id === id) return space
+    const child = spaceIn(space.children, id)
+    if (child) return child
+  }
+}
+
+export function addSpace(ctx, parent = null) {
+  const name = input("text", t("Name"))
+  name.maxLength = 255
+  const choices = parent?.child_types || [{ value: "Building", label: t("Gebäude") }]
+  const preferred = choices.find((c) => c.value === "Room") || choices[0]
+  const type = select(t("Typ"), choices.map((c) => [c.value, c.label]), preferred.value, () => {})
+  const target = hint(parent?.name || ctx.state.project)
+  const form = editor(
+    ctx,
+    parent ? "Hinzufügen …" : "Gebäude hinzufügen …",
+    "Hinzufügen",
+    [target, field(t("Typ"), type), field(t("Name"), name)],
+    "spaces",
+    () => ({ parent_id: parent?.id ?? null, type: type.value, name: name.value }),
+    async (spaces) => {
+      if (!parent) return () => {}
+      const node = spaceIn(spaces, parent.id)
+      if (!node) return
+      const latest = await api("spaces/" + parent.id)
+      return () => {
+        target.textContent = node.name
+        const chosen = type.value
+        type.replaceChildren(...latest.child_types.map((c) => new Option(c.label, c.value)))
+        type.value = chosen
+      }
+    },
+    ({ space_id }) => ctx.go({ kind: "space", id: space_id }),
+  )
+  form.buildingDraft = () => ({ parent: parent?.id, type: type.value, name: name.value })
+  form.restore = (draft) => {
+    type.value = draft.type
+    name.value = draft.name
+  }
+  type.required = true
+  if (choices.length === 1) name.focus()
+  return form
+}
+
+export function removeDevice(ctx, device) {
+  const id = device.card.id
+  ctx.leaving(id, () => {
+    const target = el("strong", "")
+    const links = hint("")
+    function show(d) {
+      target.textContent = d.card.name || d.card.address || t("Ohne Namen")
+      const pairs = new Set()
+      for (const point of d.points)
+        for (const object of point.objects)
+          for (const link of object.links) pairs.add(object.id + "/" + link.group_address_id)
+      links.textContent = d.card.loaded
+        ? t("Mit dem Gerät werden auch seine Verbindungen zu Gruppenadressen entfernt.") +
+          " " + count(pairs.size, "Verbindung", "Verbindungen")
+        : t("Alle Verbindungen zu Gruppenadressen werden ebenfalls entfernt.")
+    }
+    show(device)
+    editor(
+      ctx,
+      "Gerät entfernen?",
+      "Entfernen",
+      [target, links],
+      "devices/" + id + "/remove",
+      (confirm_lost_key) => ({ confirm_lost_key }),
+      async () => {
+        const latest = await api("devices/" + id)
+        return () => show(latest)
+      },
+    )
+  })
+}
+
+export function copyDevice(ctx, device) {
+  const id = device.card.id
+  const number = Object.assign(input("number", t("Anzahl"), "1"), { min: 1, max: 20, required: true })
+  const links = input("checkbox", t("Gruppenadressen mitkopieren"))
+  const target = hint(device.card.name)
+  const form = editor(
+    ctx,
+    "Gerät kopieren",
+    "Kopieren",
+    [
+      target,
+      field(t("Anzahl"), number),
+      el("label", "radio", links, t("Gruppenadressen mitkopieren")),
+      hint(t("Dann reagieren beide Geräte auf dieselben Gruppenadressen.")),
+    ],
+    "devices/" + id + "/copy",
+    () => ({ count: number.valueAsNumber, include_links: links.checked }),
+    async () => {
+      const latest = await api("devices/" + id)
+      return () => {
+        target.textContent = latest.card.name
+        device = latest
+      }
+    },
+    ({ device_ids }) => {
+      if (device_ids.length === 1) ctx.go({ kind: "device", id: device_ids[0] })
+      else ctx.go({ kind: "space", id: device.space_id })
+    },
+  )
+  links.onchange = () => (dialog.entered = links.checked)
+  form.buildingDraft = () => ({ device: id, count: number.value, links: links.checked })
+  form.restore = (draft) => {
+    number.value = draft.count
+    dialog.entered = links.checked = draft.links
+  }
+  number.select()
+  return form
+}
+
+// Session renewal replaces the document. Reopen only the original target,
+// never replay the edit or a confirmation to lose a key.
+export async function restoreBuilding(ctx, draft) {
+  const copying = draft.device != null
+  const path = copying ? "devices/" + draft.device : "spaces/" + draft.parent
+  const current = ctx.state.revision
+  try {
+    const target = copying || draft.parent != null ? await api(path) : null
+    if (!ctx.current() || dialog.open || (target && target.revision !== current)) return
+    const form = copying ? copyDevice(ctx, target) : addSpace(ctx, target)
+    form.restore(draft)
+  } catch (e) {
+    if (e.code !== "not_found") throw e
+  }
+}

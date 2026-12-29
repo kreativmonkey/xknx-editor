@@ -27,6 +27,7 @@ import {
 } from "./ui.js"
 import { buildingArt } from "./art.js"
 import { t, language, count } from "./words.js"
+import { addSpace, restoreBuilding } from "./building.js"
 import { view } from "./views.js"
 import { finishEntry, loadedParameters, parameterRef, reconcile, reveal } from "./parameters.js"
 import { raise } from "./pending.js"
@@ -926,6 +927,7 @@ function navigation() {
     ...mountingFilter(),
     list,
     unplaced("dropzone"),
+    button(t("Gebäude hinzufügen …"), "plus", () => addSpace({ state, edit, go: follow }), "outline"),
     el("div", "divider"),
     el(
       "div",
@@ -951,7 +953,7 @@ function setContext(p) {
   if (r.kind === "space") {
     p.room = r.id
     p.device = firstDevice.get(r.id)
-  } else if (["device", "parameters", "links"].includes(r.kind) && r.id != null) {
+  } else if (deviceRoute(r) && r.id != null) {
     p.device = r.id
     p.room = deviceRoom.get(r.id)
   }
@@ -1184,6 +1186,8 @@ async function render(background = false, loadOnly = false, heading = false) {
         },
         go: (route) => go(p, route),
         edit,
+        leaving: (id, action) =>
+          leave(panes.filter(({ current }) => deviceRoute(current) && current.id === id), action),
         draggable,
         redraw,
         // For answers that open a dialog: tells later whether they are still wanted.
@@ -1295,6 +1299,34 @@ async function reload(changed = false) {
   reloadTail = run.catch(() => {})
   return run
 }
+const deviceRoute = (r) => ["device", "parameters", "links"].includes(r.kind)
+function repairPane(p, first) {
+  const hasSpace = (id) => parents.has(id) || tree.spaces.some((space) => space.id === id)
+  if (!treeDevices.has(p.device)) delete p.device
+  if (!hasSpace(p.room)) delete p.room
+  function repair(route) {
+    if (deviceRoute(route) && route.id != null && !treeDevices.has(route.id))
+      return p.room == null ? { ...first } : { kind: "space", id: p.room }
+    if (route.kind === "space" && !hasSpace(route.id) && (route.id != null || first.id != null))
+      return { ...first }
+    return route
+  }
+  // Keep the last back entry even when it now points to the current room.
+  function repaired(routes) {
+    const result = []
+    for (const route of routes) {
+      const next = repair(route)
+      const last = result.at(-1)
+      if (last?.kind === next.kind && last.id === next.id && ["space", "device"].includes(next.kind))
+        result.pop()
+      result.push(next)
+    }
+    return result
+  }
+  p.current = repair(p.current)
+  p.history = repaired(p.history)
+  p.future = repaired(p.future)
+}
 async function refreshProject(changed) {
   const id = ++generation
   const s = await api("state")
@@ -1351,11 +1383,13 @@ async function refreshProject(changed) {
     active = resume.active
     if (panes.some((p) => p.history.length)) guardBack()
   }
+  const firstRoom = (nodes) =>
+    nodes.find((n) => n.type === "Room") || nodes.map((n) => firstRoom(n.children)).find(Boolean)
+  const room = firstRoom(tree.spaces) || tree.spaces[0] || tree.unplaced[0]
+  const first = { kind: room?.kind || "space", id: room?.id }
+  for (const p of panes) repairPane(p, first)
   if (!panes.length) {
-    const first = (nodes) =>
-      nodes.find((n) => n.type === "Room") || nodes.map((n) => first(n.children)).find(Boolean)
-    const room = first(tree.spaces) || tree.spaces[0] || tree.unplaced[0]
-    panes = [{ current: { kind: room?.kind || "space", id: room?.id }, history: [], future: [], pin: false }]
+    panes = [{ current: first, history: [], future: [], pin: false }]
     active = 0
   }
   if (changed) {
@@ -1502,8 +1536,10 @@ async function drain() {
   navigateAfterSave?.()
 }
 async function edit(path, data, done, text) {
-  if (writing) return notify(t("Bitte warten …"))
-  if (state.busy) return notify(state.busy)
+  if (writing || state.busy) {
+    notify(state.busy || t("Bitte warten …"))
+    return
+  }
   writing = true
   const origin = dialog.firstElementChild
   try {
@@ -1519,6 +1555,7 @@ async function edit(path, data, done, text) {
     // Going elsewhere meanwhile must not leave the page with the old state.
     while ((await reload()) === false && !filesOpen);
     notify([text ?? result.step, ...result.notes.map((n) => n.text)].join(" · "))
+    return result
   } finally {
     writing = false
     flush()
@@ -1586,6 +1623,7 @@ window.addEventListener("pagehide", () => {
     fields,
     title: dialog.querySelector("h2")?.textContent,
     text: dialog.querySelector("input")?.value,
+    building: dialog.querySelector("form")?.buildingDraft?.(),
     details: dialog.querySelector("form")?.draft?.(),
   }
   frame[handoff] = draft
@@ -1610,7 +1648,14 @@ function restoreDraft() {
         .find((x) => x.dataset.refId === field.ref)
         ?.restore(field.value, field.base, field.text)
   }
-  if (draft.details) {
+  if (draft.building) {
+    const pane = panes[active]
+    const before = generation
+    restoreBuilding(
+      { state, edit, go: (route) => go(pane, route), current: () => before === generation },
+      draft.building,
+    )
+  } else if (draft.details) {
     work[active]?.querySelector(".hero .sq")?.click()
     dialog.querySelector("form")?.restore?.(draft.details)
   } else if (draft.text != null) {

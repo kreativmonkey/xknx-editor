@@ -1,4 +1,6 @@
 const paths = {
+  copy: '<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h1"/>',
+  trash: '<path d="M3 6h18M9 6V3h6v3m4 0-1 15H6L5 6m5 4v7m4-7v7"/>',
   button: '<rect x="4" y="3" width="16" height="18" rx="3"/><path d="M4 12h16M10 7h4m-4 10h4"/>',
   presence: '<circle cx="12" cy="12" r="2"/><path d="M8 7a6 6 0 0 0 0 10m8-10a6 6 0 0 1 0 10M5 4a10 10 0 0 0 0 16M19 4a10 10 0 0 1 0 16"/>',
   switch: '<circle cx="6" cy="15" r="2"/><circle cx="18" cy="15" r="2"/><path d="M2 15h2m16 0h2M7 13l10-8"/>',

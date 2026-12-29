@@ -38,7 +38,7 @@ def node(
         name=name,
         type=kind,
         kind="device" if kind == "Device" else "space",
-        holds_devices=kind == "Room",
+        holds_devices=kind in ("Room", "DistributionBoard"),
         children=list(children),
         address=address,
     )
@@ -711,7 +711,12 @@ class Sample:
                 unplaced=self.data["unplaced"],
             )
         parts = path.split("/")
-        if parts[0] in ("spaces", "devices"):
+        extra: Data = {}
+        if (
+            len(parts) > 1
+            and parts[0] in ("spaces", "devices")
+            and parts[-1] not in ("copy", "remove")
+        ):
             i = int(parts[1])
             if parts[0] == "spaces":
                 space = next(s for s in nodes if s["id"] == i)
@@ -720,6 +725,17 @@ class Sample:
                     revision=rev,
                     name=space["name"],
                     type=space["type"],
+                    holds_devices=space["holds_devices"],
+                    child_types={
+                        "Building": [
+                            dict(value="Floor", label="Etage"),
+                            dict(value="Room", label="Raum"),
+                        ],
+                        "Floor": [dict(value="Room", label="Raum")],
+                        "Room": [
+                            dict(value="DistributionBoard", label="Schaltschrank")
+                        ],
+                    }.get(space["type"], []),
                     path=["Wohnhaus", "Erdgeschoss"] if i > 2 else [],
                     **self.described("space", i),
                     devices=[
@@ -963,7 +979,27 @@ class Sample:
         else:
             self.history.append(deepcopy(self.data))
             self.future.clear()
-            if path == "links/apply":
+            if path == "spaces":
+                parent = next((s for s in nodes if s["id"] == b["parent_id"]), None)
+                children = parent["children"] if parent else spaces
+                new = len(nodes) + 100
+                children.append(node(new, b["name"], b["type"]))
+                extra["space_id"] = new
+            elif path.endswith(("/copy", "/remove")):
+                i = int(parts[1])
+                room = self.room_of(i)
+                assert room
+                if path.endswith("/remove"):
+                    del devices[i]
+                    room["children"] = [n for n in room["children"] if n["id"] != i]
+                else:
+                    ids = list(range(101, 101 + b["count"]))
+                    for new in ids:
+                        self.device(
+                            room, new, "Kopie " + str(new), "1.1." + str(new), [0, 0]
+                        )
+                    extra["device_ids"] = ids
+            elif path == "links/apply":
                 self.apply(self.pending[b["token"]])
             elif path == "details":
                 self.details(b)
@@ -979,7 +1015,7 @@ class Sample:
             d["card"]["linked_points"] = sum(
                 any(o["links"] for o in p["objects"]) for p in d["points"]
             )
-        return dict(revision=rev + 1, step="Gespeichert", notes=[])
+        return dict(revision=rev + 1, step="Gespeichert", notes=[], **extra)
 
     def form(self, form: Data) -> Data:
         """A page a test describes: rows with current values; "needs" hides a dependent one."""

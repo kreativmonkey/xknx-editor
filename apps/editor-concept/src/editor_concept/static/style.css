@@ -1632,7 +1632,7 @@ body {
     display: flex;
   }
 }
-#knx27 .radio input[type="radio"] {
+#knx27 .radio input:is([type="radio"], [type="checkbox"]) {
   min-height: 20px;
   min-width: 20px;
 }
