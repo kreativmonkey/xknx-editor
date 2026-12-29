@@ -1440,6 +1440,39 @@ def initial_server_error(page: Page, fixture: Fixture) -> None:
     expect(page.locator("form .primary")).to_be_visible()
 
 
+def choice_refresh(page: Page, fixture: Fixture) -> None:
+    form(page, fixture)
+    values = fixture.sample.data["values"]
+    values["4:1"] = "5"
+
+    def options(ids: list[int]) -> None:
+        fixture.sample.data["choices"] = {
+            "4:1": [{"value": str(n), "label": f"Stufe {n}"} for n in ids]
+        }
+
+    options([4, 5, 6])
+    page.get_by_label("Seite", exact=True).select_option("1")
+    field = page.locator('[data-ref-id="4:1"]')
+    field.focus()
+    for own in (False, True):
+        if own:
+            field.press("ArrowUp")
+            expect(page.locator(".draft:visible")).to_have_count(0)
+            assert values["4:1"] == "4"
+        selected = values["4:1"]
+        for ids in ([4, 5, 6, 32], [4, 5, 32], [32, 4, 5], [6, 32], [4, 5, 6]):
+            options(ids)
+            fixture.sample.state["revision"] += 1
+            fixture.send("changed")
+            expect(field.locator("option:enabled")).to_have_text(
+                [f"Stufe {n}" for n in ids]
+            )
+            expect(field).to_be_focused()
+            expect(field).to_have_value(selected)
+            expect(field.locator("option:checked")).to_have_text(f"Stufe {selected}")
+            assert values["4:1"] == selected
+
+
 def refresh(page: Page, fixture: Fixture) -> None:
     form(page, fixture)
     field = page.locator(".param input").last
@@ -1664,6 +1697,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 room_copy,
                 port_height,
                 initial_server_error,
+                choice_refresh,
                 refresh,
                 duplicate,
                 losses,

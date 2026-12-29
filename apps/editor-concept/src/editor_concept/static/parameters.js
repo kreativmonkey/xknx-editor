@@ -56,9 +56,16 @@ export function parameter(ctx, x) {
   let saved = x.value
   let latest
   const read = () => (check ? (control.checked ? "1" : "0") : control.value)
-  function set(value) {
+  function set(value, label = x.shown) {
     if (check) control.checked = ["1", "true"].includes(value)
     else if (control.value !== value) control.value = value
+    if (choice && control.selectedIndex < 0) {
+      // Preserve a withdrawn value for display, without offering it as a new choice.
+      const unavailable = new Option(label, value)
+      unavailable.disabled = true
+      control.add(unavailable)
+      control.value = value
+    }
   }
   function refresh() {
     incoming.hidden = true
@@ -160,11 +167,11 @@ export function parameter(ctx, x) {
   control.adopt = (fresh) => {
     const dirty = !draft.hidden
     if (choice && JSON.stringify(x.choices) !== JSON.stringify(fresh.binding.x.choices)) {
-      const selected = control.selectedOptions[0]
-      const options = [...fresh.options]
-      if (selected && !options.some((o) => o.value === selected.value)) options.unshift(selected)
-      for (const option of options) option.selected = option.value === control.value
-      control.replaceChildren(...options)
+      // Moving options can change both selects' values. Restore by value last.
+      const value = control.value
+      const label = control.selectedOptions[0]?.text ?? value
+      control.replaceChildren(...fresh.querySelectorAll("option:enabled"))
+      set(value, label)
     }
     control.binding = fresh.binding
     ;({ ctx, x } = fresh.binding)
@@ -184,7 +191,7 @@ export function parameter(ctx, x) {
   control.copyDraft = (old) => {
     control.base = old.base
     control.failure = old.failure
-    set(check ? (old.checked ? "1" : "0") : old.value)
+    set(check ? (old.checked ? "1" : "0") : old.value, old.selectedOptions?.[0]?.text)
     refresh()
   }
   return container

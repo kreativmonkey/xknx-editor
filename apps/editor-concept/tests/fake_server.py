@@ -613,12 +613,15 @@ class Sample:
                     dict(value=str(j), label=s)
                     for j, s in enumerate(["Umschalten", "Einschalten", "Ausschalten"])
                 ]
+                choices = self.data.get("choices", {}).get(ref, choices)
                 parameter = dict(
                     ref_id=ref,
                     label="Tastendruck",
                     kind="choice",
                     value=value,
-                    shown=choices[int(value)]["label"],
+                    shown=next(
+                        (c["label"] for c in choices if c["value"] == value), value
+                    ),
                     changed=value != "0",
                     editable=True,
                     choices=choices,
