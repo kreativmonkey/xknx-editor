@@ -103,17 +103,18 @@ export async function api(path, body) {
   if ([401, 403].includes(response.status)) throw new TransportError("expired")
   if (path === "state" && (response.status === 404 || (response.ok && !json)))
     throw new TransportError("interface")
-  if (path === "links/preview" && response.status >= 400 && response.status < 500 && !json)
-    throw Object.assign(new Error(), {
-      code: "refused",
-      text: t("Vorschau abgelehnt") + " (" + response.status + ")",
-    })
-  if (!json || response.status >= 500) throw new TransportError("offline")
-  const result = await response.json().catch(() => {
+  function invalidResponse() {
+    if (path === "links/preview" && response.status >= 400 && response.status < 500)
+      throw Object.assign(new Error(), {
+        code: "refused",
+        text: t("Vorschau abgelehnt") + " (" + response.status + ")",
+      })
     throw new TransportError("offline")
-  })
+  }
+  if (!json || response.status >= 500) invalidResponse()
+  const result = await response.json().catch(invalidResponse)
   if (!response.ok) {
-    if (!result?.error?.code) throw new TransportError("offline")
+    if (!result?.error?.code) invalidResponse()
     throw Object.assign(new Error(result.error.text), result.error)
   }
   return result

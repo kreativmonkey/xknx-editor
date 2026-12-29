@@ -795,6 +795,33 @@ def fast_tab(page: Page, fixture: Fixture) -> None:
     assert fixture.sample.data["values"] == {"4:0A": "1", "4:0C": "37"}
 
 
+def preview_status(page: Page, fixture: Fixture) -> None:
+    form(page, fixture)
+    page.locator(".tab").nth(2).click()
+    banks(page, 4, 6)
+    dialog = page.locator("dialog[open]")
+
+    def choose() -> None:
+        page.locator("[data-source]").first.click()
+        page.locator("[data-target]").nth(1).click()
+
+    def refuse(code: int) -> None:
+        page.route(
+            "**/api/links/preview",
+            lambda route: route.fulfill(status=code, json={"detail": "Denied"}),
+            times=1,
+        )
+
+    for status in (400, 409, 403):
+        refuse(status)
+        choose()
+        expect(dialog).to_be_visible()
+        expect(dialog).to_contain_text(
+            "Anmeldung abgelaufen" if status == 403 else f"({status})"
+        )
+        page.keyboard.press("Escape")
+
+
 def refresh(page: Page, fixture: Fixture) -> None:
     form(page, fixture)
     field = page.locator(".param input").last
@@ -991,6 +1018,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 browser_leave,
                 during_refresh,
                 fast_tab,
+                preview_status,
                 refresh,
                 duplicate,
                 losses,

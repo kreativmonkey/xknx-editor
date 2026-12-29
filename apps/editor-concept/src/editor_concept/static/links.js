@@ -120,6 +120,8 @@ async function preview(ctx) {
   try {
     result = await api("links/preview", request)
   } catch (error) {
+    if (error.reason === "expired")
+      pop(t("Vorschau"), el("p", "error", t("Anmeldung abgelaufen. Änderung nicht gespeichert.")))
     if (!error.code) throw error
     if (error.code === "stale" || error.code === "no_project") {
       pop(t("Vorschau"), el("p", "error", error.text))
