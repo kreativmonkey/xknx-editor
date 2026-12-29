@@ -362,8 +362,12 @@ def test_reuse_and_already_linked(model: Model) -> None:
     assert m.preview(req)["rows"][0]["group_address_id"] == ga
     assert m.p.link_com_object_to_ga(req["targets"][0], other)
     req["revision"] = m.revision
-    with pytest.raises(ApiError, match=r"2/2/2.*2/2/3"):
-        m.preview(req)
+    view = m.preview(req)
+    assert view["token"] is None
+    assert [r["address"] for r in view["rows"]] == ["2/2/2", "2/2/3"]
+    assert view["notes"] == [
+        {"severity": "error", "text": "Choose an address · 2/2/2, 2/2/3"}
+    ]
     assert m.p.link_com_object_to_ga(req["targets"][0], ga)
     req["revision"] = m.revision
     view = m.preview(req)

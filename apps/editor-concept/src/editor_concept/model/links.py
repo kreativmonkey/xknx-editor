@@ -223,7 +223,7 @@ def suggest(v: Views, target: int, used: set[int]) -> str:
     refused(tr("No free address.", "Keine freie Adresse."))
 
 
-def reuse(v: Views, sources: list[int], targets: list[int]) -> int | None:
+def reuse(v: Views, sources: list[int], targets: list[int]) -> int | list[int] | None:
     senders = [v.objects[i][1] for i in sources]
     receivers = [v.objects[i][1] for i in targets]
     sending = {
@@ -250,10 +250,7 @@ def reuse(v: Views, sources: list[int], targets: list[int]) -> int | None:
         return min(sending)
     choices = sending | own
     if len(choices) > 1:
-        addresses = ", ".join(
-            sorted(v.addresses.by_id[id]["address"] for id in choices)
-        )
-        refused(tr("Choose an address", "Adresse wählen") + " · " + addresses)
+        return sorted(choices, key=lambda id: v.addresses.raw[id].raw)
     return next(iter(choices), None)
 
 
@@ -291,14 +288,14 @@ def check_sizes(v: Views, row: c.PreviewRow, ids: list[int]) -> None:
 
 def resolve(
     v: Views, spec: c.LinkTarget, sources: list[int], targets: list[int], used: set[int]
-) -> c.PreviewRow:
+) -> c.PreviewRow | list[int]:
     if spec["kind"] == "existing":
         return existing(v, spec.get("group_address_id", -1))
     first = targets[0]
     pt, obj = v.objects[first]
     if spec["kind"] == "suggest":
         if (ga := reuse(v, sources, targets)) is not None:
-            return existing(v, ga)
+            return ga if isinstance(ga, list) else existing(v, ga)
         address = suggest(v, first, used)
     else:
         address = spec.get("address", "").strip()
@@ -395,12 +392,20 @@ def build(v: Views, request: c.LinkRequest) -> Plan:
     used = {g.raw for g in v.addresses.raw.values()}
     rows: dict[str, c.PreviewRow] = {}
     stopped: dict[int, list[int]] = defaultdict(list)
+    choices: set[int] = set()
     new_senders: set[int] = set()
     for (send, receive), spec in zip(pairs, request["addresses"], strict=True):
         ids = list(dict.fromkeys(send + receive))
         for id in ids:
             require(v, id)
         proposal = resolve(v, spec, send, receive, used)
+        if isinstance(proposal, list):
+            choices.update(proposal)
+            for candidate in proposal:
+                address = v.addresses.by_id[candidate]["address"]
+                if address not in rows:
+                    rows[address] = existing(v, candidate)
+            continue
         row = rows.setdefault(proposal["address"], proposal)
         if row is not proposal and proposal["group_address_id"] is None:
             row["notes"].extend(proposal["notes"])
@@ -547,7 +552,14 @@ def build(v: Views, request: c.LinkRequest) -> Plan:
                     )
                 )
     preview["rows"] = list(rows.values())
-    if not plan.move and not any(r["added"] for r in preview["rows"]):
+    if choices:
+        addresses = ", ".join(
+            r["address"] for r in preview["rows"] if r["group_address_id"] in choices
+        )
+        preview["notes"].append(
+            note(tr("Choose an address", "Adresse wählen") + " · " + addresses, "error")
+        )
+    elif not plan.move and not any(r["added"] for r in preview["rows"]):
         preview["notes"].append(
             note(tr("Already linked.", "Bereits verbunden."), "error")
         )
