@@ -1807,6 +1807,66 @@ def table_text(page: Page, fixture: Fixture) -> None:
     expect(page.locator("dialog .choice").first).to_contain_text("Deckenlicht")
 
 
+def backdrop(page: Page, fixture: Fixture) -> None:
+    form(page, fixture)
+    dialog = page.locator("dialog[open]")
+
+    def drag(start: tuple[float, float], end: tuple[float, float]) -> None:
+        page.mouse.move(*start)
+        page.mouse.down()
+        page.mouse.move(*end)
+        page.mouse.up()
+
+    page.keyboard.press("Control+k")
+    page.locator("#query").fill("Taster")
+    expect(page.locator(".results button").first).to_be_visible()
+    box = dialog.bounding_box()
+    assert box
+    padding = (box["x"] + 5, box["y"] + 5)
+    outside = (box["x"] - 40, box["y"] + 5)
+    page.mouse.click(*padding)
+    drag(padding, outside)
+    drag(outside, padding)
+    dialog.evaluate("""d => {
+        for (const node of [d, d.querySelector("h2")])
+            node.dispatchEvent(new MouseEvent("click", {bubbles: true, detail: 1}))
+    }""")
+    expect(dialog).to_be_visible()
+    page.mouse.click(*outside)
+    expect(dialog).to_have_count(0)
+    # An unchanged name may go, a typed one may not.
+    page.locator(".hero").get_by_label("Umbenennen").click()
+    page.mouse.click(5, 5)
+    expect(dialog).to_have_count(0)
+    page.locator(".hero").get_by_label("Umbenennen").click()
+    dialog.locator("input").fill("Neuer Name")
+    page.mouse.click(5, 5)
+    expect(dialog.locator(".message")).to_contain_text("nicht gespeichert")
+    expect(dialog.locator("input")).to_have_value("Neuer Name")
+    page.keyboard.press("Escape")
+    expect(dialog).to_have_count(0)
+    # Closing a question is never its confirmation, and blocks nothing after it.
+    delay = page.locator(".param input").last
+    delay.fill("88")
+    page.locator(".tab").first.click()
+    expect(dialog).to_contain_text("Entwurf")
+    page.mouse.click(5, 5)
+    expect(dialog).to_have_count(0)
+    expect(delay).to_have_value("88")
+    delay.press("Escape")
+    choice = page.locator(".param select")
+    choice.select_option("1")
+    expect(dialog).to_contain_text("Stehlampe")
+    page.mouse.click(5, 5)
+    expect(dialog).to_have_count(0)
+    expect(choice).to_have_value("0")
+    assert not fixture.sample.data["values"]
+    delay.fill("12")
+    delay.press("Enter")
+    expect(page.locator(".message")).to_have_text("Gespeichert")
+    assert fixture.sample.data["values"] == {"4:0B": "12"}
+
+
 def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
     errors: list[str] = []
     for theme in ("light", "dark", "mobile", "mobile-dark"):
@@ -1887,6 +1947,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 rapid,
                 partial,
                 table_text,
+                backdrop,
             ]:
                 check(page, fixture)
             journey(page, fixture, None, theme)

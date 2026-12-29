@@ -38,13 +38,16 @@ export function item(text, sub, symbol, fn) {
   return b
 }
 export function input(type, label, value = "") {
-  return Object.assign(el("input", ""), { type, value, ariaLabel: label, placeholder: label })
+  const node = Object.assign(el("input", ""), { type, value, ariaLabel: label, placeholder: label })
+  node.initial = node.value
+  return node
 }
 export function select(label, options, value, change) {
   const s = el("select", "")
   s.ariaLabel = label
   for (const [id, text] of options) s.add(new Option(text, String(id)))
   s.value = String(value)
+  s.initial = s.value
   s.onchange = () => change(s.value)
   return s
 }
@@ -61,6 +64,28 @@ export function pop(text, ...body) {
   mount(dialog)
   ;(dialog.querySelector("input,select") || dialog.querySelector("button"))?.focus({ preventScroll: true })
 }
+// Press and release on the backdrop close the dialog like Escape. Its padding
+// belongs to it, and selecting text may end outside. Clicks from the keyboard
+// have no press, and the second one of a double click belongs to the opener.
+let pressed = false
+function outside(e) {
+  const box = dialog.getBoundingClientRect()
+  return (
+    e.target === dialog &&
+    (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom)
+  )
+}
+dialog.addEventListener("pointerdown", (e) => (pressed = outside(e)))
+dialog.addEventListener("click", (e) => {
+  const leaving = pressed && e.detail === 1 && outside(e)
+  pressed = false
+  if (!leaving) return
+  const typed = [...dialog.querySelectorAll("input:not([type=search],[type=checkbox]),select")].some(
+    (x) => x.value !== x.initial,
+  )
+  if (typed) notify(t("Eingabe nicht gespeichert. Zum Verwerfen „Schließen“ wählen."))
+  else close()
+})
 const statusMessage = document.querySelector(".message")
 let timer
 export function notify(text, sticky = false) {

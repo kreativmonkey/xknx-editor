@@ -87,6 +87,8 @@ const words = {
   "Ansicht fixieren": "Pin View",
   "Teilansicht schließen": "Close Pane",
   "Arbeitsfläche teilen": "Split Workspace",
+  "Eingabe nicht gespeichert. Zum Verwerfen „Schließen“ wählen.":
+    "Entry not saved. Choose “Close” to discard it.",
   Geräte: "Devices",
   Gerät: "Device",
   "Gerät auswählen": "Select a Device",
