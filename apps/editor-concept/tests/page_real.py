@@ -1,6 +1,7 @@
 """Run in isolated loopback with uv run --with playwright==1.64.0 python page_real.py."""
 
 import argparse
+import asyncio
 import socket
 import threading
 import time
@@ -13,10 +14,32 @@ from editor_concept.contract import ParameterView
 from editor_concept.model.tests.model_support import APP, PRODUCT, loaded
 from editor_concept.server import Server
 from playwright.sync_api import expect, sync_playwright
+from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
+from starlette.requests import Request
+from starlette.responses import JSONResponse, Response
 
 from xknxeditor.app.integrations.home_assistant.host_link import HostLink
 from xknxeditor.app.runtime import RuntimeHooks, build_runtime
 from xknxeditor.prod import MasterData
+
+
+class SlowParameters(BaseHTTPMiddleware):
+    """Delay real answers and make the first read and write per trial report loading."""
+
+    async def dispatch(
+        self, request: Request, call_next: RequestResponseEndpoint
+    ) -> Response:
+        trial = request.headers.get("X-Test-Delay")
+        if trial and request.url.path.endswith("/parameters"):
+            await asyncio.sleep(0.075)
+            key = trial + request.method
+            seen: set[str] = request.app.state.delays
+            if key not in seen:
+                seen.add(key)
+                return JSONResponse(
+                    {"error": {"code": "refused", "text": "Parameters loading."}}, 422
+                )
+        return await call_next(request)
 
 
 def real_parameters(url: str, device: int, shots: Path | None) -> None:
@@ -47,13 +70,14 @@ def real_parameters(url: str, device: int, shots: Path | None) -> None:
         expect(fields).to_have_count(3)
         assert values() == ["0", "5", "0"]
         fields.first.fill("1")
-        fields.first.press("Tab")
-        expect(fields.nth(1)).to_be_focused()
+        fields.first.press("Enter")
         expect(fields.nth(1)).to_have_value("0")
+        expect(fields.first).to_be_focused()
         assert values() == ["1", "0", "0"]
-        page.keyboard.type("12")
+        fields.nth(1).fill("12")
         fields.nth(1).press("Shift+Tab")
         expect(fields.first).to_be_focused()
+        expect(page.locator(".draft:visible")).to_have_count(0)
         assert values() == ["1", "12", "0"]
 
         def external(value: str) -> None:
@@ -85,19 +109,41 @@ def real_parameters(url: str, device: int, shots: Path | None) -> None:
         page.keyboard.press("Escape")
         fields.first.press("Escape")
         expect(fields.first).to_have_value("3")
-        page.evaluate("""() => {
-          const fetchNow=window.fetch
-          window.fetch=async (path,options)=>{
-            if (path.endsWith("/parameters") && options.body) await new Promise(resolve=>setTimeout(resolve,300))
-            return fetchNow(path,options)
-          }
-        }""")
-        fields.first.fill("5")
-        fields.first.press("Enter")
-        fields.nth(1).fill("23")
-        fields.nth(1).press("Enter")
-        expect(page.locator(".draft:visible")).to_have_count(0)
-        assert values() == ["5", "23", "0"]
+        started = time.monotonic()
+        for repeat in range(5):
+            for gap in (0, 100, 300, 700, 1500):
+                n = repeat * 5 + (0, 100, 300, 700, 1500).index(gap)
+                page.set_extra_http_headers({"X-Test-Delay": str(n)})
+                wanted = [
+                    str(1 + (n + 4) % 8),
+                    str(1 + (n + 5) % 8),
+                    str(1 + (n + 6) % 8),
+                ]
+                keyboard = page.keyboard
+                fields.first.focus()
+                keyboard.press("Control+a")
+                keyboard.type(wanted[0])
+                if repeat % 2:
+                    keyboard.press("Enter")
+                    fields.nth(1).focus()
+                    keyboard.press("Control+a")
+                else:
+                    keyboard.press("Tab")
+                page.wait_for_timeout(gap)
+                assert fields.nth(1).evaluate("e=>e===document.activeElement")
+                keyboard.type(wanted[1])
+                keyboard.press("Tab")
+                page.wait_for_timeout(gap)
+                assert fields.last.evaluate("e=>e===document.activeElement")
+                keyboard.type(wanted[2])
+                keyboard.press("Shift+Tab")
+                expect(fields.nth(1)).to_be_focused()
+                expect(page.locator(".draft:visible")).to_have_count(0)
+                expect(page.locator("[aria-busy=true]")).to_have_count(0)
+                actual = values()
+                print("trial", n + 1, gap, wanted, actual, flush=True)
+                assert actual == wanted
+        print("matrix seconds", round(time.monotonic() - started, 2), flush=True)
         if shots:
             page.screenshot(path=shots / "real-parameters.png")
         browser.close()
@@ -127,7 +173,12 @@ def run(root: Path, shots: Path | None) -> None:
         with socket.socket() as sock, ThreadPoolExecutor(max_workers=2) as pool:
             sock.bind(("127.0.0.1", 0))
             url = f"http://127.0.0.1:{sock.getsockname()[1]}/"
-            server = uvicorn.Server(uvicorn.Config(service.app(), log_level="warning"))
+            application_server = service.app()
+            application_server.state.delays = set[str]()
+            application_server.add_middleware(SlowParameters)
+            server = uvicorn.Server(
+                uvicorn.Config(application_server, log_level="warning")
+            )
             runner = pool.submit(server.run, sockets=[sock])
             try:
                 for _ in range(500):
@@ -142,6 +193,7 @@ def run(root: Path, shots: Path | None) -> None:
                     service.observe()
                     wake.wait(0.02)
                 test.result()
+                assert len(application_server.state.delays) == 50
             finally:
                 server.should_exit = True
                 runner.result(timeout=10)
