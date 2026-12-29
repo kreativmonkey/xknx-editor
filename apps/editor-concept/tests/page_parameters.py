@@ -190,7 +190,7 @@ def foreign_change(page: Page, fixture: Fixture) -> None:
         page.keyboard.press("Tab")
         expect(page.locator("dialog[open]")).to_have_count(0)
         assert values[ref] == theirs
-        draft.locator(".outline").click()
+        page.locator(".pending .outline").click()
         expect(page.locator("dialog[open]")).to_contain_text(shown)
         page.locator("dialog .primary").click()
         expect(draft).to_be_hidden()
@@ -224,7 +224,7 @@ def dependents(page: Page, fixture: Fixture) -> None:
     form(page, fixture)
     for ref, keys, other in [
         ("S", "Space", "SX"),
-        ("M", "ArrowLeft", "MX"),
+        ("M", "ArrowLeft Enter", "MX"),
         ("L", "ArrowUp Enter", "LX"),
         ("K1U", "Space", "K2U"),
     ]:
@@ -308,7 +308,7 @@ def segment_choices(page: Page, fixture: Fixture) -> None:
     changed(page, fixture)
     expect(field(page, "M").locator("option:checked:disabled")).to_have_text("Lang")
     expect(draft).to_contain_text("Im Projekt · Kurz")
-    draft.locator(".sq").click()
+    page.locator(".pending .sq").click()
     expect(field(page, "M")).to_have_value("a")
     # A list in use stays a list when few choices are left.
     field(page, "M").focus()
@@ -546,6 +546,480 @@ def find_parameter(page: Page, fixture: Fixture) -> None:
     expect(page.locator(".pages [aria-current]")).to_have_attribute("data-page", "1")
 
 
+def held(page: Page, path: str, delay: int, reads: bool = False) -> None:
+    """Answer requests to a path late: only writes, or only reads."""
+    page.evaluate(
+        """([path, delay, reads]) => {
+        const original=window.fetch
+        window.held=0
+        window.fetch=async (url,options)=>{
+            const answer=await original(url,options)
+            if (url.split("?")[0].endsWith(path) && !options.body===reads) {
+                window.held++
+                await new Promise(resolve=>setTimeout(resolve,delay))
+            }
+            return answer
+        }
+    }""",
+        [path, delay, reads],
+    )
+
+
+BOXES = """() => Object.fromEntries([...document.querySelectorAll(
+    ".param [data-ref-id], .segments label, .word, .form h3, .form hr")].map((e, i) => {
+    const r = e.getBoundingClientRect()
+    return [(e.dataset.refId ?? e.tagName) + "#" + i, [r.x, r.y, r.width, r.height].map(Math.round)]
+}))"""
+
+
+def plain_rows() -> list[dict[str, Any]]:
+    """The form without dependent parameters: nothing in it may ever move."""
+    return [x for x in rows() if "needs" not in x] + [
+        number(f"R{n}", f"Reihe {n}") for n in range(12)
+    ]
+
+
+def nothing_moves(page: Page, fixture: Fixture) -> None:
+    """Typing, saving, a refusal and a draft leave every control where it is."""
+    form(page, fixture, parameters=plain_rows())
+    size = page.viewport_size
+    assert size
+    for width in (1600, 820, 420):
+        # High enough: typing into a field outside the view has to scroll.
+        page.set_viewport_size({"width": width, "height": 2200})
+        page.wait_for_timeout(300)
+        before = page.evaluate(BOXES)
+
+        def same(what: str, before: Any = before, width: int = width) -> None:
+            page.wait_for_timeout(60)
+            now = page.evaluate(BOXES)
+            moved = {k: (v, now.get(k)) for k, v in before.items() if now.get(k) != v}
+            assert not moved, (width, what, moved)
+
+        for ref in ("N", "K1", "Z1", "L"):
+            field(page, ref).evaluate("e => e.focus({preventScroll: true})")
+            page.keyboard.press("Control+a")
+            page.keyboard.type(str(width % 97 + 2))
+            same(ref + " typed")
+            page.keyboard.press("Enter")
+            saved(page)
+            same(ref + " saved")
+        for ref in ("S", "K1U"):
+            field(page, ref).evaluate("e => e.focus({preventScroll: true})")
+            page.keyboard.press("Space")
+            saved(page)
+            same(ref + " switched")
+        for name in ("Mittel", "Lang"):
+            page.get_by_role("radio", name=name).evaluate("e => e.click()")
+            saved(page)
+            same(name)
+        page.route(
+            "**/api/devices/4/parameters",
+            lambda route: route.fulfill(
+                status=422, json={"error": {"code": "refused", "text": "Zu groß"}}
+            ),
+            times=1,
+        )
+        field(page, "K1").evaluate("e => e.focus({preventScroll: true})")
+        page.keyboard.type("5")
+        page.keyboard.press("Enter")
+        expect(page.locator(".draft:visible").first).to_contain_text("Zu groß")
+        same("refused")
+        page.keyboard.press("Escape")
+        same("discarded")
+        for ref, value in dict(S="7", M="a").items():
+            fixture.sample.data["values"][ref] = value
+        changed(page, fixture)
+    page.set_viewport_size(size)
+
+
+def click_while_saving(page: Page, fixture: Fixture) -> None:
+    """The click after Enter reaches the row under the pointer, whenever it comes."""
+    fields = [x for x in plain_rows() if x["ref_id"] != "K2U"]
+    fields.append(
+        dict(
+            ref_id="K2S",
+            label="K2 · Sperre",
+            kind="check",
+            value="0",
+            cell=cell(1, 2, 2),
+        )
+    )
+    fields.append(
+        dict(
+            ref_id="K3S",
+            label="K3 · Sperre",
+            kind="check",
+            value="0",
+            cell=cell(1, 3, 2),
+        )
+    )
+    tables = [
+        TABLES[0],
+        TABLES[1] | dict(rows=[dict(number=n, label=f"K{n}") for n in (1, 2, 3)]),
+    ]
+    form(page, fixture, parameters=fields, tables=tables)
+    values = fixture.sample.data["values"]
+    for n, delay in enumerate((0, 40, 80, 120, 200, 300, 500) * 2):
+        if n == 7:
+            slow(page, 150)
+        goal = str((n + 1) % 2)
+        field(page, "K1").focus()
+        page.keyboard.press("Control+a")
+        page.keyboard.type(str(20 + n))
+        box = field(page, "K2S").bounding_box()
+        assert box
+        page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        page.keyboard.press("Enter")
+        page.wait_for_timeout(delay)
+        page.mouse.down()
+        page.mouse.up()
+        expect(page.locator("[aria-busy=true]")).to_have_count(0)
+        page.wait_for_timeout(100)
+        assert values == dict(K1=str(20 + n), K2S=goal), (delay, values)
+
+
+def tab_with_help(page: Page, fixture: Fixture) -> None:
+    """Open help never gets between two fields, and the keyboard still reaches it."""
+    form(page, fixture)
+    fixture.sample.data["texts"] = {"mode": "Text [mehr](https://example.org/a)"}
+    size = page.viewport_size
+    assert size
+    values = fixture.sample.data["values"]
+    focused = "document.activeElement.closest('[data-ref-id]')?.dataset.refId"
+    for n, width in enumerate((1600, 820)):
+        page.set_viewport_size({"width": width, "height": 1000})
+        page.wait_for_timeout(300)
+        field(page, "M").evaluate("e => e.focus()")
+        page.keyboard.press("F1")
+        expect(page.locator(".help a")).to_be_visible()
+        page.keyboard.press("Tab")
+        assert page.evaluate(focused) == "L"
+        page.keyboard.type(f"{n}1")
+        page.keyboard.press("Tab")
+        page.keyboard.type(f"{n}2")
+        page.keyboard.press("Tab")
+        saved(page)
+        assert (int(values["L"]), int(values["Z1"])) == (n * 10 + 1, n * 10 + 2)
+        page.keyboard.press("Shift+Tab")
+        page.keyboard.press("Shift+Tab")
+        page.keyboard.press("Shift+Tab")
+        assert page.evaluate(focused) == "M"
+        page.keyboard.press("Shift+F1")
+        expect(page.locator(".helptext")).to_be_focused()
+        page.keyboard.press("Tab")
+        expect(page.locator(".help a")).to_be_focused()
+        page.keyboard.press("Escape")
+        assert page.evaluate(focused) == "M"
+        page.keyboard.press("Shift+F1")
+        page.keyboard.press("F1")
+        expect(page.locator(".help")).to_have_count(0)
+        assert page.evaluate(focused) == "M"
+    page.set_viewport_size(size)
+
+
+def settle(page: Page, fixture: Fixture) -> None:
+    """Arrow keys only select. The value is saved once, when the person is done."""
+    listed = [dict(value=str(n), label=f"Stufe {n}") for n in range(8)]
+    more = dict(ref_id="W", label="Wiederholung", value="0", choices=listed)
+    form(page, fixture, parameters=[*rows(), more])
+    slow(page, 50)
+    values = fixture.sample.data["values"]
+
+    def posts() -> list[str]:
+        return page.evaluate("posts.splice(0).map(p => p.value)")
+
+    for ref, back, start, goal in (("M", "Left", "a", "c"), ("W", "Up", "0", "2")):
+        forth = {"Left": "Right", "Up": "Down"}[back]
+        for leave in ("Enter", "Space", "Tab", "Shift+Tab", "click"):
+            field(page, ref).evaluate("e => e.focus()")
+            page.keyboard.press("Arrow" + forth)
+            page.keyboard.press("Arrow" + forth)
+            page.wait_for_timeout(150)
+            assert posts() == [], (ref, leave)
+            expect(param(page, ref).locator(".draft")).to_contain_text(
+                "Nicht gespeichert"
+            )
+            # The entry survives a refresh in between.
+            changed(page, fixture)
+            if leave == "click":
+                field(page, "N").click()
+            else:
+                page.wait_for_timeout(1000 if leave == "Space" else 0)
+                page.keyboard.press(leave)
+            saved(page)
+            assert posts() == [goal], (ref, leave)
+            assert values[ref] == goal
+            field(page, "N").focus()
+            values[ref] = start
+            changed(page, fixture)
+        # Back where it was: nothing to save.
+        field(page, ref).evaluate("e => e.focus()")
+        page.keyboard.press("Arrow" + forth)
+        page.keyboard.press("Arrow" + back)
+        page.keyboard.press("Tab")
+        expect(page.locator(".draft:visible")).to_have_count(0)
+        assert posts() == []
+    # The pointer means what it hits.
+    page.get_by_role("radio", name="Mittel").click()
+    saved(page)
+    assert posts() == ["b"]
+
+
+def passing_choice(page: Page, fixture: Fixture) -> None:
+    """An option only passed on the way asks nothing about its links."""
+    form(page, fixture)
+
+    def lossy(route: Any) -> None:
+        if route.request.post_data_json["value"] == "b":
+            error = {"code": "loses_links", "text": "Lampe 1/0/1"}
+            return route.fulfill(status=422, json={"error": error})
+        return route.fallback()
+
+    page.route("**/api/devices/4/parameters", lossy)
+    field(page, "M").evaluate("e => e.focus()")
+    page.keyboard.press("ArrowRight")
+    page.keyboard.press("ArrowRight")
+    page.keyboard.press("Enter")
+    saved(page)
+    expect(page.locator("dialog[open]")).to_have_count(0)
+    assert fixture.sample.data["values"]["M"] == "c"
+    page.unroute_all(behavior="wait")
+
+
+def lost_reply(page: Page, fixture: Fixture) -> None:
+    """Once the project has the value, it is not shown as unsaved."""
+    form(page, fixture)
+
+    def lose(route: Any) -> None:
+        route.fetch()
+        route.abort()
+
+    for leave in ("Enter", "Tab"):
+        page.route("**/api/devices/4/parameters", lose, times=1)
+        value = "44" if leave == "Enter" else "45"
+        field(page, "K1").focus()
+        page.keyboard.press("Control+a")
+        page.keyboard.type(value)
+        page.keyboard.press(leave)
+        expect(page.locator(".message")).to_have_text("Verbindung unterbrochen")
+        expect(page.locator(".draft:visible")).to_have_count(1)
+        expect(page.locator(".message")).to_have_text(
+            "Verbindung wiederhergestellt", timeout=6000
+        )
+        expect(page.locator(".draft:visible")).to_have_count(0)
+        assert fixture.sample.data["values"]["K1"] == value
+        expect(field(page, "K1")).to_have_value(value)
+
+
+def same_number(page: Page, fixture: Fixture) -> None:
+    """Another spelling of the stored number is no change."""
+    fields = plain_rows()
+    fields.append(number("O", "Versatz", value="0", decimal=True))
+    form(page, fixture, parameters=fields)
+    slow(page, 0)
+    for ref, text, value in (
+        ("O", "-0", "0"),
+        ("O", "0.00", "0"),
+        ("N", "010", "10"),
+        ("N", "1e1", "10"),
+    ):
+        for leave in ("Tab", "click"):
+            field(page, ref).focus()
+            page.keyboard.press("Control+a")
+            page.keyboard.type(text)
+            if leave == "Tab":
+                page.keyboard.press("Tab")
+            else:
+                field(page, "Z1").click()
+            expect(field(page, ref)).to_have_value(value)
+            expect(page.locator(".draft:visible")).to_have_count(0)
+    page.wait_for_timeout(100)
+    assert page.evaluate("posts.length") == 0
+    # On the way to another number it does not get in the way.
+    field(page, "O").focus()
+    page.keyboard.press("Control+a")
+    page.keyboard.type("0.05")
+    page.keyboard.press("Tab")
+    saved(page)
+    assert fixture.sample.data["values"] == {"O": "0.05"}
+
+
+def own_reasons(page: Page, fixture: Fixture) -> None:
+    """The page says what to enter, in its language and without asking the server."""
+    form(page, fixture)
+    slow(page, 0)
+    whole = "Bitte eine ganze Zahl eingeben"
+    for ref, text, reason in (
+        ("N", "3.5", whole),
+        ("N", "", whole),
+        ("L", "300", "Erlaubter Bereich: 0 bis 100"),
+    ):
+        field(page, ref).focus()
+        page.keyboard.press("Control+a")
+        page.keyboard.press("Delete")
+        page.keyboard.type(text)
+        page.keyboard.press("Tab")
+        assert not field(page, ref).evaluate("e => e === document.activeElement")
+        expect(param(page, ref).locator(".draft")).to_contain_text(reason)
+        expect(page.locator(".message")).to_contain_text(reason)
+        field(page, ref).focus()
+        page.keyboard.press("Escape")
+        expect(page.locator(".draft:visible")).to_have_count(0)
+    assert page.evaluate("posts.length") == 0
+
+
+def skipped_reason(page: Page, fixture: Fixture) -> None:
+    """An entry behind a question says so, and says once that it is not saved."""
+    form(page, fixture)
+
+    def lossy(route: Any) -> None:
+        page.wait_for_timeout(300)
+        error = {"code": "loses_links", "text": "Lampe 1/0/1"}
+        route.fulfill(status=422, json={"error": error})
+
+    page.route("**/api/devices/4/parameters", lossy, times=1)
+    page.get_by_role("radio", name="Lang").click()
+    field(page, "N").focus()
+    page.keyboard.press("Control+a")
+    page.keyboard.type("77")
+    page.keyboard.press("Enter")
+    expect(page.locator("dialog")).to_contain_text("Verbindungen entfernen?")
+    draft = param(page, "N").locator(".draft")
+    expect(draft).to_contain_text("Eine andere Änderung wartet auf eine Antwort")
+    text = draft.text_content() or ""
+    assert text.count("Nicht gespeichert") == 1, text
+    page.keyboard.press("Escape")
+    expect(field(page, "N")).to_have_value("77")
+    field(page, "N").press("Escape")
+    page.unroute_all(behavior="wait")
+
+
+def whole_words(page: Page, fixture: Fixture) -> None:
+    """The word beside a switch stays whole, also in a full table with a help button."""
+    states = [dict(value="0", label="Inaktiv"), dict(value="1", label="Aktiv")]
+    fields = [
+        dict(
+            ref_id=f"T{row}{column}",
+            label=f"K{row} · {column}",
+            value="0",
+            choices=states,
+            cell=cell(0, row, column),
+            help="mode" if (row, column) == (2, 1) else "",
+        )
+        if column in (1, 3)
+        else number(f"T{row}{column}", f"K{row} · {column}", cell=cell(0, row, column))
+        for row in (1, 2, 3)
+        for column in range(1, 6)
+    ]
+    titles = ["Verwendung", "Pegel", "Rückmeldung", "Verzögerung", "Grenzwert"]
+    table = dict(
+        columns=titles, rows=[dict(number=n, label=f"Kanal {n}") for n in (1, 2, 3)]
+    )
+    form(page, fixture, parameters=[*fields, number("N", "Nachlauf")], tables=[table])
+    size = page.viewport_size
+    assert size
+    for width in (1600, 1500, 820, 400):
+        page.set_viewport_size({"width": width, "height": 1000})
+        page.wait_for_timeout(300)
+        lines = page.locator(".word").evaluate_all(
+            """all => all.map(e => {
+                const range = document.createRange()
+                range.selectNodeContents(e)
+                return new Set([...range.getClientRects()].map(r => Math.round(r.top))).size
+            })"""
+        )
+        assert set(lines) == {1}, (width, lines)
+        assert page.locator(".work").evaluate("e => e.scrollWidth <= e.clientWidth"), (
+            width
+        )
+    page.set_viewport_size(size)
+
+
+def own_save_is_mine(page: Page, fixture: Fixture) -> None:
+    """Navigating while an own save is being read again raises no false alarm."""
+    workshop(page, fixture)
+    page.evaluate("""() => {
+        window.messages=[]
+        new MutationObserver(() => messages.push(document.querySelector(".message").textContent))
+            .observe(document.querySelector(".message"), {childList:true})
+    }""")
+    held(page, "state", 350, reads=True)
+    page.locator(".face").first.click()
+    for name in ("Eins", "Zwei"):
+        page.locator(".hero .sq").first.click()
+        page.keyboard.press("Control+a")
+        page.keyboard.type(name)
+        page.keyboard.press("Enter")
+        expect(page.locator("dialog[open]")).to_have_count(0)
+        # The page is reading the new state now. Go on without waiting.
+        page.locator('[data-tab="links"]').click()
+        page.locator("[data-source]").first.click()
+        page.get_by_role("button", name="Mit Gruppenadresse verbinden …").first.click()
+        dialog = page.locator("dialog[open]")
+        expect(dialog).to_contain_text("Neue Gruppenadresse anlegen")
+        page.wait_for_timeout(1300)
+        expect(dialog).to_contain_text("Neue Gruppenadresse anlegen")
+        dialog.get_by_text("Neue Gruppenadresse anlegen").click()
+        expect(dialog.locator("h2")).to_have_text("Vorschau")
+        expect(dialog).to_contain_text("Übernehmen")
+        page.keyboard.press("Escape")
+        page.locator(".tab").first.click()
+        page.locator(".face").first.click()
+    assert not [m for m in page.evaluate("messages") if "geändert" in m]
+    # Somebody else's change still counts, also right after an own one.
+    page.locator('[data-tab="links"]').click()
+    changed(page, fixture)
+
+
+def late_dialogs(page: Page, fixture: Fixture) -> None:
+    """A late answer neither replaces a dialog with typed text nor follows elsewhere."""
+    dialog = page.locator("dialog[open]")
+    form(page, fixture)
+
+    def lossy(route: Any) -> None:
+        page.wait_for_timeout(500)
+        error = {"code": "loses_links", "text": "Lampe 1/0/1"}
+        route.fulfill(status=422, json={"error": error})
+
+    page.route("**/api/devices/4/parameters", lossy, times=1)
+    page.get_by_role("radio", name="Lang").click()
+    page.locator(".hero .sq").first.click()
+    page.keyboard.press("Control+a")
+    page.keyboard.type("Neuer Name")
+    draft = param(page, "M").locator(".draft")
+    expect(draft).to_contain_text("Entfernt Verbindungen")
+    expect(dialog.locator("input").first).to_have_value("Neuer Name")
+    page.keyboard.press("Escape")
+    # The choice is still there as a draft, and asks when it is applied.
+    expect(page.get_by_role("radio", name="Lang")).to_be_checked()
+    page.route("**/api/devices/4/parameters", lossy, times=1)
+    page.locator(".pending .outline").click()
+    expect(dialog).to_contain_text("Verbindungen entfernen?")
+    dialog.locator(".primary").click()
+    saved(page)
+    assert fixture.sample.data["values"]["M"] == "c"
+    page.unroute_all(behavior="wait")
+
+    held(page, "links/addresses", 600)
+    page.locator('[data-tab="links"]').click()
+    page.locator("[data-source]").first.click()
+    join = page.get_by_role("button", name="Mit Gruppenadresse verbinden …").first
+    join.click()
+    page.locator(".hero .sq").first.click()
+    page.keyboard.press("Control+a")
+    page.keyboard.type("Neuer Name")
+    page.wait_for_function("held === 1")
+    page.wait_for_timeout(900)
+    expect(dialog.locator("input").first).to_have_value("Neuer Name")
+    page.keyboard.press("Escape")
+    join.click()
+    page.locator(".tab").first.click()
+    expect(page.locator(".face").first).to_be_visible()
+    page.wait_for_timeout(900)
+    expect(dialog).to_have_count(0)
+
+
 CHECKS = [
     tab_moves_on,
     refresh_keeps,
@@ -560,4 +1034,16 @@ CHECKS = [
     help_texts,
     no_help,
     find_parameter,
+    nothing_moves,
+    click_while_saving,
+    tab_with_help,
+    settle,
+    passing_choice,
+    lost_reply,
+    same_number,
+    own_reasons,
+    skipped_reason,
+    whole_words,
+    own_save_is_mine,
+    late_dialogs,
 ]

@@ -26,7 +26,8 @@ import {
 import { buildingArt } from "./art.js"
 import { t, language } from "./words.js"
 import { view } from "./views.js"
-import { loadedParameters, parameterRef, reconcile, reveal } from "./parameters.js"
+import { finishEntry, loadedParameters, parameterRef, reconcile, reveal } from "./parameters.js"
+import { raise } from "./pending.js"
 
 const root = document.querySelector("#app")
 const narrow = matchMedia("(max-width:960px)")
@@ -138,7 +139,7 @@ async function openProject(path, body) {
     notify("")
   } finally {
     writing = false
-    if (queued.length) skippedEdits()
+    skippedEdits(t("Das Projekt wurde geändert. Bitte prüfe deine Auswahl erneut."))
     flush()
   }
 }
@@ -305,6 +306,7 @@ function remember() {
 const draftSelector = ".draft:not([hidden])"
 let deferredLeave
 function leave(affected, action) {
+  finishEntry()
   if (saving) {
     deferredLeave = () => leave(affected, action)
     return
@@ -898,8 +900,9 @@ async function render(background = false, loadOnly = false) {
     if (unavailable[i]) {
       // Keep drafts visible, but don't submit against an obsolete snapshot.
       panels[i].signature = null
-      work.querySelector(".unavailable")?.remove()
-      work.prepend(
+      panels[i].querySelector(".unavailable")?.remove()
+      raise(
+        work,
         el(
           "div",
           "row unavailable",
@@ -907,11 +910,10 @@ async function render(background = false, loadOnly = false) {
           button(t("Erneut laden"), "undo", () => reload(), "outline"),
         ),
       )
-      if (!work.contains(document.activeElement)) work.scrollTop = 0
       return
     }
     if (views[i] == null) return
-    work.querySelector(".unavailable")?.remove()
+    panels[i].querySelector(".unavailable")?.remove()
     const next = el("div", "inner", ...views[i])
     panels[i].signature = signatures[i]
     let successor
@@ -1017,12 +1019,12 @@ async function refreshProject(changed) {
 const queued = []
 let saving = false
 let layoutChanged = false
-function skippedEdits() {
+function skippedEdits(reason) {
   if (!queued.length) return
   const lists = new Map()
   for (const entry of queued.splice(0)) {
-    entry.refused(t("Nicht gespeichert"))
-    const form = entry.control.closest(".inner")
+    entry.refused(reason)
+    const form = entry.control.closest(".pane") ?? root.querySelector(".pane:not([hidden])")
     if (!lists.has(form)) {
       const list = el("ul", "")
       const item = el(
@@ -1032,13 +1034,15 @@ function skippedEdits() {
         tool(t("Schließen"), "close", () => item.remove()),
       )
       item.setAttribute("role", "status")
-      form.prepend(item)
+      raise(form, item)
       lists.set(form, list)
     }
     lists.get(form).append(el("li", "", entry.label + " · " + entry.shown))
   }
 }
 function confirmLoss(entry, reason) {
+  // Never replace what the person has open by now. "Apply" at the draft asks again.
+  if (dialog.open) return entry.refused(t("Entfernt Verbindungen"))
   entry.undo()
   pop(
     t("Verbindungen entfernen?"),
@@ -1098,7 +1102,7 @@ async function drain() {
         if (committed.has(key) && committed.get(key) !== entry.base) {
           reason = t("Das Projekt wurde geändert. Bitte prüfe deine Auswahl erneut.")
           entry.refused(reason)
-          skippedEdits()
+          skippedEdits(reason)
           break
         }
         try {
@@ -1114,7 +1118,7 @@ async function drain() {
           if (error.code === "loses_links") {
             notify("")
             confirmLoss({ ...entry, revision }, error.text)
-            skippedEdits()
+            skippedEdits(t("Eine andere Änderung wartet auf eine Antwort"))
             return
           }
           reason = error.text || t("Verbindung unterbrochen")
@@ -1123,7 +1127,7 @@ async function drain() {
             failed.set(key, reason)
             continue
           }
-          skippedEdits()
+          skippedEdits(reason)
           throw error
         }
         revision = own = result.revision
@@ -1141,7 +1145,7 @@ async function drain() {
     deferredLeave = null
     saving = writing = false
     if (layoutChanged) redraw()
-    skippedEdits()
+    skippedEdits(reason || t("Verbindung unterbrochen"))
     flush()
   }
   navigateAfterSave?.()

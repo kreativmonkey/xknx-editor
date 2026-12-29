@@ -609,7 +609,7 @@ def value_conflict(
     field.press("Enter")
     expect(page.locator("dialog[open]")).to_have_count(0)
     expect(field).to_be_focused()
-    page.locator(".draft:visible .outline").click()
+    page.locator(".pending .outline").click()
     dialog = page.locator("dialog")
     expect(dialog).to_contain_text("55")
     screen(page, shots, theme, "conflict")
@@ -621,7 +621,7 @@ def value_conflict(
     change("77")
     expect(page.locator(".draft:visible")).to_contain_text("77")
     field.press("Enter")
-    page.locator(".draft:visible .outline").click()
+    page.locator(".pending .outline").click()
     dialog.locator(".primary").click()
     expect(page.locator(".draft:visible")).to_have_count(0)
     assert fixture.sample.data["values"]["4:0B"] == "66"
@@ -940,7 +940,7 @@ def fast_tab(page: Page, fixture: Fixture) -> None:
     page.keyboard.type("37")
     expect(page.locator(".unsaved")).to_contain_text("37")
     expect(fields.last).to_be_focused()
-    expect(page.locator(".param").last).to_contain_text("Tab")
+    expect(page.locator(".pending")).to_contain_text("Tab")
     page.keyboard.type("4")
     expect(fields.last).to_have_value("0")
     page.keyboard.press("Enter")
@@ -1982,7 +1982,7 @@ def selected_foreign(page: Page, fixture: Fixture) -> None:
     expect(field).to_have_value("5")
     page.keyboard.press("Tab")
     expect(page.locator("dialog[open]")).to_have_count(0)
-    page.locator(".draft:visible .outline").click()
+    page.locator(".pending .outline").click()
     expect(page.locator("dialog[open]")).to_contain_text("31")
     assert fixture.sample.data["values"]["4:0B"] == "31"
     page.keyboard.press("Escape")
@@ -2253,6 +2253,7 @@ def choice_refresh(page: Page, fixture: Fixture) -> None:
     for own in (False, True):
         if own:
             field.press("ArrowUp")
+            field.press("Enter")
             expect(page.locator(".draft:visible")).to_have_count(0)
             assert values["4:1"] == "4"
         selected = values["4:1"]
@@ -2298,7 +2299,7 @@ def choice_conflict(page: Page, fixture: Fixture) -> None:
     fixture.sample.state["revision"] += 1
     fixture.send("changed")
     expect(field.locator("option:checked:enabled")).to_have_text("Ausschalten")
-    page.locator(".draft:visible .outline").click()
+    page.locator(".pending .outline").click()
     dialog = page.locator("dialog[open]")
     expect(dialog).to_contain_text("Im Projekt · Einschalten")
     expect(dialog).to_contain_text("Entwurf · Ausschalten")
@@ -2327,7 +2328,7 @@ def conflict_sequence(page: Page, fixture: Fixture) -> None:
     expect(fields.first).to_have_value("11")
     expect(page.locator(".draft:visible")).to_contain_text("42")
     assert [values["4:1" + key] for key in "ADB"] == ["42", "21", "31"]
-    page.locator(".draft:visible .outline").click()
+    page.locator(".pending .outline").click()
     expect(page.locator("dialog[open]")).to_contain_text("11")
     page.locator("dialog .primary").click()
     expect(page.locator(".draft:visible")).to_have_count(0)

@@ -1,4 +1,5 @@
-import { helper, toggleHelp } from "./help.js"
+import { enterHelp, helper, toggleHelp } from "./help.js"
+import { plan, raise } from "./pending.js"
 import { button, close, dialog, el, hint, input, notify, pic, pop, row, tool } from "./ui.js"
 import { t } from "./words.js"
 
@@ -68,7 +69,6 @@ function segments() {
   }
   group.type = "radiogroup"
   group.setAttribute("role", "radiogroup")
-  group.reportValidity = () => true
   group.focus = (options) =>
     (radios().find((r) => r.checked && !r.disabled) ?? radios().find((r) => !r.disabled))?.focus(options)
   group.fill = (choices) => group.replaceChildren(...choices.map((c) => option(c.value, c.label)))
@@ -98,6 +98,20 @@ function list() {
     control.value = value
   }
   return control
+}
+
+// Two spellings of one number, as far as the browser can tell them apart.
+const plain = (text) => text !== "" && Math.abs(Number(text)) < 2 ** 53
+const equal = (x, a, b) => a === b || (x.kind === "number" && plain(a) && plain(b) && Number(a) === Number(b))
+// Why a number can't be saved, or nothing.
+function objection({ decimal, minimum, maximum }, text) {
+  const value = Number(text)
+  if (text === "" || (!decimal && !Number.isInteger(value)))
+    return t(decimal ? "Bitte eine Zahl eingeben" : "Bitte eine ganze Zahl eingeben")
+  if (value >= (minimum ?? -Infinity) && value <= (maximum ?? Infinity)) return ""
+  if (maximum == null) return t("Mindestens") + " " + minimum
+  if (minimum == null) return t("Höchstens") + " " + maximum
+  return t("Erlaubter Bereich") + ": " + minimum + " " + t("bis") + " " + maximum
 }
 
 const texts = {
@@ -136,9 +150,9 @@ export function parameter(ctx, x, options = {}) {
     // A product can have a default that is none of its choices.
     const unknown = x.kind === "choice" && !x.default
     const standardText = unknown ? "" : t("Standard") + ": " + (x.default || t("leer"))
-    marker.hidden = !x.changed
+    container.classList.toggle("changed", x.changed)
     marker.title = marker.ariaLabel = [t("Weicht vom Standard ab"), standardText].filter(Boolean).join(" · ")
-    standard.textContent = x.changed && !bare ? standardText : ""
+    standard.textContent = standard.title = x.changed && !bare ? standardText : ""
     label.hidden = bare && !name.textContent
     unit.textContent = x.unit
     if (own) own.describe()
@@ -183,16 +197,32 @@ export function parameter(ctx, x, options = {}) {
   word.ariaHidden = "true"
   control.id = "field" + ++serial
   if (label.htmlFor != null) label.htmlFor = control.id
-  control.setAttribute("aria-describedby", standard.id)
-  if (help) control.setAttribute("aria-keyshortcuts", "F1")
-  const status = el("span", "grow")
-  const apply = button(t("Übernehmen"), "check", () => save(true), "outline")
-  const discard = tool(t("Verwerfen"), "undo", undo)
-  apply.tabIndex = discard.tabIndex = -1
-  const draft = el("div", "row draft", status, apply, discard)
-  const incoming = el("p", "hint project-value")
+  if (help) control.setAttribute("aria-keyshortcuts", "F1 Shift+F1")
+  // Both only speak to screen readers. What is to be seen and done stands in the bar.
+  const draft = el("span", "draft")
+  draft.id = "draft" + serial
+  control.setAttribute("aria-describedby", standard.id + " " + draft.id)
+  const incoming = el("span", "project-value")
   incoming.hidden = true
   incoming.setAttribute("role", "status")
+  const status = el("span", "grow")
+  const answer = (action) => (e) => {
+    action()
+    // From the keyboard, go on in the field instead of nowhere.
+    if (!e.detail && !dialog.open) control.focus()
+  }
+  const apply = button(t("Übernehmen"), "check", answer(() => save(true)), "outline")
+  const discard = tool(t("Verwerfen"), "undo", answer(undo))
+  const line = el("div", "row answer", status, apply, discard)
+  control.line = () => {
+    const open = !draft.hidden
+    const here = container.contains(document.activeElement)
+    const asks = open && !latest && (control.failure || control.base !== saved || !here)
+    if (!asks && incoming.hidden) return null
+    status.replaceChildren(el("strong", "", x.label), " · " + (open ? draft : incoming).textContent)
+    apply.hidden = discard.hidden = !open
+    return line
+  }
   container.append(
     el(
       "div",
@@ -223,17 +253,26 @@ export function parameter(ctx, x, options = {}) {
     if (x.kind === "check") return t(["1", "true"].includes(value) ? "Aktiviert" : "Deaktiviert")
     return (choice && labels.get(value)) || value
   }
+  const same = () => equal(x, read(), saved) && !control.validity?.badInput
   function refresh() {
     incoming.hidden = true
-    draft.hidden = read() === saved && !latest && !control.failure
-    if (draft.hidden) control.base = saved
-    status.textContent = [t("Nicht gespeichert"), control.failure, t("Im Projekt") + " · " + shown(saved)]
-      .filter(Boolean)
-      .join(" · ")
+    // The project can have the value although its answer got lost.
+    if (!latest && same()) control.failure = ""
+    draft.hidden = !latest && same()
+    if (draft.hidden) {
+      control.base = saved
+      control.waiting = false
+    }
+    draft.textContent = draft.hidden
+      ? ""
+      : [t("Nicht gespeichert"), control.failure, t("Im Projekt") + " · " + shown(saved)].filter(Boolean).join(" · ")
     follow()
+    plan(container)
   }
   function follow() {
     word.textContent = check ? shown(read()) : ""
+    // Room for either word, so that switching moves nothing.
+    if (check) [word.dataset.off, word.dataset.on] = pair(x).map(shown)
     if (range && control.value !== "") range.value = control.value
   }
   function undo() {
@@ -242,12 +281,12 @@ export function parameter(ctx, x, options = {}) {
     refresh()
   }
   function submit(value) {
-    if (control.closest(".work")?.querySelector(".unavailable")) {
+    if (control.closest(".pane")?.querySelector(".unavailable")) {
       control.failure = t("Erneut laden")
       refresh()
       return
     }
-    if (value === (latest?.value ?? saved)) return
+    if (equal(x, value, latest?.value ?? saved)) return
     const entry = {
       control,
       path: "devices/" + ctx.r.id + "/parameters",
@@ -278,8 +317,18 @@ export function parameter(ctx, x, options = {}) {
     ctx.enqueue(entry)
   }
   function save(explicit = false) {
-    if (draft.hidden || !control.reportValidity()) return
-    const value = read()
+    if (draft.hidden) return
+    control.waiting = false
+    let value = read()
+    if (x.kind === "number") {
+      const reason = objection(x, value)
+      if (reason) {
+        control.failure = reason
+        notify(x.label + ": " + reason)
+        return refresh()
+      }
+      if (!x.decimal && plain(value)) value = String(Number(value))
+    }
     if (control.base === saved) return submit(value)
     // Keep keyboard entry moving. Only Apply may interrupt it for confirmation.
     if (!explicit) return
@@ -337,16 +386,45 @@ export function parameter(ctx, x, options = {}) {
   configure()
   set(saved)
   refresh()
+  control.finish = () => control.waiting && save()
+  container.addEventListener("focusin", () => plan(container))
   container.addEventListener("focusout", (e) => {
-    if (!filling && !container.contains(e.relatedTarget) && !incoming.hidden) undo()
+    if (filling || container.contains(e.relatedTarget)) return
+    keyed = false
+    // Also puts another spelling of the stored number right.
+    if (draft.hidden || !incoming.hidden) undo()
+    // Another window in front, or a form drawn again, is no leaving.
+    else if (container.isConnected && !container.contains(document.activeElement)) control.finish()
+    plan(container)
   })
+  container.addEventListener("pointerdown", () => (keyed = false))
   control.oninput = () => {
     control.failure = ""
     refresh()
   }
-  if (check || choice) control.onchange = () => save()
+  // Keys pass options on the way to the one that is meant. These wait as a draft
+  // until Enter, Space or leaving; the pointer and a switch mean what they hit.
+  let keyed = false,
+    letter = -Infinity
+  if (check || choice)
+    control.onchange = () => {
+      if (keyed) control.waiting = !draft.hidden
+      else save()
+    }
+  // A returned false would keep Space from switching.
+  control.onkeyup = () => void (keyed = false)
   control.onkeydown = (e) => {
     if (e.isComposing) return
+    if (choice && !check) {
+      // A space can also be part of a name typed to find it in the list.
+      const naming = e.key === " " && e.timeStamp - letter < 1000
+      if (naming || (e.key.length === 1 && e.key !== " ")) letter = e.timeStamp
+      keyed = naming || !["Enter", "Tab", " "].includes(e.key)
+      if (!keyed && control.waiting) {
+        if (e.key !== "Tab") e.preventDefault()
+        save()
+      }
+    }
     if (x.step && ["ArrowUp", "ArrowDown"].includes(e.key) && !e.ctrlKey && !e.altKey && !e.metaKey) {
       // The step only helps to count. Values between two steps stay allowed.
       e.preventDefault()
@@ -358,7 +436,8 @@ export function parameter(ctx, x, options = {}) {
     if (e.repeat) return
     if (e.key === "F1" && help) {
       e.preventDefault()
-      toggleHelp(ctx, help)
+      if (e.shiftKey) enterHelp(ctx, help, x.ref_id)
+      else toggleHelp(ctx, help)
     }
     if (e.key === "Escape") undo()
     if (check || choice) return
@@ -390,12 +469,13 @@ export function parameter(ctx, x, options = {}) {
     configure()
     // Setting even an untouched number loses the browser's selection.
     // Keep its original base until the person edits it or leaves the field.
-    if (!dirty && read() !== saved) {
+    if (!dirty && !same()) {
       incoming.textContent = t("Im Projekt") + " · " + shown(saved)
       incoming.hidden = false
       follow()
+      plan(container)
     } else {
-      if (!dirty) set(saved)
+      if (!dirty && x.kind !== "number") set(saved)
       refresh()
     }
   }
@@ -406,6 +486,8 @@ export function parameter(ctx, x, options = {}) {
   }
   control.copyDraft = (old) => {
     control.failure = old.failure
+    control.waiting = old.waiting
+    old.waiting = false
     control.restore(old.read(), old.base, old.text())
   }
   return container
@@ -495,8 +577,12 @@ function matrix(ctx, shape, cells) {
       titled && el("thead", "", el("tr", "", named && el("td", "", all), ...heads)),
       el("tbody", "", ...rows),
     ),
-    cells.some((x) => x.changed) &&
-      el("p", "legend", el("span", "marker"), t("Weicht vom Standard ab")),
+    el(
+      "p",
+      "legend" + (cells.some((x) => x.changed) ? " changed" : ""),
+      el("span", "marker"),
+      t("Weicht vom Standard ab"),
+    ),
   )
 }
 
@@ -510,7 +596,7 @@ function pauseInput(control) {
     t("Feld gewechselt. Eingabe pausiert bis Tab, Eingabetaste oder Klick."),
   )
   warning.setAttribute("role", "alert")
-  control.closest(".param").append(warning)
+  raise(control, warning)
   const listeners = new AbortController()
   const options = { signal: listeners.signal, capture: true }
   const resume = () => {
@@ -539,9 +625,8 @@ export function reconcile(work, next) {
   const inner = work.querySelector(".inner")
   const incoming = fields(next)
   const active = document.activeElement
-  let keep, place, successor
+  let keep, place, successor, paused, again
   const previous = fields(work)
-  for (const item of work.querySelectorAll(".unsaved, .skipped")) next.prepend(item)
   for (const [key, old] of previous) {
     let fresh = incoming.get(key)
     const param = old.closest(".param")
@@ -555,9 +640,10 @@ export function reconcile(work, next) {
       incoming.set(key, fresh)
     }
     if (!fresh || old.kind !== fresh.kind) {
+      old.waiting = false
       if (here) {
         successor = [...incoming.values()][[...previous.keys()].indexOf(key)]
-        if (successor && (dirty || old.paused)) pauseInput(successor)
+        paused = successor && (dirty || old.paused)
       }
       if (dirty) {
         const item = el(
@@ -578,7 +664,7 @@ export function reconcile(work, next) {
           ),
           tool(t("Verwerfen"), "undo", () => item.remove()),
         )
-        next.prepend(item)
+        raise(work, item)
       }
       continue
     }
@@ -594,10 +680,13 @@ export function reconcile(work, next) {
       }
     }
     if (dirty) fresh.copyDraft(old)
-    if (here && old.paused) pauseInput(fresh)
+    if (here && old.paused) again = fresh
   }
   if (!keep) {
     work.replaceChildren(next)
+    if (paused) pauseInput(successor)
+    if (again) pauseInput(again)
+    plan(work)
     return successor
   }
   // Put everything new around the kept editor, from the page down to its table cell.
@@ -612,6 +701,7 @@ export function reconcile(work, next) {
     from = place[i]
     to = node
   })
+  plan(work)
 }
 // Show a parameter that was searched for, ready to be changed.
 export function reveal(work, route) {
@@ -629,3 +719,6 @@ export const parameterRef = (node) =>
   node?.matches("button")
     ? undefined
     : node?.closest(".param")?.querySelector("[data-ref-id]")?.dataset.refId
+// A choice made with the keys and not yet confirmed is saved before going elsewhere.
+export const finishEntry = () =>
+  document.activeElement.closest(".param")?.querySelector("[data-ref-id]")?.finish?.()

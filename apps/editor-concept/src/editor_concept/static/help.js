@@ -151,20 +151,45 @@ const plain = (text) => text.replace(/\s+/g, " ").replace(/:\s*$/, "").trim()
 const named = (title) => [t("Hilfe"), title].filter(Boolean).join(": ")
 function panel(ctx, help) {
   const body = el("div", "helptext")
+  // Back to the field it was entered from, or to the button that opened it.
+  const back = () => {
+    const form = node.parentElement
+    const field = [...form.querySelectorAll("[data-ref-id]")].find((x) => x.dataset.refId === help.field)
+    return field ?? openers(form).find((b) => b.helpRef === help.ref)
+  }
   const shut = tool(t("Hilfe schließen"), "close", () => {
-    const opener = [...node.parentElement.querySelectorAll(".helper")].find((b) => b.helpRef === help.ref)
+    const target = back()
     close(ctx, node.parentElement)
-    opener?.focus({ preventScroll: true })
+    target?.focus({ preventScroll: true })
   })
-  const node = el("aside", "help", el("div", "row", el("strong", "grow", help.title || t("Hilfe")), shut), body)
+  const keys = help.keys && el("kbd", "", t("Umschalt") + "+F1")
+  if (keys) keys.title = t("Mit der Tastatur in die Hilfe")
+  const node = el(
+    "aside",
+    "help",
+    el("div", "row", el("strong", "grow", help.title || t("Hilfe")), keys, shut),
+    body,
+  )
   node.ariaLabel = named(help.title)
-  body.tabIndex = 0
+  // The Tab key goes from field to field past the help, and through it once inside.
+  const stops = (on) => {
+    for (const x of [shut, body, ...body.querySelectorAll("a, button")]) x.tabIndex = on ? 0 : -1
+  }
+  node.addEventListener("focusin", () => stops(true))
+  node.addEventListener("focusout", (e) => node.contains(e.relatedTarget) || stops(false))
+  node.onkeydown = (e) => {
+    if (e.key === "F1") shut.click()
+    else if (e.key === "Escape") back()?.focus({ preventScroll: true })
+    else return
+    e.preventDefault()
+  }
   body.setAttribute("aria-live", "polite")
   body.onscroll = () => (help.scroll = body.scrollTop)
   const show = (text) => {
     const nodes = markdown(text)
     if (/^H\d$/.test(nodes[0]?.tagName) && plain(nodes[0].textContent) === plain(help.title)) nodes.shift()
     body.replaceChildren(...nodes)
+    stops(node.contains(document.activeElement))
     if (help.scroll) requestAnimationFrame(() => (body.scrollTop = help.scroll))
   }
   const text = load(ctx, help.key)
@@ -182,9 +207,11 @@ function panel(ctx, help) {
           ),
           button(t("Erneut laden"), "undo", () => node.replaceWith(panel(ctx, help)), "outline"),
         )
+        stops(node.contains(document.activeElement))
       },
     )
   }
+  stops(false)
   return node
 }
 const openers = (node) => [...node.querySelectorAll(".helper")]
@@ -201,16 +228,31 @@ export function toggleHelp(ctx, opener) {
   const open = ctx.r.help?.ref === opener.helpRef
   close(ctx, form)
   if (open) return
-  const help = (ctx.r.help = { ...opener.help(), ref: opener.helpRef, page: ctx.r.page })
+  const help = (ctx.r.help = {
+    ...opener.help(),
+    ref: opener.helpRef,
+    page: ctx.r.page,
+    keys: opener.tabIndex < 0,
+  })
   let block = opener
   while (block.parentElement !== form) block = block.parentElement
   // Below the parameter it explains; wide panes put it beside the form.
   block.after(panel(ctx, help))
   mark(form, help.ref)
 }
+// From the keyboard into the text, opened first if it isn't yet.
+export function enterHelp(ctx, opener, field) {
+  if (ctx.r.help?.ref !== opener.helpRef) toggleHelp(ctx, opener)
+  ctx.r.help.field = field
+  opener.closest(".form").querySelector(":scope > .help > .helptext").focus()
+}
 // A help button. Where F1 opens the help from the field, the Tab key passes it by.
 export function helper(ref, context, help, field = true) {
-  const b = tool(t("Hilfe"), "help", () => toggleHelp(context(), b), "helper")
+  const click = (e) => {
+    toggleHelp(context(), b)
+    if (!field && !e.detail && context().r.help) enterHelp(context(), b)
+  }
+  const b = tool(t("Hilfe"), "help", click, "helper")
   b.helpRef = ref
   b.help = help
   b.ariaExpanded = "false"
