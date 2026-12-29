@@ -6,7 +6,7 @@ import pytest
 
 from editor_concept import contract as c
 from editor_concept.errors import ApiError
-from editor_concept.model import Model
+from editor_concept.model import Model, common
 from editor_concept.model.tests.model_support import (
     APP,
     PRODUCT,
@@ -105,6 +105,51 @@ def test_parameters(model: Model) -> None:
     assert err.value.code == "stale"
     m.undo(m.revision)
     assert m.group_addresses() == before
+
+
+@pytest.mark.parametrize(
+    ("value", "locale", "reason"),
+    [
+        ("99", "de", "„99“ steht nicht zur Auswahl."),
+        ("99", "en", "“99” is not one of the choices."),
+        ("viel", "de", "„viel“ ist keine ganze Zahl."),
+        ("viel", "en", "“viel” is not a whole number."),
+    ],
+)
+def test_refused_value(
+    model: Model,
+    monkeypatch: pytest.MonkeyPatch,
+    value: str,
+    locale: str,
+    reason: str,
+) -> None:
+    device = loaded(model)[2]["device_id"]
+    monkeypatch.setattr(common, "get_locale", lambda: locale)
+    edit = c.ParameterEdit(
+        revision=model.revision, ref_id=FUNCTION, value=value, confirm_lost_links=False
+    )
+    with pytest.raises(ApiError) as err:
+        model.edit_parameter(device, edit)
+    assert err.value.text == reason
+
+
+@pytest.mark.parametrize(
+    ("text", "german"),
+    [
+        ("value '1.5' is not a number", "„1.5“ ist keine Zahl."),
+        ("value '300' outside 0..100", "Erlaubt sind Werte von 0 bis 100."),
+        ("value '-9' outside -5.5..5.5", "Erlaubt sind Werte von -5.5 bis 5.5."),
+        (
+            "value 'a..b' does not match the required format",
+            "„a..b“ hat nicht das verlangte Format.",
+        ),
+        ("text longer than 14 characters", "Höchstens 14 Zeichen sind erlaubt."),
+        ("The device is locked", "The device is locked"),
+    ],
+)
+def test_reasons(monkeypatch: pytest.MonkeyPatch, text: str, german: str) -> None:
+    monkeypatch.setattr(common, "get_locale", lambda: "de")
+    assert common.reason(text) == german
 
 
 def test_refused(model: Model) -> None:

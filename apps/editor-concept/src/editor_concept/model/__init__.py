@@ -20,7 +20,7 @@ from xknxeditor.app.word_search import has_words, search_text, search_words
 from xknxeditor.prod.baggage import Baggages
 from xknxeditor.proj import ProjectWriteError
 
-from .common import busy, missing, refused, stale, tr
+from .common import busy, missing, reason, refused, stale, tr
 from .details import apply_details, described
 from .links import (
     Plan,
@@ -381,8 +381,8 @@ class Model:
             if not ready:
                 busy()
             v = self._view(revision)
-            if reason := self.p.read_only_notice:
-                refused(reason)
+            if notice := self.p.read_only_notice:
+                refused(notice)
             token = raise_on_refusal.set(True)
             try:
                 self.p.require_unchanged()
@@ -402,7 +402,7 @@ class Model:
                     + names,
                 ) from e
             except (ValueError, KeyError, ProjectWriteError) as e:
-                refused(str(e))
+                refused(reason(str(e)))
             finally:
                 raise_on_refusal.reset(token)
 
