@@ -502,8 +502,15 @@ function indexTree(spaces) {
 }
 async function render(background = false, loadOnly = false) {
   const id = ++generation
+  if (saving && !background) {
+    // Splitting or pinning may invalidate a read in flight. Let the queue
+    // refresh the latest pane layout and its revision together.
+    layoutChanged = true
+    return
+  }
   const previous = [...root.querySelectorAll(".desktop>.pane")]
   const signatures = []
+  const unavailable = []
   const current = (i) => !!panes[i] && previous[i]?.route === panes[i].current
   let focused = document.activeElement
   let focusedPane = previous.indexOf(focused?.closest(".pane"))
@@ -645,6 +652,9 @@ async function render(background = false, loadOnly = false) {
         refresh,
         current: () => generation === id,
         enqueue,
+        unavailable: (reason) => {
+          unavailable[i] = reason
+        },
         sameParameters: (page) => {
           signatures[i] = JSON.stringify(page)
           return loadOnly && refresh && previous[i].signature === signatures[i]
@@ -662,7 +672,10 @@ async function render(background = false, loadOnly = false) {
       }).catch((error) => {
         if (!error.code) throw error
         if (error.code === "no_project") reload()
-        if (refresh && error.code === "refused") return null
+        if (refresh && error.code === "refused") {
+          if (p.current.kind === "parameters") unavailable[i] = error.text
+          return null
+        }
         return [hint(error.text), button(t("Erneut laden"), "undo", () => reload(), "outline")]
       })
     }),
@@ -678,9 +691,26 @@ async function render(background = false, loadOnly = false) {
     show()
   }
   panes.forEach((p, i) => {
-    if (views[i] == null) return
     const r = p.current,
       work = panels[i].querySelector(".work")
+    if (unavailable[i]) {
+      // Keep drafts visible, but don't submit against an obsolete snapshot.
+      panels[i].signature = null
+      work.querySelector(".inner").inert = true
+      work.querySelector(".unavailable")?.remove()
+      work.prepend(
+        el(
+          "div",
+          "row unavailable",
+          hint(unavailable[i]),
+          button(t("Erneut laden"), "undo", () => reload(), "outline"),
+        ),
+      )
+      work.scrollTop = 0
+      return
+    }
+    if (views[i] == null) return
+    work.querySelector(".unavailable")?.remove()
     const next = el("div", "inner", ...views[i])
     panels[i].signature = signatures[i]
     if (panels[i] === previous[i]) {
@@ -767,6 +797,7 @@ async function refreshProject(changed) {
 }
 const queued = []
 let saving = false
+let layoutChanged = false
 function skippedEdits() {
   if (!queued.length) return
   const list = el("ul", "")
@@ -868,12 +899,14 @@ async function drain() {
         entry.accepted()
       }
       pending = null
+      layoutChanged = false
       await reload()
-    } while (queued.length)
+    } while (queued.length || layoutChanged)
     notify(result ? [result.step, ...result.notes.map((n) => n.text)].join(" · ") : reason)
   } finally {
     root.removeAttribute("aria-busy")
     saving = writing = false
+    if (layoutChanged) redraw()
     skippedEdits()
     flush()
   }

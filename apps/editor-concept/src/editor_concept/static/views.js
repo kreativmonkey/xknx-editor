@@ -229,7 +229,10 @@ async function device(ctx) {
   const { r, p, go } = ctx
   if (r.id == null) return [title(t("Gerät auswählen")), hint(t("Wähle ein Gerät im Gebäude."))]
   const d = await api("devices/" + r.id)
-  if (ctx.refresh && r.kind === "parameters" && (!d.card.loaded || !d.pages.length)) return null
+  if (ctx.refresh && r.kind === "parameters" && (!d.card.loaded || !d.pages.length)) {
+    ctx.unavailable(d.card.problem || t("Nicht geladen"))
+    return null
+  }
   const card = d.card
   p.noLinks = emptyDevice(card)
   p.noPages = card.loaded && !card.problem && !d.pages.length

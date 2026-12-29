@@ -1096,6 +1096,55 @@ def skip_field(page: Page, fixture: Fixture) -> None:
     assert "4:0D" not in fixture.sample.data["values"]
 
 
+def unavailable_after_save(page: Page, fixture: Fixture) -> None:
+    form(page, fixture)
+    # Shorten retry backoff only. The server stays unavailable until we click Retry.
+    page.evaluate("""() => {
+        const original=window.fetch, schedule=window.setTimeout
+        window.setTimeout=(fn,ms,...args)=>schedule(fn,ms>=80 && ms<=500?0:ms,...args)
+        window.loading=true
+        window.fetch=async (path,options)=>{
+            if (path.includes("/parameters?") && window.loading) return new Response(JSON.stringify({error:{code:"refused",text:"Parameter werden geladen."}}),{status:422,headers:{"Content-Type":"application/json"}})
+            return original(path,options)
+        }
+    }""")
+    fields = page.locator(".param input")
+    fields.first.fill("1")
+    page.keyboard.press("Enter")
+    retry = page.get_by_role("button", name="Erneut laden")
+    expect(retry).to_be_visible(timeout=2200)
+    assert fields.first.evaluate("e=>!!e.closest('[inert]')")
+    page.evaluate("window.loading=false")
+    retry.click()
+    expect(fields.last).to_have_value("0")
+    assert fields.first.evaluate("e=>!e.closest('[inert]')")
+
+
+def split_while_saving(page: Page, fixture: Fixture) -> None:
+    form(page, fixture)
+    page.evaluate("""() => {
+        const original=window.fetch
+        window.reads=0
+        window.fetch=async (path,options)=>{
+            if (path==="api/state" && !window.reads++){
+                document.body.dataset.reading="true"
+                await new Promise(resolve=>setTimeout(resolve,300))
+            }
+            return original(path,options)
+        }
+    }""")
+    page.locator(".param input").last.fill("41")
+    page.keyboard.press("Enter")
+    expect(page.locator("body")).to_have_attribute("data-reading", "true")
+    page.get_by_label("Arbeitsfläche teilen").click()
+    expect(page.locator(".pane")).to_have_count(2)
+    expect(page.locator(".message")).to_have_text("Gespeichert")
+    fixture.send("disconnect")
+    expect(page.locator(".message")).to_have_text("Verbindung unterbrochen")
+    page.wait_for_timeout(1950)
+    expect(page.locator(".message")).to_have_text("Verbindung wiederhergestellt")
+
+
 def refresh(page: Page, fixture: Fixture) -> None:
     form(page, fixture)
     field = page.locator(".param input").last
@@ -1304,6 +1353,8 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 slow_preview,
                 preview_warnings,
                 skip_field,
+                unavailable_after_save,
+                split_while_saving,
                 refresh,
                 duplicate,
                 losses,
