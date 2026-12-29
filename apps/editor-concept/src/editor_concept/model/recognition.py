@@ -106,19 +106,34 @@ def role(obj: ComObject) -> c.Role:
         return "lock"
     if w and not t and d == "2.001" and re.search("zwang|forced|forcible", text):
         return "unknown" if re.search("logic|logik", both) else "lock"
+    if w and name.startswith("control_"):
+        if d in {"1.001", "1.002", "1.003"} and re.match(
+            r"control_\s*(?:lock|block|enable|disable)\b", name
+        ):
+            return "lock"
+        if d in {"10.001", "11.001", "19.001"} or re.search(
+            r"ambient temp|\b(?:contact|status)\b", name
+        ):
+            return "value"
+    if (
+        not w
+        and text in {"send status", "send state", "zustand senden", "status senden"}
+        and re.match(
+            r"^(?:f(?:\d|\{)|(?:slap-)?button\b|(?:patsch-)?taste\b|key\b)", name
+        )
+    ):
+        return "command" if d == "1.001" else "unknown"
+    if w and not t and d == "1.003":
+        action = text.rsplit(" - ", 1)[-1]
+        if re.search(
+            "sperr|lock|block|freigeb|enable|disabl", action
+        ) and not re.search(STATUS, action):
+            return "lock"
     if (
         w
         and d in {"1.001", "1.003"}
         and not re.search(STATUS, text)
-        and (
-            re.search(r"(?:sperren|freigeben)$|^(?:block|lock|enable)", text)
-            or re.match(r"control_\s*(?:lock|block|enable|disable)", name)
-            or (
-                not t
-                and d == "1.003"
-                and re.search("sperr|lock|block|freigeb|enable|disable", text)
-            )
-        )
+        and (re.search(r"(?:sperren|freigeben)$|^(?:block|lock|enable)", text))
     ):
         return "lock"
     if text == ("sensor input" if w else "sensor"):

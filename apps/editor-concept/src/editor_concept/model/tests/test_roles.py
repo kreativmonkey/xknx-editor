@@ -586,3 +586,31 @@ def test_rendered_channel_and_central_names() -> None:
         ("Central function 2 (Lounge) - Input", "Central function 2 (Lounge) - Input"),
     ]:
         assert points([obj(1, name, "Switch")], "")[0]["label"] == label
+
+
+@pytest.mark.parametrize(
+    ("name", "text", "dpt", "flags", "expected"),
+    [
+        ("K 1 - Input", "Door/window status - Disabling", "1.003", "WU", "lock"),
+        ("K 1 - Input", "Switching - Disabling", "1.003", "WU", "lock"),
+        ("K 1", "Tür-/Fensterstatus - Sperren", "1.003", "WU", "lock"),
+        ("F1:", "Send status", "1.001", "T", "command"),
+        ("F{{ChNo}}: {{0}}", "Zustand senden", "1.001", "T", "command"),
+        ("Patsch-Taste", "Zustand senden", "1.001", "T", "command"),
+        ("Slap-button", "Send status", "1.001", "T", "command"),
+        ("Button left", "Send state", "1.011", "RT", "unknown"),
+        ("Taste rechts", "Zustand senden", "1.011", "RT", "unknown"),
+        ("In Betrieb", "Status senden", "1.011", "RT", "status"),
+        ("Operation", "Send status", "1.011", "RT", "status"),
+        ("Control_ Ambient Temp", "ºC", "9.001", "WT", "value"),
+        ("Control_ Window Contact Status", "0-Open", "1.009", "WT", "value"),
+        ("Control_ Lock Remote Control", "0-Unlock", "1.002", "WT", "lock"),
+        ("Control_ Disable Input 1", "0-False", "1.002", "WT", "lock"),
+        ("Control_ Today", "Today's date", "11.001", "WT", "value"),
+        ("Control_ Setpoint Temp", "ºC", "9.001", "WT", "command"),
+    ],
+)
+def test_direction_exceptions(
+    name: str, text: str, dpt: str, flags: str, expected: str
+) -> None:
+    assert role(obj(1, name, text, dpt, flags)) == expected
