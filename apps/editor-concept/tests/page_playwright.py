@@ -2800,6 +2800,31 @@ def pending_reload(page: Page, fixture: Fixture) -> None:
     expect(query).to_have_value("wand lichta")
 
 
+def pair_next(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    objects = fixture.sample.objects()
+    for i in (42, 62):
+        objects[i][1]["size"] = "1 byte"
+    dialog = links_of(page)
+    for i in range(2):
+        page.locator("[data-source]").nth(i).click()
+        page.locator("[data-target]").nth(i).click()
+    page.get_by_label("Paarweise", exact=True).click()
+    for i in (2, 3):
+        page.locator("[data-source]").nth(i).click()
+    page.keyboard.press("Control+k")
+    query = dialog.locator("#query")
+    query.fill("1.1.20 Leselicht")
+    expect(dialog.locator(".option").first).to_be_enabled()
+    query.press("Control+Enter")
+    expect(dialog.locator(".hint").first).to_contain_text("Wippe 4")
+    expect(dialog.locator(".option").first).to_be_disabled()
+    query.fill("1.1.20 Wandleuchte")
+    expect(dialog.locator(".option").first).to_be_enabled()
+    query.press("Enter")
+    expect(page.locator(".picked .primary")).to_have_text("Vorschau · 4 Ziele")
+
+
 def search_listener(page: Page, fixture: Fixture) -> None:
     workshop(page, fixture)
     dialog = links_of(page)
@@ -4104,6 +4129,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 picker_missing,
                 partner_reload,
                 pending_reload,
+                pair_next,
                 search_listener,
                 shared_blocks,
                 delayed_search,

@@ -332,7 +332,7 @@ export async function board(ctx, hero) {
   const ports = () => area.querySelectorAll(".port")
   let highlights = 0
   const pendingSources = () =>
-    r.mode === "pairs" && r.sources.length > r.targets.length ? [r.sources[r.targets.length]] : r.sources
+    r.mode === "pairs" ? r.sources.slice(r.targets.length, r.targets.length + 1) : r.sources
   async function highlight() {
     const ids = pendingSources()
     const turn = ++highlights
@@ -884,12 +884,13 @@ export async function board(ctx, hero) {
     const isSource = !r.sources.length
     const ids = isSource ? r.targets : pendingSources()
     const opener = previous?.opener ?? (picked.contains(document.activeElement) && document.activeElement.ariaLabel)
-    const pending = { typed, opener, route: r, revision, selection: selection(), wanted: ctx.waiting() }
+    const old = previous?.query
+    const pending = { typed, opener, query: old, route: r, revision, selection: selection(), wanted: ctx.waiting() }
     pendingSearch = pending
     const suits = ids.length ? await rankOf({ side: isSource ? "sources" : "targets", ids: [...ids] }) : null
     if (pendingSearch !== pending) return
     pendingSearch = null
-    if (!pending.wanted() || !area.isConnected || (ids.length && !suits)) return
+    if (!pending.wanted() || !area.isConnected || (ids.length && !suits && !old)) return
     if (pending.selection !== selection() || revision !== ctx.state.revision) return
     const key = isSource ? "sources" : "targets"
     const texts = (isSource ? source : target).filter((p) => !ids.some((id) => owner(id) === p)).map((p) => {
@@ -897,7 +898,6 @@ export async function board(ctx, hero) {
       const names = [p.label, p.device_name, p.device_address, p.space, ...p.objects.map(what)]
       return { p, links, preference: preference(p, isSource), text: plain([...names, ...links.flatMap((g) => [g?.address, g?.name])].join(" · ")) }
     })
-    const old = previous?.query
     const q = input("search", t(isSource ? "Quelle suchen …" : "Ziel suchen …"), old?.value ?? pending.typed)
     q.id = "query"
     q.partner = { route: r, revision, selection: selection(), opener, query: q }
@@ -916,6 +916,14 @@ export async function board(ctx, hero) {
       await choose(p, key)
       if (more && list.isConnected && dialog.open) {
         q.partner.selection = selection()
+        if (r.mode === "pairs") {
+          // Don't allow another Enter to choose from the previous pair while loading.
+          hits = []
+          q.oninput = null
+          list.replaceChildren(hint(t("Wird geladen …")))
+          q.focus()
+          return findPartner("", q.partner)
+        }
         fill(at)
         q.focus()
       }
