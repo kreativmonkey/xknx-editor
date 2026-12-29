@@ -111,11 +111,6 @@ class Pages:
                     children.append(page)
                 continue
             key = parent or "general"
-            if key not in self.rows:
-                self.roots.insert(
-                    0, c.Page(id=key, label=tr("General", "Allgemein"), children=[])
-                )
-                self.rows[key] = []
             if isinstance(node, ui.UiParameter):
                 if node.access is Access.NONE:
                     continue
@@ -143,6 +138,10 @@ class Pages:
                                 titles.append(labels[int(index) - 1].strip())
                     row["label"] = " · ".join(filter(None, titles))
                     if not row["label"]:
+                        if row["kind"] == "unsupported" and not (
+                            row["shown"].strip() or row["help"].strip()
+                        ):
+                            continue
                         row["editable"] = False
                         row["label"] = tr("Unnamed parameter", "Parameter ohne Namen")
             else:
@@ -166,4 +165,9 @@ class Pages:
                     unit="",
                     help="",
                 )
+            if key not in self.rows:
+                self.roots.insert(
+                    0, c.Page(id=key, label=tr("General", "Allgemein"), children=[])
+                )
+                self.rows[key] = []
             self.rows[key].append(row)

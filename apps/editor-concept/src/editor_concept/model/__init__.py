@@ -372,11 +372,19 @@ class Model:
             step = self.state()["undo"]
             if not self.p.undo():
                 refused()
-        return self._result(step)
+        return self._result(
+            tr("Undone: ", "Rückgängig: ") + step
+            if step
+            else tr("Undone", "Rückgängig")
+        )
 
     def redo(self, revision: int) -> c.EditResult:
         with self._edit(revision):
             step = self.state()["redo"]
             if not self.p.redo():
                 refused()
-        return self._result(step)
+        return self._result(
+            tr("Redone: ", "Wiederholt: ") + step
+            if step
+            else tr("Redone", "Wiederholt")
+        )

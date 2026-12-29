@@ -779,3 +779,46 @@ def test_requesting_receiver(model: Model) -> None:
     assert any(
         p["sends"] for p in model.group_address(ga["group_address_id"])["participants"]
     )
+
+
+@pytest.mark.parametrize(
+    "locale,undo,redo", [("en", "Undone", "Redone"), ("de", "Rückgängig", "Wiederholt")]
+)
+def test_history_feedback(
+    model: Model, monkeypatch: pytest.MonkeyPatch, locale: str, undo: str, redo: str
+) -> None:
+    from xknxeditor.app import i18n
+
+    monkeypatch.setattr(i18n, "_current_locale", locale)
+    node = model.tree()["spaces"][0]
+    change = model.rename(
+        c.Rename(revision=model.revision, kind="space", id=node["id"], name="West")
+    )
+    step = change["step"]
+    assert model.undo(model.revision)["step"] == f"{undo}: {step}"
+    assert model.state()["redo"] == step
+    assert model.redo(model.revision)["step"] == f"{redo}: {step}"
+    assert model.state()["undo"] == step
+
+
+def test_empty_unsupported_parameters() -> None:
+    from editor_concept.model.pages import Pages
+    from xknxeditor.prod.parser_v2 import ui
+
+    pages = Pages()
+    blank = ui.UiParameter("empty", "", "", None)
+    pages.visit([blank, ui.UiTab((blank,), id="empty-page", text="Empty")])
+    assert not pages.roots
+    pages.visit(
+        [
+            ui.UiParameter("hidden", "_internal", " ", None),
+            ui.UiParameter("value", "", "0", None),
+            ui.UiParameter("help", "", "", None, help_context="Details"),
+            ui.UiParameter("label", "Display", "", None),
+        ]
+    )
+    assert [row["ref_id"] for row in pages.rows["general"]] == [
+        "value",
+        "help",
+        "label",
+    ]
