@@ -209,6 +209,7 @@ export async function board(ctx, hero) {
     return field(
       t(label),
       select(t(label), choices, r[key], (id) => {
+        if (r.order) r.order.start = 0
         r[key] = +id
         redraw()
       }),
@@ -290,7 +291,7 @@ export async function board(ctx, hero) {
     if (next === (r.order ?? null)) return
     const found = next && (await rankOf(next))
     // Rows replaced under a pressed button would swallow the click.
-    while (pressed && turn === sorting) await new Promise((done) => setTimeout(done, 20))
+    while ((pressed || dragPoint) && turn === sorting && area.isConnected) await new Promise((done) => setTimeout(done, 20))
     if (turn !== sorting || !area.isConnected) return
     if (next) next.start = firstLoose()
     r.order = next
@@ -310,7 +311,7 @@ export async function board(ctx, hero) {
     const ids = pendingSources()
     const turn = ++highlights
     const data = ids.length ? await fits(ids) : new Map()
-    if (turn !== highlights) return
+    if (turn !== highlights || dragPoint) return
     candidates = data ?? new Map()
     ports().forEach((b) => b.update())
   }
@@ -342,7 +343,11 @@ export async function board(ctx, hero) {
   }
   const last = () => {
     const point = r.shown != null && all.find((p) => p.id === r.shown)
-    return point ? { point } : null
+    if (!point) return null
+    const source = r.targets.some((id) => owner(id) === point)
+      ? r.sources.some((id) => owner(id) === point) && r.shownSource
+      : r.sources.some((id) => owner(id) === point) || undefined
+    return { point, source }
   }
   // The panel stays on it as long as it is selected.
   const pinned = () => {
@@ -544,6 +549,7 @@ export async function board(ctx, hero) {
       return refresh()
     }
     r.shown = point.id
+    r.shownSource = source
     show({ point, source })
     mark()
     const other = source ? r.targets : r.sources
@@ -628,7 +634,7 @@ export async function board(ctx, hero) {
         const id = main(point, true)
         if (id != null)
           fits([id]).then((data) => {
-            if (dragPoint === point) {
+            if (dragPoint === point && data) {
               candidates = data ?? new Map()
               ports().forEach((b) => b.update())
             }
@@ -636,6 +642,7 @@ export async function board(ctx, hero) {
       }
       b.ondragend = () => {
         dragPoint = null
+        highlight()
         show(pinned() ?? told)
       }
     } else {
@@ -966,6 +973,7 @@ export async function board(ctx, hero) {
   // Draws the rows again where they are; the fields and the panel stay.
   function rebuild() {
     const focused = area.contains(document.activeElement) ? document.activeElement : null
+    const tile = focused?.closest(".end")?.querySelector(".port")
     const scroller = area.closest(".work")
     const top = scroller.scrollTop
     dispose(area)
@@ -977,10 +985,12 @@ export async function board(ctx, hero) {
     // The page was shorter for a moment, which moved it.
     scroller.scrollTop = top
     scroller.dispatchEvent(new Event("scroll"))
-    if (focused?.point)
-      [...ports()]
-        .find((b) => b.point === focused.point && b.classList.contains("target") === focused.classList.contains("target"))
-        ?.focus({ preventScroll: true })
+    if (tile) {
+      const match = [...ports()].find((b) =>
+        b.point === tile.point && b.classList.contains("target") === tile.classList.contains("target"))
+      const selector = focused.matches(".more") ? ".more" : focused.matches(".sq") ? ".sq" : ".port"
+      match?.closest(".end").querySelector(selector)?.focus({ preventScroll: true })
+    }
     refresh()
     mark()
   }

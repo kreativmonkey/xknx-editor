@@ -2830,6 +2830,90 @@ def pair_search(page: Page, fixture: Fixture) -> None:
     expect(dialog.locator(".option").first).to_be_enabled()
 
 
+def panel_side(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    point, obj = fixture.sample.objects()[60]
+    point["objects"].append(
+        dict(
+            obj, id=99060, can_receive=False, can_send=True, function="Status", links=[]
+        )
+    )
+    point["main_source_id"] = 99060
+    dialog = links_of(page)
+    page.locator("[data-target]").first.click()
+    banks(page, 0, 6)
+    page.locator(".partners").get_by_label("Mit Gruppenadresse verbinden …").click()
+    expect(dialog.locator(".hint").first).to_contain_text("Schalten")
+
+
+def lift_port(page: Page, port: Locator) -> None:
+    x, y = centre(port)
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + 24, y, steps=6)
+
+
+def drag_restore(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    links_of(page)
+    first = page.locator("[data-source]").first
+    lift_port(page, first)
+    expect(page.locator(".target.fits").first).to_be_visible()
+    page.mouse.up()
+    expect(page.locator(".target.fits")).to_have_count(0)
+
+
+def drag_sort(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    links_of(page)
+    pending: list[Route] = []
+    page.route("**/api/links/candidates", lambda route: pending.append(route), times=1)
+    page.locator("[data-source]").first.click()
+    second = page.locator("[data-source]").nth(1)
+    old = second.element_handle()
+    lift_port(page, second)
+    pending.pop().continue_()
+    page.wait_for_timeout(250)
+    assert old and old.evaluate("e => e.isConnected")
+    page.mouse.up()
+
+
+def filtered_start(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    points = fixture.sample.data["devices"][4]["points"]
+    for i in range(50):
+        obj = dict(points[2]["objects"][0], id=20000 + i)
+        points.append(
+            dict(
+                points[2],
+                id=f"4:new{i}",
+                label=f"Extra {i}",
+                objects=[obj],
+                main_source_id=obj["id"],
+            )
+        )
+    links_of(page, 4, 6)
+    page.locator(".work").evaluate("e => e.scrollTop = e.scrollHeight")
+    page.locator("[data-source]").filter(has_text="Extra 48").click()
+    expect(page.locator(".picked")).to_contain_text("mögliche")
+    banks(page, 4, 9)
+    page.locator(".jump").click()
+    expect(page.locator("[data-target]").first).to_be_in_viewport()
+
+
+def focus_sort(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    links_of(page)
+    pending: list[Route] = []
+    page.route("**/api/links/candidates", lambda route: pending.append(route), times=1)
+    page.locator("[data-source]").first.click()
+    details = page.locator(".end .sq").first
+    details.focus()
+    pending.pop().continue_()
+    page.wait_for_timeout(250)
+    expect(details).to_be_focused()
+
+
 def command_first(page: Page, fixture: Fixture) -> None:
     workshop(page, fixture)
     devices = fixture.sample.data["devices"]
@@ -3906,6 +3990,11 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 search_return,
                 source_multi,
                 pair_search,
+                panel_side,
+                drag_restore,
+                drag_sort,
+                filtered_start,
+                focus_sort,
                 command_first,
                 compact_board,
                 central_targets,
