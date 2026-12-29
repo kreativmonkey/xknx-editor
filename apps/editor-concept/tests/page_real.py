@@ -2,6 +2,7 @@
 
 import argparse
 import asyncio
+import re
 import socket
 import threading
 import time
@@ -10,10 +11,10 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import uvicorn
-from editor_concept.contract import ParameterView
+from editor_concept.contract import DeviceView, ParameterView
 from editor_concept.model.tests.model_support import APP, PRODUCT, loaded
 from editor_concept.server import Server
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import Page, expect, sync_playwright
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
@@ -213,7 +214,72 @@ def real_parameters(url: str, device: int, shots: Path | None) -> None:
         print("matrix seconds", round(time.monotonic() - started, 2), flush=True)
         if shots:
             page.screenshot(path=shots / "real-parameters.png")
+        page.set_extra_http_headers({})
+        real_details(page, url, device, shots)
         browser.close()
+
+
+def real_details(page: Page, url: str, device: int, shots: Path | None) -> None:
+    """Edit everything in one step, then drag to a room; undo each."""
+
+    def read() -> DeviceView:
+        response = page.request.get(f"{url}api/devices/{device}")
+        assert response.ok, response.text()
+        return response.json()
+
+    def kept() -> tuple[str, str, str, int | None]:
+        d = read()
+        return d["card"]["name"], d["description"], d["comment"], d["space_id"]
+
+    before = kept()
+    assert before == ("Kitchen switch", "", "", None)
+    page.locator(".tab").first.click()
+    page.locator(".side .node").filter(has_text="Kitchen switch").click()
+    expect(page.locator("h1")).to_have_text("Kitchen switch")
+    page.locator(".hero .sq").click()
+    dialog = page.locator("dialog[open]")
+    name, texts = dialog.locator("input"), dialog.locator("textarea")
+    name.fill("Hall switch")
+    texts.first.fill("Beside the door")
+    texts.last.fill("One <b>line</b>\n\nand another: größer")
+    # The building itself holds no devices and is not offered.
+    expect(dialog.locator("option")).to_have_count(2)
+    dialog.locator("select").select_option(index=1)
+    if shots:
+        page.screenshot(path=shots / "real-edit.png")
+    dialog.locator(".primary").click()
+    expect(page.locator("h1")).to_have_text("Hall switch")
+    expect(page.locator(".work .note")).to_have_text(
+        ["Beside the door", "One <b>line</b>\n\nand another: größer"]
+    )
+    name_now, description, comment, room = kept()
+    assert (name_now, description) == ("Hall switch", "Beside the door")
+    assert comment == "One <b>line</b>\n\nand another: größer"
+    assert room is not None
+    # A refresh may show the new name before the save has ended.
+    message = page.locator(".message")
+    expect(message).to_have_text(re.compile("^(Edit details|Details)"))
+    page.locator(".rail .undo").click()
+    expect(message).to_have_text(re.compile("^(Undone|Rückgängig)"))
+    expect(page.locator("h1")).to_have_text("Kitchen switch")
+    assert kept() == before
+    source = (
+        page.locator(".side .node").filter(has_text="Kitchen switch").bounding_box()
+    )
+    target = page.locator(".side .branch").filter(has_text="Hall").bounding_box()
+    assert source and target
+    page.mouse.move(source["x"] + 40, source["y"] + 20)
+    page.mouse.down()
+    page.mouse.move(source["x"] + 50, source["y"] + 22, steps=3)
+    for x in (90, 91):
+        page.mouse.move(target["x"] + x, target["y"] + 20, steps=4)
+    expect(page.locator(".side .hover")).to_contain_text("Hall")
+    page.mouse.up()
+    expect(message).to_have_text("Kitchen switch → Hall")
+    assert kept() == (*before[:3], room)
+    page.locator(".rail .undo").click()
+    expect(message).to_have_text(re.compile("^(Undone|Rückgängig)"))
+    assert kept() == before
 
 
 def run(root: Path, shots: Path | None) -> None:
@@ -235,6 +301,8 @@ def run(root: Path, shots: Path | None) -> None:
                 name,
                 application,
             )
+        building = runtime.project.buildings_view().spaces[0].id
+        assert runtime.project.create_space(building, "Room", "Hall")
         service = Server(runtime, root, HostLink(wake.set))
         device = loaded(service.model)[0]["device_id"]
         with socket.socket() as sock, ThreadPoolExecutor(max_workers=2) as pool:

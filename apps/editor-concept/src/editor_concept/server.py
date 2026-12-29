@@ -413,10 +413,6 @@ class Server(WebAccess):
                 return m.apply(
                     TypeAdapter(str).validate_python(data["token"], strict=True)
                 )
-            case "POST", ["rename"]:
-                return m.rename(
-                    TypeAdapter(api.Rename).validate_python(data, strict=True)
-                )
             case "POST", ["details"]:
                 return m.details(
                     TypeAdapter(api.Details).validate_python(data, strict=True)

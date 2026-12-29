@@ -20,7 +20,7 @@ from xknxeditor.app.runtime import RuntimeHooks, build_runtime
 from xknxeditor.prod import MasterData
 
 GET = "state files tree spaces/1 devices/1 devices/1/parameters points group-addresses group-addresses/1 search check"
-POST = "files project/open project/new devices/1/parameters links/candidates links/preview links/preview-removal links/apply rename details undo redo interface/classic"
+POST = "files project/open project/new devices/1/parameters links/candidates links/preview links/preview-removal links/apply details undo redo interface/classic"
 ROOT = Path(__file__).resolve().parents[3]
 
 
@@ -377,11 +377,13 @@ def test_edits_and_revisions(client):
         "id": building["id"],
         "name": "Updated",
     }
-    assert client.post("api/rename", json={**edit, "revision": True}).status_code == 422
-    changed = client.post("api/rename", json=edit)
+    assert (
+        client.post("api/details", json={**edit, "revision": True}).status_code == 422
+    )
+    changed = client.post("api/details", json=edit)
     assert changed.status_code == 200, changed.text
     assert client.get(f"api/spaces/{building['id']}").json()["name"] == "Updated"
-    assert client.post("api/rename", json=edit).json()["error"]["code"] == "stale"
+    assert client.post("api/details", json=edit).json()["error"]["code"] == "stale"
     undone = client.post("api/undo", json={"revision": changed.json()["revision"]})
     assert undone.status_code == 200
     assert client.get("api/tree").json()["spaces"][0]["name"] == building["name"]
@@ -468,7 +470,7 @@ def check_host_link(client, port, guid, files):
         )
         tree = client.get("api/tree").json()
         client.post(
-            "api/rename",
+            "api/details",
             json={
                 "kind": "space",
                 "id": tree["spaces"][0]["id"],

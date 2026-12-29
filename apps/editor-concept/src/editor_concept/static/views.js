@@ -10,6 +10,7 @@ import {
   input,
   select,
   field,
+  close,
   pop,
   api,
   windowed,
@@ -25,42 +26,138 @@ const emptyDevice = (card) => card.loaded && !card.problem && !card.points
 const noObjects = "Dieses Gerät hat zurzeit keine Kommunikationsobjekte"
 
 const groupPath = "group-addresses"
-function rename(ctx, kind, id, current) {
-  const name = input("text", t("Name"), current)
-  name.required = true
+const paths = { device: "devices/", space: "spaces/", group_address: groupPath + "/" }
+const nameOf = (kind, view) => (kind === "space" ? view : kind === "device" ? view.card : view.address).name
+// The rooms a device can be put into, and the one it is in, with their paths. The
+// name comes first: a narrow drop-down cuts off the end.
+function rooms(nodes, current, parents = []) {
+  return nodes
+    .filter((n) => n.kind === "space")
+    .flatMap((n) => {
+      const name = n.name || t("Ohne Namen")
+      const label = name + (parents.length ? " (" + parents.join(" › ") + ")" : "")
+      const here = n.holds_devices || n.id === current ? [[n.id, label]] : []
+      return [...here, ...rooms(n.children, current, [...parents, name])]
+    })
+}
+// Each control keeps in "initial" the value its change started from, "now" holds
+// that of the project. They differ when somebody else changed the same field.
+function edit(ctx, kind, id, view) {
   let revision = ctx.state.revision
-  const submit = el("button", "primary", t("Übernehmen"))
-  const warning = el("div", "")
-  const form = el("form", "", field(t("Name"), name), warning, submit)
-  const path = { device: "devices", space: "spaces", group_address: groupPath }[kind]
   let checking = 0
-  form.refreshName = async (next) => {
+  const now = {}
+  const area = (rows) => {
+    const node = Object.assign(el("textarea", ""), { rows })
+    node.initial = ""
+    return node
+  }
+  const controls = { name: input("text", t("Name")), description: area(2), comment: area(5) }
+  const labels = { name: "Name", description: "Beschreibung", comment: "Kommentar", space_id: "Raum" }
+  if (kind === "device") controls.space_id = select(t("Raum"), [], "", () => {})
+  const room = controls.space_id
+  const warnings = {}
+  for (const key in controls) warnings[key] = el("div", "")
+  const formatted = hint(t("Beim Ändern des Kommentars geht seine Formatierung verloren."))
+  const submit = el("button", "primary", t("Übernehmen"))
+  const form = el(
+    "form",
+    "",
+    ...Object.entries(controls).flatMap(([key, control]) => [
+      field(t(labels[key]), control),
+      key === "comment" && formatted,
+      warnings[key],
+    ]),
+    submit,
+  )
+  function check(key) {
+    const control = controls[key]
+    const warning = warnings[key]
+    if (control.value === now[key]) control.initial = now[key]
+    const other = control.initial === now[key] ? null : now[key]
+    if (warning.other === other) return
+    warning.other = other
+    warning.replaceChildren()
+    if (other == null) return
+    const agree = input("checkbox", t("Aktuellen Wert ersetzen"))
+    agree.required = true
+    const text = key === "space_id" ? [...room.options].find((x) => x.value === other).text : other
+    warning.append(
+      note(t("Inzwischen geändert") + " · " + (text || t("Leer"))),
+      el("label", "row", agree, t("Aktuellen Wert ersetzen")),
+    )
+  }
+  function show(view, spaces) {
+    if (room) {
+      const chosen = room.value
+      const options = [[null, t("Ohne Raum")], ...rooms(spaces, view.space_id)]
+      room.replaceChildren(...options.map(([id, text]) => new Option(text, String(id))))
+      room.value = chosen
+    }
+    const stored = { ...view, name: nameOf(kind, view), space_id: String(view.space_id) }
+    for (const [key, control] of Object.entries(controls)) {
+      // The same line breaks as the control itself makes of the text.
+      now[key] = stored[key].replace(/\r\n?/g, "\n")
+      if (key === "name") now[key] = now[key].replaceAll("\n", "")
+      // A chosen room may be gone meanwhile; nothing is selected then.
+      if (control.value === control.initial || control.selectedIndex === -1)
+        control.value = control.initial = now[key]
+      check(key)
+    }
+    controls.name.required = !!now.name
+    formatted.hidden = !view.comment_formatted
+  }
+  show(view, ctx.tree.spaces)
+  form.oninput = () => Object.keys(controls).forEach(check)
+  form.refresh = async (next, spaces) => {
     if (revision === next && !submit.disabled) return
     const request = ++checking
     submit.disabled = true
-    const result = await api(path + "/" + id)
-    if (request !== checking || !form.isConnected) return
-    const latest = (kind === "space" ? result : kind === "device" ? result.card : result.address).name
-    warning.replaceChildren()
-    if (latest !== current) {
-      const agree = input("checkbox", t("Aktuellen Namen ersetzen"))
-      agree.required = true
-      warning.append(
-        hint(t("Inzwischen umbenannt") + " · " + (latest || t("Ohne Namen"))),
-        el("label", "row", agree, t("Aktuellen Namen ersetzen")),
-      )
+    let latest
+    try {
+      latest = await api(paths[kind] + id)
+    } catch (error) {
+      // While the project is busy, the next refresh tries again.
+      if (!error.code) throw error
+      if (error.code === "not_found" && form.isConnected) close()
+      return
     }
+    if (request !== checking || !form.isConnected) return
+    show(latest, spaces)
     revision = next
     submit.disabled = false
   }
+  // What was typed, for the page that replaces this one after signing in again.
+  form.draft = () =>
+    Object.entries(controls)
+      .filter(([, x]) => x.value !== x.initial)
+      .map(([key, { initial, value }]) => ({ key, initial, value }))
+  form.restore = (draft) => {
+    for (const { key, initial, value } of draft) {
+      Object.assign(controls[key], { initial, value })
+      if (controls[key].selectedIndex === -1) controls[key].value = controls[key].initial = now[key]
+      check(key)
+    }
+  }
   form.onsubmit = (e) => {
     e.preventDefault()
-    if (!submit.disabled) ctx.edit("rename", { kind, id, name: name.value, revision })
+    if (submit.disabled) return
+    const changes = {}
+    for (const [key, { value }] of Object.entries(controls))
+      if (value !== now[key]) changes[key] = key === "space_id" ? JSON.parse(value) : value
+    if (!Object.keys(changes).length) return close()
+    ctx.edit("details", { kind, id, revision, ...changes })
   }
-  pop(t("Umbenennen"), form)
-  name.select()
+  pop(t("Bearbeiten"), form)
+  controls.name.select()
 }
-export function hero(ctx, n, meta, path = [], kind = "device") {
+// A long text scrolls in its own box and leaves the rest of the page in reach.
+function note(text) {
+  const box = el("p", "hint note", text)
+  box.tabIndex = 0
+  return box
+}
+const notes = (view) => [view.description, view.comment].filter((x) => x.trim()).map(note)
+export function hero(ctx, n, meta, path, kind, view) {
   const label = n.name || n.address || t("Ohne Namen")
   if (kind === "space" && path.at(-1) === n.name) path = path.slice(0, -1)
   const crumb = path.slice(-2).join("  ›  ") || ctx.state.project
@@ -73,7 +170,7 @@ export function hero(ctx, n, meta, path = [], kind = "device") {
       el("div", "crumb", crumb),
       row(
         el("h1", "", label),
-        tool(t("Umbenennen"), "edit", () => rename(ctx, kind, n.id, n.name)),
+        tool(t("Bearbeiten …"), "edit", () => edit(ctx, kind, n.id, view)),
       ),
       row(
         n.address && el("span", "address", n.address),
@@ -104,7 +201,7 @@ function card(ctx, d) {
       : t("Nicht geladen")
   const info = button(d.name || d.address || t("Ohne Namen"), null, open("device"), "description grow", true)
   info.append(el("b", "clip", info.title), el("small", "clip", status))
-  return el(
+  const article = el(
     "article",
     "product" + (ctx.r.compact ? " condensed" : ""),
     face,
@@ -116,6 +213,7 @@ function card(ctx, d) {
       !emptyDevice(d) && button(t("Verbinden"), "wire", open("links")),
     ),
   )
+  return ctx.draggable(article, d.id, info.title)
 }
 async function space(ctx) {
   const { p, tree, r, go, redraw } = ctx
@@ -128,7 +226,7 @@ async function space(ctx) {
     r.compact = compact
     redraw()
   }
-  const content = [hero(ctx, s, count(s.devices.length, "Gerät", "Geräte"), s.path, "space")]
+  const content = [hero(ctx, s, count(s.devices.length, "Gerät", "Geräte"), s.path, "space", s), ...notes(s)]
   if (children.length)
     content.push(
       title(t("Gebäudestruktur")),
@@ -277,12 +375,13 @@ async function device(ctx) {
   p.noPages = card.loaded && !card.problem && !d.pages.length
   if (p.noLinks) ctx.hideTab("links")
   if (p.noPages) ctx.hideTab("parameters")
-  const head = hero(ctx, card, card.product, d.path)
+  const head = hero(ctx, card, card.product, d.path, "device", d)
   if (!card.loaded)
     return [
       head,
       title(t("Nicht geladen", true)),
       hint(card.problem),
+      ...notes(d),
       button(t("Erneut laden"), "undo", ctx.redraw, "outline"),
     ]
   if (r.kind === "parameters" && d.pages.length) {
@@ -298,7 +397,7 @@ async function device(ctx) {
       !p.noLinks && button(t("Verbinden"), "wire", action("links"), "primary"),
     ),
     hint([card.manufacturer, card.product, card.order_number].filter(Boolean).join(" · ")),
-    hint(d.description),
+    ...notes(d),
   ]
   if (p.noLinks) return [...contents, hint(t(noObjects))]
   function section(points, label) {
@@ -342,9 +441,11 @@ async function groups(ctx) {
       ),
     ]
   }
-  const { address: g, participants } = await api(groupPath + "/" + r.id)
+  const view = await api(paths.group_address + r.id)
+  const { address: g, participants } = view
   return [
-    hero(ctx, g, g.dpt ? "DPT " + g.dpt : "", g.range, "group_address"),
+    hero(ctx, g, g.dpt ? "DPT " + g.dpt : "", g.range, "group_address", view),
+    ...notes(view),
     title(t("Teilnehmer")),
     windowed(participants, 88, (x) =>
       row(

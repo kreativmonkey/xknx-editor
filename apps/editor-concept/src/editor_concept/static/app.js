@@ -453,6 +453,139 @@ document.addEventListener("keydown", (e) => {
   }
 })
 let treeScroll = 0
+// Dragging a device to a room. Rows of the tree come and go meanwhile, so what is
+// dragged is kept here, and each row says by itself what it takes.
+let drag = null,
+  over = null,
+  unfolding,
+  rolling,
+  roll = 0
+function draggable(node, id, name) {
+  node.draggable = true
+  node.ondragstart = (e) => {
+    drag = { id, name, from: deviceRoom.get(id) ?? null, revision: tree.revision, at: e.timeStamp }
+    e.dataTransfer.effectAllowed = "move"
+    // Not as text, which any input would take.
+    e.dataTransfer.setData("application/x-xknx-device", String(id))
+    root.classList.add("dragging")
+  }
+  node.ondragend = endDrag
+  return node
+}
+function endDrag() {
+  drag = null
+  root.classList.remove("dragging")
+  hover(null)
+}
+// Without its row, the end of a drag may go unnoticed. The pointer moves only after it.
+document.addEventListener("pointermove", (e) => {
+  if (drag && e.timeStamp - drag.at > 1000) endDrag()
+})
+const accepts = (row) => row?.classList.contains("accepts") && row.space !== drag.from
+function hover(row, speed = 0) {
+  roll = speed
+  if (!roll) rolling = clearInterval(rolling)
+  else
+    rolling ??= setInterval(() => {
+      const list = root.querySelector(".tree.scroll")
+      if (list) list.scrollTop += roll / 2
+    }, 16)
+  if (over === row) return
+  over?.classList.remove("hover")
+  clearTimeout(unfolding)
+  over = row
+  if (!row) return
+  row.classList.toggle("hover", accepts(row))
+  if (folded.has(row.space))
+    unfolding = setTimeout(() => {
+      folded.delete(row.space)
+      const list = root.querySelector(".tree.scroll")
+      if (!list) return
+      const top = list.scrollTop
+      dispose(list)
+      list.replaceChildren(treeRows())
+      mount(list)
+      list.scrollTop = top
+    }, 700)
+}
+function dropArea(aside, list) {
+  aside.ondragover = (e) => {
+    if (!drag) return
+    const row = e.target.closest(".branch, .unplaced")
+    const { top, bottom } = list.getBoundingClientRect()
+    // Near an edge the list scrolls, the faster the closer.
+    const [up, down] = [top + 36 - e.clientY, e.clientY - bottom + 36]
+    hover(row, up > 0 && up <= 36 ? -up : down > 0 && down <= 36 ? down : 0)
+    if (!accepts(row)) return
+    e.preventDefault()
+    e.dataTransfer.dropEffect = "move"
+  }
+  aside.ondragleave = (e) => {
+    if (!aside.contains(e.relatedTarget)) hover(null)
+  }
+  aside.ondrop = (e) => {
+    const row = e.target.closest(".branch, .unplaced")
+    if (!drag || !accepts(row)) return
+    e.preventDefault()
+    const { id, name, revision } = drag
+    endDrag()
+    edit("details", { kind: "device", id, space_id: row.space, revision }, null, name + " → " + row.label)
+  }
+}
+function unplaced(cls) {
+  const row = el("div", "sub unplaced accepts " + cls, t("Ohne Raum"))
+  row.space = null
+  row.label = t("Ohne Raum")
+  return row
+}
+function treeRows() {
+  const rows = []
+  function walk(node, depth) {
+    rows.push({ node, depth })
+    if (!folded.has(node.id)) node.children.forEach((n) => walk(n, depth + 1))
+  }
+  tree.spaces.forEach((n) => walk(n, 0))
+  if (tree.unplaced.length) {
+    rows.push({})
+    tree.unplaced.forEach((n) => walk(n, 0))
+  }
+  return windowed(rows, 48, ({ node: n, depth }) => {
+    if (!n) return unplaced("")
+    const unit = n.kind === "device"
+    const b = button(
+      n.name || n.address || "—",
+      unit ? "chip" : depth === 0 ? "home" : depth === 1 ? "layers" : "couch",
+      () => follow({ kind: n.kind, id: n.id }),
+      "node grow",
+      true,
+    )
+    b.append(el("span", "clip", b.title))
+    b.target = n
+    const fold = tool(
+      t(folded.has(n.id) ? "Aufklappen" : "Zuklappen"),
+      folded.has(n.id) ? "right" : "down",
+      () => {
+        folded.has(n.id) ? folded.delete(n.id) : folded.add(n.id)
+        redraw()
+      },
+    )
+    fold.ariaExpanded = String(!folded.has(n.id))
+    const branch = el(
+      "div",
+      "branch depth" + Math.min(depth, 3),
+      !unit && n.children.length ? fold : el("span", "indent"),
+      b,
+    )
+    if (unit) draggable(b, n.id, b.title)
+    else {
+      branch.space = n.id
+      branch.label = b.title
+      branch.classList.toggle("accepts", n.holds_devices)
+    }
+    markNode(b)
+    return branch
+  })
+}
 function navigation() {
   const jump = (kind) => follow({ kind })
   const toggle = () => {
@@ -481,50 +614,7 @@ function navigation() {
     tool(t("Menü"), "info", menu),
   )
   if (!side) return [rail]
-  const rows = []
-  function walk(node, depth) {
-    rows.push({ node, depth })
-    if (!folded.has(node.id)) node.children.forEach((n) => walk(n, depth + 1))
-  }
-  tree.spaces.forEach((n) => walk(n, 0))
-  if (tree.unplaced.length) {
-    rows.push({ label: t("Ohne Raum") })
-    tree.unplaced.forEach((n) => walk(n, 0))
-  }
-  const list = el(
-    "div",
-    "tree scroll grow",
-    windowed(rows, 48, ({ node: n, depth, label }) => {
-      if (!n) return el("div", "sub", label)
-      const unit = n.kind === "device"
-      const b = button(
-        n.name || n.address || "—",
-        unit ? "chip" : depth === 0 ? "home" : depth === 1 ? "layers" : "couch",
-        () => follow({ kind: n.kind, id: n.id }),
-        "node grow",
-        true,
-      )
-      b.append(el("span", "clip", b.title))
-      b.target = n
-      const fold = tool(
-        t(folded.has(n.id) ? "Aufklappen" : "Zuklappen"),
-        folded.has(n.id) ? "right" : "down",
-        () => {
-          folded.has(n.id) ? folded.delete(n.id) : folded.add(n.id)
-          redraw()
-        },
-      )
-      fold.ariaExpanded = String(!folded.has(n.id))
-      const branch = el(
-        "div",
-        "branch depth" + Math.min(depth, 3),
-        !unit && n.children.length ? fold : el("span", "indent"),
-        b,
-      )
-      markNode(b)
-      return branch
-    }),
-  )
+  const list = el("div", "tree scroll grow", treeRows())
   list.onscroll = () => (treeScroll = list.scrollTop)
   const project = item(state.project, state.is_copy ? t("Probekopie") : state.file, "home", menu)
   project.classList.add("project")
@@ -535,6 +625,7 @@ function navigation() {
     button(t("Suchen …"), "find", search, "search"),
     row(el("div", "sub grow", t("Gebäudestruktur")), tool(t("Schließen"), "close", toggle, "mobile")),
     list,
+    unplaced("dropzone"),
     el("div", "divider"),
     el(
       "div",
@@ -545,6 +636,7 @@ function navigation() {
     row(undo("undo"), undo("redo"), themeButton()),
     hint(state.busy || "XKNX Editor · " + state.version),
   )
+  dropArea(aside, list)
   aside.querySelector(".search").append(el("kbd", "", "Ctrl K"))
   const scrim = el("div", "scrim")
   scrim.onclick = toggle
@@ -751,6 +843,7 @@ async function render(background = false, loadOnly = false) {
         state,
         go: (route) => go(p, route),
         edit,
+        draggable,
         redraw,
         p: { ...p },
         hideTab: (key) => panels[i].querySelector('[data-tab="' + key + '"]')?.remove(),
@@ -849,6 +942,7 @@ async function refreshProject(changed) {
   if (reset) {
     close()
     panes = []
+    endDrag()
     active = treeScroll = 0
     folded.clear()
   }
@@ -861,7 +955,7 @@ async function refreshProject(changed) {
   const next = await api("tree")
   if (id !== generation) return
   tree = next
-  if (dialog.open) await dialog.querySelector("form")?.refreshName?.(s.revision)
+  if (dialog.open) await dialog.querySelector("form")?.refresh?.(s.revision, tree.spaces)
   if (id !== generation) return
   firstDevice.clear()
   deviceRoom.clear()
@@ -1017,7 +1111,7 @@ async function drain() {
   }
   navigateAfterSave?.()
 }
-async function edit(path, data, done) {
+async function edit(path, data, done, text) {
   if (writing) return notify(t("Bitte warten …"))
   if (state.busy) return notify(state.busy)
   writing = true
@@ -1030,7 +1124,7 @@ async function edit(path, data, done) {
     done?.()
     close()
     await reload()
-    notify([result.step, ...result.notes.map((n) => n.text)].join(" · "))
+    notify([text ?? result.step, ...result.notes.map((n) => n.text)].join(" · "))
   } finally {
     writing = false
     flush()
@@ -1096,6 +1190,7 @@ window.addEventListener("pagehide", () => {
     fields,
     title: dialog.querySelector("h2")?.textContent,
     text: dialog.querySelector("input")?.value,
+    details: dialog.querySelector("form")?.draft?.(),
   }
   frame[handoff] = draft
   parent.setTimeout(() => {
@@ -1122,9 +1217,11 @@ function restoreDraft() {
         field.base,
       )
   }
-  if (draft.text != null) {
-    if (draft.title === t("Umbenennen")) work[active]?.querySelector(".hero .sq")?.click()
-    else if (draft.title === t("Neues Projekt")) create()
+  if (draft.details) {
+    work[active]?.querySelector(".hero .sq")?.click()
+    dialog.querySelector("form")?.restore?.(draft.details)
+  } else if (draft.text != null) {
+    if (draft.title === t("Neues Projekt")) create()
     else if (draft.title === t("Suche")) search()
     restore(dialog.querySelector("input"), draft.text)
   }

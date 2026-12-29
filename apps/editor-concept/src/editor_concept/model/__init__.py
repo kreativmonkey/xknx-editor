@@ -320,32 +320,6 @@ class Model:
             view.link_edit = self.p.revision, changed | plan.senders
         return self._result()
 
-    def rename(self, edit: c.Rename) -> c.EditResult:
-        with self._edit(edit["revision"]) as v:
-            id, name = edit["id"], edit["name"].strip()
-            if not name:
-                refused(tr("Enter a name.", "Bitte einen Namen eingeben."))
-            if edit["kind"] == "device":
-                d = v.stored.get(id)
-                if not d:
-                    missing()
-                if d.name == name:
-                    refused()
-                self.p.set_device_name(id, d.name, name)
-            elif edit["kind"] == "space":
-                if id not in v.building.spaces:
-                    missing()
-                if v.building.spaces[id]["name"] == name:
-                    refused()
-                self.p.rename_space(id, name)
-            else:
-                if id not in v.addresses.by_id:
-                    missing()
-                if v.addresses.by_id[id]["name"] == name:
-                    refused()
-                self.p.rename_group_address(id, name)
-        return self._result()
-
     def details(self, edit: c.Details) -> c.EditResult:
         with self._edit(edit["revision"]) as v:
             apply_details(v, edit)

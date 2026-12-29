@@ -300,7 +300,7 @@ export async function board(ctx, hero) {
       hint(device.card.problem),
       button(t("Erneut laden"), "undo", redraw),
     ]
-  const head = device ? hero(ctx, device.card, device.card.product, device.path) : title(ctx.state.project)
+  const head = device ? hero(ctx, device.card, device.card.product, device.path, "device", device) : title(ctx.state.project)
   if (!all.length) return [head, hint(t("Keine Einträge"))]
   const byId = new Map()
   ctx.names = new Map()

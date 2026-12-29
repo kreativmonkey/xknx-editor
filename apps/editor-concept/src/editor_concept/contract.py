@@ -25,7 +25,6 @@ POST     api/links/candidates        ``{"sources": [object id]}``           list
 POST     api/links/preview           LinkRequest                            LinkPreview
 POST     api/links/preview-removal   RemovalRequest                         LinkPreview
 POST     api/links/apply             ``{"token"}``                          EditResult
-POST     api/rename                  Rename                                 EditResult
 POST     api/details                 Details                                EditResult
 POST     api/undo, api/redo          ``{"revision"}``                       EditResult
 GET      api/check                                                          list[Finding]
@@ -315,13 +314,6 @@ class LinkPreview(TypedDict):
     rows: list[PreviewRow]
     unpaired: list[int]  # Object ids left over with lists of different length.
     notes: list[Note]
-
-
-class Rename(TypedDict):
-    revision: int
-    kind: Literal["space", "device", "group_address"]
-    id: int
-    name: str
 
 
 class Details(TypedDict):

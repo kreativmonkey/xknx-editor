@@ -74,15 +74,15 @@ def test_links(model: Model) -> None:
 def test_rename_and_history(model: Model) -> None:
     m = model
     node = m.tree()["spaces"][0]
-    edit = c.Rename(revision=m.revision, kind="space", id=node["id"], name="West wing")
+    edit = c.Details(revision=m.revision, kind="space", id=node["id"], name="West wing")
     key = token(m.preview(request(m)))
-    result = m.rename(edit)
+    result = m.details(edit)
     assert m.space(node["id"])["name"] == "West wing"
     with pytest.raises(ApiError) as err:
         m.apply(key)
     assert err.value.code == "stale"
     with pytest.raises(ApiError):
-        m.rename(edit)
+        m.details(edit)
     with pytest.raises(ApiError):
         m.undo(edit["revision"])
     with pytest.raises(ApiError):
@@ -127,7 +127,7 @@ def test_refused(model: Model) -> None:
     req["addresses"][1] = c.LinkTarget(kind="new", address="0/0/1")
     assert m.preview(req)["token"] is None
     with pytest.raises(ApiError):
-        m.rename(c.Rename(kind="device", id=1, revision=m.revision, name=" "))
+        m.details(c.Details(kind="device", id=1, revision=m.revision, name=" "))
     with pytest.raises(ApiError):
         m.edit_parameter(
             1,
@@ -248,13 +248,13 @@ def test_device_and_group_names(model: Model) -> None:
     m = model
     id = loaded(m)[0]["device_id"]
     before = m.device(id)["card"]["name"]
-    m.rename(c.Rename(kind="device", id=id, revision=m.revision, name="Hall"))
+    m.details(c.Details(kind="device", id=id, revision=m.revision, name="Hall"))
     assert m.device(id)["card"]["name"] == "Hall"
     m.undo(m.revision)
     assert m.device(id)["card"]["name"] == before
     ga = m.p.create_group_address("1/1/1", "Light")
     assert ga
-    m.rename(c.Rename(kind="group_address", id=ga, revision=m.revision, name="Fan"))
+    m.details(c.Details(kind="group_address", id=ga, revision=m.revision, name="Fan"))
     assert m.group_address(ga)["address"]["name"] == "Fan"
     m.undo(m.revision)
     assert m.search("1/1/1")[0]["title"] == "Light"
@@ -429,7 +429,7 @@ def test_retain_products(model: Model, monkeypatch: pytest.MonkeyPatch) -> None:
     m.undo(m.revision)
     assert len(m.points()) == 4 and not m.points()[0]["objects"][0]["links"]
     m.redo(m.revision)
-    m.rename(c.Rename(kind="device", id=id, revision=m.revision, name="Sideboard"))
+    m.details(c.Details(kind="device", id=id, revision=m.revision, name="Sideboard"))
     assert m.points(device=id)[0]["device_name"] == "Sideboard"
     assert any(row["kind"] == "point" for row in m.search("Sideboard"))
     m.p.create_group_address("5/1/1", "Foreign")
@@ -766,8 +766,8 @@ def test_history_feedback(
 
     monkeypatch.setattr(i18n, "_current_locale", locale)
     node = model.tree()["spaces"][0]
-    change = model.rename(
-        c.Rename(revision=model.revision, kind="space", id=node["id"], name="West")
+    change = model.details(
+        c.Details(revision=model.revision, kind="space", id=node["id"], name="West")
     )
     step = change["step"]
     assert model.undo(model.revision)["step"] == f"{undo}: {step}"

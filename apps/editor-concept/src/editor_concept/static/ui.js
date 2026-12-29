@@ -80,7 +80,7 @@ dialog.addEventListener("click", (e) => {
   const leaving = pressed && e.detail === 1 && outside(e)
   pressed = false
   if (!leaving) return
-  const typed = [...dialog.querySelectorAll("input:not([type=search],[type=checkbox]),select")].some(
+  const typed = [...dialog.querySelectorAll("input:not([type=search],[type=checkbox]),select,textarea")].some(
     (x) => x.value !== x.initial,
   )
   if (typed) notify(t("Eingabe nicht gespeichert. Zum Verwerfen „Schließen“ wählen."))

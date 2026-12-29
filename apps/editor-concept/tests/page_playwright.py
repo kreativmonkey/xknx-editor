@@ -205,7 +205,7 @@ def ingress(page: Page, fixture: Fixture) -> None:
     frame.locator(".open .primary").click()
     expect(frame.locator("h1")).to_have_text("Wohnzimmer")
     assert not fixture.sample.state["is_copy"]
-    frame.get_by_label("Umbenennen").click()
+    frame.get_by_label("Bearbeiten …").click()
     frame.locator("dialog input").fill(" ")
     frame.locator("dialog .primary").click()
     expect(frame.locator(".message")).to_have_text("Name fehlt")
@@ -450,10 +450,11 @@ def outage(page: Page, fixture: Fixture) -> None:
     expect(password).to_have_value("")  # A password is never kept.
     frame.locator("form .primary").click()
     expect(frame.locator("h1")).to_have_text("Wohnzimmer")
-    frame.get_by_label("Umbenennen").click()
+    frame.get_by_label("Bearbeiten …").click()
     frame.locator("dialog input").fill("Neuer Name")
+    frame.locator("dialog textarea").last.fill("Notiz")
     page.route(
-        "**/api/rename",
+        "**/api/details",
         lambda route: route.fulfill(status=401, content_type="text/html", body="login"),
         times=1,
     )
@@ -463,7 +464,7 @@ def outage(page: Page, fixture: Fixture) -> None:
     page.wait_for_timeout(350)
     expect(frame.locator("dialog input")).to_have_value("Neuer Name")
     page.route(
-        "**/api/rename",
+        "**/api/details",
         lambda route: route.fulfill(
             status=503, content_type="text/html", body="unavailable"
         ),
@@ -475,8 +476,10 @@ def outage(page: Page, fixture: Fixture) -> None:
     expect(frame.locator("h1")).to_have_text("Wohnzimmer")
     expect(frame.locator(".message")).to_contain_text("wiederhergestellt", timeout=5500)
     expect(frame.locator("dialog input")).to_have_value("Neuer Name")
+    expect(frame.locator("dialog textarea").last).to_have_value("Notiz")
     frame.locator("dialog .primary").click()
     expect(frame.locator("h1")).to_have_text("Neuer Name")
+    expect(frame.locator(".work .note")).to_have_text(["Notiz"])
     frame.locator(".tab").nth(1).click()
     delay = frame.locator(".param input").last
     delay.fill("42")
@@ -1717,7 +1720,7 @@ def losses(page: Page, fixture: Fixture) -> None:
 
 def foreign(page: Page, fixture: Fixture) -> None:
     workshop(page, fixture)
-    page.get_by_label("Umbenennen").click()
+    page.get_by_label("Bearbeiten …").click()
     page.locator("dialog input").fill("Neuer Raum")
     fixture.sample.state["revision"] += 4
     fixture.send("changed")
@@ -1729,7 +1732,7 @@ def foreign(page: Page, fixture: Fixture) -> None:
 
 def conflict(page: Page, fixture: Fixture) -> None:
     workshop(page, fixture)
-    page.get_by_label("Umbenennen").click()
+    page.get_by_label("Bearbeiten …").click()
     dialog = page.locator("dialog")
     dialog.locator("input").fill("Neuer Raum")
     room = fixture.sample.data["spaces"][0]["children"][0]["children"][0]
@@ -1843,10 +1846,10 @@ def backdrop(page: Page, fixture: Fixture) -> None:
     page.mouse.click(*outside)
     expect(dialog).to_have_count(0)
     # An unchanged name may go, a typed one may not.
-    page.locator(".hero").get_by_label("Umbenennen").click()
+    page.locator(".hero").get_by_label("Bearbeiten …").click()
     page.mouse.click(5, 5)
     expect(dialog).to_have_count(0)
-    page.locator(".hero").get_by_label("Umbenennen").click()
+    page.locator(".hero").get_by_label("Bearbeiten …").click()
     dialog.locator("input").fill("Neuer Name")
     page.mouse.click(5, 5)
     expect(dialog.locator(".message")).to_contain_text("nicht gespeichert")
@@ -1873,6 +1876,281 @@ def backdrop(page: Page, fixture: Fixture) -> None:
     delay.press("Enter")
     expect(page.locator(".message")).to_have_text("Gespeichert")
     assert fixture.sample.data["values"] == {"4:0B": "12"}
+
+
+def edit_dialog(page: Page) -> Locator:
+    page.locator(".hero:visible").get_by_label("Bearbeiten …").click()
+    return page.locator("dialog[open]")
+
+
+def details_dialog(
+    page: Page, fixture: Fixture, shots: Path | None, theme: str
+) -> None:
+    workshop(page, fixture)
+    texts = fixture.sample.data["texts"]
+    texts["device:4"] = dict(
+        description="Neben der Tür",
+        comment="Zeile eins\n" + MARKUP + "\n" + "Lange Notiz. " * 200,
+        comment_formatted=True,
+    )
+    open_device(page, "Taster Eingang")
+    notes = page.locator(".work .note")
+    expect(notes).to_have_count(2)
+    expect(notes.last).to_contain_text(MARKUP)
+    expect(page.locator(".work img")).to_have_count(0)
+    lines = notes.last.inner_text().splitlines()
+    assert lines[:2] == ["Zeile eins", MARKUP], lines[:2]
+    box = notes.last.bounding_box()
+    assert box and box["height"] < 150, box
+    screen(page, shots, theme, "comment")
+    dialog = edit_dialog(page)
+    expect(dialog.get_by_label("Name")).to_be_focused()
+    expect(dialog).to_contain_text("Formatierung verloren")
+    room = dialog.get_by_label("Raum")
+    expect(room.locator("option")).to_have_text(
+        [re.compile("^Ohne Raum$")]
+        + [
+            re.compile(rf"^{x} \(Wohnhaus . Erdgeschoss\)$")
+            for x in ("Wohnzimmer", "Küche")
+        ]
+    )
+    expect(room).to_have_value("3")
+    screen(page, shots, theme, "edit")
+    # Nothing typed: nothing to send, and a click beside the dialog closes it.
+    revision = fixture.sample.state["revision"]
+    dialog.locator(".primary").click()
+    expect(dialog).to_have_count(0)
+    assert fixture.sample.state["revision"] == revision
+    for change in ("comment", "room"):
+        edit_dialog(page)
+        if change == "room":
+            room.select_option("7")
+        else:
+            dialog.get_by_label("Kommentar").fill("Neu")
+        page.mouse.click(3, 3)
+        expect(dialog.locator(".message")).to_contain_text("nicht gespeichert")
+        page.keyboard.press("Escape")
+        expect(dialog).to_have_count(0)
+    edit_dialog(page)
+    dialog.get_by_label("Kommentar").fill("eins\n\nzwei")
+    room.select_option("null")
+    with page.expect_request("**/api/details") as sent:
+        dialog.locator(".primary").click()
+    assert sent.value.post_data_json == dict(
+        revision=revision, kind="device", id=4, comment="eins\n\nzwei", space_id=None
+    )
+    expect(page.locator(".message")).to_have_text("Gespeichert")
+    expect(notes.last).to_have_text("eins\n\nzwei")
+    expect(notes.first).to_have_text("Neben der Tür")
+    assert not fixture.sample.room_of(4)
+    # A space and a group address have the same dialog without the room.
+    for kind, path in (("space", 3), ("group_address", 1)):
+        page.keyboard.press("Control+k")
+        page.locator("#query").fill("Wohnzimmer" if kind == "space" else "1/0/1")
+        page.locator(".results button").first.click()
+        expect(page.locator("h1")).to_have_text(
+            "Wohnzimmer" if kind == "space" else "Deckenlicht"
+        )
+        edit_dialog(page)
+        expect(room).to_have_count(0)
+        dialog.get_by_label("Beschreibung").fill(MARKUP)
+        dialog.locator(".primary").click()
+        expect(notes).to_have_text([MARKUP])
+        page.wait_for_timeout(300)  # The save ends shortly after.
+        assert texts_of(fixture, kind, path)["description"] == MARKUP
+    expect(page.locator(".work img")).to_have_count(0)
+
+
+def texts_of(fixture: Fixture, kind: str, id: int) -> dict[str, str]:
+    return fixture.sample.data["texts"][f"{kind}:{id}"]
+
+
+def details_conflict(page: Page, fixture: Fixture) -> None:
+    """Somebody else's change is taken over, except where both changed the same field."""
+    workshop(page, fixture)
+    sample = fixture.sample
+    open_device(page, "Taster Eingang")
+    dialog = edit_dialog(page)
+    description = dialog.get_by_label("Beschreibung")
+    comment = dialog.get_by_label("Kommentar")
+    room = dialog.get_by_label("Raum")
+    comment.fill("Meiner")
+
+    def other(**change: str | int | None) -> None:
+        sample.details(dict(kind="device", id=4, **change))
+        sample.state["revision"] += 1
+        with page.expect_response("**/api/devices/4"):
+            fixture.send("changed")
+
+    other(name="Taster Diele", description="Von dort", space_id=7)
+    expect(dialog.get_by_label("Name")).to_have_value("Taster Diele")
+    expect(description).to_have_value("Von dort")
+    expect(room).to_have_value("7")
+    expect(comment).to_have_value("Meiner")
+    expect(dialog.get_by_role("checkbox")).to_have_count(0)
+    other(comment="Deren")
+    expect(dialog.locator("form .note")).to_contain_text("Deren")
+    expect(comment).to_have_value("Meiner")
+    dialog.locator(".primary").click()  # Not agreed yet.
+    expect(dialog).to_be_visible()
+    assert texts_of(fixture, "device", 4)["comment"] == "Deren"
+    # Another change elsewhere keeps the consent, one to this field asks again.
+    dialog.get_by_role("checkbox").check()
+    other(description="Wieder anders")
+    expect(description).to_have_value("Wieder anders")
+    expect(dialog.get_by_role("checkbox")).to_be_checked()
+    other(comment="Noch einer")
+    expect(dialog.get_by_role("checkbox")).not_to_be_checked()
+    # Typing what the project has settles the conflict.
+    comment.fill("Noch einer")
+    expect(dialog.get_by_role("checkbox")).to_have_count(0)
+    comment.fill("Meiner")
+    room.select_option("3")
+    other(space_id=None)
+    expect(dialog.locator("form .note")).to_contain_text("Ohne Raum")
+    dialog.get_by_role("checkbox").check()
+    revision = sample.state["revision"]
+    with page.expect_request("**/api/details") as sent:
+        dialog.locator(".primary").click()
+    assert sent.value.post_data_json == dict(
+        revision=revision,
+        kind="device",
+        id=4,
+        comment="Meiner",
+        space_id=3,
+    )
+    expect(dialog).to_have_count(0)
+    expect(page.locator(".work .note").last).to_have_text("Meiner")
+
+
+def centre(target: Locator) -> tuple[float, float]:
+    box = target.bounding_box()
+    assert box
+    return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+
+
+def lift(page: Page, source: Locator) -> None:
+    source.scroll_into_view_if_needed()
+    x, y = centre(source)
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + 8, y + 3, steps=3)
+    expect(page.locator(".dragging")).to_have_count(1)
+
+
+def over(page: Page, target: Locator) -> None:
+    x, y = centre(target)
+    page.mouse.move(x, y, steps=4)
+    # Entering an element is one event, being over it the next one.
+    page.mouse.move(x + 1, y)
+
+
+def tree_drag(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> None:
+    workshop(page, fixture)
+    sample = fixture.sample
+    zone = page.locator(".dropzone")
+    kitchen = page.locator(".tree .branch").filter(has_text=re.compile("^Küche$"))
+    living = page.locator(".tree .branch").filter(has_text="Wohnzimmer")
+    floor = page.locator(".tree .branch").filter(has_text="Erdgeschoss")
+    expect(zone).to_be_hidden()
+
+    def drop() -> None:
+        page.mouse.up()
+        expect(page.locator(".dragging")).to_have_count(0)
+        expect(page.locator(".side .hover")).to_have_count(0)
+
+    # A click still opens the device.
+    node(page, "Taster Sofa").click()
+    expect(page.locator("h1")).to_have_text("Taster Sofa")
+    # Spaces that hold no devices, other devices and the own room take nothing.
+    revision = sample.state["revision"]
+    for target in (floor, living, node(page, "Schaltaktor")):
+        lift(page, node(page, "Taster Sofa"))
+        over(page, target)
+        expect(page.locator(".side .hover")).to_have_count(0)
+        drop()
+    page.wait_for_timeout(200)
+    assert sample.state["revision"] == revision
+    lift(page, node(page, "Taster Sofa"))
+    expect(zone).to_be_visible()
+    kitchen.evaluate("e => e.scrollIntoView({block: 'center'})")
+    over(page, kitchen)
+    expect(kitchen).to_have_class(re.compile("hover"))
+    screen(page, shots, theme, "drag")
+    drop()
+    message = page.locator(".message")
+    expect(message).to_have_text("Taster Sofa → Küche")
+    room = sample.room_of(5)
+    assert room and room["id"] == 7
+    expect(page.locator(".crumb")).to_contain_text("Küche")
+    page.locator(".rail .undo").click()
+    expect(message).to_have_text("Gespeichert")
+    expect(page.locator(".crumb")).to_contain_text("Wohnzimmer")
+    # Out of its room, although nothing is unplaced yet, and in again.
+    lift(page, node(page, "Taster Sofa"))
+    over(page, zone)
+    expect(zone).to_have_class(re.compile("hover"))
+    drop()
+    expect(message).to_have_text("Taster Sofa → Ohne Raum")
+    assert [n["id"] for n in sample.data["unplaced"]] == [5]
+    page.locator(".tree.scroll").evaluate("e => (e.scrollTop = 0)")
+    # From a card to a room in a folded floor, which unfolds under the pointer.
+    node(page, "Wohnzimmer").click()
+    expect(page.locator(".product").first).to_be_visible()
+    floor.get_by_label("Zuklappen").click()
+    expect(living).to_have_count(0)
+    page.wait_for_timeout(100)
+    lift(page, page.locator(".product .face").first)
+    over(page, floor)
+    expect(kitchen).to_have_count(1)
+    kitchen.evaluate("e => e.scrollIntoView({block: 'center'})")
+    over(page, kitchen)
+    drop()
+    expect(message).to_have_text("Taster Eingang → Küche")
+
+
+def tree_drag_far(page: Page, fixture: Fixture) -> None:
+    """The list scrolls below the pointer until the row dragged is gone."""
+    workshop(page, fixture)
+    sample = fixture.sample
+    rooms = sample.data["spaces"][0]["children"][0]["children"]
+    for i in range(20, 70):
+        sample.device(rooms[0], i, f"Reihe {i}", f"1.3.{i}", [])
+    page.reload()
+    expect(node(page, "Taster Eingang")).to_be_visible()
+    listed = page.locator(".tree.scroll")
+    kitchen = page.locator(".tree .branch").filter(has_text=re.compile("^Küche$"))
+    lift(page, node(page, "Taster Eingang"))
+    box = listed.bounding_box()
+    assert box
+    for x in (90, 91):
+        page.mouse.move(box["x"] + x, box["y"] + box["height"] - 4, steps=5)
+    expect(node(page, "Taster Eingang")).to_have_count(0)
+    expect(kitchen).to_have_count(1, timeout=9000)
+    # Also another client's change draws the rows again.
+    for x in (90, 91):
+        page.mouse.move(box["x"] + x, box["y"] + box["height"] / 2)
+    with page.expect_response("**/api/tree"):
+        fixture.send("changed")
+    page.wait_for_timeout(200)
+    kitchen.evaluate("e => e.scrollIntoView({block: 'center'})")
+    over(page, kitchen)
+    expect(kitchen).to_have_class(re.compile("hover"))
+    page.mouse.up()
+    expect(page.locator(".message")).to_have_text("Taster Eingang → Küche")
+    expect(page.locator(".dragging")).to_have_count(0)
+    # The project changed after the device was picked up: refused, and shown anew.
+    listed.evaluate("e => (e.scrollTop = 0)")
+    lift(page, node(page, "Schaltaktor"))
+    rooms[1]["name"] = "Kochen"
+    sample.state["revision"] += 1
+    over(page, page.locator(".dropzone"))
+    page.mouse.up()
+    expect(page.locator(".message")).to_contain_text("geändert")
+    room = sample.room_of(6)
+    assert room and room["id"] == 3
+    listed.evaluate("e => (e.scrollTop = e.scrollHeight)")
+    expect(node(page, "Kochen")).to_have_count(1)
 
 
 def panes(
@@ -2078,7 +2356,9 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
         value_conflict(page, fixture, directory, theme)
         address_required(page, fixture, directory, theme)
         leave_form(page, fixture, directory, theme)
+        details_dialog(page, fixture, directory, theme)
         if not mobile:
+            tree_drag(page, fixture, directory, theme)
             panes(page, fixture, directory, theme)
             pane_direction(page, fixture, directory, theme)
         if theme == "light":
@@ -2133,6 +2413,8 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 partial,
                 table_text,
                 backdrop,
+                details_conflict,
+                tree_drag_far,
                 pane_narrow,
                 same_page_twice,
                 slow_other_pane,

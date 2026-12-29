@@ -32,6 +32,7 @@ def node(
         name=name,
         type=kind,
         kind="device" if kind == "Device" else "space",
+        holds_devices=kind == "Room",
         children=list(children),
         address=address,
     )
@@ -68,7 +69,9 @@ class Sample:
         self.history.clear()
         self.future.clear()
         self.pending.clear()
-        self.data = dict(spaces=[], unplaced=[], devices={}, groups={}, values={})
+        self.data = dict(
+            spaces=[], unplaced=[], devices={}, groups={}, values={}, texts={}
+        )
         if new:
             return
         living = node(3, "Wohnzimmer", "Room")
@@ -425,14 +428,62 @@ class Sample:
             )
         self.data["devices"][i] = dict(
             card=card,
-            description="",
-            path=["Erdgeschoss", room["name"]],
             points=points,
             pages=[
                 dict(id=str(j), label=p["label"], children=[])
                 for j, p in enumerate(points)
             ],
         )
+
+    def described(self, kind: str, i: int) -> Data:
+        return dict(
+            dict(description="", comment="", comment_formatted=False),
+            **self.data["texts"].get(f"{kind}:{i}", {}),
+        )
+
+    def spaces(self) -> list[Data]:
+        found: list[Data] = []
+        pending = list(self.data["spaces"])
+        while pending:
+            space = pending.pop(0)
+            found.append(space)
+            pending += [n for n in space["children"] if n["kind"] == "space"]
+        return found
+
+    def room_of(self, i: int) -> Data | None:
+        return next(
+            (s for s in self.spaces() if any(n["id"] == i for n in s["children"])),
+            None,
+        )
+
+    def details(self, b: Data) -> None:
+        kind, i = b["kind"], b["id"]
+        if "space_id" in b:
+            old = self.room_of(i)
+            before = old["children"] if old else self.data["unplaced"]
+            moved = next(n for n in before if n["id"] == i)
+            before.remove(moved)
+            new = next((s for s in self.spaces() if s["id"] == b["space_id"]), None)
+            (new["children"] if new else self.data["unplaced"]).append(moved)
+            for p in self.data["devices"][i]["points"]:
+                p["space"] = new["name"] if new else ""
+        texts = self.data["texts"].setdefault(f"{kind}:{i}", {})
+        texts.update({k: b[k] for k in ("description", "comment") if k in b})
+        if "comment" in b:
+            texts["comment_formatted"] = False
+        if "name" not in b:
+            return
+        if kind == "device":
+            self.data["devices"][i]["card"]["name"] = b["name"]
+            for p in self.data["devices"][i]["points"]:
+                p["device_name"] = b["name"]
+        if kind == "group_address":
+            self.data["groups"][i]["name"] = b["name"]
+            return
+        children = [n for s in self.spaces() for n in s["children"]]
+        for n in self.data["spaces"] + self.data["unplaced"] + children:
+            if n["id"] == i:
+                n["name"] = b["name"]
 
     def link(self, g: int, sending: bool) -> Data:
         group = self.data["groups"][g]
@@ -581,9 +632,7 @@ class Sample:
         devices: dict[int, Data] = self.data["devices"]
         groups: dict[int, Data] = self.data["groups"]
         spaces: list[Data] = self.data["spaces"]
-        nodes = spaces + [
-            n for s in spaces for f in s["children"] for n in [f, *f["children"]]
-        ]
+        nodes = self.spaces()
         if path == "tree":
             return dict(revision=rev, spaces=spaces, unplaced=self.data["unplaced"])
         parts = path.split("/")
@@ -597,6 +646,7 @@ class Sample:
                     name=space["name"],
                     type=space["type"],
                     path=["Wohnhaus", "Erdgeschoss"] if i > 2 else [],
+                    **self.described("space", i),
                     devices=[
                         devices[n["id"]]["card"]
                         for n in space["children"]
@@ -604,7 +654,14 @@ class Sample:
                     ],
                 )
             if len(parts) == 2:
-                return dict(devices[i], revision=rev)
+                room = self.room_of(i)
+                return dict(
+                    devices[i],
+                    revision=rev,
+                    path=["Erdgeschoss", room["name"]] if room else [],
+                    space_id=room and room["id"],
+                    **self.described("device", i),
+                )
             if not b:
                 page = q["page"]
                 ref = f"{i}:{page}"
@@ -687,6 +744,7 @@ class Sample:
                 revision=rev,
                 address=dict(groups[i], links=len(members)),
                 participants=[people[x] for x in members],
+                **self.described("group_address", i),
             )
         if path == "check":
             return [
@@ -774,17 +832,8 @@ class Sample:
             self.future.clear()
             if path == "links/apply":
                 self.apply(self.pending[b["token"]])
-            elif path == "rename":
-                i = b["id"]
-                if b["kind"] == "device":
-                    devices[i]["card"]["name"] = b["name"]
-                    for p in devices[i]["points"]:
-                        p["device_name"] = b["name"]
-                if b["kind"] == "group_address":
-                    groups[i]["name"] = b["name"]
-                for n in nodes + [c for s in nodes for c in s["children"]]:
-                    if n["id"] == i:
-                        n["name"] = b["name"]
+            elif path == "details":
+                self.details(b)
             elif path.endswith("/parameters"):
                 self.data["values"][b["ref_id"]] = b["value"]
         self.pending.clear()
@@ -825,7 +874,7 @@ class Sample:
                     },
                     422,
                 )
-            if path == "rename" and not body["name"].strip():
+            if path == "details" and not body.get("name", "x").strip():
                 return JSONResponse(
                     {"error": {"code": "refused", "text": "Name fehlt"}}, 422
                 )
