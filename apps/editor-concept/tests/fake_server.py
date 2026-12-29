@@ -989,8 +989,10 @@ class Sample:
                 extra["space_id"] = new
             elif path.endswith(("/copy", "/remove")):
                 i = int(parts[1])
-                room = self.room_of(i)
-                assert room
+                room = self.room_of(i) or {
+                    "children": self.data["unplaced"],
+                    "name": "",
+                }
                 if path.endswith("/remove"):
                     del devices[i]
                     room["children"] = [n for n in room["children"] if n["id"] != i]

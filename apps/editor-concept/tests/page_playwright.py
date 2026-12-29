@@ -5215,6 +5215,17 @@ def key_repeat(page: Page, fixture: Fixture, mouse: bool = False) -> None:
     expect(page.locator("h1")).to_have_text("Wohnzimmer")
 
 
+def unplaced_copies(page: Page, fixture: Fixture) -> None:
+    fixture.sample.open("Haus.xknx", False)
+    fixture.sample.details(dict(kind="device", id=4, space_id=None))
+    page.goto(fixture.url)
+    node(page, "Taster Eingang").click()
+    page.get_by_label("Kopieren …").click()
+    page.get_by_role("spinbutton").fill("2")
+    page.locator("dialog .primary").click()
+    expect(page.locator("h1")).to_have_text("Kopie 101")
+
+
 def local_catalog(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> None:
     sample = fixture.sample
     sample.job = None
@@ -5503,6 +5514,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 catalog_filter_focus,
                 key_repeat,
                 lambda p, f: key_repeat(p, f, True),
+                unplaced_copies,
                 removal_panes,
                 same_page_twice,
                 slow_other_pane,

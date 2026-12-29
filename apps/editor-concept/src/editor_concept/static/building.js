@@ -178,7 +178,7 @@ export function copyDevice(ctx, device) {
       }
     },
     ({ device_ids }) => {
-      if (device_ids.length === 1) ctx.go({ kind: "device", id: device_ids[0] })
+      if (device_ids.length === 1 || device.space_id == null) ctx.go({ kind: "device", id: device_ids[0] })
       else ctx.go({ kind: "space", id: device.space_id })
     },
   )
