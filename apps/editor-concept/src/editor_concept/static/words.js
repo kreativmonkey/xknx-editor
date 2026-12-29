@@ -31,6 +31,7 @@ const words = {
   "Das Produkt unterstützt kein KNX Data Secure.": "The product does not support KNX Data Secure.",
   "Bitte prüfe, ob die Geräte hinzugefügt wurden.": "Check whether the devices were added.",
   "Bei mehreren Geräten wird der Name fortlaufend nummeriert.": "For multiple devices the name is numbered automatically.",
+  Optional: "Optional",
   Gerätenummer: "Device number",
   Linie: "Line",
   Automatisch: "Automatic",

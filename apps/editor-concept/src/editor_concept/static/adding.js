@@ -26,6 +26,7 @@ export function addDevice(ctx, product) {
   Object.assign(quantity, { min: 1, max: 20, required: true, oninput: show })
   const name = input("text", t("Name"))
   name.maxLength = 255
+  name.placeholder = t("Optional")
   const number = input("number", t("Gerätenummer"))
   number.max = 255
   number.oninput = () => {

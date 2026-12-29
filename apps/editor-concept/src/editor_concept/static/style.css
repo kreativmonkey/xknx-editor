@@ -3486,3 +3486,11 @@ body {
 #knx27 .adding .hint:empty {
   display: none;
 }
+#knx27 .adding .field .row > span {
+  flex: none;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+#knx27 .adding .primary {
+  margin-top: 12px;
+}

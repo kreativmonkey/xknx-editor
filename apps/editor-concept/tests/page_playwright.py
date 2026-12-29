@@ -5312,6 +5312,10 @@ def adding_devices(
     expect(number).to_have_value("22")
     expect(line.locator("option:disabled").last).to_contain_text("falsches Medium")
     expect(form.get_by_label("Raum", exact=True)).to_have_value("3")
+    prefix = form.get_by_text("1.1.", exact=True)
+    assert prefix.evaluate(
+        "e => {const r=document.createRange(); r.selectNodeContents(e); return r.getClientRects().length === 1}"
+    )
     screen(page, shots, theme, "adding")
     if theme == "light":
         with page.expect_request("**/api/devices/placement") as placement:
@@ -5403,6 +5407,21 @@ def adding_devices(
         expect(form).to_contain_text("Check whether")
         assert len(attempts) == 1
         page.unroute("**/api/devices", interrupted)
+        expect(form.locator(".primary")).to_be_enabled()
+        name.fill("No retry")
+
+        def lost_reply(route: Route) -> None:
+            attempts.append(route.request.post_data_json)
+            assert route.fetch().ok
+            route.abort()
+
+        page.route("**/api/devices", lost_reply)
+        with page.expect_response("**/api/state"):
+            click(form.locator(".primary"))
+        expect(page.locator(".message")).to_contain_text("Connection restored")
+        expect(name).to_have_value("No retry")
+        assert len(attempts) == 2
+        page.unroute("**/api/devices", lost_reply)
     page.keyboard.press("Escape")
     sample.state.update(language="de")
 
