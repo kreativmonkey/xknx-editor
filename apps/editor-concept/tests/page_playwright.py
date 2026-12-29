@@ -1268,7 +1268,6 @@ def leave_after_enter(page: Page, fixture: Fixture) -> None:
 
 
 def reload_failure(page: Page, fixture: Fixture) -> None:
-
     fixture.sample.state.update(project=None, file=None, language="de")
     page.route("**/api/state", lambda route: route.abort(), times=1)
     page.goto(fixture.url)
@@ -1278,8 +1277,13 @@ def reload_failure(page: Page, fixture: Fixture) -> None:
     expect(page.locator("form .primary")).to_be_visible(timeout=5000)
     page.locator("form .primary").click()
     expect(page.locator("h1")).to_have_text("Wohnzimmer")
+    page.route("**/api/state", lambda route: route.fulfill(status=503), times=1)
+    fixture.sample.state["busy"] = "Daten einlesen"
+    fixture.send("busy")
+    expect(page.locator(".message")).to_have_text("Verbindung unterbrochen")
+    expect(page.locator(".side")).to_contain_text("Daten einlesen", timeout=3500)
     page.route("**/api/state", lambda route: route.fulfill(status=502), times=1)
-    fixture.sample.state.update(project=None, file=None)
+    fixture.sample.state.update(project=None, file=None, busy=None)
     fixture.sample.state["revision"] += 1
     fixture.send("changed")
     expect(page.locator(".message")).to_have_text("Verbindung unterbrochen")
@@ -1287,7 +1291,6 @@ def reload_failure(page: Page, fixture: Fixture) -> None:
 
 
 def switch_file(page: Page, fixture: Fixture) -> None:
-
     fixture.sample.state.update(project=None, file=None, language="de")
     page.goto(fixture.url)
     secret = page.locator("input[type=password]")
@@ -1300,7 +1303,6 @@ def switch_file(page: Page, fixture: Fixture) -> None:
 
 
 def server_error(page: Page, fixture: Fixture) -> None:
-
     fixture.sample.state.update(project=None, file=None, language="de")
     page.goto(fixture.url)
     for reason in ("Archiv nicht lesbar", "Fehler beim Öffnen"):
@@ -1320,7 +1322,6 @@ def server_error(page: Page, fixture: Fixture) -> None:
 
 
 def phone_check(page: Page, fixture: Fixture) -> None:
-
     page.set_viewport_size({"width": 400, "height": 850})
     workshop(page, fixture)
     problem = "Die Gruppenadresse ist mit mehreren Sendern verbunden."
@@ -1332,7 +1333,12 @@ def phone_check(page: Page, fixture: Fixture) -> None:
                     "severity": "warning",
                     "device_id": 4,
                     "text": "Wandtaster mit langem Namen im Wohnzimmer: " + problem,
-                }
+                },
+                {
+                    "severity": "error",
+                    "device_id": 4,
+                    "text": "Wandtaster: " + problem * 6,
+                },
             ]
         ),
         times=1,
@@ -1343,11 +1349,13 @@ def phone_check(page: Page, fixture: Fixture) -> None:
     assert label.evaluate(
         "e=>e.scrollWidth<=e.clientWidth && e.scrollHeight<=e.clientHeight"
     )
+    page.locator(".work .option").last.click()
+    expect(page.locator("dialog")).to_contain_text(problem * 6)
+    page.keyboard.press("Escape")
     page.set_viewport_size({"width": 1600, "height": 1000})
 
 
 def open_refusal(page: Page, fixture: Fixture) -> None:
-
     fixture.sample.state.update(project=None, file=None, language="de")
     page.goto(fixture.url)
     submit = page.locator("form .primary")
@@ -1367,7 +1375,6 @@ def open_refusal(page: Page, fixture: Fixture) -> None:
 
 
 def initial_language(page: Page, fixture: Fixture) -> None:
-
     fixture.sample.state.update(project=None, file=None, language="en")
     page.add_init_script("""(() => {
         const original=window.fetch
@@ -1382,7 +1389,6 @@ def initial_language(page: Page, fixture: Fixture) -> None:
 
 
 def room_copy(page: Page, fixture: Fixture) -> None:
-
     fixture.sample.state.update(project=None, file=None, language="de")
     page.goto(fixture.url)
     expect(page.locator(".files")).to_contain_text("Probekopie")
@@ -1393,7 +1399,6 @@ def room_copy(page: Page, fixture: Fixture) -> None:
 
 
 def port_height(page: Page, fixture: Fixture) -> None:
-
     page.set_viewport_size({"width": 1500, "height": 950})
     workshop(page, fixture)
     fixture.sample.data["devices"][4]["points"][0]["label"] = (
@@ -1407,14 +1412,32 @@ def port_height(page: Page, fixture: Fixture) -> None:
         page.set_viewport_size({"width": width, "height": 950})
         port = page.locator("[data-source]:visible").first
         expect(port).to_contain_text("Drei lange")
-        assert port.evaluate("""e=>{
+        # On resize, the pane and its virtual rows update in separate frames.
+        page.wait_for_function("""()=>{
+            const e=[...document.querySelectorAll("[data-source]")].find(node=>node.offsetWidth)
+            if (!e || !e.textContent.includes("Drei lange")) return false
             const label=e.querySelector("b"), card=e.getBoundingClientRect()
             const text=e.querySelector(".grow").getBoundingClientRect()
             return text.top>=card.top && text.bottom<=card.bottom &&
                 card.height<=e.closest(".line").clientHeight &&
                 label.clientHeight>=2.9*parseFloat(getComputedStyle(label).lineHeight)
-        }"""), width
+        }""")
     page.set_viewport_size({"width": 1600, "height": 1000})
+
+
+def initial_server_error(page: Page, fixture: Fixture) -> None:
+    fixture.sample.state.update(project=None, file=None, language="de")
+    page.route(
+        "**/api/state",
+        lambda route: route.fulfill(
+            status=500, json={"error": {"code": "refused", "text": "State unavailable"}}
+        ),
+        times=1,
+    )
+    page.goto(fixture.url)
+    expect(page.locator("#app")).to_contain_text("State unavailable")
+    page.locator("#app button").click()
+    expect(page.locator("form .primary")).to_be_visible()
 
 
 def refresh(page: Page, fixture: Fixture) -> None:
@@ -1640,6 +1663,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 initial_language,
                 room_copy,
                 port_height,
+                initial_server_error,
                 refresh,
                 duplicate,
                 losses,

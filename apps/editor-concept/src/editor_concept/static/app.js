@@ -1101,6 +1101,7 @@ function lost(reason) {
     if (
       !state ||
       s.file !== state.file ||
+      s.busy !== state.busy ||
       s.revision !== state.revision ||
       !root.querySelector(".inner") ||
       root.querySelector(".work:not(:has(.inner))")
@@ -1126,7 +1127,12 @@ window.addEventListener("unhandledrejection", (event) => {
   }
   if (!e?.code) return
   if (e.code === "stale" || e.code === "no_project") reload(true)
-  else if (e.code === "refused") {
+  else if (!panes.length && !filesOpen && !dialog.open) {
+    replace(
+      hint(e.text),
+      button(t("Erneut laden"), "undo", () => reload(), "outline"),
+    )
+  } else if (e.code === "refused") {
     notify(e.text)
     if (!dialog.open && !filesOpen) redraw()
   } else notify(e.text || t("Verbindung unterbrochen"))
