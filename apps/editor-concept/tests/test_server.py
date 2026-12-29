@@ -289,7 +289,7 @@ def test_launch(tmp_path, client, server):
                 try:
                     if client.get("/").status_code == 200:
                         break
-                except httpx.ConnectError:
+                except (httpx.ConnectError, httpx.ReadTimeout):
                     pass
                 time.sleep(0.1)
             login(client)
@@ -300,7 +300,7 @@ def test_launch(tmp_path, client, server):
                     response = client.post(f"http://127.0.0.1:{mcp}/mcp", json={})
                     assert response.status_code == 401
                     break
-                except httpx.ConnectError:
+                except (httpx.ConnectError, httpx.ReadTimeout):
                     time.sleep(0.1)
             else:
                 pytest.fail("MCP did not start")
