@@ -4640,6 +4640,94 @@ def check_history(page: Page, fixture: Fixture) -> None:
     page.unroute("**/api/check")
 
 
+def tree_to_connection(page: Page, fixture: Fixture) -> None:
+    listed = long_tree(page, fixture)
+    expect(page.locator("h1")).to_have_text("Wohnzimmer")
+    split(page)
+    first, second = page.locator(".pane").all()
+    node(page, "Taster Eingang").click()
+    expect(second.locator("h1")).to_have_text("Taster Eingang")
+    listed.hover()
+    page.mouse.wheel(0, 340)
+    expect(listed).to_have_js_property("scrollTop", 340)
+    second.locator('[data-tab="parameters"]').click()
+    field = second.locator(".param input").last
+    initial = field.input_value()
+    field.fill("88")
+    field.press("Enter")
+    expect(page.locator(".rail .undo")).to_be_enabled()
+    second.locator(".work").press("Control+z")
+    expect(field).to_have_value(initial)
+    second.locator('[data-tab="links"]').click()
+    banks(page, 4, 6)
+    second.locator("[data-source]").nth(2).click()
+    page.keyboard.press("Control+k")
+    query = page.locator("#query")
+    query.fill("1.1.20 Deckenlicht")
+    query.press("Enter")
+    second.locator(".picked .primary").click()
+    previous = second.locator(".board").element_handle()
+    assert previous
+    with page.expect_response("**/api/links/apply") as applied:
+        page.locator("dialog").get_by_text("Übernehmen").click()
+    assert applied.value.ok
+    previous.wait_for_element_state("hidden")
+    expect(second.locator(".board")).to_be_visible()
+    page.go_back()
+    expect(field).to_have_value(initial)
+    page.go_back()
+    expect(field).to_have_count(0)
+    expect(first.locator("h1")).to_have_text("Wohnzimmer")
+    expect(second.locator("h1")).to_have_text("Taster Eingang")
+    expect(second).to_have_attribute("aria-current", "true")
+    expect(listed).to_have_js_property("scrollTop", 340)
+
+
+def partner_to_device(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    split(page)
+    first, second = page.locator(".pane").all()
+    second.locator('[data-tab="links"]').click()
+    banks(page, 4, 6)
+    second.locator("[data-source]").first.click()
+    page.keyboard.press("Control+k")
+    expect(page.locator("#popTitle")).to_have_text("Ziel suchen")
+    page.keyboard.press("Control+k")
+    query = page.locator("#query")
+    query.fill("Taster Sofa")
+    query.press("Enter")
+    expect(second.locator("h1")).to_have_text("Taster Sofa")
+    expect(second.locator("h1")).to_be_focused()
+    expect(first.locator("h1")).to_have_text("Wohnzimmer")
+
+
+def frame_pane_back(page: Page, fixture: Fixture) -> None:
+    fixture.sample.state.update(project=None, file=None, language="de")
+    parent = fixture.url + "frame-panes"
+    page.route(
+        parent,
+        lambda route: route.fulfill(content_type="text/html", body="<main></main>"),
+    )
+    page.goto(parent)
+    page.set_content(f'<iframe width="1400" height="850" src="{fixture.url}"></iframe>')
+    frame = page.frame_locator("iframe")
+    frame.get_by_role("button", name=TRIAL).press("Enter")
+    frame.locator("form .primary").press("Enter")
+    before = page.evaluate("history.length")
+    frame.locator(".face").first.click()
+    expect(frame.locator("h1")).to_have_text("Taster Eingang")
+    frame.get_by_label("Arbeitsfläche teilen …").click()
+    frame.locator("dialog[open]").get_by_role("button", name="Nebeneinander").click()
+    headings = frame.locator(".pane h1")
+    expect(headings).to_have_count(2)
+    headings.first.click()
+    assert page.evaluate("history.length") <= before + 1
+    page.evaluate("history.back()")
+    expect(headings.first).to_have_text("Wohnzimmer")
+    expect(headings.last).to_have_text("Taster Eingang")
+    assert page.url == parent
+
+
 def pane_history(page: Page, fixture: Fixture) -> None:
     workshop(page, fixture)
     open_device(page, "Taster Sofa")
@@ -4800,6 +4888,9 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 browser_back_empty,
                 check_history,
                 pane_history,
+                tree_to_connection,
+                partner_to_device,
+                frame_pane_back,
             ):
                 action(page, fixture)
         building_tree(page, fixture, directory, theme)
