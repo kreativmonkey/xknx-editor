@@ -1,24 +1,28 @@
 import { button, close, dialog, el, field, hint, input, pop, row, select, tool, notify } from "./ui.js"
 import { t } from "./words.js"
 
+const productLoading = ["Loading product data…", "Produktdaten werden geladen…"]
 // The contract uses "refused" for both transient product loading and invalid values.
 // Retry only explicit loading responses. A lost POST response is never replayed.
 export async function loadedParameters(send, current = () => true) {
   for (let attempt = 0; ; attempt++) {
     try {
-      return await send()
+      const result = await send()
+      if (!result.card || result.card.loaded || !productLoading.includes(result.card.problem)) return result
+      // Partially loaded device cards use a successful response.
+      if (attempt >= 30 || !current()) return result
     } catch (error) {
       if (
         error.code !== "refused" ||
-        !["Parameters loading.", "Parameter werden geladen."].includes(error.text) ||
+        !["Parameters loading.", "Parameter werden geladen.", ...productLoading].includes(error.text) ||
         !current() ||
         attempt >= 30
       )
         throw error
-      notify(t("Parameter werden geladen …"))
-      await new Promise((resolve) => setTimeout(resolve, Math.min(500, 80 * (attempt + 1))))
-      if (!current()) throw error
     }
+    notify(t("Parameter werden geladen …"))
+    await new Promise((resolve) => setTimeout(resolve, Math.min(500, 80 * (attempt + 1))))
+    if (!current()) return null
   }
 }
 
@@ -70,6 +74,11 @@ export function parameter(ctx, x) {
     refresh()
   }
   function submit(value) {
+    if (control.closest(".work")?.querySelector(".unavailable")) {
+      control.failure = t("Erneut laden")
+      refresh()
+      return
+    }
     if (value === (latest?.value ?? saved)) return
     const entry = {
       path: "devices/" + ctx.r.id + "/parameters",
@@ -149,6 +158,13 @@ export function parameter(ctx, x) {
   }
   control.adopt = (fresh) => {
     const dirty = !draft.hidden
+    if (choice && JSON.stringify(x.choices) !== JSON.stringify(fresh.binding.x.choices)) {
+      const selected = control.selectedOptions[0]
+      const options = [...fresh.options]
+      if (selected && !options.some((o) => o.value === selected.value)) options.unshift(selected)
+      for (const option of options) option.selected = option.value === control.value
+      control.replaceChildren(...options)
+    }
     control.binding = fresh.binding
     ;({ ctx, x } = fresh.binding)
     saved = x.value
@@ -204,7 +220,7 @@ export function reconcile(work, next) {
         )
         next.prepend(item)
       }
-    } else if (old === active && old.tagName === "INPUT") {
+    } else if (old === active) {
       // Never detach a focused editor. Number inputs expose no selection offsets.
       old.adopt(fresh)
       anchor = old.closest(".param")

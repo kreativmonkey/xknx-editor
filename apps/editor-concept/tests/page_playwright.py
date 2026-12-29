@@ -1116,11 +1116,16 @@ def unavailable_after_save(page: Page, fixture: Fixture) -> None:
     page.keyboard.press("Enter")
     retry = page.get_by_role("button", name="Erneut laden")
     expect(retry).to_be_visible(timeout=2200)
-    assert fields.first.evaluate("e=>!!e.closest('[inert]')")
+    expect(fields.first).to_be_focused()
+    fields.first.fill("6")
+    page.keyboard.press("Enter")
+    expect(page.locator(".draft:visible")).to_contain_text("Erneut laden")
+    assert fixture.sample.data["values"] == {"4:0A": "1"}
     page.evaluate("window.loading=false")
     retry.click()
     expect(fields.last).to_have_value("0")
-    assert fields.first.evaluate("e=>!e.closest('[inert]')")
+    expect(fields.first).to_have_value("6")
+    fields.first.press("Escape")
 
 
 def split_while_saving(page: Page, fixture: Fixture) -> None:
@@ -1166,6 +1171,46 @@ def selected_foreign(page: Page, fixture: Fixture) -> None:
     assert fixture.sample.data["values"]["4:0B"] == "31"
     page.keyboard.press("Escape")
     field.press("Escape")
+
+
+def loading_device(page: Page, fixture: Fixture) -> None:
+    form(page, fixture)
+    fields = page.locator(".param input")
+    page.evaluate("""() => {
+        const original=window.fetch
+        window.requests=0
+        window.fetch=async (path,options)=>{
+            if(path==="api/devices/4" && ++requests<=2){
+                const result=await (await original(path,options)).json()
+                result.card.loaded=false
+                result.card.problem=requests===1?"Produktdaten werden geladen…":"Loading product data…"
+                result.pages=[]
+                return Response.json(result)
+            }
+            return original(path,options)
+        }
+    }""")
+    fields.first.fill("6")
+    page.keyboard.press("Tab")
+    field = fields.last.element_handle()
+    expect(page.locator(".message")).to_have_text("Gespeichert")
+    assert field and field.evaluate("e=>document.activeElement===e")
+    assert page.evaluate("requests") >= 3
+    page.keyboard.type("7")
+    page.keyboard.press("Enter")
+    expect(page.locator(".draft:visible")).to_have_count(0)
+    assert fixture.sample.data["values"] == {"4:0A": "6", "4:0B": "7"}
+
+
+def focused_choice(page: Page, fixture: Fixture) -> None:
+    form(page, fixture)
+    control = page.locator(".param select")
+    control.focus()
+    element = control.element_handle()
+    fixture.sample.state["revision"] += 1
+    fixture.send("changed")
+    expect(page.locator(".message")).to_contain_text("geändert")
+    assert element and element.evaluate("e=>e===document.activeElement")
 
 
 def refresh(page: Page, fixture: Fixture) -> None:
@@ -1379,6 +1424,8 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 unavailable_after_save,
                 split_while_saving,
                 selected_foreign,
+                loading_device,
+                focused_choice,
                 refresh,
                 duplicate,
                 losses,

@@ -696,7 +696,6 @@ async function render(background = false, loadOnly = false) {
     if (unavailable[i]) {
       // Keep drafts visible, but don't submit against an obsolete snapshot.
       panels[i].signature = null
-      work.querySelector(".inner").inert = true
       work.querySelector(".unavailable")?.remove()
       work.prepend(
         el(
@@ -706,7 +705,7 @@ async function render(background = false, loadOnly = false) {
           button(t("Erneut laden"), "undo", () => reload(), "outline"),
         ),
       )
-      work.scrollTop = 0
+      if (!work.contains(document.activeElement)) work.scrollTop = 0
       return
     }
     if (views[i] == null) return

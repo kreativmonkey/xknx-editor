@@ -228,7 +228,9 @@ async function parameters(ctx, d) {
 async function device(ctx) {
   const { r, p, go } = ctx
   if (r.id == null) return [title(t("Gerät auswählen")), hint(t("Wähle ein Gerät im Gebäude."))]
-  const d = await api("devices/" + r.id)
+  const fetchDevice = () => api("devices/" + r.id)
+  const d = r.kind === "parameters" ? await loadedParameters(fetchDevice, ctx.current) : await fetchDevice()
+  if (!ctx.current()) return null
   if (ctx.refresh && r.kind === "parameters" && (!d.card.loaded || !d.pages.length)) {
     ctx.unavailable(d.card.problem || t("Nicht geladen"))
     return null

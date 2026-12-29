@@ -30,10 +30,16 @@ class SlowParameters(BaseHTTPMiddleware):
         self, request: Request, call_next: RequestResponseEndpoint
     ) -> Response:
         trial = request.headers.get("X-Test-Delay")
+        seen: set[str] = request.app.state.delays
+        if trial and request.url.path == request.app.state.device_path:
+            key = trial + "device"
+            if key not in seen:
+                seen.add(key)
+                await asyncio.sleep(0.075)
+                return JSONResponse(request.app.state.loading)
         if trial and request.url.path.endswith("/parameters"):
             await asyncio.sleep(0.075)
             key = trial + request.method
-            seen: set[str] = request.app.state.delays
             if key not in seen:
                 seen.add(key)
                 return JSONResponse(
@@ -182,6 +188,16 @@ def run(root: Path, shots: Path | None) -> None:
             url = f"http://127.0.0.1:{sock.getsockname()[1]}/"
             application_server = service.app()
             application_server.state.delays = set[str]()
+            loading = service.model.device(device)
+            loading["pages"] = []
+            loading["points"] = []
+            loading["card"] = {
+                **loading["card"],
+                "loaded": False,
+                "problem": "Produktdaten werden geladen…",
+            }
+            application_server.state.device_path = f"/api/devices/{device}"
+            application_server.state.loading = loading
             application_server.add_middleware(SlowParameters)
             server = uvicorn.Server(
                 uvicorn.Config(application_server, log_level="warning")
@@ -200,7 +216,7 @@ def run(root: Path, shots: Path | None) -> None:
                     service.observe()
                     wake.wait(0.02)
                 test.result()
-                assert len(application_server.state.delays) == 100
+                assert len(application_server.state.delays) == 150
             finally:
                 server.should_exit = True
                 runner.result(timeout=10)
