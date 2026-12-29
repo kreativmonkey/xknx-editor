@@ -581,7 +581,7 @@ def build(v: Views, request: c.LinkRequest) -> Plan:
                     plan.move.append((id, ga))
                     for other in row["others"]:
                         if other["object_id"] == id:
-                            other["sends"] = True
+                            other.update(v.participant(id, True))
                 continue
             if any(part["object_id"] == id for part in row["added"]):
                 continue

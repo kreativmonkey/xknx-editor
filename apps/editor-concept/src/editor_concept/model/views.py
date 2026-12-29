@@ -334,6 +334,9 @@ class Views:
             label = " · ".join(
                 dict.fromkeys(filter(None, [pt["label"], obj["name"], obj["function"]]))
             )
+            if sends and obj["role"] == "value" and obj["can_receive"]:
+                sends = False
+                label += " · " + tr("May request a value", "Kann einen Wert abfragen")
             return c.Participant(
                 object_id=id,
                 device_id=pt["device_id"],

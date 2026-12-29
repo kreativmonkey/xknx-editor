@@ -760,3 +760,22 @@ def test_shared_name_from_sender(model: Model) -> None:
     assert model.preview(req)["rows"][0]["name"] == "All lights"
     req["addresses"] = [c.LinkTarget(kind="new", address="1/2/3", name="Custom")]
     assert model.preview(req)["rows"][0]["name"] == "Custom"
+
+
+def test_requesting_receiver(model: Model) -> None:
+    req = request(model)
+    model.apply(token(model.preview(req)))
+    src = next(
+        o for pt in loaded(model) for o in pt["objects"] if o["id"] == req["sources"][0]
+    )
+    src.update(role="value", can_receive=True, flags="C-WTU")
+    ga = src["links"][0]
+    assert ga["sending"]
+    participants = model.group_address(ga["group_address_id"])["participants"]
+    value = next(p for p in participants if p["object_id"] == src["id"])
+    assert not value["sends"]
+    assert "request" in value["label"].lower()
+    src["can_receive"] = False
+    assert any(
+        p["sends"] for p in model.group_address(ga["group_address_id"])["participants"]
+    )
