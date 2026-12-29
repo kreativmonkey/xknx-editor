@@ -2729,6 +2729,107 @@ def shared_blocks(page: Page, fixture: Fixture) -> None:
     expect(page.locator("[data-target]")).to_have_count(5)
 
 
+def delayed_search(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    links_of(page)
+    pending: list[Route] = []
+    page.route("**/api/links/candidates", lambda route: pending.append(route), times=1)
+    source = page.locator("[data-source]").first
+    source.click()
+    page.keyboard.type("wand licht")
+    pending.pop().continue_()
+    expect(page.locator("#query")).to_have_value("wand licht")
+    expect(source).to_have_attribute("aria-pressed", "true")
+
+
+def stale_search(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    dialog = links_of(page)
+    pending: list[Route] = []
+    page.route("**/api/links/candidates", lambda route: pending.append(route), times=1)
+    source = page.locator("[data-source]").first
+    source.click()
+    page.keyboard.press("Control+k")
+    source.click()
+    pending.pop().continue_()
+    page.wait_for_timeout(250)
+    expect(dialog).to_have_count(0)
+
+
+def retry_search(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    dialog = links_of(page)
+    page.route(
+        "**/api/links/candidates", lambda route: route.fulfill(status=502), times=2
+    )
+    page.locator("[data-source]").first.click()
+    page.keyboard.press("Control+k")
+    page.wait_for_timeout(300)
+    expect(dialog.locator(".fits")).to_have_count(0)
+    page.keyboard.press("Escape")
+    page.keyboard.press("Control+k")
+    expect(dialog.locator(".option").first).to_be_enabled()
+    page.keyboard.press("Enter")
+    expect(page.locator(".picked .primary")).to_be_enabled()
+
+
+def search_focus(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    dialog = links_of(page)
+    page.locator("[data-source]").first.click()
+    opener = page.locator(".picked").get_by_label("Ziel suchen")
+    opener.press("Enter")
+    dialog.locator(".option").nth(2).click(modifiers=["Control"])
+    expect(dialog.locator("#query")).to_be_focused()
+    expect(dialog.locator(".option").nth(2)).to_have_class(re.compile("cur"))
+    page.keyboard.press("Escape")
+    expect(opener).to_be_focused()
+
+
+def search_return(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    links_of(page)
+    page.locator("[data-source]").first.click()
+    opener = page.locator(".picked").get_by_label("Ziel suchen")
+    opener.press("Enter")
+    page.locator("#query").press("Control+Enter")
+    expect(page.locator(".picked .primary")).to_be_enabled()
+    page.keyboard.press("Escape")
+    expect(opener).to_be_focused()
+
+
+def source_multi(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    dialog = links_of(page)
+    page.locator("[data-target]").first.click()
+    page.keyboard.press("Control+k")
+    query = dialog.locator("#query")
+    query.fill("1.1.12 Wippe 1")
+    pending: list[Route] = []
+    page.route("**/api/links/candidates", lambda route: pending.append(route), times=1)
+    query.press("Control+Enter")
+    page.keyboard.press("Escape")
+    if pending:
+        pending.pop().continue_()
+    expect(page.locator(".picked .primary")).to_be_enabled()
+
+
+def pair_search(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    objects = fixture.sample.objects()
+    for i in (42, 62):
+        objects[i][1]["size"] = "1 byte"
+    dialog = links_of(page)
+    for i in range(2):
+        page.locator("[data-source]").nth(i).click()
+        page.locator("[data-target]").nth(i).click()
+    page.get_by_label("Paarweise", exact=True).click()
+    page.locator("[data-source]").nth(2).click()
+    page.keyboard.press("Control+k")
+    dialog.locator("#query").fill("1.1.20 Leselicht")
+    expect(dialog.locator(".option").first).to_be_enabled()
+
+
 def command_first(page: Page, fixture: Fixture) -> None:
     workshop(page, fixture)
     devices = fixture.sample.data["devices"]
@@ -3798,6 +3899,13 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 rows_belong_together,
                 partner_reload,
                 shared_blocks,
+                delayed_search,
+                stale_search,
+                retry_search,
+                search_focus,
+                search_return,
+                source_multi,
+                pair_search,
                 command_first,
                 compact_board,
                 central_targets,

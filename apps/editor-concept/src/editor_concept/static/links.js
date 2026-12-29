@@ -241,15 +241,21 @@ export async function board(ctx, hero) {
       row(direction(source, "left", "Als Quelle"), direction(target, "right", "Als Ziel")),
     )
   }
+  const area = el("div", "board")
   let candidates = new Map()
   const requests = new Map()
   function fits(ids, targets = false) {
     const key = targets + ids.join(",")
-    if (!requests.has(key))
-      requests.set(
-        key,
-        api("links/candidates", { [targets ? "targets" : "sources"]: ids }).then((data) => new Map(data.map((x) => [x.object_id, x]))),
-      )
+    if (!requests.has(key)) {
+      const result = api("links/candidates", { [targets ? "targets" : "sources"]: ids })
+        .then((data) => new Map(data.map((x) => [x.object_id, x])))
+        .catch(() => {
+          requests.delete(key)
+          if (area.isConnected) notify(t("Verbindung unterbrochen"))
+          return null
+        })
+      requests.set(key, result)
+    }
     return requests.get(key)
   }
   // With one side picked, the other one shows what suits it first. The order stays
@@ -266,7 +272,7 @@ export async function board(ctx, hero) {
   async function rankOf(next) {
     if (!next) return null
     const isSource = next.side === "sources"
-    const data = await fits(next.ids, isSource).catch(() => null)
+    const data = await fits(next.ids, isSource)
     const suits = (p) =>
       p.objects.some((o) => next.ids.includes(o.id))
         ? unfit
@@ -291,7 +297,6 @@ export async function board(ctx, hero) {
     rank = found
     rebuild()
   }
-  const area = el("div", "board")
   area.addEventListener("pointerdown", () => {
     pressed = true
     const done = () => setTimeout(() => (pressed = false))
@@ -299,14 +304,14 @@ export async function board(ctx, hero) {
   })
   const ports = () => area.querySelectorAll(".port")
   let highlights = 0
+  const pendingSources = () =>
+    r.mode === "pairs" && r.sources.length > r.targets.length ? [r.sources[r.targets.length]] : r.sources
   async function highlight() {
-    const ids = [...r.sources]
-    if (r.mode === "pairs" && r.sources.length > r.targets.length)
-      ids.splice(0, ids.length, r.sources[r.targets.length])
+    const ids = pendingSources()
     const turn = ++highlights
     const data = ids.length ? await fits(ids) : new Map()
     if (turn !== highlights) return
-    candidates = data
+    candidates = data ?? new Map()
     ports().forEach((b) => b.update())
   }
 
@@ -513,15 +518,8 @@ export async function board(ctx, hero) {
   // Finds the object of a tile that suits those opposite, or lets the person choose.
   async function objectOf(point, source, opposite, accept, force = false, first = null) {
     const wanted = ctx.waiting()
-    const matches = new Map()
-    if (!source && opposite.length) for (const [id, c] of await fits(opposite)) matches.set(id, c)
-    else if (opposite.length)
-      // The endpoint is indexed by sources. Only query objects of the selected point.
-      for (const o of usable(point, true)) {
-        const map = await fits([o.id])
-        matches.set(o.id, opposite.map((id) => map.get(id)).sort((a, b) => score(b) - score(a))[0])
-      }
-    if (!wanted()) return refresh()
+    const matches = opposite.length ? await fits(opposite, source) : new Map()
+    if (!matches || !area.isConnected || !wanted()) return
     const id = main(point, source)
     // The next channel of the same product means the same object as the first one.
     const same = first ? alike(point, source, first) : null
@@ -631,7 +629,7 @@ export async function board(ctx, hero) {
         if (id != null)
           fits([id]).then((data) => {
             if (dragPoint === point) {
-              candidates = data
+              candidates = data ?? new Map()
               ports().forEach((b) => b.update())
             }
           })
@@ -839,19 +837,26 @@ export async function board(ctx, hero) {
   const firstLoose = () =>
     r.table || rest == null ? 0 : Math.max(0, Math.ceil(-listTop() / lineHeight()) - rest - 1)
   // Finds a partner for what is picked: what can be linked first, the rest greyed out.
+  let pendingSearch
   async function findPartner(typed = "") {
     const isSource = !r.sources.length
-    const ids = isSource ? r.targets : r.sources
+    const ids = isSource ? r.targets : pendingSources()
+    const opener = picked.contains(document.activeElement) && document.activeElement.ariaLabel
+    const pending = pendingSearch = { typed }
+    const selection = [r.sources, r.targets, r.mode]
     const wanted = ctx.waiting()
     const suits = ids.length ? await rankOf({ side: isSource ? "sources" : "targets", ids: [...ids] }) : null
-    if (!wanted() || !area.isConnected) return
+    if (pendingSearch !== pending) return
+    pendingSearch = null
+    if (!wanted() || !area.isConnected || (ids.length && !suits)) return
+    if (selection[0] !== r.sources || selection[1] !== r.targets || selection[2] !== r.mode) return
     const key = isSource ? "sources" : "targets"
     const texts = (isSource ? source : target).filter((p) => !ids.some((id) => owner(id) === p)).map((p) => {
       const links = p.objects.flatMap((o) => o.links.map((l) => net.groups.get(l.group_address_id)))
       const names = [p.label, p.device_name, p.device_address, p.space, ...p.objects.map(what)]
       return { p, links, preference: preference(p, isSource), text: plain([...names, ...links.flatMap((g) => [g?.address, g?.name])].join(" · ")) }
     })
-    const q = input("search", t(isSource ? "Quelle suchen …" : "Ziel suchen …"), typed)
+    const q = input("search", t(isSource ? "Quelle suchen …" : "Ziel suchen …"), pending.typed)
     q.id = "query"
     const list = el("div", "scroll results")
     let hits = [],
@@ -866,22 +871,28 @@ export async function board(ctx, hero) {
       if (!area.isConnected) return
       if (!more) close()
       await choose(p, key)
-      if (more && list.isConnected) fill(at)
+      if (more && list.isConnected && dialog.open) {
+        fill(at)
+        q.focus()
+      }
     }
     function fill(keep = 0) {
       const words = plain(q.value).split(/\s+/).filter(Boolean)
       hits = texts
-        .map((x) => ({ ...x, far: distance(x.text, words), fit: suits?.get(x.p) ?? 0 }))
+        .map((x) => ({ ...x, far: distance(x.text, words), fit: suits?.get(x.p) ?? score(null) }))
         .filter((x) => x.far != null)
         .map((x) => ({ ...x, order: [x.fit === unfit, x.far >= loosely, x.fit, x.preference, x.links.length > 0, x.far] }))
         .sort((a, b) => a.order.reduce((found, v, i) => found || v - b.order[i], 0))
-      const shown = hits.slice(0, 60).map(({ p, links, fit }) => {
+      const shown = hits.slice(0, 60).map(({ p, links, fit }, i) => {
         const where = links[0]?.address ?? t("Frei")
         const b = item(
           p.label,
           [p.device_name, p.device_address, p.space, where].filter(Boolean).join(" · "),
           r[key].some((id) => owner(id) === p) ? "check" : "chip",
-          fit === unfit ? null : (e) => take(p, e.ctrlKey || e.metaKey),
+          fit === unfit ? null : (e) => {
+            at = i
+            take(p, e.ctrlKey || e.metaKey)
+          },
         )
         if (ids.length) b.append(fitLine({ fit: levels[fit] }))
         return b
@@ -915,6 +926,11 @@ export async function board(ctx, hero) {
       hint(t("Enter wählt aus, Strg+Enter wählt mehrere nacheinander.")),
     )
     dialog.revisionBound = true
+    dialog.addEventListener("close", () => {
+      if (!dialog.open && opener && area.isConnected)
+        [...picked.querySelectorAll("button")].find((b) => b.ariaLabel === opener)?.focus()
+    }, { once: true })
+
     // A background product load can replace the board at the same revision.
     const watch = new MutationObserver(() => {
       if (!area.isConnected && dialog.open && q.isConnected) close()
@@ -932,10 +948,11 @@ export async function board(ctx, hero) {
   })
   // Typing on a picked tile starts the search with it.
   area.addEventListener("keydown", (e) => {
-    if (e.key.length !== 1 || e.key === " " || e.ctrlKey || e.metaKey || e.altKey) return
+    if (e.key.length !== 1 || (!pendingSearch && e.key === " ") || e.ctrlKey || e.metaKey || e.altKey) return
     if (!r.sources.length && !r.targets.length) return
     e.preventDefault()
-    findPartner(e.key)
+    if (pendingSearch) pendingSearch.typed += e.key
+    else findPartner(e.key)
   })
   // How many there are to choose from while the other side is still open.
   function possible() {
