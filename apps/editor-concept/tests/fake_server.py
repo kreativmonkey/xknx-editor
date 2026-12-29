@@ -712,6 +712,36 @@ class Sample:
                 spaces=spaces,
                 unplaced=self.data["unplaced"],
             )
+        if path == "devices/placement":
+            return dict(
+                revision=rev,
+                product=self.product(int(b["product_ref_id"])),
+                automatic=1,
+                secure="no_password",
+                lines=[
+                    dict(
+                        segment_id=1,
+                        prefix="1.1.",
+                        label="1.1 Erdgeschoss",
+                        next_number=22,
+                        refusal="",
+                    ),
+                    dict(
+                        segment_id=2,
+                        prefix="1.2.",
+                        label="1.2 Dach",
+                        next_number=None,
+                        refusal="",
+                    ),
+                    dict(
+                        segment_id=3,
+                        prefix="1.3.",
+                        label="1.3 Garten",
+                        next_number=7,
+                        refusal="falsches Medium",
+                    ),
+                ],
+            )
         parts = path.split("/")
         extra: Data = {}
         if (
@@ -981,7 +1011,26 @@ class Sample:
         else:
             self.history.append(deepcopy(self.data))
             self.future.clear()
-            if path == "spaces":
+            if path == "devices":
+                room = next(
+                    (s for s in nodes if s["id"] == b["space_id"]),
+                    {"name": "", "children": self.data["unplaced"]},
+                )
+                first = max(devices, default=0) + 1
+                ids = list(range(first, first + b["count"]))
+                for index, new in enumerate(ids):
+                    name = b["name"] or "Taster"
+                    if len(ids) > 1:
+                        name += f" {index + 1}"
+                    self.device(
+                        room,
+                        new,
+                        name,
+                        "1.1." + str(b.get("number", 22) + index),
+                        [0, 0],
+                    )
+                extra["device_ids"] = ids
+            elif path == "spaces":
                 parent = next((s for s in nodes if s["id"] == b["parent_id"]), None)
                 children = parent["children"] if parent else spaces
                 new = len(nodes) + 100
@@ -1041,26 +1090,27 @@ class Sample:
             rows.append(row)
         return dict(form, parameters=rows)
 
-    async def catalog(self, request: Request, path: str) -> Response:
-        def product(i: int) -> Data:
-            return dict(
-                product_ref_id=str(i),
-                hardware2program_ref_id="hp",
-                name=MARKUP if i == 0 else f"Taster {i}",
-                main_name="",
-                order_number=f"AB-{i}",
-                manufacturer_id=str(i % 2),
-                manufacturer=("Nord", "Süd")[i % 2],
-                version="V2.1",
-                has_application=True,
-            )
+    @staticmethod
+    def product(i: int) -> Data:
+        return dict(
+            product_ref_id=str(i),
+            hardware2program_ref_id="hp",
+            name=MARKUP if i == 0 else f"Taster {i}",
+            main_name="",
+            order_number=f"AB-{i}",
+            manufacturer_id=str(i % 2),
+            manufacturer=("Nord", "Süd")[i % 2],
+            version="V2.1",
+            has_application=True,
+        )
 
+    async def catalog(self, request: Request, path: str) -> Response:
         if path == "catalog/products":
             q = request.query_params
             hits = [
                 p
                 for i in range(self.catalog_size)
-                if (p := product(i))
+                if (p := self.product(i))
                 and (
                     not q.get("manufacturer")
                     or p["manufacturer_id"] == q["manufacturer"]
@@ -1120,7 +1170,7 @@ class Sample:
                             phase="Fertig",
                             can_cancel=False,
                             result=dict(
-                                products=[product(i) for i in range(3)],
+                                products=[self.product(i) for i in range(3)],
                                 new=2,
                                 failed_manufacturers=0,
                                 refreshed=True,

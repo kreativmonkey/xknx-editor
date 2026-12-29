@@ -1,3 +1,4 @@
+import { addDevice } from "./adding.js"
 import { api, button, dispose, el, hint, input, mount, row, select, title, windowed } from "./ui.js"
 import { count, t } from "./words.js"
 
@@ -95,7 +96,7 @@ function jobBar(bar, job) {
 }
 
 function actions(ctx, product) {
-  return []
+  return [button(t("Hinzufügen …"), null, () => addDevice(ctx, product), "outline")]
 }
 
 export async function catalog(ctx) {

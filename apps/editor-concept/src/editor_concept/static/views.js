@@ -37,7 +37,7 @@ const paths = { device: "devices/", space: "spaces/", group_address: groupPath +
 const nameOf = (kind, view) => (kind === "space" ? view : kind === "device" ? view.card : view.address).name
 // The rooms a device can be put into, and the one it is in, with their paths. The
 // name comes first: a narrow drop-down cuts off the end.
-function rooms(nodes, current, parents = []) {
+export function rooms(nodes, current, parents = []) {
   return nodes
     .filter((n) => n.kind === "space")
     .flatMap((n) => {
@@ -262,9 +262,11 @@ async function space(ctx) {
       windowed(children, 76, (n) => item(n.name, "", "home", () => go({ kind: "space", id: n.id }))),
     )
   if (!s.holds_devices) return content
+  const add = () => button(t("Gerät hinzufügen …"), "plus", () => go({ kind: "catalog", space: s.id }), "outline")
   content.push(
     title(
       t("Geräte"),
+      add(),
       tool(t("Karten"), "box", () => toggle(false), !r.compact ? "sel" : ""),
       tool(t("Liste"), "list", () => toggle(true), r.compact ? "sel" : ""),
     ),
@@ -283,7 +285,7 @@ async function space(ctx) {
       ),
     )
   }
-  if (!s.devices.length) content.push(hint(t("Keine Einträge")))
+  if (!s.devices.length) content.push(hint(t("Keine Einträge")), add())
   if (s.devices.some((d) => d.loaded && ["control", "both"].includes(d.side))) {
     const points = await api("points?side=control&space=" + s.id)
     if (points.length)
@@ -503,8 +505,12 @@ export async function view(ctx) {
       return groups(ctx)
     case "links":
       return board(ctx, hero)
-    case "catalog":
-      return catalog(ctx)
+    case "catalog": {
+      const content = await catalog(ctx)
+      const target = rooms(ctx.tree.spaces).find(([id]) => id === ctx.r.space)
+      if (target) content[0].querySelector(".heading").after(hint(t("Raum") + " · " + target[1]))
+      return content
+    }
     case "check": {
       const findings = await api("check")
       return [title(t("Projekt prüfen")), checkList(ctx, findings)]

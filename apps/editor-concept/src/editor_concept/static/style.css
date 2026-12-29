@@ -3469,3 +3469,20 @@ body {
 #knx27 .catalog > .outline {
   margin-top: 18px;
 }
+
+#knx27 .adding > .row {
+  align-items: flex-start;
+  gap: 20px;
+}
+#knx27 .adding > .row .field {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+#knx27 .adding input[type="number"] {
+  width: 100%;
+  min-width: 0;
+}
+#knx27 .adding .hint:empty {
+  display: none;
+}

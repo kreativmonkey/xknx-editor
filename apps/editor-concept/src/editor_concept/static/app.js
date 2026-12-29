@@ -1199,6 +1199,7 @@ async function render(background = false, loadOnly = false, heading = false) {
           return state
         },
         ...editContext(p),
+        reload,
         leaving: (id, action) =>
           leave(panes.filter(({ current }) => deviceRoute(current) && current.id === id), action),
         draggable,
@@ -1374,7 +1375,7 @@ async function refreshProject(changed) {
   if (id !== generation) return false
   const opening = !tree
   tree = next
-  if (dialog.open) await dialog.querySelector("form")?.refresh?.(s.revision, tree.spaces)
+  if (dialog.open) await dialog.querySelector("form")?.refresh?.(s.revision, tree.spaces, tree.unplaced)
   if (id !== generation) return false
   firstDevice.clear()
   deviceRoom.clear()

@@ -221,6 +221,16 @@ def real_parameters(url: str, device: int, shots: Path | None) -> None:
         ).click()
         page.locator(".catalogSearch").fill("5192")
         expect(page.locator(".catalogProduct").first).to_contain_text("5192")
+        page.locator(".catalogProduct button").first.click()
+        form = page.locator("dialog[open] form")
+        form.get_by_label("Name", exact=True).fill("New switch")
+        with page.expect_response("**/api/devices") as response:
+            form.locator(".primary").click()
+        [added] = response.value.json()["device_ids"]
+        expect(page.locator("h1")).to_have_text("New switch")
+        with page.expect_response("**/api/undo"):
+            page.keyboard.press("Control+z")
+        assert page.request.get(f"{url}api/devices/{added}").status == 404
         browser.close()
 
 

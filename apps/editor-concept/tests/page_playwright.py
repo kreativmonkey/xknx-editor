@@ -5044,6 +5044,17 @@ def building_changes(
     page.keyboard.press("Control+z")
     expect(page.locator("h1")).to_have_text("Büro")
 
+    fixture.sample.catalog_size = 12
+    click(page.get_by_label("Gerät hinzufügen …", exact=True).last)
+    expect(page.locator(".catalog")).to_contain_text("Büro")
+    click(page.locator(".catalogProduct button").nth(1))
+    dialog.get_by_label("Name", exact=True).press_sequentially("Taster Büro")
+    expect(dialog.locator(".primary")).to_be_enabled()
+    with page.expect_request("**/api/devices") as added:
+        click(dialog.locator(".primary"))
+    assert "number" not in added.value.post_data_json
+    expect(page.locator("h1")).to_have_text("Taster Büro")
+
     fixture.sample.open("Haus.xknx", False)
     page.goto(fixture.url)
     page.locator(".face").first.click()
@@ -5272,6 +5283,130 @@ def navigate_during_edit(page: Page, fixture: Fixture, side: bool = False) -> No
     expect(groups).to_have_attribute("aria-pressed", "true")
 
 
+def adding_devices(
+    page: Page, fixture: Fixture, shots: Path | None, theme: str
+) -> None:
+    def click(control: Locator) -> None:
+        if theme.endswith("dark"):
+            control.press("Enter")
+        else:
+            control.click()
+
+    sample = fixture.sample
+    sample.job = None
+    sample.catalog_size = 12
+    sample.state.update(language="de")
+    sample.open("Haus.xknx", False)
+    page.goto(fixture.url)
+    screen_target = page.get_by_label("Gerät hinzufügen …", exact=True).first
+    expect(screen_target).to_be_visible()
+    screen(page, shots, theme, "room-add")
+    click(screen_target)
+    expect(page.locator(".catalog")).to_contain_text("Wohnzimmer")
+    button = page.locator(".catalogProduct button").nth(1)
+    click(button)
+    form = page.locator("dialog[open] form")
+    number = form.get_by_label("Gerätenummer")
+    name = form.get_by_label("Name", exact=True)
+    line = form.get_by_label("Linie", exact=True)
+    expect(number).to_have_value("22")
+    expect(line.locator("option:disabled").last).to_contain_text("falsches Medium")
+    expect(form.get_by_label("Raum", exact=True)).to_have_value("3")
+    screen(page, shots, theme, "adding")
+    if theme == "light":
+        with page.expect_request("**/api/devices/placement") as placement:
+            form.get_by_label("Raum", exact=True).select_option("7")
+        assert placement.value.post_data_json["space_id"] == 7
+        form.get_by_label("Raum", exact=True).select_option("3")
+        expect(form.locator(".primary")).to_be_enabled()
+        line.select_option("1")
+
+        def remove_line(route: Route) -> None:
+            result = route.fetch().json()
+            result["lines"] = result["lines"][1:]
+            route.fulfill(json=result)
+
+        page.route("**/api/devices/placement", remove_line, times=1)
+        sample.state["revision"] += 1
+        fixture.send("changed")
+        expect(form).to_contain_text("nicht mehr verfügbar")
+        expect(form.locator(".primary")).to_be_disabled()
+        sample.state["revision"] += 1
+        fixture.send("changed")
+        expect(form.locator(".primary")).to_be_enabled()
+        number.fill("12")
+        expect(form).to_contain_text("bereits vergeben")
+        expect(form.locator(".primary")).to_be_disabled()
+    name.press_sequentially("Schalter")
+    number.press("Control+a")
+    number.press_sequentially("98")
+    sample.state["revision"] += 1
+    with page.expect_response("**/api/devices/placement"):
+        fixture.send("changed")
+    expect(page.locator(".message")).to_contain_text("geändert")
+    expect(name).to_have_value("Schalter")
+    expect(number).to_have_value("98")
+    page.route(
+        "**/api/devices",
+        lambda r: r.fulfill(
+            status=422, json={"error": {"code": "refused", "text": "Adresse vergeben"}}
+        ),
+        times=1,
+    )
+    click(form.locator(".primary"))
+    expect(form).to_contain_text("Adresse vergeben")
+    expect(number).to_have_value("98")
+    expect(name).to_have_value("Schalter")
+    number.press("ArrowUp")
+    with page.expect_request("**/api/devices") as sending:
+        click(form.locator(".primary"))
+    assert sending.value.post_data_json["number"] == 99
+    expect(page.locator("h1")).to_have_text("Schalter")
+    if theme == "light":
+        split(page)
+        expect(page.locator("h1")).to_have_text(["Schalter", "Schalter"])
+        page.keyboard.press("Control+z")
+        expect(page.locator("h1")).to_have_text(["Wohnzimmer", "Wohnzimmer"])
+    sample.state.update(language="en")
+    page.goto(fixture.url)
+    click(page.get_by_label("Add Device…", exact=True).first)
+    click(button)
+    quantity = form.get_by_label("Quantity")
+    quantity.press("ArrowUp")
+    quantity.press("ArrowUp")
+    expect(form.get_by_label("Device number")).to_be_hidden()
+    name.press_sequentially("Lamp")
+    with page.expect_request("**/api/devices") as sending:
+        click(form.locator(".primary"))
+    assert "number" not in sending.value.post_data_json
+    expect(page.locator("h1")).to_have_text("Wohnzimmer")
+    expect(page.locator(".work")).to_contain_text("Lamp 3")
+    page.route(
+        "**/api/devices/placement",
+        lambda r: r.fulfill(json=dict(r.fetch().json(), lines=[], automatic=None)),
+        times=1,
+    )
+    click(page.get_by_label("Add Device…", exact=True).first)
+    click(button)
+    expect(form).to_contain_text("without an address")
+    expect(form.get_by_label("Device number")).to_be_hidden()
+    if theme == "light":
+        attempts: list[object] = []
+
+        def interrupted(route: Route) -> None:
+            attempts.append(route.request.post_data_json)
+            route.fulfill(status=423, json={"error": {"code": "busy", "text": "Busy"}})
+
+        page.route("**/api/devices", interrupted)
+        with page.expect_response("**/api/state"):
+            click(form.locator(".primary"))
+        expect(form).to_contain_text("Check whether")
+        assert len(attempts) == 1
+        page.unroute("**/api/devices", interrupted)
+    page.keyboard.press("Escape")
+    sample.state.update(language="de")
+
+
 def local_catalog(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> None:
     sample = fixture.sample
     sample.job = None
@@ -5301,6 +5436,8 @@ def local_catalog(page: Page, fixture: Fixture, shots: Path | None, theme: str) 
         return
     more = page.get_by_label("Weitere anzeigen")
     page.keyboard.press("Tab")
+    expect(rows.first.get_by_label("Hinzufügen …")).to_be_focused()
+    more.focus()
     expect(more).to_be_focused()
     before = page.locator(".work").evaluate("e => e.scrollTop")
     more.press("Enter")
@@ -5394,6 +5531,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
         )
         for view in (
             building_changes,
+            adding_devices,
             local_catalog,
             opening_progress,
             appearance_keys,
