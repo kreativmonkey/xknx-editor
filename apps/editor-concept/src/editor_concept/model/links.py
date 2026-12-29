@@ -54,6 +54,14 @@ def conflict(a: c.ObjectView, b: c.ObjectView) -> tuple[c.Fit, str]:
     if a["size"] and b["size"] and a["size"] != b["size"]:
         return "no", tr("Different object sizes.", "Unterschiedliche Objektgrößen.")
     x, y = a["dpt"], b["dpt"]
+    if a["can_receive"] and (
+        a["role"] in {"value", "other", "status", "lock", "service"}
+        or a["name"].casefold().startswith("control_")
+        or a["function"].casefold() == "control"
+    ):
+        return "check", tr(
+            "Check whether this input sends.", "Prüfen, ob dieser Eingang sendet."
+        )
     if (
         not x
         or not y

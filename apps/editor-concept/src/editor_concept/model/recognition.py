@@ -60,6 +60,12 @@ COMMAND = {
     "3.007": r"(?:(?:relative|relativ) )?(?:dimming|dimmen)(?: (?:relativ|[-\u2013] default))?",
     "5.001": r"absolute (?:position(?: of slats)?|lamellenposition)|helligkeitswert|brightness value",
 }
+QUANTITY = {
+    "9.001": "temperatur|temperature|°c",
+    "9.004": "brightness|helligkeit|lux",
+    "9.007": "feuchte|humidity",
+    "9.008": "co2|co₂|ppm",
+}
 REPORT = {7, 8, 9, 10, 11, 12, 13, 14, 16, 19, 27, 29}
 ACTION = r"taster|taste\b|button|\bkey\b|ausgang|output|logik|logic|schalten|switch|toggle|szene|scene|sollwert|setpoint|zwang|forced|\bwert senden|wertgeber|value transmitter|\bin\d+\b|threshold|limit|grenzwert|schwell"
 
@@ -136,6 +142,8 @@ def role(obj: ComObject) -> c.Role:
         and (re.search(r"(?:sperren|freigeben)$|^(?:block|lock|enable)", text))
     ):
         return "lock"
+    if (w and text == "sensor") or (not w and text == "sensor input"):
+        return "unknown"
     if text == ("sensor input" if w else "sensor"):
         return "value"
     if w and d in {"17.001", "18.001"} and text in {"szene", "scene"}:
@@ -152,15 +160,20 @@ def role(obj: ComObject) -> c.Role:
         return "status"
     if received(o):
         return "command"
+    if w and d in {"10.001", "11.001", "19.001"}:
+        return "value"
+    if w and t and d == "1.002" and re.search(r"\b(?:day|night|tag|nacht)\b", text):
+        return "other"
     if (
         w
-        and t
+        and o.dpt.major == 9
+        and not re.search(ACTION + "|status|feedback|rückmeldung|offset|abgleich", both)
         and (
-            d in {"10.001", "11.001", "19.001"}
-            or (d == "1.002" and re.search(r"\b(?:day|night|tag|nacht)\b", text))
+            re.search("messwert|measured value", text)
+            or (d in QUANTITY and re.search(QUANTITY[d], both))
         )
     ):
-        return "other"
+        return "value"
     direction = bool(
         re.fullmatch(r"(?:.*[:,] )?(?:input|output|eingang|ausgang)(?: \d+)?", text)
     )

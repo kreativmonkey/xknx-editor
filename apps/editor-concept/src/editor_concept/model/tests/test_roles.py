@@ -44,7 +44,7 @@ def obj(
         ("LED 1 Priorität", "Schalten", "1.001", "WT", "unknown"),
         ("Display 1", "Switch", "1.001", "WT", "unknown"),
         ("Day/Night", "Day = 1 / Night = 0", "1.002", "WTU", "other"),
-        ("Zeit", "Empfangen", "10.001", "WTU", "other"),
+        ("Zeit", "Empfangen", "10.001", "WTU", "value"),
         ("PM 1: Schalten 1", "PM 1: Ausgang 1", "1.001", "T", "command"),
         ("PM 1: Switch 1", "PM 1: Output 1", "1.001", "T", "command"),
         ("Zähler 1: Schalten", "Zähler 1, Eingang", "1.001", "W", "unknown"),
@@ -614,3 +614,37 @@ def test_direction_exceptions(
     name: str, text: str, dpt: str, flags: str, expected: str
 ) -> None:
     assert role(obj(1, name, text, dpt, flags)) == expected
+
+
+@pytest.mark.parametrize(
+    ("name", "text", "dpt"),
+    [
+        ("Central function", "Outdoor temperature", "9.001"),
+        ("Kanal A", "Außentemperatur", "9.001"),
+        ("External", "Brightness", "9.004"),
+        ("Helligkeit", "Messwert", "9.004"),
+        ("Date", "Receive current value", "11.001"),
+        ("Uhrzeit", "Empfangen", "10.001"),
+        ("Time/Date", "Receive current values", "19.001"),
+    ],
+)
+def test_value_inputs(name: str, text: str, dpt: str) -> None:
+    output = object_view(obj(1, "Sensor", "Sensor", dpt, "RT"), [])
+    for flags in ("W", "WTU"):
+        target = object_view(obj(2, name, text, dpt, flags), [])
+        assert target["role"] == "value"
+        assert conflict(output, target)[0] == "fits"
+        assert conflict(target, object_view(obj(3, name, text, dpt), []))[0] != "fits"
+
+
+def test_input_as_source() -> None:
+    for text, dpt in [
+        ("Day/Night", "1.002"),
+        ("Status for display", "1.011"),
+        ("Control", "1.001"),
+    ]:
+        a = object_view(obj(1, "A", text, dpt, "WTU"), [])
+        b = object_view(obj(2, "A", text, dpt, "WTU"), [])
+        assert conflict(a, b)[0] != "fits"
+    assert role(obj(1, "Temperature", "Setpoint", "9.001", "W")) == "unknown"
+    assert role(obj(1, "Brightness", "Threshold", "9.004", "W")) == "unknown"
