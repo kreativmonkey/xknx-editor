@@ -12,8 +12,7 @@ from tempfile import TemporaryDirectory
 
 import uvicorn
 from editor_concept.contract import DeviceView, ParameterView
-from editor_concept.model.tests.model_support import APP, PRODUCT, loaded
-from editor_concept.model.tests.test_roles import obj
+from editor_concept.model.tests.model_support import APP, PRODUCT, loaded, obj
 from editor_concept.server import Server
 from playwright.sync_api import Page, expect, sync_playwright
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint

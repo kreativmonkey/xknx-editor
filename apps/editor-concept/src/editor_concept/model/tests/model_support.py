@@ -7,6 +7,8 @@ import pytest
 
 from editor_concept import contract as c
 from editor_concept.model import Model
+from xknxeditor.app.device import ComObject, ComObjectFlags
+from xknxeditor.app.dpt import dpt_from_token
 
 PRODUCT = (
     Path(__file__).resolve().parents[6]
@@ -59,3 +61,23 @@ def add_room(m: Model, name: str = "Hall") -> int:
     room = m.p.create_space(building, "Room", name)
     assert room is not None
     return room
+
+
+def obj(
+    i: int, name: str, text: str, dpt: str = "1.001", flags: str = "W"
+) -> ComObject:
+    return ComObject(
+        str(i),
+        name,
+        dpt_from_token(dpt),
+        ComObjectFlags(
+            communication=True,
+            read="R" in flags,
+            transmit="T" in flags,
+            write="W" in flags,
+            update="U" in flags,
+        ),
+        function_text=text,
+        db_id=i,
+        object_size="1 Bit" if dpt.startswith("1.") else "1 Byte",
+    )
