@@ -110,14 +110,16 @@ def real_parameters(url: str, device: int, shots: Path | None) -> None:
         fields.first.press("Escape")
         expect(fields.first).to_have_value("3")
         started = time.monotonic()
-        for repeat in range(5):
-            for gap in (0, 100, 300, 700, 1500):
-                n = repeat * 5 + (0, 100, 300, 700, 1500).index(gap)
+        timings = (0, 100, 300, 700, 1500)
+        # Five rounds per keyboard sequence, each covering all five inter-field delays.
+        for repeat in range(10):
+            for i, gap in enumerate(timings):
+                n = repeat * len(timings) + i
                 page.set_extra_http_headers({"X-Test-Delay": str(n)})
                 wanted = [
-                    str(1 + (n + 4) % 8),
-                    str(1 + (n + 5) % 8),
-                    str(1 + (n + 6) % 8),
+                    str(1 + (n + 4) % 9),
+                    str(1 + (n + 5) % 9),
+                    str(1 + (n + 6) % 9),
                 ]
                 keyboard = page.keyboard
                 fields.first.focus()
@@ -193,7 +195,7 @@ def run(root: Path, shots: Path | None) -> None:
                     service.observe()
                     wake.wait(0.02)
                 test.result()
-                assert len(application_server.state.delays) == 50
+                assert len(application_server.state.delays) == 100
             finally:
                 server.should_exit = True
                 runner.result(timeout=10)

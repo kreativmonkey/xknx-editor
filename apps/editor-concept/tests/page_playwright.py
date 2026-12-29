@@ -1078,6 +1078,24 @@ def preview_warnings(page: Page, fixture: Fixture) -> None:
     )
 
 
+def skip_field(page: Page, fixture: Fixture) -> None:
+    form(page, fixture)
+    page.locator(".param select").select_option("2")
+    page.locator("dialog .primary").click()
+    page.get_by_role("checkbox", name="Sperre").click()
+    fields = page.locator('.param input[type="number"]')
+    expect(fields).to_have_count(3)
+    fields.first.fill("31")
+    page.keyboard.press("Tab")
+    page.keyboard.press("Tab")
+    page.keyboard.type("7")
+    page.keyboard.press("Tab")
+    expect(page.locator(".draft:visible")).to_have_count(0)
+    assert fixture.sample.data["values"]["4:0A"] == "31"
+    assert fixture.sample.data["values"]["4:0B"] == "7"
+    assert "4:0D" not in fixture.sample.data["values"]
+
+
 def refresh(page: Page, fixture: Fixture) -> None:
     form(page, fixture)
     field = page.locator(".param input").last
@@ -1285,6 +1303,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 address_rows,
                 slow_preview,
                 preview_warnings,
+                skip_field,
                 refresh,
                 duplicate,
                 losses,
