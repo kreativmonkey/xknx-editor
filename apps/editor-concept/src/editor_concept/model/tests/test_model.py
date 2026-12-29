@@ -822,3 +822,35 @@ def test_empty_unsupported_parameters() -> None:
         "help",
         "label",
     ]
+
+
+def test_master_data_hint(
+    model: Model, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import sqlite3
+    from contextlib import closing
+
+    from xknxeditor.app import i18n, master_data
+
+    device = loaded(model)[0]["device_id"]
+    path = tmp_path / "house.xknx"
+    model.p.close()
+    monkeypatch.setattr(master_data, "master_xml_bytes", lambda: None)
+    runtime = build_runtime(
+        tmp_path / "other.xknxcatalog", RuntimeHooks(), master=MasterData(None)
+    )
+    try:
+        runtime.project.open(path)
+        m = Model(runtime)
+        for locale, expected in [("en", "KNX master data"), ("de", "KNX-Stammdaten")]:
+            monkeypatch.setattr(i18n, "_current_locale", locale)
+            problem = m.device(device)["card"]["problem"]
+            assert problem and expected in problem and "internet" in problem.lower()
+        runtime.project.close()
+        with closing(sqlite3.connect(path)) as db:
+            db.execute("DELETE FROM product_data")
+            db.commit()
+        runtime.project.open(path)
+        assert m.device(device)["card"]["problem"] == "Produktdaten fehlen."
+    finally:
+        runtime.close()

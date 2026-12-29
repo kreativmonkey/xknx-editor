@@ -125,6 +125,7 @@ class Views:
         self._previous_index: Index | None = None
         self.generation = p.generation
         self.sizes = hint_sizes(master)
+        self.has_master = master is not None and master.raw is not None
         self.revision = revision
         self.service_revision = p.revision
         self.cards: dict[int, c.DeviceCard] = {}
@@ -290,6 +291,36 @@ class Views:
             self.problems[id] = str(e)
             return False
 
+    @cached_property
+    def needs_master(self) -> set[str]:
+        """Only embedded products absent from the local catalog need wrapping."""
+        if self.has_master or not self.p.pid:
+            return set()
+        metadata = self.p.get_project_metadata()
+        if not metadata or metadata.master_data_size:
+            return set()
+        # Only the core service exposes which programs the file carries. Reuse
+        # the same query as the project importer, without opening a second database.
+        carried = self.p._svc.product_data_programs(self.p.pid)  # pyright: ignore[reportPrivateUsage]
+        unloaded = {d.program_ref for d in self.p.unloaded_devices}
+        return {
+            ref
+            for ref in carried
+            if ref in unloaded and not self.p.catalog.has_product_file(ref)
+        }
+
+    def _problem(self, id: int, device: DeviceInfo | None) -> str:
+        if id in self.problems:
+            return self.problems[id]
+        if id in self.devices:
+            return tr("Loading product data…", "Produktdaten werden geladen…")
+        if device and device.hardware2program_ref_id in self.needs_master:
+            return tr(
+                "KNX master data is missing. Reopen the project with internet access.",
+                "KNX-Stammdaten fehlen. Bitte das Projekt mit Internetzugang erneut öffnen.",
+            )
+        return tr("Product data missing.", "Produktdaten fehlen.")
+
     def card(self, id: int) -> c.DeviceCard:
         if id in self.cards:
             return self.cards[id]
@@ -299,16 +330,7 @@ class Views:
         d = self.stored.get(id)
         loaded = self.prepare(id)
         points = self.points.get(id, [])
-        problem = (
-            None
-            if loaded
-            else self.problems.get(
-                id,
-                tr("Loading product data…", "Produktdaten werden geladen…")
-                if id in self.devices
-                else tr("Product data missing.", "Produktdaten fehlen."),
-            )
-        )
+        problem = None if loaded else self._problem(id, d)
         card = c.DeviceCard(
             id=id,
             name=node["name"],
