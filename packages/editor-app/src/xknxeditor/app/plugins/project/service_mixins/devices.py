@@ -411,13 +411,15 @@ class DevicesMixin(Declared):
         added: list[int] = []
         if self._pid is None:
             return AddedDevices(added)
-        segment_id = self._segment_for_new_device(segment_id, space_id)
         # The reason of a refusal is returned with the number, not shown on its own.
         token = raise_on_refusal.set(True)
         try:
             with self.one_undo_step(lambda: label(len(added)), atomic=True):
                 for device_name in names:
-                    if self._line_full(segment_id, hardware2program_ref_id):
+                    segment_id, number = self.new_device_place(
+                        hardware2program_ref_id, segment_id, space_id
+                    )
+                    if segment_id is not None and number is None:
                         return AddedDevices(added, line_full=True)
                     try:
                         node_id = self.add_device(
@@ -429,6 +431,7 @@ class DevicesMixin(Declared):
                             secure_commissioning=secure_commissioning,
                             space_id=space_id,
                             segment_id=segment_id,
+                            address=number,
                         )
                     except MediumError:
                         # The same for every device: the first one is refused already.
@@ -442,30 +445,30 @@ class DevicesMixin(Declared):
             raise_on_refusal.reset(token)
         return AddedDevices(added)
 
-    def _segment_for_new_device(
-        self, segment_id: int | None, space_id: int | None
-    ) -> int | None:
-        """The segment :meth:`add_device` puts a device on: the one given, else the Current Line
-        of its space, else the default one."""
-        if segment_id is None and space_id is not None and self._pid is not None:
+    def new_device_place(
+        self,
+        hardware2program_ref_id: str | None,
+        segment_id: int | None = None,
+        space_id: int | None = None,
+    ) -> tuple[int | None, int | None]:
+        """Segment and device number a new device gets; no number when the line is full."""
+        if self._pid is None:
+            return None, None
+        if segment_id is None and space_id is not None:
             segment_id = self._svc.current_line_segment(self._pid, space_id)
-        return self._default_device_segment_id() if segment_id is None else segment_id
-
-    def _line_full(
-        self, segment_id: int | None, hardware2program_ref_id: str | None
-    ) -> bool:
-        """Whether a new device on ``segment_id`` finds no free individual address."""
-        if self._pid is None or segment_id is None:
-            return False
+        if segment_id is None:
+            segment_id = self._default_device_segment_id()
+        if segment_id is None:
+            return None, None
         try:
-            self._svc.next_free_individual_address_for_segment(
+            number = self._svc.next_free_individual_address_for_segment(
                 self._pid,
                 segment_id,
                 coupler=self._starts_at_zero(hardware2program_ref_id, segment_id),
             )
         except ValueError:
-            return True
-        return False
+            number = None
+        return segment_id, number
 
     def set_device_name(self, node_id: int, old_name: str, new_name: str) -> None:
         self.set_device_text(node_id, name=new_name, expected_name=old_name)

@@ -161,3 +161,37 @@ def test_without_known_media_the_line_is_left_as_it_is(
 def test_an_address_that_is_not_one(project: ProjectService) -> None:
     assert project.find_or_create_segment_for_address("1.1", "H-rf") is None
     assert project.find_or_create_segment_for_address("a.b.c", "H-rf") is None
+
+
+def test_new_device_place(
+    project: ProjectService, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first = _line(project, 1, 1)
+    assert first and first.main_segment_id is not None
+    other = project.find_or_create_segment_for_address("1.2.1", "H-tp")
+    line = _line(project, 1, 2)
+    building = project.create_space(None, "Building", "House")
+    room = project.create_space(building, "Room", "Hall")
+    assert line and room
+    project.set_space_default_line(room, line.id)
+    assert project.new_device_place(None) == (first.main_segment_id, 1)
+    assert project.new_device_place(None, space_id=room) == (other, 1)
+    monkeypatch.setattr(
+        project._catalog, "program_roles", lambda _: {"H-coupler": (True, "")}
+    )
+    assert project.new_device_place("H-coupler") == (first.main_segment_id, 0)
+    for area in project.get_areas():
+        project.remove_area(area.id)
+    assert project.new_device_place(None) == (None, None)
+
+
+def test_full_device_line(
+    project: ProjectService, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def full(*args: object, **kwargs: object) -> int:
+        raise ValueError
+
+    monkeypatch.setattr(project._svc, "next_free_individual_address_for_segment", full)
+    line = _line(project, 1, 1)
+    assert line
+    assert project.new_device_place(None) == (line.main_segment_id, None)
