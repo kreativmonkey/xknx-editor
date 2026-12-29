@@ -547,8 +547,11 @@ def value_conflict(
         fixture.send("changed")
 
     change("33")
-    expect(field).to_have_value("33")
+    expect(page.locator(".param").last).to_contain_text("33")
+    expect(field).to_have_value("85")
     expect(field).to_be_focused()
+    field.press("Shift+Tab")
+    expect(field).to_have_value("33")
     field.fill("44")
     change("55")
     expect(page.locator(".draft:visible")).to_contain_text("55")
@@ -1145,6 +1148,26 @@ def split_while_saving(page: Page, fixture: Fixture) -> None:
     expect(page.locator(".message")).to_have_text("Verbindung wiederhergestellt")
 
 
+def selected_foreign(page: Page, fixture: Fixture) -> None:
+    form(page, fixture)
+    fields = page.locator(".param input")
+    fields.first.press("Tab")
+    field = fields.last
+    fixture.sample.data["values"]["4:0B"] = "31"
+    fixture.sample.state["revision"] += 1
+    fixture.send("changed")
+    expect(page.locator(".message")).to_contain_text("geändert")
+    expect(field).to_have_value("85")
+    expect(page.locator(".param").last).to_contain_text("31")
+    page.keyboard.type("5")
+    expect(field).to_have_value("5")
+    page.keyboard.press("Tab")
+    expect(page.locator("dialog[open]")).to_contain_text("31")
+    assert fixture.sample.data["values"]["4:0B"] == "31"
+    page.keyboard.press("Escape")
+    field.press("Escape")
+
+
 def refresh(page: Page, fixture: Fixture) -> None:
     form(page, fixture)
     field = page.locator(".param input").last
@@ -1355,6 +1378,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 skip_field,
                 unavailable_after_save,
                 split_while_saving,
+                selected_foreign,
                 refresh,
                 duplicate,
                 losses,

@@ -95,10 +95,15 @@ def real_parameters(url: str, device: int, shots: Path | None) -> None:
             )
             assert response.ok, response.text()
 
+        fields.first.press("Control+a")
         external("2")
-        expect(fields.first).to_have_value("2")
+        expect(page.locator(".param:has(input[type=number])").first).to_contain_text(
+            "2"
+        )
+        expect(fields.first).to_have_value("1")
         expect(fields.first).to_be_focused()
-        fields.first.fill("4")
+        page.keyboard.type("4")
+        expect(fields.first).to_have_value("4")
         external("3")
         expect(page.locator(".draft:visible")).to_contain_text("3")
         fields.first.press("Enter")

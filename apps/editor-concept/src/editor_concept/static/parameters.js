@@ -42,7 +42,10 @@ export function parameter(ctx, x) {
   const discard = tool(t("Verwerfen"), "undo", undo)
   apply.tabIndex = discard.tabIndex = -1
   const draft = el("div", "row draft", status, apply, discard)
-  const container = el("div", "param", field(label, control), draft, x.help && hint(x.help))
+  const incoming = el("p", "hint project-value")
+  incoming.hidden = true
+  incoming.setAttribute("role", "status")
+  const container = el("div", "param", field(label, control), incoming, draft, x.help && hint(x.help))
   control.dataset.refId = x.ref_id
   control.base = x.value
   control.binding = { ctx, x }
@@ -54,6 +57,7 @@ export function parameter(ctx, x) {
     else if (control.value !== value) control.value = value
   }
   function refresh() {
+    incoming.hidden = true
     draft.hidden = read() === saved && !latest && !control.failure
     if (draft.hidden) control.base = saved
     status.textContent = [t("Nicht gespeichert"), control.failure, t("Im Projekt") + " · " + saved]
@@ -127,6 +131,9 @@ export function parameter(ctx, x) {
   configure()
   set(saved)
   refresh()
+  control.onblur = () => {
+    if (!incoming.hidden) undo()
+  }
   control.oninput = () => {
     control.failure = ""
     refresh()
@@ -146,8 +153,15 @@ export function parameter(ctx, x) {
     ;({ ctx, x } = fresh.binding)
     saved = x.value
     configure()
-    if (!dirty) set(saved)
-    refresh()
+    // Setting even an untouched number loses the browser's selection.
+    // Keep its original base until the person edits it or leaves the field.
+    if (!dirty && read() !== saved && !check) {
+      incoming.textContent = t("Im Projekt") + " · " + saved
+      incoming.hidden = false
+    } else {
+      if (!dirty) set(saved)
+      refresh()
+    }
     control.closest("label").firstChild.textContent = fresh.closest("label").firstChild.textContent
   }
   control.copyDraft = (old) => {
