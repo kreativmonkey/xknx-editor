@@ -1237,7 +1237,8 @@ function chooseDevice(ctx, points, key, label, old) {
     extra.clear()
     fill()
     const term = q.value.trim()
-    if (term) timer = setTimeout(async () => {
+    if (/\p{L}/u.test(term)) timer = setTimeout(async () => {
+      if (!q.isConnected || !dialog.open) return
       const hits = await api("search?q=" + encodeURIComponent(term))
       if (!q.isConnected || !dialog.open || q.value.trim() !== term) return
       extra = new Set(hits.filter((h) => h.kind === "device").map((h) => +h.id))
