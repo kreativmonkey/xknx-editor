@@ -310,6 +310,7 @@
 }
 #knx27 .work {
   overflow: auto;
+  scrollbar-gutter: stable;
   flex: 1;
   scrollbar-width: thin;
 }
@@ -1270,6 +1271,7 @@ body {
 }
 #knx27 .scroll {
   overflow: auto;
+  scrollbar-gutter: stable;
   min-height: 0;
   overflow-anchor: none;
 }

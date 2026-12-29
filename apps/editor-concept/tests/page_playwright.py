@@ -800,6 +800,22 @@ def page_list(page: Page, fixture: Fixture) -> None:
     page.unroute_all(behavior="wait")
 
 
+def steady_width(page: Page, fixture: Fixture) -> None:
+    """Content keeps its place while a scrollbar comes and goes."""
+    form(page, fixture)
+    widths = page.locator(".work").evaluate(
+        """work => {
+          const filler = document.createElement("div")
+          const measure = () => work.clientWidth
+          work.replaceChildren(filler)
+          const short = measure()
+          filler.style.height = "9000px"
+          return [short, measure(), work.offsetWidth]
+        }"""
+    )
+    assert widths[0] == widths[1] < widths[2], widths
+
+
 def dialog_width(page: Page, fixture: Fixture) -> None:
     form(page, fixture)
     size = page.viewport_size
@@ -1848,6 +1864,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 position_after_change,
                 leave_after_enter,
                 page_list,
+                steady_width,
                 dialog_width,
                 reload_failure,
                 switch_file,
@@ -1890,6 +1907,8 @@ if __name__ == "__main__":
     fixture = Fixture()
     try:
         with sync_playwright() as pw:
-            run(pw.chromium.launch(), fixture, args.shots)
+            # Playwright hides scrollbars, and with them jumps they cause.
+            browser = pw.chromium.launch(ignore_default_args=["--hide-scrollbars"])
+            run(browser, fixture, args.shots)
     finally:
         fixture.close()
