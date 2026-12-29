@@ -5125,6 +5125,34 @@ def removal_panes(page: Page, fixture: Fixture) -> None:
     expect(page.locator(".work")).to_have_count(2)
 
 
+def start_catalog_job(page: Page, fixture: Fixture) -> None:
+    fixture.sample.job = None
+    fixture.sample.catalog_size = 501
+    fixture.sample.state.update(language="de")
+    fixture.sample.open("Haus.xknx", False)
+    page.goto(fixture.url)
+    page.locator(".rail").get_by_label("Produktkatalog").click()
+    page.locator(".catalog input[type=file]").set_input_files(
+        dict(name="slow.knxprod", mimeType="application/octet-stream", buffer=b"data")
+    )
+    expect(page.locator(".catalogJob progress")).to_be_visible()
+
+
+def catalog_poll_retry(page: Page, fixture: Fixture) -> None:
+    start_catalog_job(page, fixture)
+    page.route(
+        "**/api/catalog/job",
+        lambda route: route.fulfill(
+            status=500, json={"error": {"code": "temporary", "text": "Bitte warten"}}
+        ),
+        times=1,
+    )
+    assert fixture.sample.job
+    fixture.sample.job["done"] = 95
+    expect(page.locator(".catalogJob")).to_contain_text("Fertig")
+    expect(page.get_by_label("Produktdatei hochladen …")).to_be_enabled()
+
+
 def local_catalog(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> None:
     sample = fixture.sample
     sample.job = None
@@ -5408,6 +5436,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 tree_resize_refresh,
                 tree_resize_shortcuts,
                 pane_narrow,
+                catalog_poll_retry,
                 removal_panes,
                 same_page_twice,
                 slow_other_pane,

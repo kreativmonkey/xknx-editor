@@ -18,7 +18,13 @@ function publish(job) {
 }
 async function poll() {
   const id = ++request
-  const job = await api("catalog/job")
+  let job
+  try {
+    job = await api("catalog/job")
+  } catch (error) {
+    if (id === request && listeners.size) timer = setTimeout(poll, 500)
+    throw error // The page handles connection loss.
+  }
   if (id === request) publish(job)
 }
 async function upload(file) {
