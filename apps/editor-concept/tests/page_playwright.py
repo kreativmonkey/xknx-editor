@@ -3835,6 +3835,45 @@ def more_history_controls(page: Page, fixture: Fixture) -> None:
             assert fixture.sample.data["values"].get(ref, initial) == value
 
 
+def browser_back_fallback(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    open_device(page, "Taster Sofa")
+    open_device(page, "Taster Eingang")
+    split(page)
+    first, second = page.locator(".pane").all()
+    expect(second).to_have_class(re.compile("current"))
+    page.go_back()
+    expect(first.locator("h1")).to_have_text("Taster Sofa")
+    expect(second.locator("h1")).to_have_text("Taster Eingang")
+    page.go_back()
+    expect(first.locator("h1")).to_have_text("Wohnzimmer")
+
+
+def browser_back_empty(page: Page, fixture: Fixture) -> None:
+    previous = fixture.url + "?previous"
+    page.goto(previous)
+    workshop(page, fixture)
+    open_device(page, "Taster Sofa")
+    split(page)
+    page.locator(".pane").first.get_by_label("Teilansicht schließen").click()
+    expect(page.locator(".pane")).to_have_count(1)
+    page.go_back()
+    expect(page).to_have_url(previous)
+
+
+def browser_back_steps(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    room = page.evaluate("navigation.currentEntry.key")
+    open_device(page, "Taster Sofa")
+    sofa = page.evaluate("navigation.currentEntry.key")
+    open_device(page, "Taster Eingang")
+    assert page.evaluate("navigation.currentEntry.key") != sofa
+    for name, key in (("Taster Sofa", sofa), ("Wohnzimmer", room)):
+        page.go_back()
+        expect(page.locator("h1")).to_have_text(name)
+        assert page.evaluate("navigation.currentEntry.key") == key
+
+
 def check_history(page: Page, fixture: Fixture) -> None:
     workshop(page, fixture)
     page.route(
@@ -4021,6 +4060,9 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 switch_history,
                 queued_history,
                 more_history_controls,
+                browser_back_fallback,
+                browser_back_steps,
+                browser_back_empty,
                 check_history,
                 pane_history,
             ):

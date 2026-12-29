@@ -371,6 +371,7 @@ function go(p, route, heading = false) {
     remember()
     close()
     if (narrow.matches) side = false
+    guardBack(true)
     p.future = []
     p.history.push(p.current)
     if (p.history.length > 50) p.history.shift()
@@ -436,20 +437,26 @@ function arrange(p) {
   pop(t("Anordnung"), row(...options))
   options[+stacked].focus()
 }
-// One same-document entry covers all panes and all their routes, even in an
-// iframe. Never touch the parent's state or store project data in history.
-function guardBack() {
-  if (!history.state?.conceptPane) history.pushState({ conceptPane: true }, "")
+// A click adds one entry. Back consumes it without pushing from popstate,
+// which browsers may skip without a user gesture. In a frame reuse just one
+// slot in the shared history. No routes or project data leave the document.
+let step = history.state?.conceptPane || 0
+function guardBack(advance = false) {
+  if (step && (!advance || window !== parent)) return
+  history.pushState({ conceptPane: ++step }, "")
 }
 window.addEventListener("popstate", (event) => {
-  if (event.state?.conceptPane || filesOpen || !panes.length) return
-  const p = panes[active]
-  if (dialog.open || opening) return guardBack()
-  if (p.history.length) {
-    back(p)
-    // Also rearm while leave() is waiting for a draft decision.
-    if (p.history.length) guardBack()
-  }
+  const previous = step
+  step = event.state?.conceptPane || 0
+  if (step >= previous) return
+  if (dialog.open || opening) return history.forward()
+  const p = panes[active]?.history.length ? panes[active] : panes.find((x) => x.history.length)
+  // Closing a pane or going back locally may have exhausted all routes.
+  if (!p || filesOpen) return history.go(-step - 1)
+  const before = p.current
+  back(p)
+  // A draft decision is pending, or the iframe needs its guard again.
+  if (p.current === before || (!step && panes.some((x) => x.history.length))) history.forward()
 })
 function back(p, forward = false) {
   const from = forward ? p.future : p.history
@@ -457,6 +464,7 @@ function back(p, forward = false) {
   leave([p], () => {
     remember()
     close()
+    if (forward) guardBack(true)
     const to = forward ? p.history : p.future
     to.push(p.current)
     p.current = from.pop()
@@ -950,7 +958,6 @@ async function render(background = false, loadOnly = false, heading = false) {
       }
     })
     for (const panel of panels) if (!panel.isConnected) desktop.append(panel)
-    if (panes[active].history.length) guardBack()
     mark()
     const list = root.querySelector(".tree.scroll")
     if (list) list.scrollTop = treeScroll
@@ -1138,6 +1145,7 @@ async function refreshProject(changed) {
   if (resume?.panes.length) {
     panes = resume.panes
     active = resume.active
+    if (panes.some((p) => p.history.length)) guardBack()
   }
   if (!panes.length) {
     const first = (nodes) =>
