@@ -22,6 +22,8 @@ from xknxeditor.prod import MasterData
 GET = "state files tree spaces/1 devices/1 devices/1/parameters devices/1/find devices/1/help points group-addresses group-addresses/1 group-ranges search check"
 POST = "files project/open project/new devices/1/parameters links/candidates links/addresses links/preview links/preview-removal links/apply details undo redo interface/classic"
 ROOT = Path(__file__).resolve().parents[3]
+GET += " catalog/products catalog/job"
+POST += " catalog/import catalog/job/cancel"
 
 
 @pytest.fixture
@@ -955,3 +957,231 @@ def test_unreadable_project(client, tmp_path, monkeypatch, suffix, copy):
         assert response.json()["error"] == {"code": "refused", "text": text}
         assert list(root.iterdir()) == [path]
         assert path.read_bytes() == data
+
+
+PRODUCT = ROOT / "packages/prod/tests/fixtures/gira_2gang_button_interface.knxprod"
+
+
+def import_product(client):
+    return client.post(
+        "api/catalog/import", files={"file": (PRODUCT.name, PRODUCT.read_bytes())}
+    )
+
+
+def finished(client):
+    for _ in range(500):
+        job = client.get("api/catalog/job").raise_for_status().json()
+        if job["state"] != "running":
+            return job
+        time.sleep(0.02)
+    pytest.fail("Catalog job still running")
+
+
+def test_catalog_offline(client, server, monkeypatch, tmp_path):
+    import sqlite3
+    import urllib.request
+    import zipfile
+
+    from xknxeditor.app import master_data
+    from xknxeditor.app.plugins.project.tests.device_resolution_support import (
+        _project_with_device,
+    )
+
+    with zipfile.ZipFile(PRODUCT) as archive:
+        master = archive.read("knx_master.xml")
+    monkeypatch.setattr(master_data, "master_xml_bytes", lambda: master)
+    monkeypatch.setattr(
+        urllib.request, "urlopen", lambda *a, **k: pytest.fail("network")
+    )
+    path, device, _ = _project_with_device(tmp_path)
+    with sqlite3.connect(path) as db:
+        db.execute("UPDATE projects SET imported_product_members = NULL")
+        db.execute("DELETE FROM product_data")
+    path.replace(tmp_path / "files" / path.name)
+    state = (
+        client.post("api/project/open", json={"name": path.name, "copy": False})
+        .raise_for_status()
+        .json()
+    )
+    url = f"api/devices/{device}"
+    assert not client.get(url).json()["card"]["loaded"]
+    assert client.get("api/catalog/products").json()["total"] == 0
+    assert client.get("api/catalog/job").json() is None
+    with client.websocket_connect("ws://localhost/api/events") as ws:
+        for new in (1, 0):
+            assert (
+                import_product(client).raise_for_status().json()["state"] == "running"
+            )
+            job = finished(client)
+            assert job["state"] == "done"
+            result = job["result"]
+            assert result["new"] == new and result["refreshed"]
+            [product] = result["products"]
+            assert ws.receive_json() == {
+                "kind": "changed",
+                "revision": state["revision"],
+            }
+    for q in (product["order_number"], " ".join(reversed(product["name"].split()))):
+        assert client.get("api/catalog/products", params={"q": q}).json()[
+            "products"
+        ] == [product]
+    for _ in range(100):
+        if client.get(url).json()["card"]["loaded"]:
+            break
+        time.sleep(0.05)
+    else:
+        pytest.fail("Missing application did not load")
+
+
+@pytest.mark.parametrize("shutdown", [False, True])
+def test_catalog_cancel(client, server, monkeypatch, shutdown):
+    client.post("api/project/new", json={"name": "Test"}).raise_for_status()
+    catalog = server.runtime.api.catalog
+    entered = threading.Event()
+    original = catalog.import_product_source_contents
+
+    def wait(data, **options):
+        options["parsed_share"](0.42)
+        entered.set()
+        assert options["cancel"].wait(5)
+        return original(data, **options)
+
+    monkeypatch.setattr(catalog, "import_product_source_contents", wait)
+    job = import_product(client).raise_for_status().json()
+    assert entered.wait(3)
+    assert client.get("api/catalog/job").json()["done"] == 42
+    for path in ("state", "tree"):
+        assert client.get("api/" + path).status_code == 200
+    assert import_product(client).status_code == 423
+    cancel = "api/catalog/job/cancel"
+    assert client.post(cancel, json={"id": job["id"] - 1}).status_code == 409
+    started = time.monotonic()
+    if shutdown:
+        server.catalog.stop()
+    else:
+        client.post(cancel, json={"id": job["id"]}).raise_for_status()
+    assert finished(client)["state"] == "cancelled"
+    assert time.monotonic() - started < 3
+    assert client.get("api/catalog/products").json()["total"] == 0
+
+
+def test_catalog_invalid(client, tmp_path, monkeypatch):
+    import io
+    import zipfile
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as archive:
+        archive.writestr("content.xml", "")
+    for name, data in (
+        ("bad.zip", PRODUCT.read_bytes()),
+        ("bad.knxprod", b"x"),
+        ("other.knxprod", buf.getvalue()),
+        ("raw.knxprod", b"<KNX" + PRODUCT.read_bytes()),
+    ):
+        response = client.post("api/catalog/import", files={"file": (name, data)})
+        assert response.status_code == 422
+    monkeypatch.setattr("editor_concept.catalog.MAX_PRODUCT", 100)
+    assert import_product(client).status_code == 413
+    assert not list((tmp_path / "files").glob("*.part"))
+
+
+def test_catalog_page(client, server, monkeypatch):
+    from xknxeditor.catalog import ProductSummary
+
+    products = [
+        ProductSummary(str(i), "hp", f"Name {i:04}", "", None, str(i % 2), None)
+        for i in reversed(range(1000))
+    ]
+    products.append(products[0])
+    path = "api/catalog/products"
+    with server.runtime.project.io_lock:
+        assert client.get(path).status_code == 423
+    monkeypatch.setattr(server.runtime.api.catalog, "get_products", lambda: products)
+    for invalid in ("0", "-1", "1.5", "", "abc"):
+        assert client.get(path + "?limit=" + invalid).status_code == 422
+    page = client.get(path).json()
+    assert page["total"] == page["catalog_size"] == 1000
+    assert len(page["products"]) == 200
+    assert [
+        p["product_ref_id"] for p in client.get(path + "?limit=1000").json()["products"]
+    ] == [str(i) for parity in (0, 1) for i in range(parity, 1000, 2)]
+    filtered = client.get(path + "?manufacturer=1").json()
+    assert filtered["total"] == 500 and len(filtered["manufacturers"]) == 2
+
+
+def test_catalog_refresh_busy(client, server, monkeypatch):
+    client.post("api/project/new", json={"name": "Test"}).raise_for_status()
+    with server.runtime.project.io_lock:
+        import_product(client).raise_for_status()
+        for _ in range(300):
+            job = client.get("api/catalog/job").json()
+            if not job["can_cancel"]:
+                break
+            time.sleep(0.02)
+        assert job["state"] == "running" and job["done"] == 100
+    assert finished(client)["result"]["refreshed"]
+    monkeypatch.setattr("editor_concept.catalog.REFRESH_SECONDS", 0)
+    with server.runtime.project.io_lock:
+        import_product(client).raise_for_status()
+        job = finished(client)
+        assert job["state"] == "done" and not job["result"]["refreshed"]
+
+
+def test_catalog_failure_after_store(client, server, monkeypatch):
+    client.post("api/project/new", json={"name": "Test"}).raise_for_status()
+    catalog = server.runtime.api.catalog
+    original = catalog.import_product_source_contents
+    refreshed = threading.Event()
+
+    def fail(data, **options):
+        original(data, **options)
+        raise ValueError
+
+    monkeypatch.setattr(catalog, "import_product_source_contents", fail)
+    monkeypatch.setattr(
+        server.runtime.project, "refresh_catalog_resolution", refreshed.set
+    )
+    import_product(client).raise_for_status()
+    job = finished(client)
+    assert job["state"] == "failed" and job["error"]
+    assert refreshed.is_set()
+
+
+def test_catalog_stop_import(monkeypatch, tmp_path):
+    import signal
+
+    from editor_concept import app
+
+    from xknxeditor.app.interfaces import Start
+    from xknxeditor.app.plugins.catalog.service import CatalogService
+    from xknxeditor.prod.errors import check_cancelled
+
+    args = [
+        "editor",
+        "--web=127.0.0.1:0",
+        "--web-no-browser",
+        "--web-no-tray",
+        f"--web-files={tmp_path}",
+    ]
+    cancelled = threading.Event()
+
+    def importing(self, data, *, cancel, **kwargs):
+        stop = signal.getsignal(signal.SIGTERM)
+        stop(signal.SIGTERM, None)
+        if cancel.is_set():
+            cancelled.set()
+        check_cancelled(cancel)
+
+    def serve(http, sockets):
+        http.started = True
+        with TestClient(http.config.app, base_url="http://localhost") as client:
+            import_product(client).raise_for_status()
+            cancelled.wait(3)
+
+    monkeypatch.delenv("XKNX_WEB_PASSWORD", raising=False)
+    monkeypatch.setattr(host, "_current", host.host_options(args))
+    monkeypatch.setattr(app, "_mcp", lambda runtime: None)
+    monkeypatch.setattr(CatalogService, "import_product_source_contents", importing)
+    monkeypatch.setattr(app.uvicorn.Server, "run", serve)
+    app.start(Start(args, [], []))
+    assert cancelled.is_set()

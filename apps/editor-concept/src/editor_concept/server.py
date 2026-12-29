@@ -18,8 +18,8 @@ from starlette.responses import FileResponse, JSONResponse, PlainTextResponse, R
 from starlette.routing import Route, WebSocketRoute
 from starlette.websockets import WebSocket
 
+from editor_concept import catalog, events
 from editor_concept import contract as api
-from editor_concept import events
 from editor_concept.errors import ApiError
 from editor_concept.files import Files, checked, file_errors, is_trial
 from editor_concept.model.common import tr
@@ -48,15 +48,15 @@ class StagedUpload(MultiPartParser):
 
     target: BinaryIO
     complete = False
+    check_name: Callable[[str], str]
+    message: str
 
     def on_headers_finished(self) -> None:
         super().on_headers_finished()
         item = self._current_part.file
         if not item or not item.filename or self._current_part.field_name != "file":
-            raise MultiPartException(
-                tr("Choose a project file.", "Bitte eine Projektdatei auswählen.")
-            )
-        checked(item.filename)
+            raise MultiPartException(self.message)
+        self.check_name(item.filename)
         # Starlette has only read headers. Its empty in-memory spool never receives data.
         item.file.close()
         item.file = self.target
@@ -65,18 +65,26 @@ class StagedUpload(MultiPartParser):
         self.complete = True
 
 
-async def upload(request: Request, target: BinaryIO) -> str:
+async def upload(
+    request: Request,
+    target: BinaryIO,
+    check_name: Callable[[str], str],
+    message: str,
+    limit: int,
+) -> str:
     async def limited() -> AsyncGenerator[bytes]:
         size = 0
         async for part in request.stream():
             size += len(part)
-            if size > MAX_UPLOAD + 65536:
+            if size > limit + 65536:
                 raise TooLarge(tr("File too large.", "Datei zu groß."))
             yield part
 
     try:
         parser = StagedUpload(request.headers, limited(), max_files=1, max_fields=0)
         parser.target = target
+        parser.check_name = check_name
+        parser.message = message
         form = await parser.parse()
     except TooLarge as exc:
         raise ApiError(413, "refused", exc.message) from exc
@@ -84,7 +92,7 @@ async def upload(request: Request, target: BinaryIO) -> str:
         raise ApiError(
             422,
             "refused",
-            tr("Choose a project file.", "Bitte eine Projektdatei auswählen."),
+            message,
         ) from exc
     try:
         item = form.get("file")
@@ -92,9 +100,9 @@ async def upload(request: Request, target: BinaryIO) -> str:
             raise ApiError(
                 422,
                 "refused",
-                tr("Choose a project file.", "Bitte eine Projektdatei auswählen."),
+                message,
             )
-        if item.size is None or item.size > MAX_UPLOAD:
+        if item.size is None or item.size > limit:
             raise ApiError(413, "refused", tr("File too large.", "Datei zu groß."))
         return item.filename
     finally:
@@ -155,6 +163,10 @@ class Server(WebAccess):
         self.model = Model(runtime)
         self._event = api.Event(kind="changed", revision=self.model.revision)
         self._opening: api.State | None = None
+        self.catalog = catalog.Catalog(runtime, self._locked, self._changed)
+
+    def _changed(self) -> None:
+        self._event = api.Event(kind="changed", revision=self.model.revision)
 
     def observe(self) -> bool:
         """Advance product loads and publish complete states after every tick."""
@@ -274,13 +286,39 @@ class Server(WebAccess):
             )
         try:
             with self.files.staging() as (staged, target):
-                name = await upload(request, target)
+                name = await upload(
+                    request,
+                    target,
+                    checked,
+                    tr("Choose a project file.", "Bitte eine Projektdatei auswählen."),
+                    MAX_UPLOAD,
+                )
 
                 def publish() -> api.ProjectFile:
                     return self._locked(lambda: self.files.publish(name, staged))
 
                 result = await run_in_threadpool(self.runtime.executor.run, publish)
                 return JSONResponse(result, headers=_HEADERS)
+        finally:
+            self._upload.release()
+
+    async def _product(self, request: Request) -> dict[str, Any]:
+        self.catalog.before_upload()
+        if not self._upload.acquire(blocking=False):
+            raise busy()
+        try:
+            with self.files.staging() as (staged, target):
+                name = await upload(
+                    request,
+                    target,
+                    catalog.product_name,
+                    catalog.upload_message(),
+                    catalog.MAX_PRODUCT,
+                )
+                return {
+                    "name": name,
+                    "contents": await run_in_threadpool(staged.read_bytes),
+                }
         finally:
             self._upload.release()
 
@@ -301,7 +339,12 @@ class Server(WebAccess):
                 )
                 if path == "files" and media == "multipart/form-data":
                     return await self._receive_file(request)
-                elif media == "application/json" and path != "files":
+                elif path == "catalog/import" and media == "multipart/form-data":
+                    data = await self._product(request)
+                elif media == "application/json" and path not in (
+                    "files",
+                    "catalog/import",
+                ):
                     data = TypeAdapter(dict[str, Any]).validate_json(
                         await request.body(), strict=True
                     )
@@ -339,6 +382,8 @@ class Server(WebAccess):
 
     def _handle(self, request: Request, data: dict[str, Any]) -> object:
         path: str = request.path_params["path"]
+        if path.startswith("catalog/"):
+            return self.catalog.handle(request, data)
         if request.method == "POST":
             if path == "project/open":
                 opening = TypeAdapter(api.OpenRequest).validate_python(

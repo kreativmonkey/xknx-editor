@@ -182,6 +182,7 @@ def _serve(
     def stop(*_: object) -> None:
         http.should_exit = True
         server.files.cancel.set()
+        server.catalog.stop()
         wake.set()
 
     previous = {
