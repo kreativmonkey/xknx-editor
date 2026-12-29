@@ -260,6 +260,7 @@ export function reconcile(work, next) {
               t("Nicht gespeichert"),
               old.ariaLabel,
               old.type === "checkbox" ? String(old.checked) : old.value,
+              old === active && ["number", "text"].includes(old.type) && t("Eingabe unvollständig"),
               old.failure,
             ]
               .filter(Boolean)

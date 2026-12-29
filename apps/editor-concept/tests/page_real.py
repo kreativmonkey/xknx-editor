@@ -163,6 +163,15 @@ def real_parameters(url: str, device: int, shots: Path | None) -> None:
                 expect(item).to_contain_text(
                     seconds if phase == "before" else seconds[0]
                 )
+                incomplete = (
+                    "Eingabe unvollständig"
+                    if page.locator("html").get_attribute("lang") == "de"
+                    else "Entry incomplete"
+                )
+                if phase == "split":
+                    expect(item).to_contain_text(incomplete)
+                else:
+                    expect(item).not_to_contain_text(incomplete)
                 item.locator("button").click()
             print("dependent", phase, actual, flush=True)
         started = time.monotonic()

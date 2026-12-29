@@ -1,4 +1,5 @@
 const words = {
+  "Eingabe unvollständig": "Entry incomplete",
   Aktiviert: "Enabled",
   Deaktiviert: "Disabled",
   "Bitte gib eine Gruppenadresse ein.": "Enter a group address.",

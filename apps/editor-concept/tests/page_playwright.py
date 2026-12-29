@@ -823,6 +823,7 @@ def fast_tab(page: Page, fixture: Fixture) -> None:
     expect(fields.last).to_have_value("8")
     fields.last.press("Escape")
     expect(fields.last).to_have_value("0")
+    expect(page.locator(".unsaved")).to_contain_text("Eingabe unvollständig")
     assert page.evaluate("posts.length") == 1
     assert fixture.sample.data["values"] == {"4:0A": "1"}
 
