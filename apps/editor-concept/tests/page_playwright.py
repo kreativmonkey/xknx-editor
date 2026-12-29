@@ -2704,6 +2704,59 @@ def rows_belong_together(page: Page, fixture: Fixture) -> None:
     expect(line.first.locator("[data-target]")).to_contain_text("Küchenaktor")
 
 
+def reload_board(page: Page, fixture: Fixture) -> None:
+    old = page.locator(".board").element_handle()
+    fixture.send("changed")
+    assert old
+    old.wait_for_element_state("hidden")
+    expect(page.locator(".board")).to_be_visible()
+
+
+def picker_reload(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    dialog = links_of(page, 10, 11)
+    page.locator("[data-source]").first.click()
+    target = page.locator("[data-target]").first
+    target.click()
+    choice = dialog.locator(".choice").first
+    expect(choice).to_contain_text("Slave")
+    reload_board(page, fixture)
+    choice.click()
+    expect(target).to_have_attribute("aria-pressed", "true")
+    expect(page.locator(".picked .primary")).to_be_enabled()
+
+
+def details_reload(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    dialog = links_of(page)
+    page.locator(".end:has([data-source]) .sq").first.click()
+    other = dialog.get_by_text("Anderes Objekt wählen").first
+    expect(other).to_be_visible()
+    reload_board(page, fixture)
+    other.click()
+    choice = dialog.locator(".choice").first
+    expect(choice).to_contain_text("Schalten")
+    reload_board(page, fixture)
+    choice.click()
+    expect(page.locator("[data-source]").first).to_have_attribute(
+        "aria-pressed", "true"
+    )
+
+
+def picker_missing(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    dialog = links_of(page)
+    page.locator(".end:has([data-source]) .sq").first.click()
+    dialog.get_by_text("Anderes Objekt wählen").first.click()
+    choice = dialog.locator(".choice").first
+    expect(choice).to_be_visible()
+    fixture.sample.data["devices"][4]["points"].pop(0)
+    reload_board(page, fixture)
+    choice.click()
+    expect(page.locator(".message")).to_contain_text("Auswahl wurde nicht übernommen")
+    expect(page.locator(".picked")).to_be_hidden()
+
+
 def partner_reload(page: Page, fixture: Fixture) -> None:
     workshop(page, fixture)
     dialog = links_of(page)
@@ -3993,6 +4046,9 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 table_text,
                 partners,
                 rows_belong_together,
+                picker_reload,
+                details_reload,
+                picker_missing,
                 partner_reload,
                 shared_blocks,
                 delayed_search,

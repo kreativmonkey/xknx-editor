@@ -147,6 +147,11 @@ function partners(ctx, net, subject) {
   return list
 }
 
+// Dialogs can outlive a board when more products load. Only a mounted board
+// owns the route. Two panes have distinct routes, even for the same device.
+const boards = new WeakMap()
+const missed = () => notify(t("Die Auswahl wurde nicht übernommen. Bitte wähle das Objekt erneut."))
+
 export async function board(ctx, hero) {
   const { r, go, redraw } = ctx
   const [all, device] = await Promise.all([ctx.points(), r.id == null ? null : api("devices/" + r.id)])
@@ -243,6 +248,14 @@ export async function board(ctx, hero) {
     )
   }
   const area = el("div", "board")
+  const revision = ctx.state.revision
+  area.mount = () => {
+    boards.set(r, { area, owner, choose, pointById: (id) => all.find((p) => p.id === id) })
+  }
+  function current() {
+    const live = boards.get(r)
+    return live?.area.isConnected && ctx.state.revision === revision ? live : null
+  }
   let candidates = new Map()
   const requests = new Map()
   function fits(ids, targets = false) {
@@ -524,7 +537,8 @@ export async function board(ctx, hero) {
   async function objectOf(point, source, opposite, accept, force = false, first = null) {
     const wanted = ctx.waiting()
     const matches = opposite.length ? await fits(opposite, source) : new Map()
-    if (!matches || !area.isConnected || !wanted()) return
+    if (!matches || !wanted()) return
+    if (!current()) return missed()
     const id = main(point, source)
     // The next channel of the same product means the same object as the first one.
     const same = first ? alike(point, source, first) : null
@@ -539,6 +553,12 @@ export async function board(ctx, hero) {
   }
   // Tiles are collected on both sides, a second time takes one out again.
   function choose(point, key, force = false) {
+    if (!area.isConnected) {
+      const live = current()
+      const next = live?.pointById(point.id)
+      if (!next) return missed()
+      return live.choose(next, key, force)
+    }
     const source = key === "sources"
     const at = r[key].findIndex((id) => owner(id) === point)
     if (at >= 0 && !force) {
@@ -559,11 +579,14 @@ export async function board(ctx, hero) {
       .map((x) => net.objects.get(x))
       .find((x) => x.point.product === point.product && x.point.kind === point.kind)?.object
     const accept = (id) => {
-      if (!area.isConnected) return
-      const now = r[key].findIndex((x) => owner(x) === point)
+      const live = current()
+      const next = live?.owner(id)
+      if (!next || next.id !== point.id || !usable(next, source).some((o) => o.id === id)) return missed()
+      const now = r[key].findIndex((x) => live.owner(x) === next)
       r[key] = now >= 0 ? r[key].map((x, i) => (i === now ? id : x)) : [...r[key], id]
       r.addresses = null
-      refresh()
+      if (live.area === area) refresh()
+      else redraw()
     }
     return objectOf(point, source, opposite, accept, force, force ? null : first)
   }

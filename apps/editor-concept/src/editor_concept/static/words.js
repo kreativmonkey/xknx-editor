@@ -1,4 +1,6 @@
 const words = {
+  "Die Auswahl wurde nicht übernommen. Bitte wähle das Objekt erneut.":
+    "The selection was not applied. Please select the object again.",
   Kompakt: "Compact",
   "Ganzer Text": "Full Text",
   "Neue Verbindung …": "New Connection…",
