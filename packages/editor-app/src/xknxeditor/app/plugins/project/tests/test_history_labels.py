@@ -99,3 +99,21 @@ def test_switch_and_restore(project: ProjectService, tmp_path: Path) -> None:
     assert project.history() == original
     project.compact()
     assert project.history() == original
+
+
+@pytest.mark.parametrize(
+    ("data", "name"),
+    [
+        ({"name": "", "product_name": "Switch"}, "Switch"),
+        ({"name": "Hall", "product_name": "Switch"}, "Hall"),
+        ({}, ""),
+    ],
+)
+def test_add_device_label(data: dict[str, str], name: str) -> None:
+    from xknxeditor.app.i18n import in_locale
+    from xknxeditor.app.plugins.project.service_mixins.history_labels import (
+        _history_label,
+    )
+
+    with in_locale("en"):
+        assert _history_label("AddDevice", data) == f"Add device {name!r}"
