@@ -471,7 +471,13 @@ class Finding(TypedDict):
     group_address_id: int | None
 
 
+type OpeningStep = Literal["open", "copy", "import", "devices"]
+
+
 class Event(TypedDict):
+    step: NotRequired[OpeningStep]
+    done: NotRequired[int]
+    total: NotRequired[int]
     kind: Literal["changed", "busy", "message", "closed"]
     revision: int
     text: NotRequired[str]

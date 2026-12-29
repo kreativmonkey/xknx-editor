@@ -90,7 +90,7 @@ def _startup_project(server: Server, arguments: Start) -> None:
                 password = lines[0] if lines and lines[0] else None
                 break
         server.files.open_path(
-            Path(name).absolute(), password, False, lambda _done, _total: None
+            Path(name).absolute(), password, False, lambda _done, _total, _step: None
         )
     except (ApiError, OSError, UnicodeError) as exc:
         _LOG.warning("Could not open %s: %s", name, exc)

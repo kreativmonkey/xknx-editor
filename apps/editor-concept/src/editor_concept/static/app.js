@@ -125,12 +125,43 @@ function create() {
   }
   pop(t("Neues Projekt"), form)
 }
+let opening
+function showProgress({ step, done, total }) {
+  const label = t({
+    open: "Projekt wird geöffnet …",
+    copy: "Projekt wird kopiert …",
+    import: "Projekt wird importiert …",
+    devices: "Geräte werden aufgebaut …",
+    view: "Ansicht wird geladen …",
+  }[step])
+  const [status, bar, number] = opening.children
+  if (status.textContent !== label) status.textContent = label
+  if (bar.ariaLabel !== label) bar.ariaLabel = label
+  if (total > 0) {
+    bar.max = total
+    bar.value = done
+    const unit = step === "devices" ? " " + t(total === 1 ? "Gerät" : "Geräten") : ""
+    number.textContent = done + " " + t("von") + " " + total + unit
+  } else {
+    bar.removeAttribute("value")
+    number.textContent = ""
+  }
+}
 async function openProject(path, body) {
   if (writing) return notify(t("Bitte warten …"))
   writing = true
-  notify(t("Wird geladen …"), true)
+  const status = el("h2", "")
+  status.id = "openingStep"
+  status.setAttribute("role", "status")
+  opening = el("dialog", "opening", status, el("progress", ""), el("div", ""))
+  opening.setAttribute("aria-labelledby", status.id)
+  opening.oncancel = (e) => e.preventDefault()
+  document.body.append(opening)
+  opening.showModal()
+  showProgress({ step: "open" })
   try {
     await api("project/" + path, body)
+    showProgress({ step: "view" })
     pending = null // The following fresh state includes events received during the request.
     close()
     filesOpen = false
@@ -138,6 +169,9 @@ async function openProject(path, body) {
     await reload()
     notify("")
   } finally {
+    opening.close()
+    opening.remove()
+    opening = null
     writing = false
     skippedEdits(t("Das Projekt wurde geändert. Bitte prüfe deine Auswahl erneut."))
     flush()
@@ -1185,6 +1219,7 @@ function flush() {
 }
 let refreshTimer
 function handle(event) {
+  if (opening && event.kind === "busy" && event.step) return showProgress(event)
   if (writing) {
     pending = event
     return

@@ -3223,3 +3223,18 @@ body {
     display: none;
   }
 }
+
+#knx27 dialog.opening {
+  text-align: center;
+  width: min(390px, 90%);
+  font-variant-numeric: tabular-nums;
+}
+#knx27 .opening progress {
+  display: block;
+  width: 100%;
+  margin: 18px 0 10px;
+  accent-color: var(--green);
+}
+#knx27 .opening > div {
+  min-height: 1.5em;
+}

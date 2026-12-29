@@ -16,7 +16,7 @@ from editor_gui.web.files import FileFolder, safe_name
 from sqlalchemy.exc import SQLAlchemyError
 from xknxproject.exceptions import InvalidPasswordException, XknxProjectException
 
-from editor_concept.contract import OpenRequest, ProjectFile
+from editor_concept.contract import OpeningStep, OpenRequest, ProjectFile
 from editor_concept.errors import ApiError
 from editor_concept.model.common import tr
 from xknxeditor.app.plugins.backups.store import BackupError, snapshot
@@ -256,7 +256,9 @@ class Files:
         with file_errors(), self._reserve(f"{name}.xknx") as dest:
             self.projects.new(dest, GroupAddressStyle.THREE_LEVEL, name)
 
-    def open(self, request: OpenRequest, progress: Callable[[int, int], None]) -> None:
+    def open(
+        self, request: OpenRequest, progress: Callable[[int, int, OpeningStep], None]
+    ) -> None:
         path = self.folder.file(checked(request["name"]))
         if path is None or path.is_symlink():
             raise ApiError(
@@ -271,14 +273,18 @@ class Files:
         path: Path,
         password: str | None,
         copy: bool,
-        progress: Callable[[int, int], None],
+        progress: Callable[[int, int, OpeningStep], None],
     ) -> None:
         project = self.projects.project
         with file_errors(password_entered=bool(password)):
             if path.suffix.lower() == ".knxproj":
                 suffix = " (Trial)" if copy else ""
                 with self._reserve(f"{path.stem}{suffix}.xknx") as dest:
-                    project.product_import_progress = progress
+                    progress(0, 0, "import")
+                    previous = project.product_import_progress
+                    project.product_import_progress = lambda done, total: progress(
+                        done, total, "import"
+                    )
                     try:
                         self.projects.import_knxproj(
                             path,
@@ -289,7 +295,7 @@ class Files:
                             cancel=self.cancel,
                         )
                     finally:
-                        project.product_import_progress = None
+                        project.product_import_progress = previous
             elif path.stat().st_size < 100:
                 # Shorter than the SQLite header. Opening it can initialize a
                 # database in place before the project service rejects it.
@@ -297,13 +303,19 @@ class Files:
             elif copy:
                 stem = re.sub(r"(?: \(Trial\)(?: \(\d+\))?)+$", "", path.stem)
                 with self._reserve(f"{stem} (Trial).xknx") as dest:
+                    progress(0, 0, "copy")
                     with self._temporary("copy") as staged:
                         if project.is_open_at(path):
                             project.copy_to(staged)
                         else:
-                            snapshot(path, staged, progress)
+                            snapshot(
+                                path,
+                                staged,
+                                lambda done, total: progress(done, total, "copy"),
+                            )
                         give_copy_new_guid(staged)
                         os.replace(staged, dest)
+                    progress(0, 0, "open")
                     self.projects.open(dest, password)
             else:
                 self.projects.open(path, password)

@@ -321,6 +321,8 @@ def test_busy_during_switch(client, server, monkeypatch):
 
     def hold(request, progress):
         progress(3, 10)
+        assert server.runtime.project.build_progress
+        server.runtime.project.build_progress(3, 10, "Private")
         entered.set()
         assert release.wait(5)
 
@@ -332,12 +334,18 @@ def test_busy_during_switch(client, server, monkeypatch):
         try:
             assert entered.wait(5)
             assert "3/10" in client.get("api/state").json()["busy"]
+            with client.websocket_connect("ws://localhost/api/events") as ws:
+                event = ws.receive_json()
+                assert event["step"] == "devices"
+                assert (event["done"], event["total"]) == (3, 10)
+                assert "Private" not in str(event)
             result = client.post("api/project/new", json={"name": "other"})
             assert result.status_code == 423
             assert result.json()["error"]["code"] == "busy"
         finally:
             release.set()
         assert opening.result().status_code == 200
+        assert server.runtime.project.build_progress is None
 
 
 def test_product_load_without_revision_change(client, server, monkeypatch):

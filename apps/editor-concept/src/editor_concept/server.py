@@ -229,12 +229,17 @@ class Server(WebAccess):
         self._opening = self._state()
         self._progress(0, 0)
 
-    def _progress(self, done: int, total: int) -> None:
+    def _progress(self, done: int, total: int, step: api.OpeningStep = "open") -> None:
         text = tr("Opening project…", "Projekt wird geöffnet…") + (
             f" {done}/{total}" if total else ""
         )
         self._event = api.Event(
-            kind="busy", revision=self._event["revision"], text=text
+            kind="busy",
+            revision=self._event["revision"],
+            text=text,
+            step=step,
+            done=done,
+            total=total,
         )
 
     def _finish(self) -> None:
@@ -249,7 +254,15 @@ class Server(WebAccess):
                 running_tasks.running(tr("Opening project", "Projekt wird geöffnet")),
                 self.runtime.project.io_lock,
             ):
-                change()
+                project = self.runtime.project
+                previous = project.build_progress
+                project.build_progress = lambda done, total, _: self._progress(
+                    done, total, "devices"
+                )
+                try:
+                    change()
+                finally:
+                    project.build_progress = previous
         finally:
             self.runtime.executor.submit(self._finish)
         return run(lambda: self._locked(self._state))

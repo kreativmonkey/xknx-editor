@@ -39,14 +39,14 @@ class Fixture:
             time.sleep(0.01)
         raise TimeoutError("Fixture startup")
 
-    def send(self, kind: str) -> None:
+    def send(self, kind: str, **fields: object) -> None:
         async def event() -> None:
             for client in list(self.sample.clients):
                 if kind == "disconnect":
                     await client.close()
                     continue
                 await client.send_json(
-                    dict(kind=kind, revision=self.sample.state["revision"])
+                    dict(kind=kind, revision=self.sample.state["revision"], **fields)
                 )
 
         asyncio.run_coroutine_threadsafe(event(), self.loop).result(3)
@@ -3581,6 +3581,30 @@ def slow_other_pane(page: Page, fixture: Fixture) -> None:
     field.press("Escape")
 
 
+def opening_progress(
+    page: Page, fixture: Fixture, shots: Path | None, theme: str
+) -> None:
+    fixture.sample.state.update(project=None, file=None, language="de")
+    held: list[Route] = []
+    page.route("**/api/project/open", lambda route: held.append(route), times=1)
+    page.goto(fixture.url)
+    page.locator("form .primary").click()
+    panel = page.locator(".opening")
+    expect(panel.locator("progress:not([value])")).to_be_visible()
+    for step in ("copy", "import", "devices"):
+        fixture.send("busy", step=step, done=12, total=240)
+        expect(panel.locator("progress")).to_have_attribute("value", "12")
+        expect(panel.locator("[role=status]")).to_contain_text(
+            {"copy": "kopiert", "import": "importiert", "devices": "Geräte"}[step]
+        )
+    expect(panel).to_contain_text("12 von 240 Geräten")
+    expect(panel.locator("[role=status]")).not_to_contain_text("12")
+    screen(page, shots, theme, "progress")
+    held[0].continue_()
+    expect(panel).to_have_count(0)
+    expect(page.locator("h1")).to_have_text("Wohnzimmer")
+
+
 def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
     from page_parameters import CHECKS  # It uses the helpers above.
 
@@ -3605,6 +3629,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 else None
             ),
         )
+        opening_progress(page, fixture, directory, theme)
         directions(page, fixture, directory, theme)
         devices(page, fixture, directory, theme)
         trial(page, fixture)
