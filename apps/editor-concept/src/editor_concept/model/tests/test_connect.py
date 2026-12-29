@@ -7,7 +7,7 @@ import pytest
 from editor_concept import contract as c
 from editor_concept.errors import ApiError
 from editor_concept.model import Model
-from editor_concept.model.tests.model_support import request, single, token
+from editor_concept.model.tests.model_support import loaded, request, single, token
 from xknxeditor.app.plugins.project.service_mixins.group_links import GroupAddressUse
 from xknxeditor.proj.core.addressing import GroupAddressStyle
 
@@ -131,16 +131,6 @@ def test_chosen_range(model: Model) -> None:
     with pytest.raises(ApiError) as err:
         m.preview(req)
     assert err.value.code == "not_found"
-
-
-def test_full_range_is_refused(model: Model) -> None:
-    m = model
-    hall, _ = ranges(m)
-    for i in range(256):
-        address(m, f"3/1/{i}")
-    with pytest.raises(ApiError) as err:
-        m.preview(alone(m, c.LinkTarget(kind="suggest", range_id=hall)))
-    assert err.value.text == "This group range is full."
 
 
 def test_reasons_for_reuse(model: Model) -> None:
@@ -419,3 +409,76 @@ def test_tree_of_every_address_style(
     else:
         # Whatever groups a free project has, the address is never lost.
         assert listed["range_id"] in {None, *(r["id"] for r in folders)}
+
+
+def test_full_range_keeps_the_preview(model: Model) -> None:
+    m = model
+    hall, bed = ranges(m)
+    with m.p.one_undo_step("Fill"):
+        for i in range(256):
+            address(m, f"3/1/{i}")
+    one = alone(m, c.LinkTarget(kind="suggest", range_id=hall, name="My lamp"))
+    preview = m.preview(one)
+    (row,) = preview["rows"]
+    assert preview["token"] is None
+    assert (row["address"], row["name"], row["range_id"]) == ("", "My lamp", hall)
+    assert row["request"] == 0 and row["added"]
+    assert [(n["text"], n["severity"]) for n in row["notes"]] == [
+        ("This group range is full.", "error")
+    ]
+    one["addresses"] = [c.LinkTarget(kind="suggest", range_id=bed, name="My lamp")]
+    (row,) = m.preview(one)["rows"]
+    assert (row["address"], row["name"]) == ("3/2/0", "My lamp")
+
+
+def test_pairs_with_the_same_new_address_keep_their_rows(model: Model) -> None:
+    m = model
+    req = request(m)
+    req["addresses"] = [
+        c.LinkTarget(kind="new", address="3/1/1", name=n) for n in ("First", "Second")
+    ]
+    preview = m.preview(req)
+    assert preview["token"] is None
+    first, second = preview["rows"]
+    assert [(r["request"], r["name"]) for r in (first, second)] == [
+        (0, "First"),
+        (1, "Second"),
+    ]
+    assert [len(r["added"]) for r in (first, second)] == [2, 2]
+    assert not [n for n in first["notes"] if n["severity"] == "error"]
+    assert "Another pair here already gets this address." in [
+        n["text"] for n in second["notes"]
+    ]
+
+
+@pytest.mark.parametrize("text", ["9/9/999", "abc", "1/2", ""])
+def test_invalid_address_is_told_in_the_language_of_the_page(
+    model: Model, monkeypatch: pytest.MonkeyPatch, text: str
+) -> None:
+    monkeypatch.setattr("xknxeditor.app.i18n._current_locale", "de")
+    m = model
+    (row,) = m.preview(alone(m, c.LinkTarget(kind="new", address=text)))["rows"]
+    assert row["notes"][0] == c.Note(
+        text=f"„{text}“ ist keine Gruppenadresse (0/0/1 bis 31/7/255)."
+        if text
+        else "Bitte gib eine Gruppenadresse ein.",
+        severity="error",
+    )
+
+
+def test_an_output_that_stops_sending_does_not_receive(model: Model) -> None:
+    m = model
+    first, second = address(m, "3/1/1"), address(m, "3/1/2")
+    req = request(m)
+    sender, receiver = req["sources"][0], req["targets"][0]
+    assert m.p.link_com_object_to_ga(sender, first, True)
+    assert m.p.link_com_object_to_ga(receiver, first)
+    sends, listens = m.group_address(first)["participants"]
+    assert sends["sends"] and listens["receives"]
+    can = next(
+        o["can_receive"] for pt in loaded(m) for o in pt["objects"] if o["id"] == sender
+    )
+    assert sends["receives"] == can
+    one = alone(m, c.LinkTarget(kind="existing", group_address_id=second))
+    left = m.preview(one)["rows"][1]["others"][0]
+    assert (left["object_id"], left["sends"], left["receives"]) == (sender, False, can)

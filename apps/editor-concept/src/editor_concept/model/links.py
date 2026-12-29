@@ -602,6 +602,7 @@ def resolve(
         )
     first = (targets or sources)[0]
     folders = v.p.get_group_range_tree()
+    folder = None
     if spec["kind"] == "new":
         address = spec.get("address", "").strip()
         reason = tr(
@@ -620,10 +621,8 @@ def resolve(
         if path is None:
             missing()
         folder = path[-1]
-        free = first_free(v, folder.range_start, folder.range_end, used)
-        if free is None:
-            refused(tr("This group range is full.", "Dieser Gruppenbereich ist voll."))
-        address = free
+        # A full range is told beside it, so that another one can be chosen there.
+        address = first_free(v, folder.range_start, folder.range_end, used) or ""
         label = range_label([*path])
         reason = tr(
             f"Next free address in {label}, which you chose.",
@@ -644,7 +643,7 @@ def resolve(
         address=address,
         reason=reason,
         request=None,
-        range_id=None,
+        range_id=folder.id if folder else None,
         name=name,
         dpt=None,
         added=[],
@@ -652,17 +651,33 @@ def resolve(
         others=[],
         notes=[],
     )
+    style = v.p.group_address_style
+    problem = None
     try:
-        raw = parse_ga(address, v.p.group_address_style)
-        if raw in used:
-            row["notes"].append(
-                note(tr("Address already used.", "Adresse bereits vergeben."), "error")
+        raw = parse_ga(address, style)
+        if any(g.raw == raw for g in v.addresses.raw.values()):
+            problem = tr("Address already used.", "Adresse bereits vergeben.")
+        elif raw in used:
+            problem = tr(
+                "Another pair here already gets this address.",
+                "Ein anderes Paar hier bekommt diese Adresse schon.",
             )
         used.add(raw)
         if path := folder_path(folders, raw):
             row["range_id"] = path[-1].id
-    except ValueError as e:
-        row["notes"].append(note(str(e), "error"))
+    except ValueError:
+        low, high = format_ga(1, style), format_ga(0xFFFF, style)
+        if folder:
+            problem = tr("This group range is full.", "Dieser Gruppenbereich ist voll.")
+        elif not address:
+            problem = tr("Enter a group address.", "Bitte gib eine Gruppenadresse ein.")
+        else:
+            problem = tr(
+                f"“{address}” is not a group address ({low} to {high}).",
+                f"„{address}“ ist keine Gruppenadresse ({low} bis {high}).",
+            )
+    if problem:
+        row["notes"].append(note(problem, "error"))
     return row
 
 
@@ -810,11 +825,13 @@ def build(v: Views, request: c.LinkRequest) -> Plan:
                         )
                     )
             continue
-        row = rows.setdefault(proposal["address"], proposal)
+        # Every new address keeps a row of its own, also when two pairs name the same one.
+        fresh = proposal["group_address_id"] is None
+        row = rows.setdefault(
+            f"new {index}" if fresh else proposal["address"], proposal
+        )
         if row["request"] is None:
             row["request"] = index
-        if row is not proposal and proposal["group_address_id"] is None:
-            row["notes"].extend(proposal["notes"])
         ga = row["group_address_id"]
         notes = row["notes"]
         service.add(

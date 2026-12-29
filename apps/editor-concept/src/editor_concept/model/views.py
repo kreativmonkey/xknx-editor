@@ -374,6 +374,7 @@ class Views:
                 label=label,
                 role=obj["role"],
                 sends=sends,
+                receives=obj["can_receive"],
             )
         if device is None:
             missing()
@@ -389,6 +390,7 @@ class Views:
             label=f"#{co.number} {co.name} {co.function_text}" if co else f"#{id}",
             role="unknown",
             sends=sends,
+            receives=not co or (co.flags.communication and co.flags.write),
         )
 
     def participants(self, id: int) -> list[c.Participant]:
@@ -427,6 +429,7 @@ class Views:
                     i.name == use.kind and self.addresses.raw[id].raw in i.senders()
                     for i in self.p.integrations
                 ),
+                receives=True,
             )
             if use.kind == "tunnel":
                 participant["interface"] = True

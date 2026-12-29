@@ -544,6 +544,7 @@ class Sample:
                 label=o["name"],
                 role=o["role"],
                 sends=o["can_send"],
+                receives=o["can_receive"],
             )
             for i, (p, o) in self.objects().items()
         }
@@ -610,24 +611,33 @@ class Sample:
                     name=a.get("name", "Licht"),
                 ),
             )
+            problem = ""
+            if not g and a.get("range_id") in self.data.get("full", []):
+                problem = "Dieser Gruppenbereich ist voll."
+                group["address"] = ""
+            elif not g and int(group["address"].split("/")[0]) > 31:
+                problem = f"„{group['address']}“ ist keine Gruppenadresse."
             ids = self.members(g) if g else []
             rows.append(
                 dict(
                     group_address_id=g,
                     reason="Weil es passt." if g else "Nächste freie Adresse.",
                     request=None if "links" in b else j,
-                    range_id=None if g else a.get("range_id", 1),
+                    # A typed one is in a main group, but in none of its middle groups.
+                    range_id=None
+                    if g
+                    else a.get("range_id", 3 if a["kind"] == "new" else 1),
                     address=group["address"],
                     name=group["name"],
                     dpt="1.001",
                     added=[people[i] for i in add if i not in ids],
                     removed=[people[i] for i in remove],
                     others=[people[i] for i in ids if i not in remove],
-                    notes=[],
+                    notes=[dict(severity="error", text=problem)] if problem else [],
                 )
             )
         token = None
-        if not choices:
+        if not choices and not any(r["notes"] for r in rows):
             self.serial += 1
             token = str(self.serial)
             self.pending[token] = rows

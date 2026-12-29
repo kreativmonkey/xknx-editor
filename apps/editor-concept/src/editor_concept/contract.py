@@ -307,6 +307,7 @@ class Participant(TypedDict):
     label: str
     role: Role
     sends: bool
+    receives: bool  # Whether it can; one that does neither is only linked.
     interface: NotRequired[bool]  # A bus interface, only entered for KNX Data Secure.
 
 
