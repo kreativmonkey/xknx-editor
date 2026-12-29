@@ -3682,6 +3682,110 @@ def project_keys(page: Page, fixture: Fixture) -> None:
     expect(page.locator(".message")).to_contain_text("Das Projekt wurde geändert")
 
 
+def select_history(page: Page, fixture: Fixture) -> None:
+    form(page, fixture)
+    page.locator('.pages [data-page="1"]').click()
+    choice = page.locator('select[data-ref-id="4:1"]')
+    choice.focus()
+    choice.select_option("2")
+    expect(page.locator(".message")).to_have_text("Gespeichert")
+    expect(choice).to_be_focused()
+    assert fixture.sample.data["values"]["4:1"] == "2"
+    page.keyboard.press("Control+z")
+    expect(choice).to_have_value("0")
+    assert fixture.sample.data["values"].get("4:1", "0") == "0"
+    expect(choice).to_be_focused()
+    page.keyboard.press("Control+Shift+z")
+    expect(choice).to_have_value("2")
+    assert fixture.sample.data["values"]["4:1"] == "2"
+
+
+def switch_history(page: Page, fixture: Fixture) -> None:
+    import page_parameters
+
+    page_parameters.form(page, fixture)
+    switch = page.get_by_role("switch", name="Zyklisch senden")
+    switch.press("Space")
+    page_parameters.saved(page)
+    expect(switch).to_be_focused()
+    assert fixture.sample.data["values"]["S"] == "3"
+    page.keyboard.press("Control+z")
+    expect(switch).not_to_be_checked()
+    assert fixture.sample.data["values"].get("S", "7") == "7"
+    expect(switch).to_be_focused()
+    page.keyboard.press("Control+Shift+z")
+    expect(switch).to_be_checked()
+    assert fixture.sample.data["values"]["S"] == "3"
+
+
+def queued_history(page: Page, fixture: Fixture) -> None:
+    import page_parameters
+
+    page_parameters.form(page, fixture)
+    number = page_parameters.field(page, "N")
+    number.fill("25")
+    number.press("Enter")
+    page_parameters.saved(page)
+    assert fixture.sample.data["values"]["N"] == "25"
+    page.keyboard.press("Control+z")
+    number.press("Escape")
+    assert fixture.sample.data["values"]["N"] == "25"
+    held: list[Route] = []
+    page.route("**/api/devices/4/parameters", lambda route: held.append(route), times=1)
+    with page.expect_request("**/api/devices/4/parameters"):
+        page.get_by_role("switch", name="Zyklisch senden").click()
+    page_parameters.field(page, "K1U").click()
+    page.keyboard.press("Control+z")
+    held[0].continue_()
+    page_parameters.saved(page)
+    assert fixture.sample.data["values"] == {"N": "25", "S": "3", "K1U": "1"}
+    page.keyboard.press("Control+z")
+    expect(page_parameters.field(page, "K1U")).not_to_be_checked()
+    page.evaluate("""() => {
+        window.addEventListener("keydown", e => {
+            if (e.key === "y") window.historyKeyPrevented = e.defaultPrevented
+        })
+    }""")
+    page.locator(".work").press("Meta+y")
+    assert page.evaluate("window.historyKeyPrevented") is False
+    page.keyboard.press("Control+Shift+z")
+    expect(page_parameters.field(page, "K1U")).to_be_checked()
+
+
+def more_history_controls(page: Page, fixture: Fixture) -> None:
+    import page_parameters
+
+    for ref, initial, changed in [
+        ("M", "a", "b"),
+        ("L", "10", "50"),
+        ("K1U", "0", "1"),
+    ]:
+        page_parameters.form(page, fixture)
+        field = page_parameters.field(page, ref)
+        if ref == "M":
+            control = page.get_by_role("radio", name="Mittel")
+            control.click()
+        elif ref == "L":
+            control = page_parameters.param(page, ref).locator("input[type=range]")
+            control.click()
+        else:
+            control = field
+            control.click()
+        page_parameters.saved(page)
+        expect(control).to_be_focused()
+        assert fixture.sample.data["values"][ref] == changed
+        for keys, value in [("Control+z", initial), ("Control+Shift+z", changed)]:
+            page.keyboard.press(keys)
+            if ref == "M":
+                expect(field.locator("input:checked")).to_have_value(value)
+            elif ref == "L":
+                expect(control).to_have_value(value)
+                expect(field).to_have_value(value)
+            else:
+                expect(control).to_be_checked(checked=value == "1")
+            assert fixture.sample.data["values"].get(ref, initial) == value
+
+
 def pane_history(page: Page, fixture: Fixture) -> None:
     workshop(page, fixture)
     open_device(page, "Taster Sofa")
@@ -3824,7 +3928,15 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
         for view in (opening_progress, appearance_keys, grouped_check):
             view(page, fixture, directory, theme)
         if theme == "light":
-            for action in (search_keys, project_keys, pane_history):
+            for action in (
+                search_keys,
+                project_keys,
+                select_history,
+                switch_history,
+                queued_history,
+                more_history_controls,
+                pane_history,
+            ):
                 action(page, fixture)
         directions(page, fixture, directory, theme)
         devices(page, fixture, directory, theme)

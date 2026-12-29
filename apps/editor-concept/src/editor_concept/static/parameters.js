@@ -467,6 +467,10 @@ export function parameter(ctx, x, options = {}) {
     }
     saved = x.value
     configure()
+    // A shortcut can undo the focused choice itself. Accept only that reply,
+    // leaving a newer draft or another client's revision to the usual checks.
+    if (!dirty && control.historyRevision === ctx.parameterRevision) set(saved)
+    delete control.historyRevision
     // Setting even an untouched number loses the browser's selection.
     // Keep its original base until the person edits it or leaves the field.
     if (!dirty && !same()) {

@@ -545,12 +545,23 @@ function search() {
 document.addEventListener("keydown", (e) => {
   if (opening || e.isComposing || e.defaultPrevented) return
   const key = e.key.toLowerCase()
-  if ((e.ctrlKey || e.metaKey) && !e.altKey && (key === "z" || key === "y")) {
-    if (e.target.matches("input,textarea,select") || e.target.isContentEditable) return
+  const historyKey = (key === "z" && (e.ctrlKey || e.metaKey)) || (key === "y" && e.ctrlKey)
+  if (historyKey && !e.altKey) {
+    const field = e.target
+    if (field.isContentEditable || field instanceof HTMLTextAreaElement) return
+    if (
+      field instanceof HTMLInputElement &&
+      ["text", "search", "number", "password", "email", "tel", "url"].includes(field.type)
+    )
+      return
     e.preventDefault()
-    if (dialog.open || filesOpen || !panes.length || root.querySelector(draftSelector)) return
+    if (writing || dialog.open || filesOpen || !panes.length || root.querySelector(draftSelector)) return
     const action = key === "y" || e.shiftKey ? "redo" : "undo"
-    if (state[action]) edit(action, {})
+    if (!state[action]) return
+    const control = field.closest(".param")?.querySelector("[data-ref-id]")
+    edit(action, {}, () => {
+      if (control) control.historyRevision = state.revision
+    })
     return
   }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && panes.length && !filesOpen) {
