@@ -609,7 +609,7 @@ class Sample:
                 page = q["page"]
                 ref = f"{i}:{page}"
                 value = self.data["values"].get(ref, "0")
-                choices = [
+                choices: list[dict[str, str]] = [
                     dict(value=str(j), label=s)
                     for j, s in enumerate(["Umschalten", "Einschalten", "Ausschalten"])
                 ]
