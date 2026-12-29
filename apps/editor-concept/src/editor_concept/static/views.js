@@ -257,7 +257,7 @@ function parameter(ctx, x) {
           const work = control.closest(".work")
           const controls = () => [...work.querySelectorAll("[data-ref-id]")]
           const before = controls().indexOf(control)
-          waiting = ""
+          waiting = []
           try {
             if (!(await update(control.value)) || !work.isConnected) return
             const active = document.activeElement
@@ -270,13 +270,26 @@ function parameter(ctx, x) {
             next.focus()
             if (next.type === "number" || next.type === "text") {
               next.select()
-              if (waiting) {
-                next.value = waiting
-                next.dispatchEvent(new Event("input"))
-              }
+              next.resumeTyping?.(waiting)
             }
           } finally {
             waiting = null
+          }
+        }
+        // The next ref can change after the server evaluates dependencies.
+        // Consume type-ahead only on the resolved text or numeric parameter.
+        control.resumeTyping = (keys) => {
+          let value = ""
+          for (const key of keys) {
+            if (waiting) waiting.push(key)
+            else if (key === "Tab" || key === "Shift+Tab" || key === "Enter") {
+              if (!value) return
+              save(key === "Tab" ? 1 : key === "Shift+Tab" ? -1 : 0)
+            } else {
+              value = key === "Backspace" ? value.slice(0, -1) : value + key
+              control.value = value
+              control.dispatchEvent(new Event("input"))
+            }
           }
         }
         function save(step = 0) {
@@ -315,8 +328,15 @@ function parameter(ctx, x) {
         control.onkeydown = (e) => {
           if (e.isComposing || e.repeat) return
           if (waiting !== null) {
-            if (/^[0-9]$/.test(e.key)) waiting += e.key
-            e.preventDefault()
+            if (
+              !e.ctrlKey &&
+              !e.metaKey &&
+              !e.altKey &&
+              (e.key.length === 1 || ["Tab", "Enter", "Backspace"].includes(e.key))
+            ) {
+              waiting.push(e.shiftKey && e.key === "Tab" ? "Shift+Tab" : e.key)
+              e.preventDefault()
+            }
             return
           }
           if (e.key === "Enter" || (e.key === "Tab" && !draft.hidden)) {

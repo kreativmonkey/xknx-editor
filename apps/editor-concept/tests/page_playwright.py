@@ -776,6 +776,25 @@ def during_refresh(page: Page, fixture: Fixture) -> None:
     delay.press("Escape")
 
 
+def fast_tab(page: Page, fixture: Fixture) -> None:
+    form(page, fixture)
+    page.evaluate("""() => {
+        const original=window.fetch
+        window.fetch=async (path,options)=>{
+            if (path.endsWith("/parameters") && options.body) await new Promise(resolve=>setTimeout(resolve,200))
+            return original(path,options)
+        }
+    }""")
+    fields = page.locator(".param input")
+    fields.first.fill("1")
+    page.keyboard.press("Tab")
+    page.keyboard.type("37")
+    page.keyboard.press("Shift+Tab")
+    expect(fields.last).to_have_value("37")
+    expect(fields.first).to_be_focused()
+    assert fixture.sample.data["values"] == {"4:0A": "1", "4:0C": "37"}
+
+
 def refresh(page: Page, fixture: Fixture) -> None:
     form(page, fixture)
     field = page.locator(".param input").last
@@ -971,6 +990,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 cancel_preview,
                 browser_leave,
                 during_refresh,
+                fast_tab,
                 refresh,
                 duplicate,
                 losses,
