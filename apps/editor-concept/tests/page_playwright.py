@@ -289,6 +289,10 @@ def workshop(page: Page, fixture: Fixture) -> None:
 
 
 def open_device(page: Page, name: str) -> None:
+    if page.locator(".picked").get_by_label("Auswahl aufheben").first.is_visible():
+        # The first press looks for a partner of what is picked, the second for anything.
+        page.keyboard.press("Control+k")
+        expect(page.locator("#query")).to_be_focused()
     page.keyboard.press("Control+k")
     page.locator("#query").fill(name)
     page.locator(".results button").first.press("Enter")
