@@ -568,6 +568,41 @@ def tab_order(page: Page, fixture: Fixture) -> None:
     assert fixture.sample.data["values"]["4:0A"] == "2"
 
 
+def queued(page: Page, fixture: Fixture) -> None:
+    form(page, fixture)
+    page.evaluate("""() => {
+        const original=window.fetch
+        window.posts=[]
+        window.fetch=async (path,options)=>{
+            if (path.endsWith("/parameters") && options.body) {
+                window.posts.push(JSON.parse(options.body))
+                await new Promise(resolve=>setTimeout(resolve,300))
+                if(window.fail) return new Response(JSON.stringify({error:{code:"refused",text:"Ungültig"}}),{status:422,headers:{"Content-Type":"application/json"}})
+            }
+            return original(path,options)
+        }
+    }""")
+    fields = page.locator(".param input")
+    revision = fixture.sample.state["revision"]
+
+    def enter(a: str, b: str) -> None:
+        fields.first.fill(a)
+        fields.first.press("Enter")
+        fields.last.fill(b)
+        fields.last.press("Enter")
+
+    enter("23", "43")
+    expect(page.locator(".draft:visible")).to_have_count(0)
+    assert fixture.sample.data["values"] == {"4:0A": "23", "4:0B": "43"}
+    assert page.evaluate("posts.map(p=>p.revision)") == [revision, revision + 1]
+    page.evaluate("window.fail=true")
+    enter("24", "47")
+    expect(page.locator("dialog")).to_contain_text("4:0B")
+    expect(page.locator("dialog")).to_contain_text("47")
+    assert page.evaluate("posts.length") == 3
+    assert fixture.sample.data["values"] == {"4:0A": "23", "4:0B": "43"}
+
+
 def refresh(page: Page, fixture: Fixture) -> None:
     form(page, fixture)
     field = page.locator(".param input").last
@@ -755,6 +790,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 dependent,
                 value_conflict,
                 tab_order,
+                queued,
                 refresh,
                 duplicate,
                 losses,

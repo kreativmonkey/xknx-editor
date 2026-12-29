@@ -227,6 +227,7 @@ function parameter(ctx, x) {
           draft.hidden = true
         }
       },
+      x.label || x.ref_id,
     )
   }
   let control = el("span", "", x.shown)

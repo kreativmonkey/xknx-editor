@@ -115,7 +115,7 @@ function create() {
   pop(t("Neues Projekt"), form)
 }
 async function openProject(path, body) {
-  if (writing) return
+  if (writing) return notify(t("Bitte warten …"))
   writing = true
   notify(t("Wird geladen …"), true)
   try {
@@ -128,6 +128,7 @@ async function openProject(path, body) {
     notify("")
   } finally {
     writing = false
+    if (queued.length) skippedEdits()
     flush()
   }
 }
@@ -728,10 +729,27 @@ async function reload(changed = false) {
   restoreDraft()
   if (s.busy) notify(s.busy)
 }
-async function edit(path, data, done, onLoss) {
-  if (writing) return
-  if (state.busy) return notify(state.busy)
+const queued = []
+function skippedEdits() {
+  const list = el("ul", "")
+  for (const entry of queued.splice(0)) {
+    list.append(el("li", "", entry.label + " · " + entry.data.ref_id + " · " + entry.data.value))
+    entry.resolve(false)
+  }
+  if (dialog.open) dialog.append(hint(t("Nicht gespeichert")), list)
+  else pop(t("Nicht gespeichert"), list)
+}
+async function edit(path, data, done, onLoss, label) {
+  if (writing) {
+    if (!label) return notify(t("Bitte warten …"))
+    return new Promise((resolve, reject) => queued.push({ path, data, done, onLoss, label, resolve, reject }))
+  }
+  if (state.busy) {
+    if (queued.length) skippedEdits()
+    return notify(state.busy)
+  }
   writing = true
+  let revision
   try {
     const result = await api(
       path,
@@ -742,6 +760,7 @@ async function edit(path, data, done, onLoss) {
     close()
     await reload()
     notify([result.step, ...result.notes.map((n) => n.text)].join(" · "))
+    revision = result.revision
     return true
   } catch (e) {
     if (e.code !== "loses_links") throw e
@@ -769,7 +788,16 @@ async function edit(path, data, done, onLoss) {
     dialog.revisionBound = true
   } finally {
     writing = false
-    flush()
+    if (queued.length && revision != null) {
+      const next = queued.shift()
+      edit(next.path, { ...next.data, revision }, next.done, next.onLoss, next.label).then(
+        next.resolve,
+        next.reject,
+      )
+    } else {
+      if (queued.length) skippedEdits()
+      flush()
+    }
   }
 }
 function flush() {

@@ -1,4 +1,5 @@
 const words = {
+  "Bitte warten …": "Please wait…",
   "Projektwert ersetzen?": "Replace Project Value?",
   "Im Projekt": "Project value",
   Entwurf: "Draft",
