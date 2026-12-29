@@ -1,4 +1,4 @@
-import { addresses, centralLast, speaks, unfit } from "./objects.js"
+import { addresses, centralLast, preference, speaks, unfit } from "./objects.js"
 import { api } from "./ui.js"
 import { t } from "./words.js"
 
@@ -61,13 +61,15 @@ export const groups = (point, source) => [
 export const shortened = (texts) =>
   texts[0] + (texts.length > 1 ? " · " + (texts.length - 1) + " " + t("weitere") : "")
 
+const foldAfter = 5
+
 // Rows of the diagram: every address once, its sources to the left and its
 // targets to the right. A tile stays at the address that few others share, so
 // a central function doesn't pull everything together. Wires lead to the rest.
 // With "chosen" targets only their addresses count, or the sources of the whole
 // project would stand above the free tiles of one device.
 // Once one side is picked, "order" sorts the free part of the other one.
-export function arrange(left, right, chosen = false, order = null) {
+export function arrange(left, right, chosen = false, order = null, expanded = [], showTargets = true) {
   const wanted = new Set(chosen ? right.flatMap((p) => groups(p, false)) : [])
   const out = new Map(
     left.map((p) => {
@@ -99,10 +101,23 @@ export function arrange(left, right, chosen = false, order = null) {
     if (row.group != null) at.group.set(row.group, rows.length)
     rows.push(row)
   }
-  function emit(id) {
+  const central = new Set()
+  const folded = new Set()
+  function emit(id, last = false) {
     const block = blocks.get(id)
     if (!block) return
+    const many = block.targets.length > foldAfter
+    if (!last && (many || senders.get(id).every((p) => p.kind === "central"))) {
+      central.add(id)
+      return
+    }
     blocks.delete(id)
+    if (many) {
+      const open = expanded.includes(id)
+      if (!open) folded.add(id)
+      const toggle = { toggle: id, count: block.targets.length, open }
+      block.targets = [toggle, ...(open ? block.targets : [])]
+    }
     for (let i = 0; i < Math.max(1, block.sources.length, block.targets.length); i++)
       put({ source: block.sources[i], group: i ? null : id, target: block.targets[i] })
   }
@@ -116,17 +131,24 @@ export function arrange(left, right, chosen = false, order = null) {
     emit(first)
     for (const x of together) out.get(x).forEach((id) => emit(id))
   }
+  if (central.size) {
+    put({ central: true })
+    for (const id of central) emit(id, true)
+  }
   // Free ones first: they are what still has to be connected.
   const taken = (p) => Number(p.objects.some((o) => o.links.length))
   const byFree = (a, b) => centralLast(a, b) || taken(a) - taken(b)
   const sources = left.filter((p) => !out.get(p).length).sort(byFree)
-  const targets = right.filter((p) => !into.get(p).length).sort(byFree)
+  const targets = showTargets ? right.filter((p) => !into.get(p).length &&
+    !p.objects.some((o) => order?.side === "targets" && order.ids.includes(o.id))).sort(byFree) : []
   const rest = sources.length || targets.length ? rows.length : null
   const count = (list) => list.filter((p) => !taken(p)).length
   const free = { sources: count(sources), targets: count(targets) }
   if (order) {
     const [list, other] = order.side === "sources" ? [sources, targets] : [targets, sources]
-    list.sort((a, b) => order.rank.get(a) - order.rank.get(b) || byFree(a, b))
+    const src = order.side === "sources"
+    list.sort((a, b) => order.rank.get(a) - order.rank.get(b) ||
+      preference(a, src) - preference(b, src) || byFree(a, b))
     const from = list.findIndex((p) => order.rank.get(p) === unfit)
     if (from >= 0) {
       const hidden = list.splice(from)
@@ -150,6 +172,10 @@ export function arrange(left, right, chosen = false, order = null) {
   for (const [p, ids] of out)
     for (const id of ids) wire(at.source.get(p), at.group.get(id), id, "source")
   for (const [p, ids] of into)
-    for (const id of ids) wire(at.group.get(id), at.target.get(p), id, "target")
+    for (const id of ids) {
+      if (!folded.has(id)) wire(at.group.get(id), at.target.get(p), id, "target")
+    }
+  for (const [toggle, i] of at.target)
+    if (toggle.toggle != null) wire(at.group.get(toggle.toggle), i, toggle.toggle, "target")
   return { rows, wires, far, rest, ...free }
 }

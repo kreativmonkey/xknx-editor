@@ -314,12 +314,17 @@ export async function board(ctx, hero) {
   const panel = el("section", "partners")
   panel.ariaLabel = t("Verbindungen der Auswahl")
   try {
-    panel.classList.toggle("folded", localStorage.getItem(foldKey) === "yes")
+    const saved = localStorage.getItem(foldKey)
+    r.folded ??= saved === "yes"
+    if (saved == null) localStorage.setItem(foldKey, "yes")
+    r.full ??= localStorage.getItem("concept-connect-full") === "yes"
   } catch {}
+  panel.classList.toggle("folded", !!r.folded)
   function fold() {
     const folded = panel.classList.contains("folded")
     const b = tool(t(folded ? "Aufklappen" : "Zuklappen"), folded ? "up" : "down", () => {
       const next = panel.classList.toggle("folded")
+      r.folded = next
       try {
         localStorage.setItem(foldKey, next ? "yes" : "no")
       } catch {}
@@ -458,8 +463,14 @@ export async function board(ctx, hero) {
     return b
   }
   // Selecting only changes tiles that are there; the page isn't built again.
+  let phonePicked = false
   function refresh() {
     const { sources, targets } = r
+    if (sources.length && !phonePicked && matchMedia("(max-width: 570px)").matches) {
+      panel.classList.add("folded")
+      panel.querySelector(".sq")?.replaceWith(fold())
+    }
+    phonePicked = !!sources.length
     if (!both()) r.mode = "shared"
     ports().forEach((b) => b.update())
     // Which object of the targets is meant: it may have been taken over from the first one.
@@ -562,7 +573,7 @@ export async function board(ctx, hero) {
     return own == null ? objectOf(from, true, [], link) : link(own)
   }
   // Reserve space for stacked cards without measuring individual points.
-  const rowHeight = (width) => (width < 850 ? 132 : 100)
+  const rowHeight = (width) => (r.full ? (width < 850 ? 260 : 132) : width < 850 ? 132 : 76)
   function port(point, isSource, loose) {
     const key = isSource ? "sources" : "targets"
     const label = [point.label, point.device_name, point.device_address].join(" · ")
@@ -703,6 +714,17 @@ export async function board(ctx, hero) {
   }
   function side(point, src, loose = false) {
     if (!point) return el("span", "")
+    if (point.toggle != null) {
+      const id = point.toggle
+      const b = button(count(point.count, "Ziel", "Ziele"), point.open ? "up" : "down", () => {
+        r.expanded = point.open ? r.expanded.filter((x) => x !== id) : [...(r.expanded ?? []), id]
+        rebuild()
+        area.querySelector(`[data-toggle="${id}"]`)?.focus({ preventScroll: true })
+      }, "outline")
+      b.dataset.toggle = id
+      b.ariaExpanded = String(point.open)
+      return b
+    }
     if (point.fold) {
       const b = button(
         count(point.fold, "passt nicht", "passen nicht"),
@@ -739,7 +761,9 @@ export async function board(ctx, hero) {
     const text = g.address + " · " + (g.name || t("Ohne Namen"))
     const b = button(text + " · " + t("Gruppenadresse öffnen"), null, () => go({ kind: "groups", id }), "ga", true)
     b.group = id
-    b.append(el("b", "", g.address), el("span", "clip", g.name || t("Ohne Namen")))
+    const name = g.name || t("Ohne Namen")
+    const label = el("span", "addressName", name)
+    b.append(el("b", "", g.address), label)
     if (more.length) b.append(el("small", "", more.join(" · ")))
     dropzone(b, () => {
       const point = dragPoint
@@ -751,16 +775,19 @@ export async function board(ctx, hero) {
   }
   let jump, rest
   function diagram() {
+    area.classList.toggle("full", !!r.full)
     const order = rank && { ...r.order, rank }
-    const { rows, wires, far, sources, targets, ...at } = arrange(left, right, !!r.right && !r.left, order)
+    const showTargets = !!(r.right || r.targets.length || order?.side === "targets")
+    const { rows, wires, far, sources, targets, ...at } =
+      arrange(left, right, !!r.right && !r.left, order, r.expanded, showTargets)
     rest = at.rest
     const render = (x) =>
-      x.heading
+      x.central ? el("b", "apart", t("Zentral")) : x.heading
         ? el(
             "div",
             "apart",
-            el("b", "", t("Hier nicht miteinander verbunden")),
-            hint(t("Was unten nebeneinander steht, gehört nicht zusammen.")),
+            el("b", "", t(showTargets ? "Quellen und Ziele zum Verbinden" : "Weitere Quellen")),
+            showTargets && hint(t("Was unten nebeneinander steht, gehört nicht zusammen.")),
           )
         : el(
             "div",
@@ -769,7 +796,22 @@ export async function board(ctx, hero) {
             x.group == null ? el("span", "") : address(x.group, far.get(x.group)),
             side(x.target, false, x.loose),
           )
-    const list = windowed(rows, rowHeight, render, "diagramRows", () => 1, (box) => draw(box, wires, mark))
+    const list = windowed(rows, rowHeight, render, "diagramRows", () => 1, (box) => {
+      // Preserve the distinguishing suffix when two lines aren't enough.
+      if (!r.full) for (const label of box.querySelectorAll(".addressName")) {
+        if (label.scrollHeight <= label.clientHeight + 1) continue
+        const name = net.groups.get(label.parentElement.group).name
+        let low = 0, high = name.length
+        while (low + 1 < high) {
+          const n = Math.floor((low + high) / 2)
+          label.textContent = "…" + name.slice(-n)
+          if (label.scrollHeight > label.clientHeight + 1) high = n
+          else low = n
+        }
+        label.textContent = "…" + name.slice(-low)
+      }
+      draw(box, wires, mark)
+    })
     jump = null
     if (rest) {
       const free = [
@@ -784,6 +826,7 @@ export async function board(ctx, hero) {
         )
     }
     area.append(list)
+    if (!showTargets) area.append(button(t("Neue Verbindung …"), "plus", () => findPartner(), "outline"))
   }
   const listTop = () =>
     area.querySelector(".window").getBoundingClientRect().top - area.closest(".work").getBoundingClientRect().top
@@ -798,9 +841,8 @@ export async function board(ctx, hero) {
   async function findPartner(typed = "") {
     const isSource = !r.sources.length
     const ids = isSource ? r.targets : r.sources
-    if (!ids.length) return
     const wanted = ctx.waiting()
-    const suits = await rankOf({ side: isSource ? "sources" : "targets", ids: [...ids] })
+    const suits = ids.length ? await rankOf({ side: isSource ? "sources" : "targets", ids: [...ids] }) : null
     if (!wanted()) return
     const key = isSource ? "sources" : "targets"
     const texts = (isSource ? source : target).filter((p) => !ids.some((id) => owner(id) === p)).map((p) => {
@@ -839,7 +881,7 @@ export async function board(ctx, hero) {
           r[key].some((id) => owner(id) === p) ? "check" : "chip",
           fit === unfit ? null : (e) => take(p, e.ctrlKey || e.metaKey),
         )
-        b.append(fitLine({ fit: levels[fit] }))
+        if (ids.length) b.append(fitLine({ fit: levels[fit] }))
         return b
       })
       const rest = hits.length - shown.length
@@ -862,7 +904,7 @@ export async function board(ctx, hero) {
     }
     pop(
       t(isSource ? "Quelle suchen" : "Ziel suchen"),
-      hint(
+      ids.length > 0 && hint(
         t(isSource ? "Passend zu" : "Passend für") + " " +
           shortened(ids.map((id) => [owner(id).label, owner(id).device_name].join(" · "))),
       ),
@@ -954,7 +996,7 @@ export async function board(ctx, hero) {
         : "—"
       return columns(false, side(point, true), address, el("span", "clamp", [...new Set(names)].join(", ") || "—"))
     }
-    table.append(windowed(left, rowHeight, entry))
+    table.append(windowed(left, (width) => width < 850 ? 132 : 60, entry))
     const pick = () =>
       pop(
         t("Ziele"),
@@ -991,9 +1033,20 @@ export async function board(ctx, hero) {
     r.table = table
     redraw()
   }
+  const display = () => button(t(r.full ? "Kompakt" : "Ganzer Text"), null, () => {
+    r.full = !r.full
+    try {
+      localStorage.setItem("concept-connect-full", r.full ? "yes" : "no")
+    } catch {}
+    const next = display()
+    tools.firstElementChild.replaceWith(next)
+    rebuild()
+    next.focus()
+  }, "outline")
   const tools = el(
     "div",
     "boardTools row",
+    !r.table && display(),
     el("div", "grow"),
     hop,
     tool(t("Diagramm"), "wire", () => change(false), !r.table ? "sel" : ""),

@@ -2687,7 +2687,7 @@ def rows_belong_together(page: Page, fixture: Fixture) -> None:
         expect(line.nth(i).locator("[data-target]")).to_contain_text(name)
     banks(page, 4, 6)
     apart = page.locator(".apart")
-    expect(apart).to_contain_text("nicht miteinander verbunden")
+    expect(apart).to_contain_text("Quellen und Ziele zum Verbinden")
     loose = page.locator(".line:has(.apart) ~ .line")
     expect(loose.locator("[data-source]")).to_have_count(2)
     expect(loose.locator("[data-source]").first).to_contain_text("Frei")
@@ -2732,6 +2732,73 @@ def command_first(page: Page, fixture: Fixture) -> None:
     expect(page.locator("dialog h4 + p ~ .choice")).to_contain_text(["Windalarm"])
 
 
+def central_targets(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    devices = fixture.sample.data["devices"]
+    for i in [6, 9]:
+        for point in devices[i]["points"]:
+            point["objects"][0]["links"] = [fixture.sample.link(1, False)]
+    devices[4]["points"][0]["kind"] = "central"
+    fixture.sample.data["groups"][1]["name"] = "Wohnzimmer " * 8 + "Auf-Ab fahren"
+    page.locator('[data-tab="links"]').click()
+    banks(page, 4, 0)
+    toggle = page.get_by_role("button", name="8 Ziele", exact=True)
+    expect(toggle).to_have_attribute("aria-expanded", "false")
+    expect(page.locator(".ga").first).to_contain_text("1/0/2")
+    expect(page.locator(".board")).to_contain_text("Zentral")
+    toggle.press("Enter")
+    expect(toggle).to_have_attribute("aria-expanded", "true")
+    expect(page.locator("[data-target]").first).to_be_visible()
+    toggle.click()
+    expect(toggle).to_have_attribute("aria-expanded", "false")
+    page.get_by_label("Ganzer Text", exact=True).click()
+    page.reload()
+    page.locator('[data-tab="links"]').click()
+    expect(page.get_by_label("Kompakt", exact=True)).to_be_visible()
+    name = page.locator(".ga").filter(has_text="Auf-Ab fahren").locator("span").first
+    expect(name).to_be_visible()
+    assert name.evaluate("e => e.scrollHeight <= e.clientHeight")
+    page.get_by_label("Kompakt", exact=True).click()
+
+
+def free_targets(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    page.locator('[data-tab="links"]').click()
+    banks(page, 4, 0)
+    loose = page.locator(".line:has(.apart) ~ .line")
+    expect(loose.locator("[data-target]")).to_have_count(0)
+    page.get_by_label("Neue Verbindung …", exact=True).press("Enter")
+    expect(page.locator("dialog h2")).to_have_text("Quelle suchen")
+    page.keyboard.press("Escape")
+    page.set_viewport_size({"width": 400, "height": 850})
+    loose.locator("[data-source]").first.click()
+    expect(page.locator(".partners.folded")).to_be_visible()
+    target = loose.locator("[data-target]").first
+    expect(target).to_be_in_viewport(ratio=1)
+    assert target.evaluate("""e => e.getBoundingClientRect().bottom <=
+        document.querySelector(".dock").getBoundingClientRect().top""")
+    page.set_viewport_size({"width": 1600, "height": 1000})
+
+
+def compact_board(page: Page, fixture: Fixture) -> None:
+    page.set_viewport_size({"width": 1600, "height": 900})
+    workshop(page, fixture)
+    page.evaluate("localStorage.removeItem('concept-connect-folded')")
+    page.locator('[data-tab="links"]').click()
+    expect(page.locator(".partners:not(.folded)")).to_be_visible()
+    page.reload()
+    page.locator('[data-tab="links"]').click()
+    expect(page.locator(".partners.folded")).to_be_visible()
+    banks(page, 0, 6)
+    fourth = page.locator("[data-target]").nth(3)
+    expect(fourth).to_be_in_viewport(ratio=1)
+    assert fourth.evaluate("""e => e.getBoundingClientRect().bottom <=
+        document.querySelector(".dock").getBoundingClientRect().top""")
+    page.get_by_label("Tabelle", exact=True).click()
+    expect(page.locator(".table .line").nth(4)).to_be_in_viewport(ratio=1)
+    page.set_viewport_size({"width": 1600, "height": 1000})
+
+
 def suitable_first(page: Page, fixture: Fixture) -> None:
     """A click sorts the free tiles opposite, typing narrows both sides down."""
     # Only rows in view are drawn; here all of them are.
@@ -2768,11 +2835,11 @@ def suitable_first(page: Page, fixture: Fixture) -> None:
     assert place and now and abs(place["y"] - now["y"]) < 1, (place, now)
     expect(source).to_be_focused()
     fitting = targets.all_text_contents()
-    assert len(fitting) < len(before)
+    assert fitting and not before
     fold.click()
     expect(fold).to_have_attribute("aria-expanded", "true")
     expect(fold).to_be_focused()
-    assert sorted(targets.all_text_contents()) == sorted(before)
+    assert len(targets.all_text_contents()) > len(fitting)
     fold.click()
     # The order stays while targets are collected, and ends with the selection.
     lamp = targets.filter(has_text="Leselicht")
@@ -2783,11 +2850,13 @@ def suitable_first(page: Page, fixture: Fixture) -> None:
     expect(fold).to_have_count(0)
     assert targets.all_text_contents() == before
     # The other way round the sources are sorted.
+    banks(page, 4, 6)
     lamp.click()
     expect(page.locator(".picked")).to_contain_text(re.compile("mögliche Quelle"))
     expect(loose.locator("[data-source]").first).to_be_visible()
     clear(page)
     # The shortcut searches for a partner of what is picked, suitable ones first.
+    banks(page, 4, 0)
     source.click()
     dialog = page.locator("dialog[open]")
     page.keyboard.press("Control+k")
@@ -3701,6 +3770,9 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 partners,
                 rows_belong_together,
                 command_first,
+                compact_board,
+                central_targets,
+                free_targets,
                 suitable_first,
                 one_object,
                 edit_new_address,
