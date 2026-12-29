@@ -81,7 +81,8 @@ try {
 } catch {}
 let filesOpen = false,
   writing = false,
-  pending = false
+  pending = false,
+  own = 0 // the newest revision this page made itself
 const styles = {
   space: ["Übersicht", "home"],
   device: ["Gerät", "chip"],
@@ -850,11 +851,21 @@ async function render(background = false, loadOnly = false) {
         points,
         r: p.current,
         tree,
-        state,
+        // Dialogs outlive the state they were opened with.
+        get state() {
+          return state
+        },
         go: (route) => go(p, route),
         edit,
         draggable,
         redraw,
+        // For answers that open a dialog: tells later whether they are still wanted.
+        waiting: () => {
+          const content = () => dialog.open && dialog.firstElementChild
+          const before = content(),
+            route = p.current
+          return () => content() === before && panes.includes(p) && p.current === route
+        },
         p: { ...p },
         hideTab: (key) => panels[i].querySelector('[data-tab="' + key + '"]')?.remove(),
       }).catch((error) => {
@@ -939,6 +950,7 @@ narrow.onchange = () => {
 }
 let reloadTail = Promise.resolve()
 // Return a distinct promise so fire-and-forget failures reach unhandledrejection.
+// The result is false if something newer took over before the state was shown.
 async function reload(changed = false) {
   const run = reloadTail.then(() => refreshProject(changed))
   reloadTail = run.catch(() => {})
@@ -952,13 +964,14 @@ async function refreshProject(changed) {
     retry = null
     signedOut = false
   }
-  if (id !== generation) return
+  if (id !== generation) return false
   language(s.language)
   const loadOnly = state?.revision === s.revision && !changed
   const closed = state?.project && !s.project
   const reset = !state || state.file !== s.file || state.project !== s.project
   pointData = null
   state = s
+  own = Math.min(own, s.revision) // another file or a restart counts anew
   if (resume && resume.file !== state.file) resume = null
   if (reset) {
     close()
@@ -974,10 +987,10 @@ async function refreshProject(changed) {
     return
   }
   const next = await api("tree")
-  if (id !== generation) return
+  if (id !== generation) return false
   tree = next
   if (dialog.open) await dialog.querySelector("form")?.refresh?.(s.revision, tree.spaces)
-  if (id !== generation) return
+  if (id !== generation) return false
   firstDevice.clear()
   deviceRoom.clear()
   indexTree(tree.spaces)
@@ -1113,7 +1126,7 @@ async function drain() {
           skippedEdits()
           throw error
         }
-        revision = result.revision
+        revision = own = result.revision
         committed.set(key, entry.value)
         entry.accepted()
       }
@@ -1144,10 +1157,12 @@ async function edit(path, data, done, text) {
       path === "links/apply" ? { token: data.token } : { revision: state.revision, ...data },
     )
     pending = null
+    own = state.revision = result.revision
     done?.()
     // Another dialog may have been opened meanwhile. It stays, unless it is outdated now.
     if (dialog.firstElementChild === origin || dialog.revisionBound) close()
-    await reload()
+    // Going elsewhere meanwhile must not leave the page with the old state.
+    while ((await reload()) === false && !filesOpen);
     notify([text ?? result.step, ...result.notes.map((n) => n.text)].join(" · "))
   } finally {
     writing = false
@@ -1174,7 +1189,7 @@ function handle(event) {
       pending = event
       return
     }
-    const changed = state?.revision !== event.revision
+    const changed = state?.revision !== event.revision && event.revision > own
     if (!changed && event.kind === "changed" && !state?.busy && filesOpen) return
     reload(changed && event.kind === "changed")
   }, 160)

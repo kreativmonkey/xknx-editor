@@ -414,6 +414,7 @@ export async function board(ctx, hero) {
   let pickTarget
   // Finds the object of a tile that suits those opposite, or lets the person choose.
   async function objectOf(point, source, opposite, accept, force = false, first = null) {
+    const wanted = ctx.waiting()
     const matches = new Map()
     if (!source && opposite.length) for (const [id, c] of await fits(opposite)) matches.set(id, c)
     else if (opposite.length)
@@ -422,6 +423,7 @@ export async function board(ctx, hero) {
         const map = await fits([o.id])
         matches.set(o.id, opposite.map((id) => map.get(id)).sort((a, b) => score(b) - score(a))[0])
       }
+    if (!wanted()) return refresh()
     const id = main(point, source)
     // The next channel of the same product means the same object as the first one.
     const same = first ? alike(point, source, first) : null

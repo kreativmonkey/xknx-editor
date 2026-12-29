@@ -566,7 +566,9 @@ function candidate(text, sub, c, fn) {
 // Fitting ones first, within them the same data type.
 const byFit = (a, b) => score(a.candidate) - score(b.candidate) || Number(b.same) - Number(a.same)
 async function chooseAddress(ctx, net, ids, heading, accept, { above = [], back, entered, held } = {}) {
+  const wanted = ctx.waiting()
   const candidates = await api("links/addresses", { objects: ids })
+  if (!wanted()) return
   const items = candidates
     .filter((c) => net.groups.has(c.group_address_id))
     .map((c) => {
@@ -612,7 +614,9 @@ export async function connect(ctx, point, source = null, id = null, entered = nu
   id ??= source == null ? (options.length === 1 ? options[0].id : null) : main(point, source)
   const other = (chosen) => connect(ctx, point, source, chosen, entered)
   if (id == null) return picker(point, source, other)
+  const wanted = ctx.waiting()
   const net = await network(ctx)
+  if (!wanted()) return
   const { object } = net.objects.get(id)
   const again = ([address]) => connect(ctx, point, source, id, isEntered(address) ? address : null)
   await chooseAddress(
