@@ -49,6 +49,34 @@ if TYPE_CHECKING:
     from xknxeditor.prod.vd import LeftOut
 
 
+def of_program(item_id: str, program: str) -> bool:
+    """Whether the online product ``item_id`` is one of the hardware program ``program``: a
+    longer program id that starts the same is another one."""
+    return bool(program) and (item_id == program or item_id.startswith(f"{program}_"))
+
+
+def _plain(order_number: str | None) -> str:
+    """An order number without its spaces, in one case."""
+    return "".join((order_number or "").split()).casefold()
+
+
+def match_online_product(
+    candidates: list[ProductSummary], item_id: str, order_number: str | None
+) -> ProductSummary | None:
+    """Match among products of the same program. None requests an id-only
+    match until the caller has looked up the order number (possibly empty)."""
+    for product in candidates:
+        own = product.product_ref_id.rpartition("_P-")[2]
+        if item_id.startswith(f"{product.hardware2program_ref_id}_CI-{own}-"):
+            return product
+    if order_number is None:
+        return None
+    if order_number:
+        order = _plain(order_number)
+        return next((p for p in candidates if _plain(p.order_number) == order), None)
+    return candidates[0] if len(candidates) == 1 else None
+
+
 def _version_key(product: ProductSummary) -> tuple[str, str]:
     """What tells a product version apart: its product and its hardware program."""
     return (product.product_ref_id, product.hardware2program_ref_id)
@@ -855,6 +883,25 @@ class CatalogService:
         if not arrived and first_error is not None:
             raise first_error
         return added
+
+    def local_product_of(
+        self, item_id: str, order_number: str | None = None
+    ) -> ProductSummary | None:
+        """The local product imported for this online item, if identifiable."""
+        matches = [
+            p
+            for p in self.get_products()
+            if of_program(item_id, p.hardware2program_ref_id)
+        ]
+        if not matches:
+            return None
+        longest = max(len(p.hardware2program_ref_id) for p in matches)
+        candidates = [p for p in matches if len(p.hardware2program_ref_id) == longest]
+        if order_number is None:
+            if named := match_online_product(candidates, item_id, None):
+                return named
+            order_number = self.online_order_number(item_id)
+        return match_online_product(candidates, item_id, order_number)
 
     def online_order_number(self, item_id: str) -> str:
         """The order number of an online product, as the products listed while browsing or the

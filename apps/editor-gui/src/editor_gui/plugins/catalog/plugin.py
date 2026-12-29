@@ -12,6 +12,7 @@ from xknxeditor.app.plugins.catalog.messages import S
 from xknxeditor.app.plugins.catalog.online_catalog import (
     OnlineCatalogError,
 )
+from xknxeditor.app.plugins.catalog.service import of_program
 from xknxeditor.app.plugins.project.medium_text import medium_error_text
 from xknxeditor.app.plugins.project.service import AddedDevices, DeviceProduct
 from xknxeditor.app.settings_model import Setting
@@ -46,17 +47,6 @@ def address_ranges(addresses: Iterable[str | None]) -> str:
     return ", ".join("-".join(f"{line}.{n}" for line, n in run) for run in ends)
 
 
-def _of_program(item_id: str, program: str) -> bool:
-    """Whether the online product ``item_id`` is one of the hardware program ``program``: a
-    longer program id that starts the same is another one."""
-    return bool(program) and (item_id == program or item_id.startswith(f"{program}_"))
-
-
-def _plain(order_number: str | None) -> str:
-    """An order number without its spaces, in one case."""
-    return "".join((order_number or "").split()).casefold()
-
-
 class CatalogPlugin:
     name = "catalog"
 
@@ -77,7 +67,7 @@ class CatalogPlugin:
             get_online_index_status=api.catalog.online_index_status,
             search_online_products=api.catalog.search_online_products,
             online_filters=api.catalog.online_filters,
-            find_local_product=self._local_product_of,
+            find_local_product=api.catalog.local_product_of,
             can_add_to_project=lambda: api.project.is_open,
             can_add_now=lambda: (
                 api.can_run_background is None or api.can_run_background()
@@ -534,34 +524,6 @@ class CatalogPlugin:
             raise
         self._log.info("online product imported", item=item_id, added=len(added))
 
-    def _local_product_of(self, item_id: str) -> ProductSummary | None:
-        """The local product the online product ``item_id`` was imported as; None while it is
-        not in the local catalog. It is added by the normal local path (``_on_select``).
-
-        The online item id is the product's ``hardware2program_ref_id`` and its catalog item
-        ("..._HP-..._CI-<product>-<number>"). Products that share a program, such as the colours
-        of a push button, are told apart by that and by their order number."""
-        matches = [
-            p
-            for p in self._api.catalog.get_products()
-            if _of_program(item_id, p.hardware2program_ref_id)
-        ]
-        if not matches:
-            return None
-        longest = max(len(p.hardware2program_ref_id) for p in matches)
-        matches = [p for p in matches if len(p.hardware2program_ref_id) == longest]
-        for product in matches:
-            own = product.product_ref_id.rpartition("_P-")[2]
-            if item_id.startswith(f"{product.hardware2program_ref_id}_CI-{own}-"):
-                return product
-        order = self._api.catalog.online_order_number(item_id)
-        if order:
-            return next(
-                (p for p in matches if _plain(p.order_number) == _plain(order)), None
-            )
-        # Nothing tells which one it is.
-        return matches[0] if len(matches) == 1 else None
-
     def _build_online_index(
         self,
         progress_cb: Callable[[int, int], None],
@@ -620,7 +582,7 @@ class CatalogPlugin:
                 unreachable = exc
                 continue
             for ref in mrefs:
-                matches = [it for it in items if _of_program(it.id, ref)]
+                matches = [it for it in items if of_program(it.id, ref)]
                 # Never block a download client-side: prefer a freely-downloadable match, else
                 # attempt the first match anyway (gated by plugin/market). The server decides; a
                 # refusal surfaces as a normal download error rather than a hidden product.
