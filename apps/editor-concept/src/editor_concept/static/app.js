@@ -371,6 +371,7 @@ function go(p, route, heading = false) {
     remember()
     close()
     if (narrow.matches) side = false
+    p.future = []
     p.history.push(p.current)
     if (p.history.length > 50) p.history.shift()
     p.current = { ...route }
@@ -386,6 +387,7 @@ function follow(route, heading = false) {
 function activate(p) {
   if (panes[active] === p || !panes.includes(p)) return
   active = panes.indexOf(p)
+  if (p.history.length) guardBack()
   mark()
 }
 // Show which pane is active without rendering, so that no input is disturbed.
@@ -421,7 +423,7 @@ function arrange(p) {
         remember()
         close()
         if (panes.length === 1) {
-          panes.push({ ...p, current: structuredClone(p.current), history: [], pin: false })
+          panes.push({ ...p, current: structuredClone(p.current), history: [], future: [], pin: false })
           active = 1
         }
         render()
@@ -434,11 +436,43 @@ function arrange(p) {
   pop(t("Anordnung"), row(...options))
   options[+stacked].focus()
 }
-function back(p) {
-  if (!p.history.length) return
+// One same-document entry covers all panes and all their routes, even in an
+// iframe. Never touch the parent's state or store project data in history.
+function guardBack() {
+  if (!history.state?.conceptPane) history.pushState({ conceptPane: true }, "")
+}
+window.addEventListener("popstate", (event) => {
+  if (event.state?.conceptPane || filesOpen || !panes.length) return
+  const p = panes[active]
+  if (dialog.open || opening) return guardBack()
+  if (p.history.length) {
+    back(p)
+    // Also rearm while leave() is waiting for a draft decision.
+    if (p.history.length) guardBack()
+  }
+})
+function back(p, forward = false) {
+  const from = forward ? p.future : p.history
+  if (!from.length) return
   leave([p], () => {
-    p.current = p.history.pop()
+    remember()
+    close()
+    const to = forward ? p.history : p.future
+    to.push(p.current)
+    p.current = from.pop()
+    active = panes.indexOf(p)
     render()
+  })
+}
+for (const name of ["mousedown", "mouseup", "auxclick"]) {
+  document.addEventListener(name, (e) => {
+    if (e.button !== 3 && e.button !== 4) return
+    if (filesOpen || !panes.length) return
+    e.preventDefault()
+    if (name !== "mousedown" || dialog.open || opening) return
+    const panel = e.target.closest(".pane")
+    const p = panes.find((pane) => pane.current === panel?.route) || panes[active]
+    back(p, e.button === 4)
   })
 }
 function search() {
@@ -904,6 +938,7 @@ async function render(background = false, loadOnly = false, heading = false) {
       }
     })
     for (const panel of panels) if (!panel.isConnected) desktop.append(panel)
+    if (panes[active].history.length) guardBack()
     mark()
     const list = root.querySelector(".tree.scroll")
     if (list) list.scrollTop = treeScroll
@@ -1096,7 +1131,7 @@ async function refreshProject(changed) {
     const first = (nodes) =>
       nodes.find((n) => n.type === "Room") || nodes.map((n) => first(n.children)).find(Boolean)
     const room = first(tree.spaces) || tree.spaces[0] || tree.unplaced[0]
-    panes = [{ current: { kind: room?.kind || "space", id: room?.id }, history: [], pin: false }]
+    panes = [{ current: { kind: room?.kind || "space", id: room?.id }, history: [], future: [], pin: false }]
     active = 0
   }
   if (changed) {

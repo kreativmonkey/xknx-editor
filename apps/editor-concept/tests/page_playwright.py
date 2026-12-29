@@ -222,6 +222,18 @@ def ingress(page: Page, fixture: Fixture) -> None:
     frame.locator(".open .primary").click()
     expect(frame.locator("h1")).to_have_text("Wohnzimmer")
     assert not fixture.sample.state["is_copy"]
+    before = page.evaluate("history.length")
+    frame.locator(".face").first.click()
+    expect(frame.locator("h1")).to_have_text("Taster Eingang")
+    frame.locator('[data-tab="parameters"]').click()
+    expect(frame.locator(".param input").first).to_be_visible()
+    assert page.evaluate("history.length") <= before + 1
+    page.evaluate("history.back()")
+    expect(frame.locator(".param input")).to_have_count(0)
+    expect(frame.locator("h1")).to_have_text("Taster Eingang")
+    page.evaluate("history.back()")
+    expect(frame.locator("h1")).to_have_text("Wohnzimmer")
+    assert page.url == parent
     frame.get_by_label("Bearbeiten …").click()
     frame.locator("dialog input").fill(" ")
     frame.locator("dialog .primary").click()
@@ -3670,6 +3682,40 @@ def project_keys(page: Page, fixture: Fixture) -> None:
     expect(page.locator(".message")).to_contain_text("Das Projekt wurde geändert")
 
 
+def pane_history(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    open_device(page, "Taster Sofa")
+    open_device(page, "Taster Eingang")
+    split(page)
+    first, second = page.locator(".pane").all()
+    node(page, "Taster Sofa").click()
+    expect(second.locator("h1")).to_have_text("Taster Sofa")
+    session = page.context.new_cdp_session(page)
+    for button, expected in (("back", "Taster Sofa"), ("forward", "Taster Eingang")):
+        for event in ("mousePressed", "mouseReleased"):
+            session.send(
+                "Input.dispatchMouseEvent",
+                dict(type=event, x=530, y=250, button=button, clickCount=1),
+            )
+        expect(first.locator("h1")).to_have_text(expected)
+        expect(second.locator("h1")).to_have_text("Taster Sofa")
+    session.detach()
+    first.locator("h1").click()
+    page.go_back()
+    expect(first.locator("h1")).to_have_text("Taster Sofa")
+    page.keyboard.press("Alt+ArrowLeft")
+    expect(first.locator("h1")).to_have_text("Wohnzimmer")
+    form(page, fixture)
+    field = page.locator(".param input").last
+    field.fill("99999")
+    page.go_back()
+    page.locator("dialog").get_by_label("Abbrechen").click()
+    expect(field).to_have_value("99999")
+    page.go_back()
+    page.locator("dialog").get_by_label("Verwerfen").click()
+    expect(page.locator("h1")).to_have_text("Wohnzimmer")
+
+
 def appearance_keys(
     page: Page, fixture: Fixture, shots: Path | None, theme: str
 ) -> None:
@@ -3775,12 +3821,11 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 else None
             ),
         )
-        opening_progress(page, fixture, directory, theme)
-        appearance_keys(page, fixture, directory, theme)
-        grouped_check(page, fixture, directory, theme)
+        for view in (opening_progress, appearance_keys, grouped_check):
+            view(page, fixture, directory, theme)
         if theme == "light":
-            search_keys(page, fixture)
-            project_keys(page, fixture)
+            for action in (search_keys, project_keys, pane_history):
+                action(page, fixture)
         directions(page, fixture, directory, theme)
         devices(page, fixture, directory, theme)
         trial(page, fixture)
