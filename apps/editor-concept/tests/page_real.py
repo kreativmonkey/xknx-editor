@@ -52,7 +52,7 @@ class SlowParameters(BaseHTTPMiddleware):
 
 
 def real_channel_jump(page: Page) -> None:
-    page.locator(".side .node").filter(has_text="Bedroom switch").click()
+    page.locator(".side .node").filter(has_text="Test actuator").click()
     expect(page.locator(".work .option").first).to_be_visible()
     page.locator(".work").evaluate("e => e.scrollTop = 4700")
     action = page.get_by_label(re.compile(r"^(Verbinden|Connect) · Channel 55$"))
@@ -324,7 +324,8 @@ def run(root: Path, shots: Path | None) -> None:
             )
         building = runtime.project.buildings_view().spaces[0].id
         assert runtime.project.create_space(building, "Room", "Hall")
-        actuator = runtime.project.devices[1]
+        assert runtime.project.add_device("native", None, "Test actuator", None)
+        actuator = runtime.project.devices[-1]
         actuator.native_objects = [
             obj(1000 + i, f"Channel {i}", "Switch") for i in range(1, 81)
         ]
@@ -333,7 +334,8 @@ def run(root: Path, shots: Path | None) -> None:
             for o in actuator.native_objects
         ]
         service = Server(runtime, root, HostLink(wake.set))
-        device = loaded(service.model)[0]["device_id"]
+        loaded(service.model)
+        device = runtime.project.devices[0].node_id
         with socket.socket() as sock, ThreadPoolExecutor(max_workers=2) as pool:
             sock.bind(("127.0.0.1", 0))
             url = f"http://127.0.0.1:{sock.getsockname()[1]}/"
