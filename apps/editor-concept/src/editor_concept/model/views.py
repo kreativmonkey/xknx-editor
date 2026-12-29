@@ -147,6 +147,7 @@ class Views:
         self.revision = revision
         self.service_revision = p.revision
         self.product_names: dict[int, tuple[str, ...]] = {}
+        self.command_classes: dict[int, c.DeviceClass] = {}
         self.cards: dict[int, c.DeviceCard] = {}
         self.points: dict[int, list[c.Point]] = {}
         self.objects: dict[int, tuple[c.Point, c.ObjectView]] = {}
@@ -179,7 +180,7 @@ class Views:
                 ):
                     names += (product.application_name or "",)
             self.product_names[id] = names
-            node["device_class"] = device_class(*names)
+            node["device_class"] = self.command_classes.get(id) or device_class(*names)
 
         return building
 
@@ -255,6 +256,11 @@ class Views:
             if previous.devices[id] is not device or device.edited_in_place:
                 self.pending.add(id)
                 continue
+            if kind := previous.command_classes.get(id):
+                self.command_classes[id] = kind
+                # A link-only revision builds its tree lazily from command_classes.
+                if changed is None:
+                    self.building.devices[id]["device_class"] = kind
             location = self.building.locations.get(id, []) if changed is None else []
             self.points[id] = []
             for point in points:
@@ -386,6 +392,8 @@ class Views:
             node["device_class"] = device_class(
                 *self.product_names[id], commands=commands
             )
+            if node["device_class"] != "unknown":
+                self.command_classes[id] = node["device_class"]
         card = c.DeviceCard(
             device_class=node["device_class"],
             id=id,

@@ -72,3 +72,27 @@ def test_device_class_in_tree_and_card(model: Model) -> None:
     leaf = views.building.tree["unplaced"][0]
     assert leaf["device_class"] == "unknown"
     assert views.card(leaf["id"])["device_class"] == "unknown"
+
+
+@pytest.mark.parametrize("links_only", [False, True])
+def test_retain_device_class(
+    model: Model, monkeypatch: pytest.MonkeyPatch, links_only: bool
+) -> None:
+    previous = Views(model.p, model.revision)
+    id = previous.building.tree["unplaced"][0]["id"]
+    assert previous.prepare(id)
+    previous.product_names[id] = ("Actuator",)
+    point = previous.points[id][0]
+    point["side"] = "load"
+    point["objects"][0].update(
+        role="command", can_receive=True, dpt="1.008", dpt_from_text=False
+    )
+    assert previous.card(id)["device_class"] == "blind"
+    model.p.create_group_address("5/1/1", "New")
+    if links_only:
+        previous.link_edit = (model.p.revision, set())
+    monkeypatch.setattr(model.p, "application_ready", lambda *_: pytest.fail("loaded"))
+    current = Views(model.p, model.revision)
+    current.retain(previous)
+    assert id in current.points
+    assert current.building.devices[id]["device_class"] == "blind"
