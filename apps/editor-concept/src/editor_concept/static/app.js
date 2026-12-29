@@ -909,6 +909,8 @@ function separator(desktop = null) {
     edge.setPointerCapture(e.pointerId)
     edge.onpointermove = (event) => resize(start + units(coordinate(event) - coordinate(e)))
   }
+  // A fast drag can end before the last coalesced move is dispatched.
+  edge.onpointerup = (event) => edge.onpointermove?.(event)
   edge.onlostpointercapture = () => {
     edge.onpointermove = null
     save()

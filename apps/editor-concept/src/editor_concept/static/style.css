@@ -2305,6 +2305,7 @@ body {
   padding-bottom: 130px;
 }
 #knx27 .param.found {
+  outline: none;
   background: var(--mint);
   border-radius: 8px;
   box-shadow: inset 0 0 0 2px var(--green);
@@ -2756,7 +2757,7 @@ body {
   color: var(--dim);
   border-color: var(--edge);
 }
-#knx27 .hovering .port:not(.on) {
+#knx27 .hovering .port:not(.on, .ison) {
   opacity: 0.45;
 }
 #knx27 .lit .port.on {

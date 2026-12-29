@@ -5386,12 +5386,12 @@ def found_rows(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> 
         page.locator("dialog .results button").first.press("Enter")
         row = page.locator(".param.found")
         expect(row).to_be_in_viewport()
-        assert row.evaluate(
-            "e => {const s=getComputedStyle(e);"
-            "return parseFloat(s.outlineWidth)+parseFloat(s.outlineOffset)<=0}"
-        )
+        expect(row).to_have_css("outline-style", "none")
+        expect(row).to_have_css("box-shadow", re.compile("inset"))
         if query == "Helligkeit":
             screen(page, shots, theme, "found")
+        elif query == "K1 · Wert":
+            screen(page, shots, theme, "found-cell")
 
 
 def resize_panes(page: Page, fixture: Fixture) -> None:
@@ -5409,15 +5409,17 @@ def resize_panes(page: Page, fixture: Fixture) -> None:
         page.mouse.move(x, y)
         page.mouse.down()
         try:
-            page.mouse.move(x + 20, y + 20)
-            name = "Villa" if vertical else "Haus"
+            page.mouse.move(x + 20, y + 20, steps=4)
+            name = "Villa" if vertical else "Anbau"
             fixture.sample.data["spaces"][0]["name"] = name
             fixture.send("changed")
             expect(node(page, name)).to_be_visible()
-            page.mouse.move(x + 100, y + 100)
+            page.mouse.move(x + 100, y + 100, steps=5)
         finally:
             page.mouse.up()
-        assert float(edge.get_attribute("aria-valuenow") or 0) > 55
+        expect(edge).to_have_attribute(
+            "aria-valuenow", re.compile(r"^(5[6-9]|[6-9]\d)$")
+        )
         if not vertical:
             edge.dblclick()
             expect(edge).to_have_attribute("aria-valuenow", "50")
@@ -5471,8 +5473,10 @@ def dock_position(page: Page, fixture: Fixture, shots: Path | None, theme: str) 
             edge = page.locator(".desktop [role=separator]")
             expect(edge).to_have_attribute("aria-orientation", orientation)
             edge.press("ArrowRight" if orientation == "vertical" else "ArrowDown")
-            with page.expect_response("**/api/tree"):
-                fixture.send("changed")
+            old = page.locator(".pane").last.locator(".board").element_handle()
+            assert old
+            fixture.send("changed")
+            old.wait_for_element_state("hidden")
             positions(page.locator(".pane").last)
             edge.dblclick()
             page.get_by_label("Anordnung ändern …").last.click()
@@ -5520,6 +5524,7 @@ def channel_jump(page: Page, fixture: Fixture, shots: Path | None, theme: str) -
         split(page)
     pane = page.locator(".pane:visible").last
     work = pane.locator(".work")
+    expect(work.locator(".option").first).to_be_visible()
     work.evaluate("e => e.scrollTop = 4700")
     action = pane.get_by_label("Verbinden · Wippe 55", exact=True)
     expect(action).to_be_visible()
@@ -5530,9 +5535,9 @@ def channel_jump(page: Page, fixture: Fixture, shots: Path | None, theme: str) -
     expect(tile).to_be_focused()
     expect(tile).to_be_in_viewport()
     screen(page, shots, theme, "chosen-channel")
-    with page.expect_response("**/api/tree"):
-        fixture.send("changed")
+    reload_board(page, fixture)
     expect(tile).to_be_in_viewport()
+    expect(tile).to_be_focused()
     pane.locator(".picked").get_by_label("Partner suchen").press("Enter")
     expect(page.locator("dialog #query")).to_be_focused()
     page.keyboard.press("Escape")
