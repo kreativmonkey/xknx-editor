@@ -1,4 +1,6 @@
 const words = {
+  Aktiviert: "Enabled",
+  Deaktiviert: "Disabled",
   "Bitte gib eine Gruppenadresse ein.": "Enter a group address.",
   Probekopie: "Trial copy",
   "Was dieser Raum steuert": "What This Room Controls",

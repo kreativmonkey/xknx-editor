@@ -38,11 +38,11 @@ export function parameter(ctx, x) {
         x.label,
         x.choices.map((c) => [c.value, c.label]),
         x.value,
-        submit,
+        () => save(),
       )
     : input(check ? "checkbox" : x.kind, x.label, x.value)
   const status = el("span", "grow")
-  const apply = button(t("Übernehmen"), "check", () => save(), "outline")
+  const apply = button(t("Übernehmen"), "check", () => save(true), "outline")
   const discard = tool(t("Verwerfen"), "undo", undo)
   apply.tabIndex = discard.tabIndex = -1
   const draft = el("div", "row draft", status, apply, discard)
@@ -67,11 +67,16 @@ export function parameter(ctx, x) {
       control.value = value
     }
   }
+  function shown(value) {
+    if (check) return t(["1", "true"].includes(value) ? "Aktiviert" : "Deaktiviert")
+    if (!choice) return value
+    return [...control.options].find((option) => option.value === value)?.text ?? value
+  }
   function refresh() {
     incoming.hidden = true
     draft.hidden = read() === saved && !latest && !control.failure
     if (draft.hidden) control.base = saved
-    status.textContent = [t("Nicht gespeichert"), control.failure, t("Im Projekt") + " · " + saved]
+    status.textContent = [t("Nicht gespeichert"), control.failure, t("Im Projekt") + " · " + shown(saved)]
       .filter(Boolean)
       .join(" · ")
   }
@@ -115,15 +120,17 @@ export function parameter(ctx, x) {
     latest = entry
     ctx.enqueue(entry)
   }
-  function save() {
+  function save(explicit = false) {
     if (draft.hidden || !control.reportValidity()) return
     const value = read()
     if (control.base === saved) return submit(value)
+    // Keep keyboard entry moving. Only Apply may interrupt it for confirmation.
+    if (!explicit) return
     pop(
       t("Projektwert ersetzen?"),
       hint(x.label),
-      hint(t("Im Projekt") + " · " + saved),
-      hint(t("Entwurf") + " · " + value),
+      hint(t("Im Projekt") + " · " + shown(saved)),
+      hint(t("Entwurf") + " · " + shown(value)),
       row(
         button(t("Abbrechen"), null, close, "outline"),
         button(
@@ -155,7 +162,7 @@ export function parameter(ctx, x) {
     control.failure = ""
     refresh()
   }
-  if (check) control.onchange = () => submit(read())
+  if (check) control.onchange = () => save()
   control.onkeydown = (e) => {
     if (e.isComposing || e.repeat) return
     if (e.key === "Escape") undo()
@@ -179,8 +186,8 @@ export function parameter(ctx, x) {
     configure()
     // Setting even an untouched number loses the browser's selection.
     // Keep its original base until the person edits it or leaves the field.
-    if (!dirty && read() !== saved && !check) {
-      incoming.textContent = t("Im Projekt") + " · " + saved
+    if (!dirty && read() !== saved) {
+      incoming.textContent = t("Im Projekt") + " · " + shown(saved)
       incoming.hidden = false
     } else {
       if (!dirty) set(saved)

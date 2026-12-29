@@ -562,6 +562,9 @@ def value_conflict(
     expect(page.locator(".draft:visible")).to_contain_text("55")
     expect(field).to_have_value("44")
     field.press("Enter")
+    expect(page.locator("dialog[open]")).to_have_count(0)
+    expect(field).to_be_focused()
+    page.locator(".draft:visible .outline").click()
     dialog = page.locator("dialog")
     expect(dialog).to_contain_text("55")
     screen(page, shots, theme, "conflict")
@@ -573,6 +576,7 @@ def value_conflict(
     change("77")
     expect(page.locator(".draft:visible")).to_contain_text("77")
     field.press("Enter")
+    page.locator(".draft:visible .outline").click()
     dialog.locator(".primary").click()
     expect(page.locator(".draft:visible")).to_have_count(0)
     assert fixture.sample.data["values"]["4:0B"] == "66"
@@ -1188,6 +1192,8 @@ def selected_foreign(page: Page, fixture: Fixture) -> None:
     page.keyboard.type("5")
     expect(field).to_have_value("5")
     page.keyboard.press("Tab")
+    expect(page.locator("dialog[open]")).to_have_count(0)
+    page.locator(".draft:visible .outline").click()
     expect(page.locator("dialog[open]")).to_contain_text("31")
     assert fixture.sample.data["values"]["4:0B"] == "31"
     page.keyboard.press("Escape")
@@ -1473,6 +1479,80 @@ def choice_refresh(page: Page, fixture: Fixture) -> None:
             assert values["4:1"] == selected
 
 
+def choice_conflict(page: Page, fixture: Fixture) -> None:
+    form(page, fixture)
+    page.get_by_label("Seite", exact=True).select_option("1")
+    field = page.locator('[data-ref-id="4:1"]')
+    field.focus()
+    values = fixture.sample.data["values"]
+    values["4:1"] = "1"
+    fixture.sample.state["revision"] += 1
+    fixture.send("changed")
+    expect(page.locator(".project-value:visible")).to_contain_text(
+        "Im Projekt · Einschalten"
+    )
+    field.select_option("2")
+    expect(page.locator(".draft:visible")).to_contain_text("Im Projekt · Einschalten")
+    expect(page.locator("dialog[open]")).to_have_count(0)
+    assert values["4:1"] == "1"
+    page.locator(".draft:visible .outline").click()
+    dialog = page.locator("dialog[open]")
+    expect(dialog).to_contain_text("Im Projekt · Einschalten")
+    expect(dialog).to_contain_text("Entwurf · Ausschalten")
+    dialog.locator(".primary").click()
+    expect(page.get_by_role("checkbox")).to_be_visible()
+    assert values["4:1"] == "2"
+
+
+def conflict_sequence(page: Page, fixture: Fixture) -> None:
+    form(page, fixture)
+    values = fixture.sample.data["values"]
+    values.update({"4:1": "2", "4:1X": "1"})
+    page.get_by_label("Seite", exact=True).select_option("1")
+    fields = page.locator('.param input[type="number"]')
+    expect(fields).to_have_count(3)
+    fields.first.press("Control+a")
+    values["4:1A"] = "42"
+    fixture.sample.state["revision"] += 1
+    fixture.send("changed")
+    expect(page.locator(".project-value:visible")).to_contain_text("42")
+    for value in ("11", "21", "31"):
+        page.keyboard.type(value)
+        page.keyboard.press("Tab")
+    expect(page.locator("dialog[open]")).to_have_count(0)
+    expect(page.locator("[aria-busy=true]")).to_have_count(0)
+    expect(fields.first).to_have_value("11")
+    expect(page.locator(".draft:visible")).to_contain_text("42")
+    assert [values["4:1" + key] for key in "ADB"] == ["42", "21", "31"]
+    page.locator(".draft:visible .outline").click()
+    expect(page.locator("dialog[open]")).to_contain_text("11")
+    page.locator("dialog .primary").click()
+    expect(page.locator(".draft:visible")).to_have_count(0)
+    assert values["4:1A"] == "11"
+
+
+def checkbox_conflict(page: Page, fixture: Fixture) -> None:
+    form(page, fixture)
+    values = fixture.sample.data["values"]
+    values["4:1"] = "2"
+    page.get_by_label("Seite", exact=True).select_option("1")
+    check = page.get_by_role("checkbox", name="Sperre")
+    check.focus()
+    values["4:1X"] = "1"
+    fixture.sample.state["revision"] += 1
+    fixture.send("changed")
+    expect(page.locator('[data-ref-id="4:1D"]')).to_be_visible()
+    expect(check).not_to_be_checked()
+    expect(page.locator(".project-value:visible")).to_contain_text("Aktiviert")
+    previous = fixture.sample.state["revision"]
+    check.press("Space")
+    expect(check).to_be_checked()
+    expect(
+        page.locator(".project-value:visible,.draft:visible,dialog[open]")
+    ).to_have_count(0)
+    assert fixture.sample.state["revision"] == previous
+
+
 def refresh(page: Page, fixture: Fixture) -> None:
     form(page, fixture)
     field = page.locator(".param input").last
@@ -1698,6 +1778,9 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 port_height,
                 initial_server_error,
                 choice_refresh,
+                choice_conflict,
+                conflict_sequence,
+                checkbox_conflict,
                 refresh,
                 duplicate,
                 losses,

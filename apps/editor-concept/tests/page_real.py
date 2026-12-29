@@ -111,6 +111,9 @@ def real_parameters(url: str, device: int, shots: Path | None) -> None:
         external("3")
         expect(page.locator(".draft:visible")).to_contain_text("3")
         fields.first.press("Enter")
+        expect(page.locator("dialog[open]")).to_have_count(0)
+        expect(fields.first).to_be_focused()
+        page.locator(".draft:visible .outline").click()
         expect(page.locator("dialog[open]")).to_contain_text("3")
         assert values()[0] == "3"
         if shots:
