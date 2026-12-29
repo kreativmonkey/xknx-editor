@@ -202,6 +202,8 @@ const words = {
   "Eingabe nicht gespeichert. Zum Verwerfen „Schließen“ wählen.":
     "Entry not saved. Choose “Close” to discard it.",
   Geräte: "Devices",
+  "Gerät noch nicht programmiert": "device not yet programmed",
+  "Geräte noch nicht programmiert": "devices not yet programmed",
   Gerät: "Device",
   "Gerät auswählen": "Select a Device",
   "Wähle ein Gerät im Gebäude.": "Choose a device in the building.",

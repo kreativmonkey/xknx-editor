@@ -2226,12 +2226,12 @@ def phone_check(page: Page, fixture: Fixture) -> None:
         times=1,
     )
     page.get_by_role("button", name="Projekt prüfen").last.click()
-    label = page.locator(".work .option b").first
+    label = page.locator(".work .option b").last
     expect(label).to_have_text(problem)
     assert label.evaluate(
         "e=>e.scrollWidth<=e.clientWidth && e.scrollHeight<=e.clientHeight"
     )
-    page.locator(".work .option").last.click()
+    page.locator(".work .option").first.click()
     expect(page.locator("dialog")).to_contain_text(problem * 6)
     page.keyboard.press("Escape")
     page.set_viewport_size({"width": 1600, "height": 1000})
@@ -3605,6 +3605,67 @@ def opening_progress(
     expect(page.locator("h1")).to_have_text("Wohnzimmer")
 
 
+def grouped_check(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> None:
+    workshop(page, fixture)
+    page.route(
+        "**/api/check",
+        lambda route: route.fulfill(
+            json=[
+                dict(
+                    severity="info",
+                    pending=True,
+                    device_id=i,
+                    text=f"Taster {i}: Programmierung ausstehend",
+                )
+                for i in range(4, 8)
+            ]
+            + [
+                dict(severity="warning", text=f"Taster {i}: Adresse fehlt", device_id=i)
+                for i in (4, 5)
+            ]
+            + [dict(severity="error", text="Fehler im Projekt")]
+        ),
+        times=1,
+    )
+    page.get_by_role("button", name="Projekt prüfen").last.click()
+    labels = page.locator(".findings b")
+    expect(labels).to_have_text(
+        [
+            "Fehler im Projekt",
+            "2 \N{MULTIPLICATION SIGN} Adresse fehlt",
+            "4 Geräte noch nicht programmiert",
+        ]
+    )
+    labels.last.click()
+    expect(labels).to_have_count(7)
+    screen(page, shots, theme, "check")
+    labels.nth(2).click()
+    expect(labels).to_have_count(3)
+    if theme == "light":
+        for lang, count, text in [
+            ("de", 1, "1 Gerät noch nicht programmiert"),
+            ("en", 1, "1 device not yet programmed"),
+            ("en", 2, "2 devices not yet programmed"),
+        ]:
+            fixture.sample.state.update(language=lang)
+            page.reload()
+            page.route(
+                "**/api/check",
+                lambda route, *, n=count: route.fulfill(
+                    json=[
+                        dict(severity="info", pending=True, device_id=i, text="Pending")
+                        for i in range(n)
+                    ]
+                ),
+                times=1,
+            )
+            page.locator(".rail").get_by_label(
+                "Projekt prüfen" if lang == "de" else "Check Project"
+            ).click()
+            expect(labels).to_have_text([text])
+        fixture.sample.state.update(language="de")
+
+
 def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
     from page_parameters import CHECKS  # It uses the helpers above.
 
@@ -3630,6 +3691,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
             ),
         )
         opening_progress(page, fixture, directory, theme)
+        grouped_check(page, fixture, directory, theme)
         directions(page, fixture, directory, theme)
         devices(page, fixture, directory, theme)
         trial(page, fixture)

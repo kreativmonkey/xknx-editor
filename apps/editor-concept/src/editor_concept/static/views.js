@@ -15,6 +15,8 @@ import {
   pop,
   api,
   windowed,
+  dispose,
+  mount,
   image,
   pic,
 } from "./ui.js"
@@ -485,44 +487,86 @@ export async function view(ctx) {
       return board(ctx, hero)
     case "check": {
       const findings = await api("check")
-      return [
-        title(t("Projekt prüfen")),
-        windowed(
-          findings,
-          132,
-          (x) => {
-            // The service supplies a single localized "subject: problem" string.
-            const parts = x.text.match(/^(.+?)(?:: | · )(.+)$/s)
-            const target =
-              x.device_id != null
-                ? { kind: "device", id: x.device_id }
-                : x.group_address_id != null
-                  ? { kind: "groups", id: x.group_address_id }
-                  : null
-            const issue = item(
-              parts?.[2] ?? x.text,
-              [t(x.severity), parts?.[1]].filter(Boolean).join(" · "),
-              x.severity === "warning" ? "warning" : "audit",
-              () => {
-                const text = issue.querySelector("b")
-                if (target && text.scrollHeight <= text.clientHeight) return ctx.go(target)
-                pop(
-                  t(x.severity),
-                  hint(x.text),
-                  target &&
-                    button(t(target.kind === "device" ? "Gerät" : "Gruppenadresse"), "right", () =>
-                      ctx.go(target),
-                    ),
-                )
-              },
-            )
-            return issue
-          },
-          "findings",
-        ),
-      ]
+      return [title(t("Projekt prüfen")), checkList(ctx, findings)]
     }
     default:
       return device(ctx)
   }
+}
+
+// Keep the summary and each expanded detail one virtual row high.
+function checkList(ctx, findings) {
+  const rank = { error: 0, warning: 1, info: 2 }
+  const groups = new Map()
+  for (const x of findings.sort((a, b) => rank[a.severity] - rank[b.severity])) {
+    const parts = x.text.match(/^(.+?)(?:: | · )(.+)$/s)
+    const problem = parts?.[2] ?? x.text
+    const key = JSON.stringify([x.severity, x.pending ? null : problem])
+    if (!groups.has(key)) groups.set(key, { problem, items: [] })
+    groups.get(key).items.push({ x, subject: parts?.[1], text: problem })
+  }
+  const list = el("div", "")
+  function draw() {
+    const rows = []
+    for (const group of groups.values()) {
+      if (group.items.length === 1 && !group.items[0].x.pending) rows.push(group.items[0])
+      else {
+        rows.push(group)
+        if (group.open) rows.push(...group.items)
+      }
+    }
+    dispose(list)
+    list.replaceChildren(windowed(rows, 132, render, "findings"))
+  }
+  function render(entry) {
+    if (entry.items) {
+      const first = entry.items[0].x
+      const n = entry.items.length
+      const text = first.pending
+        ? count(n, "Gerät noch nicht programmiert", "Geräte noch nicht programmiert")
+        : n + " × " + entry.problem
+      const summary = item(text, t(first.severity), entry.open ? "down" : "right", () => {
+        const scroll = list.closest(".work")
+        const top = scroll.scrollTop
+        entry.open = !entry.open
+        draw()
+        mount(list)
+        scroll.scrollTop = top
+        // Materialize the restored rows before returning keyboard focus.
+        scroll.dispatchEvent(new Event("scroll"))
+        entry.button.focus({ preventScroll: true })
+      })
+      summary.lastElementChild.remove()
+      summary.ariaExpanded = String(!!entry.open)
+      entry.button = summary
+      return summary
+    }
+    const { x, text, subject } = entry
+    const target =
+      x.device_id != null
+        ? { kind: "device", id: x.device_id }
+        : x.group_address_id != null
+          ? { kind: "groups", id: x.group_address_id }
+          : null
+    const issue = item(
+      text,
+      [t(x.severity), subject].filter(Boolean).join(" · "),
+      x.severity === "warning" ? "warning" : "audit",
+      () => {
+        const text = issue.querySelector("b")
+        if (target && text.scrollHeight <= text.clientHeight) return ctx.go(target)
+        pop(
+          t(x.severity),
+          hint(x.text),
+          target &&
+            button(t(target.kind === "device" ? "Gerät" : "Gruppenadresse"), "right", () =>
+              ctx.go(target),
+            ),
+        )
+      },
+    )
+    return issue
+  }
+  draw()
+  return list
 }

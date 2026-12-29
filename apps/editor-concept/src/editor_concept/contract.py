@@ -465,6 +465,7 @@ class EditResult(TypedDict):
 
 
 class Finding(TypedDict):
+    pending: NotRequired[bool]
     severity: Severity
     text: str
     device_id: int | None

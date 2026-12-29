@@ -868,3 +868,10 @@ def test_master_data_hint(
         assert m.device(device)["card"]["problem"] == "Produktdaten fehlen."
     finally:
         runtime.close()
+
+
+def test_check_pending(model: Model) -> None:
+    findings = model.check()
+    pending = [f for f in findings if f.get("pending")]
+    assert len(pending) == 2
+    assert all(f["severity"] == "info" and f["device_id"] for f in pending)

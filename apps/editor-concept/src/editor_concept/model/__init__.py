@@ -332,7 +332,10 @@ class Model:
         self._view()
         return [
             c.Finding(
-                severity=f.severity.value,
+                severity="info"
+                if f.category == "download-pending"
+                else f.severity.value,
+                pending=f.category == "download-pending",
                 text=f.message,
                 device_id=f.device_node_id,
                 group_address_id=f.ga_id,
