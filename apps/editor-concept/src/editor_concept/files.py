@@ -14,7 +14,7 @@ from typing import BinaryIO
 import psutil
 from editor_gui.web.files import FileFolder, safe_name
 from sqlalchemy.exc import SQLAlchemyError
-from xknxproject.exceptions import InvalidPasswordException
+from xknxproject.exceptions import InvalidPasswordException, XknxProjectException
 
 from editor_concept.contract import OpenRequest, ProjectFile
 from editor_concept.errors import ApiError
@@ -63,8 +63,19 @@ def checked(name: str) -> str:
     return name
 
 
+def unreadable() -> ApiError:
+    return ApiError(
+        422,
+        "refused",
+        tr(
+            "The file is not a readable project.",
+            "Die Datei ist kein lesbares Projekt.",
+        ),
+    )
+
+
 @contextmanager
-def file_errors() -> Generator[None]:
+def file_errors(*, password_entered: bool = False) -> Generator[None]:
     try:
         yield
     except ImportCancelled as exc:
@@ -78,6 +89,12 @@ def file_errors() -> Generator[None]:
         InvalidProjectPassword,
         ProjectPasswordRequired,
     ) as exc:
+        if password_entered and not isinstance(exc, ProjectPasswordRequired):
+            raise ApiError(
+                422,
+                "refused",
+                tr("The project password is wrong.", "Das Projektpasswort ist falsch."),
+            ) from exc
         raise ApiError(
             422,
             "refused",
@@ -86,14 +103,18 @@ def file_errors() -> Generator[None]:
                 "Bitte das Projektpasswort eingeben und erneut versuchen.",
             ),
         ) from exc
+    except (XknxProjectException, SQLAlchemyError, sqlite3.Error) as exc:
+        raise unreadable() from exc
     except (
         BackupError,
         OpenFailed,
-        SQLAlchemyError,
         ValueError,
         OSError,
-        sqlite3.Error,
     ) as exc:
+        if isinstance(exc, (OpenFailed, BackupError)) and isinstance(
+            exc.__cause__, (sqlite3.Error, SQLAlchemyError, ValueError)
+        ):
+            raise unreadable() from exc
         raise ApiError(422, "refused", str(exc)) from exc
 
 
@@ -253,7 +274,7 @@ class Files:
         progress: Callable[[int, int], None],
     ) -> None:
         project = self.projects.project
-        with file_errors():
+        with file_errors(password_entered=bool(password)):
             if path.suffix.lower() == ".knxproj":
                 suffix = " (Trial)" if copy else ""
                 with self._reserve(f"{path.stem}{suffix}.xknx") as dest:
@@ -269,6 +290,10 @@ class Files:
                         )
                     finally:
                         project.product_import_progress = None
+            elif path.stat().st_size < 100:
+                # Shorter than the SQLite header. Opening it can initialize a
+                # database in place before the project service rejects it.
+                raise unreadable()
             elif copy:
                 stem = re.sub(r"(?: \(Trial\)(?: \(\d+\))?)+$", "", path.stem)
                 with self._reserve(f"{stem} (Trial).xknx") as dest:

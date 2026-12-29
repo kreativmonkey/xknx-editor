@@ -839,3 +839,62 @@ def test_archive_protection(client, tmp_path, copy, protected):
         client.post(
             "api/project/open", json={**reopen, "password": "secret"}
         ).raise_for_status()
+
+
+@pytest.mark.parametrize("copy", [False, True])
+@pytest.mark.parametrize("suffix", ["knxproj", "xknx"])
+def test_wrong_password(client, server, tmp_path, monkeypatch, suffix, copy):
+    from packages.proj.tests.project_model_fixture import knxproj_variant
+    from xknxeditor.app import i18n
+
+    root = tmp_path / "files"
+    name = f"Private.{suffix}"
+    if suffix == "knxproj":
+        knxproj_variant(root / name, password="secret")
+    else:
+        client.post("api/project/new", json={"name": "Private"}).raise_for_status()
+        server.runtime.executor.run(
+            lambda: server.runtime.project.set_project_password("secret")
+        )
+    client.post("api/project/new", json={"name": "Other"}).raise_for_status()
+    before = set(root.iterdir())
+    request = {"name": name, "copy": copy}
+    for locale, text in [
+        ("de", "Das Projektpasswort ist falsch."),
+        ("en", "The project password is wrong."),
+    ]:
+        monkeypatch.setattr(i18n, "_current_locale", locale)
+        missing = client.post("api/project/open", json=request)
+        wrong = client.post("api/project/open", json={**request, "password": "wrong"})
+        assert wrong.status_code == missing.status_code == 422
+        assert wrong.json()["error"] == {"code": "refused", "text": text}
+        assert missing.json()["error"]["text"] != text
+        assert client.get("api/state").json()["project"] == "Other"
+        assert set(root.iterdir()) == before
+
+
+@pytest.mark.parametrize("copy", [False, True])
+@pytest.mark.parametrize("suffix", ["knxproj", "xknx"])
+def test_unreadable_project(client, tmp_path, monkeypatch, suffix, copy):
+    from packages.proj.tests.project_model_fixture import knxproj_fixture
+    from xknxeditor.app import i18n
+
+    root = tmp_path / "files"
+    path = root / f"Damaged.{suffix}"
+    for locale, data, text in [
+        ("en", b"x", "The file is not a readable project."),
+        (
+            "de",
+            knxproj_fixture().read_bytes()[:-100],
+            "Die Datei ist kein lesbares Projekt.",
+        ),
+    ]:
+        monkeypatch.setattr(i18n, "_current_locale", locale)
+        path.write_bytes(data)
+        response = client.post(
+            "api/project/open", json={"name": path.name, "copy": copy}
+        )
+        assert response.status_code == 422, response.text
+        assert response.json()["error"] == {"code": "refused", "text": text}
+        assert list(root.iterdir()) == [path]
+        assert path.read_bytes() == data
