@@ -460,6 +460,20 @@ def build(v: Views, request: c.LinkRequest) -> Plan:
                 address = v.addresses.by_id[candidate]["address"]
                 if address not in rows:
                     rows[address] = existing(v, candidate)
+                if any(
+                    link["group_address_id"] == candidate and not link["sending"]
+                    for id in send
+                    for link in v.objects[id][1]["links"]
+                ):
+                    rows[address]["notes"].append(
+                        note(
+                            tr(
+                                "A linked source does not send on this address.",
+                                "Eine verbundene Quelle sendet nicht auf dieser Adresse.",
+                            ),
+                            "info",
+                        )
+                    )
             continue
         row = rows.setdefault(proposal["address"], proposal)
         if row is not proposal and proposal["group_address_id"] is None:

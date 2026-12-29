@@ -687,6 +687,8 @@ def test_shared_non_sending_needs_choice(model: Model) -> None:
     view = m.preview(req)
     assert view["token"] is None and len(view["notes"]) == 1
     assert "3/1/1" in view["notes"][0]["text"] and "3/1/2" in view["notes"][0]["text"]
+    shared = next(row for row in view["rows"] if row["group_address_id"] == y)
+    assert any("does not send" in n["text"] for n in shared["notes"])
 
 
 def test_sizes_across_pairs(model: Model) -> None:
