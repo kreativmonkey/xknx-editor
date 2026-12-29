@@ -1,5 +1,7 @@
 """One object with one group address, and why an address is proposed."""
 
+from pathlib import Path
+
 import pytest
 
 from editor_concept import contract as c
@@ -7,6 +9,7 @@ from editor_concept.errors import ApiError
 from editor_concept.model import Model
 from editor_concept.model.tests.model_support import request, single, token
 from xknxeditor.app.plugins.project.service_mixins.group_links import GroupAddressUse
+from xknxeditor.proj.core.addressing import GroupAddressStyle
 
 
 def alone(m: Model, spec: c.LinkTarget, *, sends: bool = True) -> c.LinkRequest:
@@ -111,7 +114,9 @@ def test_chosen_range(model: Model) -> None:
     m = model
     hall, bed = ranges(m)
     address(m, "3/2/1")
-    assert {(r["id"], r["address"], r["name"]) for r in m.group_ranges()} == {
+    assert {
+        (r["id"], r["address"], r["name"]) for r in m.group_ranges() if r["leaf"]
+    } == {
         (hall, "3/1", "Lights / Hall"),
         (bed, "3/2", "Lights / Bed"),
     }
@@ -377,3 +382,40 @@ def test_same_warning_for_several_channels_is_one(model: Model) -> None:
         ("DPT 1.008 ≠ 1.001", 1),
         ("DPT 1.007 ≠ 1.001", 1),
     ]
+
+
+@pytest.mark.parametrize("style", GroupAddressStyle)
+def test_tree_of_every_address_style(
+    model: Model, tmp_path: Path, style: GroupAddressStyle
+) -> None:
+    m = model
+    m.p.new(tmp_path / "other.xknx", group_address_style=style)
+    m.poll()
+    three, two = (
+        style is GroupAddressStyle.THREE_LEVEL,
+        style is GroupAddressStyle.TWO_LEVEL,
+    )
+    main = m.p.create_group_range(None, "Lights", 1)
+    middle = m.p.create_group_range(main, "Hall", 2) if three and main else None
+    text = "1/2/3" if three else "1/3" if two else "2051"
+    ga = address(m, text)
+    folders = m.group_ranges()
+    (listed,) = [x for x in m.group_addresses() if x["id"] == ga]
+    assert listed["address"] == text
+    if three:
+        assert [
+            (r["address"], r["name"], r["label"], r["parent_id"], r["leaf"])
+            for r in folders
+        ] == [
+            ("1", "Lights", "Lights", None, False),
+            ("1/2", "Lights / Hall", "Hall", main, True),
+        ]
+        assert listed["range_id"] == middle
+    elif two:
+        assert [(r["id"], r["address"], r["leaf"]) for r in folders] == [
+            (main, "1", True)
+        ]
+        assert listed["range_id"] == main
+    else:
+        # Whatever groups a free project has, the address is never lost.
+        assert listed["range_id"] in {None, *(r["id"] for r in folders)}

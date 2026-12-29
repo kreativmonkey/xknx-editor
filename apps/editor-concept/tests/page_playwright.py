@@ -1414,6 +1414,79 @@ def further_addresses(page: Page, fixture: Fixture) -> None:
     expect(page.locator("h1")).to_contain_text(fixture.sample.data["groups"][6]["name"])
 
 
+def address_tree(page: Page, fixture: Fixture) -> None:
+    """Main and middle groups fold, a search opens what it finds, thousands stay fast."""
+    workshop(page, fixture)
+    page.locator('[data-tab="groups"]').click()
+    folders = page.locator(".folder")
+    addresses = page.locator(".folders .option")
+    expect(folders).to_have_text(
+        [re.compile("^1 · Licht"), re.compile("^1/0 · Erd"), re.compile("^2/0 · Tech")]
+    )
+    expect(folders.first).to_contain_text("8 Adressen")
+    folders.nth(1).press("Enter")
+    expect(folders.nth(1)).to_have_attribute("aria-expanded", "false")
+    expect(folders.nth(1)).to_be_focused()
+    expect(addresses.first).to_contain_text("2/0/")
+    query = page.get_by_label("Adresse, Name, DPT oder Gruppe")
+    query.fill("steh 1.001")
+    expect(addresses).to_have_count(1)
+    expect(addresses).to_contain_text("1/0/2 · Stehlampe")
+    # The name of a group finds everything in it.
+    query.fill("erdgeschoss")
+    expect(addresses.first).to_contain_text("1/0/1")
+    query.fill("steh")
+    addresses.click()
+    expect(page.locator("h1")).to_have_text("Stehlampe")
+    page.get_by_label("Zurück", exact=True).click()
+    expect(query).to_have_value("steh")
+    expect(addresses).to_have_count(1)
+    query.fill("")
+    expect(folders.nth(1)).to_have_attribute("aria-expanded", "false")
+    expect(
+        page.locator(".folders .pencil, .folders [aria-label=Umbenennen]")
+    ).to_have_count(0)
+
+    # Two levels, free groups without a number and addresses in no group at all.
+    groups = fixture.sample.data["groups"]
+    before = dict(groups)
+    fixture.sample.data["ranges"] = [(7, "1", "Haus", None), (8, "", "Frei", None)]
+    groups.clear()
+    for i in range(1, 6001):
+        groups[i] = dict(
+            before[1],
+            id=i,
+            address=f"1/{i}" if i <= 3000 else str(i),
+            name=f"Adresse {i}",
+            range=["Haus"] if i <= 3000 else ["Frei"] if i < 6000 else [],
+            range_id=7 if i <= 3000 else 8 if i < 6000 else None,
+        )
+    fixture.sample.state["revision"] += 1
+    fixture.send("changed")
+    expect(folders).to_have_text(
+        [re.compile("^1 · Haus.*3000"), re.compile("^Frei.*2999")]
+    )
+    expect(addresses).to_have_count(1)
+    expect(addresses).to_contain_text("6000 · Adresse 6000")
+    page.get_by_text("Alle aufklappen").click()
+    assert addresses.count() < 40
+    times = page.evaluate("""() => {
+        const query = document.querySelector(".addressSearch")
+        return ["a", "adresse 29", "2999", ""].map(text => {
+            const start = performance.now()
+            query.value = text
+            query.dispatchEvent(new Event("input"))
+            document.body.offsetHeight
+            return Math.round(performance.now() - start)
+        })
+    }""")
+    print("Search in 6000 addresses in ms", times)
+    assert max(times) < 300, times
+    groups.clear()
+    groups.update(before)
+    del fixture.sample.data["ranges"]
+
+
 def slow_preview(page: Page, fixture: Fixture) -> None:
     form(page, fixture)
     page.locator(".tab").nth(2).click()
@@ -3041,6 +3114,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 shutters,
                 same_warnings,
                 further_addresses,
+                address_tree,
                 backdrop,
                 details_conflict,
                 edit_during_save,

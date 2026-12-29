@@ -19,6 +19,12 @@ STATIC = Path(__file__).parents[1] / "src/editor_concept/static"
 HOUSE = "Haus Lindenweg.xknx"
 LARGE = "Campus.knxproj"
 TRIAL = "Werkstatt (Trial).xknx"
+# id, address, name with the groups above, group above
+RANGES = [
+    (3, "1", "Licht", None),
+    (1, "1/0", "Licht / Erdgeschoss", 3),
+    (2, "2/0", "Technik", None),
+]
 MARKUP = '<img src=x onerror="alert(1)"> & Test'
 PREFIX = "/ingress/demo/"
 CSP = "default-src 'self'; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'"
@@ -807,13 +813,23 @@ class Sample:
                     g,
                     links=len(self.members(i)),
                     unlisted=self.data.get("unlisted", {}).get(i, []),
+                    range_id={"1/0": 1, "2/0": 2}.get(
+                        g["address"].rpartition("/")[0], g.get("range_id")
+                    ),
                 )
                 for i, g in groups.items()
             ]
         if path == "group-ranges":
             return [
-                dict(id=1, address="1/0", name="Licht / Erdgeschoss"),
-                dict(id=2, address="2/0", name="Technik"),
+                dict(
+                    id=i,
+                    address=address,
+                    name=name,
+                    label=name.rsplit(" / ", 1)[-1],
+                    parent_id=parent,
+                    leaf=i != 3,
+                )
+                for i, address, name, parent in self.data.get("ranges", RANGES)
             ]
         if parts[0] == "group-addresses":
             i = int(parts[1])

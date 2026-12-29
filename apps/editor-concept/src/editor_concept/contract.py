@@ -314,14 +314,18 @@ class ListedAddress(GroupAddress):
     # Participants api/points does not have: other programs, functions of the building and
     # devices whose product data is missing.
     unlisted: list[Participant]
+    range_id: int | None  # The group it is in, None without one.
 
 
 class GroupRange(TypedDict):
-    """A group that addresses can be created in, the lowest level only."""
+    """A main or middle group, each after the one it is in."""
 
     id: int
-    address: str  # "1/0"
+    address: str  # "1/0", empty with free addresses.
     name: str  # With the groups above it, "Lights / Ground floor".
+    label: str  # Its own name, "Ground floor".
+    parent_id: int | None
+    leaf: bool  # Addresses are created in the lowest level only.
 
 
 class GroupAddressView(Described):

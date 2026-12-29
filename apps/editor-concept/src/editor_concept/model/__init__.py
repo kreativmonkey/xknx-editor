@@ -27,7 +27,7 @@ from .links import (
     address_candidates,
     build,
     candidates,
-    leaves,
+    folder_paths,
     object_candidates,
     remove,
 )
@@ -288,7 +288,11 @@ class Model:
     def group_addresses(self) -> list[c.ListedAddress]:
         v = self._view()
         return [
-            c.ListedAddress(**ga, unlisted=v.unlisted(id))
+            c.ListedAddress(
+                **ga,
+                unlisted=v.unlisted(id),
+                range_id=folder.id if (folder := v.addresses.ranges.get(id)) else None,
+            )
             for id, ga in v.addresses.by_id.items()
         ]
 
@@ -298,8 +302,11 @@ class Model:
                 id=path[-1].id,
                 address=path[-1].address,
                 name=" / ".join(folder.name for folder in path),
+                label=path[-1].name,
+                parent_id=next((folder.id for folder in path[-2:-1]), None),
+                leaf=not path[-1].children,
             )
-            for path in leaves(self._view().p.get_group_range_tree())
+            for path in folder_paths(self._view().p.get_group_range_tree())
         ]
 
     def group_address(self, id: int) -> c.GroupAddressView:

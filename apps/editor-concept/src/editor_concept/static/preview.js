@@ -396,7 +396,7 @@ export async function preview(ctx, job) {
   if (!result.token && !result.rows.length && result.notes.some((n) => n.severity === "error"))
     return addresses(ctx, job, result.notes)
   const isNew = result.rows.some((x) => x.group_address_id == null && x.request != null)
-  const [net, ranges] = await Promise.all([network(ctx), isNew ? api("group-ranges") : []])
+  const [net, ranges] = await Promise.all([network(ctx), isNew ? api("group-ranges").then((list) => list.filter((x) => x.leaf)) : []])
   summary(ctx, result, net, job, ranges, job.back || (() => addresses(ctx, job)))
 }
 async function addresses(ctx, job, issues = []) {

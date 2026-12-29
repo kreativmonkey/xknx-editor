@@ -21,6 +21,7 @@ import {
 import { art, buildingArt, hardware } from "./art.js"
 import { t, count } from "./words.js"
 import { addObject, board, connect, removal, details } from "./links.js"
+import { addressTree } from "./addresses.js"
 import { addresses, functionSummary, scope, usable } from "./objects.js"
 
 const emptyDevice = (card) => card.loaded && !card.problem && !card.points
@@ -451,20 +452,7 @@ async function device(ctx) {
 }
 async function groups(ctx) {
   const { r, go } = ctx
-  if (r.id == null) {
-    const groups = await api(groupPath)
-    return [
-      title(t("Gruppenadressen")),
-      windowed(groups, 76, (g) =>
-        item(
-          g.address + " · " + (g.name || t("Ohne Namen")),
-          [...g.range, count(g.links, "Teilnehmer", "Teilnehmer")].join(" · "),
-          "layers",
-          () => go({ kind: "groups", id: g.id }),
-        ),
-      ),
-    ]
-  }
+  if (r.id == null) return addressTree(ctx)
   const view = await api(paths.group_address + r.id)
   const { address: g, participants } = view
   return [

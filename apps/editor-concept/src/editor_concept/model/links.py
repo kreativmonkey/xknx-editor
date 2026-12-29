@@ -564,16 +564,14 @@ def folder_path(folders: list[GroupRangeInfo], raw: int) -> list[GroupRangeInfo]
     return []
 
 
-def leaves(
+def folder_paths(
     folders: list[GroupRangeInfo], above: tuple[GroupRangeInfo, ...] = ()
 ) -> Iterator[tuple[GroupRangeInfo, ...]]:
-    """The path to every group range that has no ranges below it."""
+    """The path to every group range, each before those below it."""
     for folder in folders:
         path = (*above, folder)
-        if folder.children:
-            yield from leaves(folder.children, path)
-        else:
-            yield path
+        yield path
+        yield from folder_paths(folder.children, path)
 
 
 def check_sizes(v: Views, row: c.PreviewRow) -> None:
@@ -611,7 +609,14 @@ def resolve(
             "Neu, mit der Adresse, die du eingetragen hast.",
         )
     elif (range_id := spec.get("range_id")) is not None:
-        path = next((p for p in leaves(folders) if p[-1].id == range_id), None)
+        path = next(
+            (
+                p
+                for p in folder_paths(folders)
+                if p[-1].id == range_id and not p[-1].children
+            ),
+            None,
+        )
         if path is None:
             missing()
         folder = path[-1]
