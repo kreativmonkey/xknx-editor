@@ -443,6 +443,22 @@ def device_chooser(
     query.press("ArrowUp")
     query.press("Enter")
     expect(picker).to_have_attribute("value", "0")
+    # Only the general search finds this transposition, after the local results.
+    picker.click()
+    page.route(
+        "**/api/search?q=Schaltakotr",
+        lambda route: route.fulfill(json=[dict(kind="device", id="6")]),
+        times=2,
+    )
+    query.fill("Schaltakotr")
+    expect(dialog.locator(".option.cur")).to_contain_text("Schaltaktor")
+    query.press("Enter")
+    expect(picker).to_have_attribute("value", "6")
+    picker.click()
+    query.fill("Schaltakotr")
+    query.press("Enter")
+    expect(dialog).not_to_be_visible()
+    expect(picker).to_have_attribute("value", "6")
 
 
 def directions(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> None:

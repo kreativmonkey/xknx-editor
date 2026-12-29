@@ -1219,6 +1219,7 @@ function chooseDevice(ctx, points, key, label, old) {
   const filters = row(...[null, ...kinds].map((kind) => {
     const b = button(t(deviceNames[kind] ?? "Alle"), null, () => {
       state.kind = kind
+      enter = false
       fill()
       q.focus()
     })
@@ -1226,7 +1227,7 @@ function chooseDevice(ctx, points, key, label, old) {
     return b
   }))
   const height = 60
-  let rows, at, timer, extra = new Set()
+  let rows, at, timer, enter = false, extra = new Set()
   function take(id) {
     close()
     if (r.order) r.order.start = 0
@@ -1249,7 +1250,7 @@ function chooseDevice(ctx, points, key, label, old) {
   function fill(keep = false) {
     for (const b of filters.children) b.ariaPressed = String(b.kind === state.kind)
     const words = plain(q.value).split(/\s+/).filter(Boolean)
-    const selected = keep && rows[at]?.n.id
+    const selected = keep ? rows[at]?.n.id : null
     rows = words.length || state.kind ? [] : [{ n: { id: 0 }, name: t("Alle") }]
     const matches = devices.filter(({ n, text }) =>
       (!state.kind || n.device_class === state.kind) && (extra.has(n.id) || distance(text, words) != null))
@@ -1262,7 +1263,7 @@ function chooseDevice(ctx, points, key, label, old) {
         rows.push(d)
       }
     }
-    at = rows.findIndex((x) => x.n?.id === selected && !x.disabled)
+    at = rows.findIndex((x) => x.n && x.n.id === selected && !x.disabled)
     if (at < 0) at = rows.findIndex((x) => x.n && !x.disabled)
     dispose(list)
     list.replaceChildren(windowed(rows, height, render))
@@ -1272,6 +1273,7 @@ function chooseDevice(ctx, points, key, label, old) {
   q.oninput = () => {
     clearTimeout(timer)
     extra.clear()
+    enter = false
     fill()
     const term = q.value.trim()
     if (/\p{L}/u.test(term)) timer = setTimeout(async () => {
@@ -1280,6 +1282,7 @@ function chooseDevice(ctx, points, key, label, old) {
       if (!q.isConnected || !dialog.open || q.value.trim() !== term) return
       extra = new Set(hits.filter((h) => h.kind === "device").map((h) => +h.id))
       fill(true)
+      if (enter && at >= 0 && document.activeElement === q) take(rows[at].n.id)
     }, 140)
   }
   q.onkeydown = (e) => {
@@ -1296,8 +1299,10 @@ function chooseDevice(ctx, points, key, label, old) {
           line.querySelector("button")?.classList.toggle("cur", +line.dataset.index === at)
       }
     } else if (e.key === "Escape") close()
-    else if (e.key === "Enter" && !e.isComposing && at >= 0) take(rows[at].n.id)
-    else return
+    else if (e.key === "Enter" && !e.isComposing) {
+      if (at >= 0) take(rows[at].n.id)
+      else enter = true
+    } else return
     e.preventDefault()
   }
   pop(t(label), q, filters, list)
