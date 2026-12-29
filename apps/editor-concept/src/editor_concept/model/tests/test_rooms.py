@@ -2,8 +2,7 @@
 
 from editor_concept import contract as c
 from editor_concept.model import Model
-from editor_concept.model.tests.model_support import loaded, single, token
-from editor_concept.model.tests.test_details import add_room
+from editor_concept.model.tests.model_support import add_room, loaded, single, token
 
 
 def test_served_room(model: Model) -> None:

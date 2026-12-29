@@ -9,7 +9,7 @@ import pytest
 from editor_concept import contract as c
 from editor_concept.errors import ApiError
 from editor_concept.model import Model
-from editor_concept.model.tests.model_support import loaded
+from editor_concept.model.tests.model_support import add_room, loaded
 from xknxeditor.proj import ProjectWriteError, WriteProblem
 from xknxeditor.proj.core.rich_text import Span, parse_rich_text, rich_text_rtf
 
@@ -18,13 +18,6 @@ COMMENT = "Küche: größer\n\nzweite Zeile {x} \\ 🙂"
 
 def device_of(m: Model) -> int:
     return loaded(m)[0]["device_id"]
-
-
-def add_room(m: Model, name: str = "Hall") -> int:
-    building = m.tree()["spaces"][0]["id"]
-    room = m.p.create_space(building, "Room", name)
-    assert room is not None
-    return room
 
 
 def shown(m: Model, kind: str, id: int) -> tuple[str, str, str]:

@@ -52,3 +52,10 @@ def single(m: Model) -> c.LinkRequest:
     req["targets"].pop()
     req["addresses"].pop()
     return req
+
+
+def add_room(m: Model, name: str = "Hall") -> int:
+    building = m.tree()["spaces"][0]["id"]
+    room = m.p.create_space(building, "Room", name)
+    assert room is not None
+    return room
