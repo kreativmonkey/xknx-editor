@@ -99,6 +99,9 @@ def journey(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> Non
     page.keyboard.press("Escape")
     page.locator(".ga").first.click()
     expect(page.locator("h1")).to_have_text("Deckenlicht")
+    expect(page.locator(".work .option small").first).to_have_text(
+        re.compile("^(Sendet|Empfängt) · ")
+    )
     screen(page, shots, theme, "group")
     page.get_by_label("Trennen", exact=True).first.click()
     expect(page.locator("dialog")).to_contain_text("Schaltaktor")
@@ -1334,6 +1337,52 @@ def phone_check(page: Page, fixture: Fixture) -> None:
     page.set_viewport_size({"width": 1600, "height": 1000})
 
 
+def open_refusal(page: Page, fixture: Fixture) -> None:
+
+    fixture.sample.state.update(project=None, file=None, language="de")
+    page.goto(fixture.url)
+    submit = page.locator("form .primary")
+    reason = page.locator("form [role=alert]")
+    page.route(
+        "**/api/project/open",
+        lambda route: route.fulfill(
+            status=422, json={"error": {"code": "refused", "text": MARKUP}}
+        ),
+        times=1,
+    )
+    submit.click()
+    expect(reason).to_have_text(MARKUP)
+    expect(page.locator("form img")).to_have_count(0)
+    page.get_by_text(TRIAL).click()
+    expect(reason).to_be_hidden()
+
+
+def initial_language(page: Page, fixture: Fixture) -> None:
+
+    fixture.sample.state.update(project=None, file=None, language="en")
+    page.add_init_script("""(() => {
+        const original=window.fetch
+        window.fetch=async (...args)=>{
+            if (args[0]==="api/state") window.initial ??=document.querySelector("#app").textContent
+            return original(...args)
+        }
+    })()""")
+    page.goto(fixture.url)
+    expect(page.locator("form .primary")).to_be_visible()
+    assert page.evaluate("window.initial") == "…", repr(page.evaluate("window.initial"))
+
+
+def room_copy(page: Page, fixture: Fixture) -> None:
+
+    fixture.sample.state.update(project=None, file=None, language="de")
+    page.goto(fixture.url)
+    expect(page.locator(".files")).to_contain_text("Probekopie")
+    expect(page.get_by_label("Kopie zum Ausprobieren")).to_be_checked()
+    page.locator("form .primary").click()
+    expect(page.locator(".project")).to_contain_text("Probekopie")
+    expect(page.locator(".work")).to_contain_text("Was dieser Raum steuert")
+
+
 def refresh(page: Page, fixture: Fixture) -> None:
     form(page, fixture)
     field = page.locator(".param input").last
@@ -1553,6 +1602,9 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 switch_file,
                 server_error,
                 phone_check,
+                open_refusal,
+                initial_language,
+                room_copy,
                 refresh,
                 duplicate,
                 losses,

@@ -157,9 +157,19 @@ async function start(selected) {
   const form = el("form", "sheet open")
   form.selection = () => ({ selected, copy: copy.checked })
   const list = el("div", "scroll files")
+  const failure = el("p", "notice warning")
+  failure.setAttribute("role", "alert")
+  failure.id = "openError"
+  failure.hidden = true
+  password.setAttribute("aria-describedby", failure.id)
+  let attempt = 0
   const action = el("span", "")
   function choose(name, focus = false) {
-    if (name !== selected) password.value = ""
+    if (name !== selected) {
+      attempt++
+      failure.hidden = true
+      password.value = ""
+    }
     selected = name
     const trial = files.find((f) => f.name === name)?.trial
     original.checked = !!trial
@@ -174,7 +184,7 @@ async function start(selected) {
             " · " +
             Math.ceil(f.size / 1024) +
             " KB" +
-            (f.trial ? " · " + t("Kopie zum Ausprobieren") : ""),
+            (f.trial ? " · " + t("Probekopie") : ""),
           f.name === selected ? "check" : "layers",
           () => choose(f.name, true),
         )
@@ -194,14 +204,23 @@ async function start(selected) {
     el("label", "radio", original, action),
     hint(t("Änderungen werden sofort in der geöffneten Datei gespeichert.")),
     field(t("Passwort (optional)"), password),
+    failure,
     submit,
   )
   form.onsubmit = (e) => {
     e.preventDefault()
+    failure.hidden = true
+    const current = ++attempt
     openProject("open", {
       name: selected,
       copy: copy.checked,
       ...(password.value ? { password: password.value } : {}),
+    }).catch((error) => {
+      if (error.code === "refused" && current === attempt) {
+        failure.textContent = error.text
+        failure.hidden = false
+      }
+      throw error
     })
   }
   const head = el(
@@ -455,7 +474,7 @@ function navigation(p) {
     }),
   )
   list.onscroll = () => (treeScroll = list.scrollTop)
-  const project = item(state.project, state.is_copy ? t("Kopie zum Ausprobieren") : state.file, "home", menu)
+  const project = item(state.project, state.is_copy ? t("Probekopie") : state.file, "home", menu)
   project.classList.add("project")
   const aside = el(
     "aside",
@@ -1113,6 +1132,6 @@ window.addEventListener("unhandledrejection", (event) => {
   } else notify(e.text || t("Verbindung unterbrochen"))
   event.preventDefault()
 })
-replace(hint(t("Wird geladen …")))
+replace(hint("…"))
 listen()
 reload()

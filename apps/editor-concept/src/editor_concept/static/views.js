@@ -162,7 +162,7 @@ async function space(ctx) {
     if (points.length)
       content.push(
         title(
-          t("Was dieses Gerät steuert"),
+          t("Was dieser Raum steuert"),
           button(t("Projekt prüfen"), "audit", () => go({ kind: "check" }), "outline"),
         ),
         windowed(points, 76, (point) => {
@@ -313,7 +313,7 @@ async function groups(ctx) {
       row(
         item(
           x.device,
-          [x.space, x.label, x.sends ? t("Sendet") : t("Empfängt")].filter(Boolean).join(" · "),
+          [x.sends ? t("Sendet") : t("Empfängt"), x.space, x.label].filter(Boolean).join(" · "),
           x.sends ? "box" : "chip",
           x.device_id == null ? null : () => go({ kind: "device", id: x.device_id }),
         ),
