@@ -452,11 +452,13 @@ async function device(ctx) {
         if (point.id === r.point) b.classList.add("sel")
         if (!usable(point).length) return b
         const label = t("Mit Gruppenadresse verbinden …") + " · " + point.label
+        const open = button(t("Verbinden"), "wire", () =>
+          go({ kind: "links", id: r.id, point: point.id }), "outline channelLink",
+        )
+        open.ariaLabel = open.title = t("Verbinden") + " · " + point.label
         return row(
           b,
-          tool(t("Verbinden") + " · " + point.label, "wire", () =>
-            go({ kind: "links", id: r.id, point: point.id }),
-          ),
+          open,
           tool(label, "link", () => connect(ctx, point)),
         )
       }),

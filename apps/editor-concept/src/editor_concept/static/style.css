@@ -3528,3 +3528,9 @@ body {
 #knx27 .start .row {
   flex-wrap: wrap;
 }
+
+@container (max-width: 570px) {
+  #knx27 .channelLink svg {
+    display: none;
+  }
+}

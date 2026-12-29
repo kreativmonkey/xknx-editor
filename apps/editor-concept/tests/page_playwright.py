@@ -5482,6 +5482,32 @@ def dock_position(page: Page, fixture: Fixture, shots: Path | None, theme: str) 
             ).click()
 
 
+def channel_target(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    room = fixture.sample.room_of(4)
+    assert room
+    fixture.sample.device(room, 402, "Langer Aktor", "1.1.41", [1] * 8 + [0] * 65, True)
+    channels = fixture.sample.data["devices"][402]["points"]
+    for i, channel in enumerate(channels):
+        channel["label"] = f"Ausgang {i + 1}"
+    page.reload()
+    expect(page.locator("h1")).to_have_text("Wohnzimmer")
+    open_device(page, "Langer Aktor")
+    page.get_by_label("Verbinden · Ausgang 4", exact=True).click()
+    expect(page.locator("[data-target].ison")).to_be_focused()
+    expect(page.locator("[data-toggle]")).to_have_attribute("aria-expanded", "true")
+    expect(page.locator(".partners")).to_contain_text("1/0/1")
+    page.keyboard.press("Control+k")
+    expect(page.locator("dialog #query")).to_be_focused()
+    page.keyboard.press("Escape")
+    page.get_by_label("Zurück", exact=True).click()
+    page.locator(".heading .primary").click()
+    free = page.locator("[data-target]").filter(has_text="Ausgang 9")
+    expect(free).to_be_in_viewport()
+    expect(free).to_be_focused()
+    expect(page.locator(".port.ison")).to_have_count(0)
+
+
 def channel_jump(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> None:
     workshop(page, fixture)
     room = fixture.sample.room_of(4)
@@ -5496,6 +5522,8 @@ def channel_jump(page: Page, fixture: Fixture, shots: Path | None, theme: str) -
     work = pane.locator(".work")
     work.evaluate("e => e.scrollTop = 4700")
     action = pane.get_by_label("Verbinden · Wippe 55", exact=True)
+    expect(action).to_be_visible()
+    position = work.evaluate("e => e.scrollTop")
     action.click()
     tile = pane.locator("[data-source].ison")
     expect(tile).to_contain_text("Wippe 55")
@@ -5510,6 +5538,7 @@ def channel_jump(page: Page, fixture: Fixture, shots: Path | None, theme: str) -
     page.keyboard.press("Escape")
     pane.get_by_label("Zurück", exact=True).click()
     expect(action).to_be_in_viewport()
+    assert abs(work.evaluate("e => e.scrollTop") - position) < 2
 
 
 def additional_text(
@@ -5785,6 +5814,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 tree_tab_position,
                 tree_resize_refresh,
                 resize_panes,
+                channel_target,
                 home_history,
                 tree_resize_shortcuts,
                 pane_narrow,
