@@ -509,6 +509,16 @@ function search() {
   q.focus()
 }
 document.addEventListener("keydown", (e) => {
+  if (opening || e.isComposing || e.defaultPrevented) return
+  const key = e.key.toLowerCase()
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && (key === "z" || key === "y")) {
+    if (e.target.matches("input,textarea,select") || e.target.isContentEditable) return
+    e.preventDefault()
+    if (dialog.open || filesOpen || !panes.length || root.querySelector(draftSelector)) return
+    const action = key === "y" || e.shiftKey ? "redo" : "undo"
+    if (state[action]) edit(action, {})
+    return
+  }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && panes.length && !filesOpen) {
     e.preventDefault()
     if (keepsTyped()) return

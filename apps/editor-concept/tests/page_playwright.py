@@ -3638,6 +3638,38 @@ def search_keys(page: Page, fixture: Fixture) -> None:
     expect(page.locator("h1")).to_be_focused()
 
 
+def project_keys(page: Page, fixture: Fixture) -> None:
+    form(page, fixture)
+    field = page.locator(".param input").last
+    initial = field.input_value()
+    field.fill("88")
+    field.press("Enter")
+    expect(page.locator(".rail .undo")).to_be_enabled()
+    page.keyboard.press("Control+k")
+    page.keyboard.type("abc")
+    page.keyboard.press("Control+z")
+    expect(page.locator("#query")).to_have_value("")
+    page.locator("dialog button").first.press("Meta+z")
+    page.keyboard.press("Escape")
+    expect(field).to_have_value("88")
+    field.fill("99")
+    page.locator(".work").press("Control+z")
+    expect(field).to_have_value("99")
+    field.fill("88")
+    field.press("Enter")
+    for undo, redo in (("Control+z", "Control+y"), ("Meta+z", "Meta+Shift+z")):
+        page.locator(".work").press(undo)
+        expect(field).to_have_value(initial)
+        page.locator(".work").press(redo)
+        expect(field).to_have_value("88")
+    fixture.sample.state["revision"] += 1
+    with page.expect_response("**/api/undo") as response:
+        page.locator(".work").press("Control+z")
+    assert response.value.status == 409
+    expect(field).to_have_value("88")
+    expect(page.locator(".message")).to_contain_text("Das Projekt wurde geändert")
+
+
 def appearance_keys(
     page: Page, fixture: Fixture, shots: Path | None, theme: str
 ) -> None:
@@ -3748,6 +3780,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
         grouped_check(page, fixture, directory, theme)
         if theme == "light":
             search_keys(page, fixture)
+            project_keys(page, fixture)
         directions(page, fixture, directory, theme)
         devices(page, fixture, directory, theme)
         trial(page, fixture)
