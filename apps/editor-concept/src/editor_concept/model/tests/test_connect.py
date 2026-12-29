@@ -482,3 +482,21 @@ def test_an_output_that_stops_sending_does_not_receive(model: Model) -> None:
     one = alone(m, c.LinkTarget(kind="existing", group_address_id=second))
     left = m.preview(one)["rows"][1]["others"][0]
     assert (left["object_id"], left["sends"], left["receives"]) == (sender, False, can)
+
+
+def test_transmitting_receiver_is_compared(model: Model) -> None:
+    m = model
+    ga = address(m, "3/1/1")
+    req = single(m)
+    source, target = req["sources"][0], req["targets"][0]
+    device, obj = next(
+        (d, o) for d in m.p.devices for o in d.com_objects if o.db_id == target
+    )
+    m.p.set_flag(device, obj.id, "transmit", True)
+    assert m.p.link_com_object_to_ga(target, ga, True)
+    assert view(m, target)["can_send"]
+    assert fits(m, source)[ga][0] == "check"
+    assert (
+        next(x for x in m.object_candidates(ga) if x["object_id"] == source)["fit"]
+        == "check"
+    )

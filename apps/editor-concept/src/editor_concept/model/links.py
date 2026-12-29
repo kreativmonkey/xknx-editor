@@ -206,7 +206,7 @@ def address_fit(v: Views, id: int, ga: int) -> tuple[c.Fit, str]:
             )
     linked = [(v.objects[i][1], sends) for _, i, sends in members if i in v.objects]
     ways = [
-        [conflict(obj, other) for other, sends in linked if not sends]
+        [conflict(obj, other) for other, _ in linked if other["can_receive"]]
         if obj["can_send"]
         else None,
         [conflict(other, obj) for other, sends in linked if sends]
