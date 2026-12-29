@@ -576,3 +576,13 @@ def test_channel_identity(channel: str, suffixes: list[str]) -> None:
     assert pt["label"] == channel and len(pt["objects"]) == 4
     objects[1].function_text = objects[0].function_text
     assert len(points(objects, "", pages)) > 1
+
+
+def test_rendered_channel_and_central_names() -> None:
+    for name, label in [
+        ("Kanal A: Sofa", "Kanal A: Sofa"),
+        ("Channel B: ", "Channel B"),
+        ("Zentralfunktion 1 () - Eingang", "Zentralfunktion 1 - Eingang"),
+        ("Central function 2 (Lounge) - Input", "Central function 2 (Lounge) - Input"),
+    ]:
+        assert points([obj(1, name, "Switch")], "")[0]["label"] == label

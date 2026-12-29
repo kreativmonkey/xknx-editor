@@ -283,6 +283,7 @@ def group(
         (identities[i], fixed[i].function_text, code(fixed[i].dpt)) for i in identities
     )
     ambiguous = {name for (name, _, _), count in duplicates.items() if count > 1}
+    from_name: set[str] = set()
     groups: dict[str, list[int]] = defaultdict(list)
     labels: dict[str, tuple[str, str, c.PointKind]] = {}
     for i, o in fixed.items():
@@ -312,6 +313,7 @@ def group(
                 kind = "other"
         else:
             key = label = identities.get(i) or o.name or o.id
+            from_name.add(key)
             reason = tr("Object name", "Objektname")
             if not CHANNEL.match(label):
                 kind = "other"
@@ -326,6 +328,7 @@ def group(
                     or re.search("gesamt|total", o.name, re.I)
                     else "central"
                 )
+                from_name.add(kind + ":" + o.name)
                 key, label, reason = (
                     kind + ":" + o.name,
                     o.name,
@@ -355,6 +358,22 @@ def group(
             parts[value if separate else ""].append(i)
         for part, members in parts.items():
             label = part or base
+            if key in from_name and not part:
+                rendered = {
+                    originals[i].name.strip()
+                    for i in members
+                    if not originals[i].text_override
+                }
+                if len(rendered) == 1:
+                    label = next(iter(rendered)) or label
+                if key in identities.values():
+                    label = re.sub(
+                        r"\s+- (?:input|output|eingang|ausgang|status)\b.*$",
+                        "",
+                        label,
+                        flags=re.I,
+                    )
+            label = re.sub(r"\s*\(\s*\)", "", label).strip().rstrip(":").strip() or base
             reason = tr("Object prefix", "Objektpräfix") if part else why
             if (
                 not part
