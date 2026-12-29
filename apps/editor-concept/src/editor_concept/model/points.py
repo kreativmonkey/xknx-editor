@@ -242,7 +242,10 @@ def group(
     originals = {
         o.db_id: o for o in device.get_visible_com_objects() if o.db_id is not None
     }
-    fixed = {i: manufacturer(o, device) for i, o in originals.items()}
+    fixed = {
+        i: manufacturer(o, device, pages.rendered.get(o.id, ("", "")))
+        for i, o in originals.items()
+    }
     objects = {
         i: object_view(o, links.get(i, []), sizes, fixed[i])
         for i, o in originals.items()
@@ -342,6 +345,23 @@ def group(
     for key, ids in groups.items():
         base, why, category = labels[key]
         prefixes = {i: prefix(fixed[i]) for i in ids}
+        # A missing rendered key can still have an unambiguous module sibling.
+        for i in ids:
+            if (
+                not prefixes[i]
+                and originals[i].text_override
+                and (instance := re.match(r".*?_MI-\d+_", fixed[i].id))
+            ):
+                siblings = {
+                    prefixes[j]
+                    for j in ids
+                    if prefixes[j] and fixed[j].id.startswith(instance.group())
+                }
+                prefixes[i] = (
+                    next(iter(siblings))
+                    if len(siblings) == 1
+                    else instance.group().rstrip("_")
+                )
         counts = Counter(filter(None, prefixes.values()))
         split = sum(n >= 2 for n in counts.values()) >= 2
         parts: dict[str, list[int]] = defaultdict(list)
@@ -351,7 +371,8 @@ def group(
                 and value
                 and (
                     (split and counts[value] >= 2)
-                    or KEY.match(fixed[i].name)
+                    or KEY.match(value)
+                    or "_MI-" in value
                     or re.fullmatch(r"(?:zähler|counter) \d+", value, re.I)
                 )
             )

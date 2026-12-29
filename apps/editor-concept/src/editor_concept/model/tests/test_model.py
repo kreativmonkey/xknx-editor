@@ -597,3 +597,18 @@ def test_link_edit_reads_only_changed_assignments(
         assert sum(len(o["links"]) for pt in model.points() for o in pt["objects"]) == 1
     model.undo(model.revision)
     assert sum(len(o["links"]) for pt in model.points() for o in pt["objects"]) == 2
+
+
+def test_override_preserves_rendered_module_argument(model: Model) -> None:
+    from editor_concept.model.recognition import manufacturer
+
+    device = model.p.devices[0]
+    o = device.get_visible_com_objects()[0]
+    original = manufacturer(o, device)
+    assert original.name.startswith("K 1 ")
+    o.name = o.text_override = "Desk"
+    from editor_concept.model.pages import Pages
+
+    pages = Pages()
+    pages.visit(device.get_ui())
+    assert manufacturer(o, device, pages.rendered[o.id]).name == original.name

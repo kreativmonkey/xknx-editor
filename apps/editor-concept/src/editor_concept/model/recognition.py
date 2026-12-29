@@ -19,7 +19,9 @@ def fixed(template: str, rendered: str) -> str:
     return template
 
 
-def manufacturer(o: ComObject, device: Device | None = None) -> ComObject:
+def manufacturer(
+    o: ComObject, device: Device | None = None, rendered: tuple[str, str] = ("", "")
+) -> ComObject:
     if device and device.app:
         idx = device.app.tree_builder().idx
         ref = idx.com_object_refs.get(re.sub(r"_M-\d+_MI-\d+", "", o.id))
@@ -35,9 +37,9 @@ def manufacturer(o: ComObject, device: Device | None = None) -> ComObject:
             text = ref.function_text or (base.function_text if base else None) or ""
             return replace(
                 o,
-                name=fixed(name, "" if o.text_override else o.name),
+                name=fixed(name, rendered[0] if o.text_override else o.name),
                 function_text=fixed(
-                    text, "" if o.function_text_override else o.function_text
+                    text, rendered[1] if o.function_text_override else o.function_text
                 ),
                 text_override=None,
                 function_text_override=None,

@@ -60,6 +60,9 @@ class Pages:
     first_page: dict[str, str] = field(default_factory=dict[str, str])
     names: dict[str, str] = field(default_factory=dict[str, str])
 
+    rendered: dict[str, tuple[str, str]] = field(
+        default_factory=dict[str, tuple[str, str]]
+    )
     fields: set[str] = field(default_factory=set[str])
 
     def visit(
@@ -75,6 +78,7 @@ class Pages:
         repeated = repeated_labels(nodes)
         for node in nodes:
             if isinstance(node, ui.UiComObject):
+                self.rendered[node.ref_id] = node.name, node.function_text
                 if parent:
                     self.objects.setdefault(node.ref_id, parent)
                 continue
