@@ -280,6 +280,7 @@ async function parameters(ctx, d) {
   if (!pages.length) return [hint(t("Keine Einträge"))]
   if (!pages.some(([id]) => id === r.page)) r.page = pages[0][0]
   const page = await api("devices/" + r.id + "/parameters?page=" + encodeURIComponent(r.page))
+  if (ctx.sameParameters?.(page)) return null
   return [
     title(t("Parameter")),
     field(
@@ -307,7 +308,10 @@ async function device(ctx) {
       hint(card.problem),
       button(t("Erneut laden"), "undo", ctx.redraw, "outline"),
     ]
-  if (r.kind === "parameters" && d.pages.length) return [head, ...(await parameters(ctx, d))]
+  if (r.kind === "parameters" && d.pages.length) {
+    const rows = await parameters(ctx, d)
+    return rows && [head, ...rows]
+  }
   const action = (kind) => () => go({ kind, id: r.id })
   const contents = [
     head,

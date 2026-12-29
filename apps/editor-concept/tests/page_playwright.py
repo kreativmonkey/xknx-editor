@@ -498,6 +498,26 @@ def form(page: Page, fixture: Fixture) -> None:
     expect(page.locator(".param input")).to_have_count(2)
 
 
+def dependent(page: Page, fixture: Fixture) -> None:
+    form(page, fixture)
+    first = page.locator('[data-ref-id="4:0A"]')
+    first.fill("1")
+    first.press("Enter")
+    expect(page.locator('[data-ref-id="4:0C"]')).to_have_value("0")
+    expect(first).to_be_focused()
+    first.fill("7")
+    page.locator(".param select").select_option("2")
+    page.locator("dialog .primary").click()
+    check = page.get_by_role("checkbox", name="Sperre")
+    check.click()
+    expect(page.locator('[data-ref-id="4:0D"]')).to_be_visible()
+    expect(check).to_be_focused()
+    expect(first).to_have_value("7")
+    check.click()
+    expect(page.locator('[data-ref-id="4:0D"]')).to_have_count(0)
+    expect(first).to_have_value("7")
+
+
 def refresh(page: Page, fixture: Fixture) -> None:
     form(page, fixture)
     field = page.locator(".param input").last
@@ -545,7 +565,7 @@ def losses(page: Page, fixture: Fixture) -> None:
     field = page.locator(".param select")
     for action in ["Escape", "Schließen", "Abbrechen"]:
         field.select_option("1")
-        dialog = page.locator("dialog")
+        dialog = page.locator("dialog[open]")
         expect(dialog).to_contain_text("Stehlampe")
         if action == "Escape":
             page.keyboard.press("Escape")
@@ -682,6 +702,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
         journey(page, fixture, directory, theme)
         if theme == "light":
             for check in [
+                dependent,
                 refresh,
                 duplicate,
                 losses,

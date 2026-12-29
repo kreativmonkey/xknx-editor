@@ -628,8 +628,24 @@ class Sample:
                     help="",
                 )
                 fields = [parameter]
-                for key in ["A", "B"]:
-                    delay = self.data["values"].get(ref + key, "85")
+                values = self.data["values"]
+                if value == "2":
+                    fields.append(
+                        dict(
+                            parameter,
+                            ref_id=ref + "X",
+                            kind="check",
+                            label="Sperre",
+                            value=values.get(ref + "X", "0"),
+                        )
+                    )
+                keys = ["A", "C" if values.get(ref + "A") == "1" else "B"]
+                if values.get(ref + "X") == "1":
+                    keys.insert(1, "D")
+                for key in keys:
+                    delay = self.data["values"].get(
+                        ref + key, "0" if key == "C" else "85"
+                    )
                     fields.append(
                         dict(
                             parameter,

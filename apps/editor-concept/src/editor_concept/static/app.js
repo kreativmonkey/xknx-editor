@@ -468,16 +468,17 @@ function indexTree(spaces) {
     }
   }
 }
-function editing(panel) {
-  return !!panel?.querySelector(".draft:not([hidden]),input:focus")
+function parametersOf(panel) {
+  return new Map([...panel.querySelectorAll("[data-ref-id]")].map((x) => [x.dataset.refId, x]))
 }
 async function render(background = false, loadOnly = false) {
   const id = ++generation
   const previous = [...root.querySelectorAll(".desktop>.pane")]
+  const signatures = []
   const current = (i) => !!panes[i] && previous[i]?.route === panes[i].current
-  const focused = document.activeElement
-  const focusedPane = previous.indexOf(focused?.closest(".pane"))
-  const ref = focused?.dataset.refId
+  let focused = document.activeElement
+  let focusedPane = previous.indexOf(focused?.closest(".pane"))
+  let ref = focused?.dataset.refId
   const focus = focused?.matches("button") ? focused.ariaLabel : null
   const panels = panes.map((p, i) => {
     setContext(p)
@@ -578,7 +579,7 @@ async function render(background = false, loadOnly = false) {
     }
     desktop.inert = side && narrow.matches
     previous.forEach((old, i) => {
-      if (current(i) && (editing(old) || (background && views[i] == null))) {
+      if (current(i) && (panes[i].current.kind === "parameters" || (background && views[i] == null))) {
         old.querySelector(".tabs").replaceWith(panels[i].querySelector(".tabs"))
         old.hidden = panels[i].hidden
         panels[i] = old
@@ -600,11 +601,14 @@ async function render(background = false, loadOnly = false) {
   const views = await Promise.all(
     panes.map((p, i) => {
       const width = root.querySelectorAll(".work")[i]?.clientWidth || innerWidth
-      const refresh = background && current(i) && previous[i].querySelector(".inner")
-      if (current(i) && (editing(previous[i]) || (loadOnly && previous[i].querySelector(".param"))))
-        return null
+      const refresh = current(i) && previous[i].querySelector(".inner")
+
       return view({
         refresh,
+        sameParameters: (page) => {
+          signatures[i] = JSON.stringify(page)
+          return loadOnly && refresh && previous[i].signature === signatures[i]
+        },
         width,
         points,
         r: p.current,
@@ -624,15 +628,33 @@ async function render(background = false, loadOnly = false) {
     }),
   )
   if (generation !== id) return
+  if (document.activeElement?.closest(".param")) {
+    focused = document.activeElement
+    focusedPane = previous.indexOf(focused.closest(".pane"))
+    ref = focused.dataset.refId
+  }
   if (background) {
     remember()
     show()
   }
   panes.forEach((p, i) => {
-    if (panels[i] === previous[i] || views[i] == null) return
+    if (views[i] == null) return
     const r = p.current,
       work = panels[i].querySelector(".work")
-    work.replaceChildren(el("div", "inner", ...views[i]))
+    const next = el("div", "inner", ...views[i])
+    if (panels[i] === previous[i]) {
+      const fields = parametersOf(next)
+      for (const [key, old] of parametersOf(work)) {
+        const field = fields.get(key)
+        if (field && old.closest(".param").querySelector(".draft:not([hidden])")) {
+          field.value = old.value
+          field.dispatchEvent(new Event("input"))
+        }
+      }
+      dispose(work)
+    }
+    panels[i].signature = signatures[i]
+    work.replaceChildren(next)
     mount(work)
     work.scrollTop = r.scroll || 0
     if (i === active && !dialog.open && !work.closest("[inert]")) {
