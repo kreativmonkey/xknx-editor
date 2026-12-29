@@ -450,13 +450,12 @@ def group(
         if repeated[pt["label"]] > 1:
             first = fixed[pt["objects"][0]["id"]]
             match = re.match(r"\[[^]]+\]", first.name)
-            pt["label"] += " · " + (
-                match.group()
-                if match
-                else pages.labels.get(pages.objects.get(first.id, ""))
-                or first.name
-                or first.id
-            )
+            page = pages.labels.get(pages.objects.get(first.id, ""))
+            suffix = match.group() if match else page
+            if not suffix or suffix == pt["label"]:
+                suffix = first.name
+            if suffix and suffix != pt["label"]:
+                pt["label"] += " · " + suffix
     repeated = Counter(pt["label"] for pt in result)
     used: set[str] = set()
     for pt in result:

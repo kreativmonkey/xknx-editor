@@ -789,3 +789,11 @@ def test_common_rendered_label_across_directions() -> None:
             "",
         )
         assert pt["label"] == name
+
+
+def test_repeated_general_page_uses_object_name() -> None:
+    pages = Pages(
+        objects={"1": "p1", "2": "p2"}, labels={"p1": "General", "p2": "General"}
+    )
+    pts = points([obj(1, "Gateway", "Status"), obj(2, "Lighting", "Status")], "", pages)
+    assert [pt["label"] for pt in pts] == ["General · Gateway", "General · Lighting"]
