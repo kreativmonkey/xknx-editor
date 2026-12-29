@@ -263,7 +263,7 @@ class Files:
                             path,
                             dest,
                             password=password,
-                            project_password=password,
+                            project_password=None,
                             independent=copy,
                             cancel=self.cancel,
                         )

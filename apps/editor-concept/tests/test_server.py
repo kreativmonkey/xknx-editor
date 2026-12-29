@@ -811,3 +811,31 @@ def test_server_language(client, server, locale, monkeypatch):
         if german
         else "The user interface will change the next time you start the editor."
     )
+
+
+@pytest.mark.parametrize("copy", [False, True])
+@pytest.mark.parametrize("protected", [False, True])
+def test_archive_protection(client, tmp_path, copy, protected):
+    from packages.proj.tests.project_model_fixture import knxproj_variant
+
+    archive = knxproj_variant(
+        tmp_path / "files" / "House.knxproj", password="secret" if protected else None
+    )
+    imported = (
+        client.post(
+            "api/project/open",
+            json={"name": archive.name, "copy": copy, "password": "secret"},
+        )
+        .raise_for_status()
+        .json()
+    )
+    assert imported["is_copy"] == copy
+    client.post("api/project/new", json={"name": "Other"}).raise_for_status()
+    reopen = {"name": imported["file"], "copy": False}
+    assert client.post("api/project/open", json=reopen).status_code == (
+        422 if protected else 200
+    )
+    if protected:
+        client.post(
+            "api/project/open", json={**reopen, "password": "secret"}
+        ).raise_for_status()
