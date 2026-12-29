@@ -668,6 +668,25 @@ def preview_refused(page: Page, fixture: Fixture) -> None:
     expect(dialog).to_contain_text("Übernehmen")
 
 
+def cancel_preview(page: Page, fixture: Fixture) -> None:
+    form(page, fixture)
+    page.locator(".tab").nth(2).click()
+    banks(page, 4, 6)
+    dialog = page.locator("dialog[open]")
+
+    def choose() -> None:
+        page.locator("[data-source]").first.click()
+        page.locator("[data-target]").nth(1).click()
+
+    choose()
+    dialog.get_by_label("Abbrechen").click()
+    expect(page.locator("[data-target]").nth(1)).to_have_attribute(
+        "aria-pressed", "true"
+    )
+    page.get_by_role("button", name="Vorschau", exact=True).click()
+    expect(dialog).to_contain_text("Übernehmen")
+
+
 def refresh(page: Page, fixture: Fixture) -> None:
     form(page, fixture)
     field = page.locator(".param input").last
@@ -858,6 +877,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 queued,
                 address_required,
                 preview_refused,
+                cancel_preview,
                 refresh,
                 duplicate,
                 losses,

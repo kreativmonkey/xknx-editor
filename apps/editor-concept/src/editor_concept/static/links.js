@@ -339,7 +339,8 @@ export async function board(ctx, hero) {
       else r[key] = current.includes(id) ? current.filter((x) => x !== id) : [...current, id]
       r.addresses = null
       if (drop) return choose(drop, "targets")
-      if (r.targets.length && r.sources.length && r.mode === "single") return preview(ctx)
+      if (r.targets.length && r.sources.length && r.mode === "single")
+        return redraw().then(() => preview(ctx))
       redraw()
     }
     review.disabled = !(r.sources.length && r.targets.length)
