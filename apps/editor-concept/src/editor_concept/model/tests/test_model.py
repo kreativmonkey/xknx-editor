@@ -612,3 +612,25 @@ def test_override_preserves_rendered_module_argument(model: Model) -> None:
     pages = Pages()
     pages.visit(device.get_ui())
     assert manufacturer(o, device, pages.rendered[o.id]).name == original.name
+
+
+def test_fixture_languages_agree(model: Model) -> None:
+    from editor_concept.model.pages import Pages
+    from editor_concept.model.points import group
+    from xknxeditor.app.device import Device
+    from xknxeditor.app.i18n import in_locale
+
+    def roles(lang: str) -> list[c.Role]:
+        with in_locale(lang):
+            app = model.runtime.api.catalog.get_application(APP)
+            assert app
+            device = Device(1, "Fixture", app, "1.1.1")
+            for i, o in enumerate(device.get_visible_com_objects(), start=1):
+                o.db_id = i
+            pages = Pages()
+            pages.visit(device.get_ui())
+            return [
+                o["role"] for p in group(device, pages, "", {}) for o in p["objects"]
+            ]
+
+    assert roles("de") == roles("en") == ["status", "command"] * 2

@@ -56,8 +56,8 @@ STATUS = r"\b(?:status|feedback|state|rückmeldung|rueckmeldung|schaltzustand|sc
 INPUT = r"^status_\s*in\d+\b"
 COMMAND = {
     "1.001": r"(?:(?:zentral|central) )?(?:switch(?:ing)?|schalten|schaltbefehl)(?: (?:on/off|ein/aus))?",
-    "1.008": r"(?:(?:shutter|blind|jalousie|rollladen) )?(?:up/down|auf/ab|hoch/runter|fahren)",
-    "3.007": r"(?:(?:relative|relativ) )?(?:dimming|dimmen)(?: (?:relativ|[-\u2013] default))?",
+    "1.008": r"(?:(?:shutter|blinds?|jalousie|rollladen) )?(?:up/down|auf/ab|hoch/runter|fahren)",
+    "3.007": r"(?:(?:relative|relativ) )?(?:dimming|dimmen)(?: (?:relative?|[-\u2013] default))?",
     "5.001": r"absolute (?:position(?: of slats)?|lamellenposition)|helligkeitswert|brightness value",
 }
 QUANTITY = {
@@ -106,6 +106,7 @@ def role(obj: ComObject) -> c.Role:
             "referenzfahrt starten",
             "fahrzeitmessung starten",
             "start reference run",
+            "start reference drive",
             "start travel time measurement",
         }
     ):
@@ -139,6 +140,13 @@ def role(obj: ComObject) -> c.Role:
         )
     ):
         return "command" if d == "1.001" else "unknown"
+    if (
+        w
+        and d == "1.003"
+        and not re.search(STATUS, text)
+        and re.match("sperr|disabling function", text)
+    ):
+        return "lock"
     if w and not t and d == "1.003":
         action = text.rsplit(" - ", 1)[-1]
         if re.search(
@@ -202,16 +210,27 @@ def role(obj: ComObject) -> c.Role:
         text = re.sub(r" \d+$", "", name.rsplit(": ", 1)[-1])
     if not text:
         return "unknown"
+    if (
+        w
+        and t
+        and f.read
+        and o.dpt.major == 13
+        and re.search(r"zähler|\bcounter\b|\bmeter\b", both)
+    ):
+        return "value"
     if re.search(STATUS, text):
         if (
-            d in {"1.001", "1.011", "1.008", "1.003", "5.001"}
-            and (not (w and t) or re.search(r"\bstatus\b", text))
-            and not re.search(
-                r"\b(command|befehl|request|abfrage|setting|vorgabe)\b", text
+            (
+                d in {"1.001", "1.011", "1.008", "1.003", "5.001"}
+                and (not (w and t) or re.search(r"\bstatus\b", text))
             )
+            or (w and t and re.match(r"status\b", text))
+        ) and not re.search(
+            r"\b(command|befehl|request|abfrage|setting|vorgabe)\b", text
         ):
             return "status"
-        return "unknown"
+        if w or o.dpt.major not in REPORT:
+            return "unknown"
     if not w and f.read and o.dpt.major in REPORT and not re.search(ACTION, both):
         return "value"
     if (
@@ -244,6 +263,7 @@ def role(obj: ComObject) -> c.Role:
                 "absolute dimming",
                 "prozentwert",
                 "percentage value",
+                "percent value",
             }
         )
     ):

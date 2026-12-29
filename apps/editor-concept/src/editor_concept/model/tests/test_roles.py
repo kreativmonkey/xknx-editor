@@ -66,7 +66,7 @@ def obj(
         ("Kanal", "Zwangsführung", "2.001", "W", "lock"),
         ("Logic input", "Forced operation", "2.001", "W", "unknown"),
         ("Logik 1", "Eingang Zwangsführung", "2.001", "W", "unknown"),
-        ("Anzeige", "Status für Anzeige", "2.001", "WT", "unknown"),
+        ("Anzeige", "Status für Anzeige", "2.001", "WT", "status"),
         ("F1", "Toggle", "1.001", "T", "command"),
         ("F1", "Umschalten", "1.001", "T", "command"),
         ("Channel A", "Motion detection (Bit)", "1.001", "RT", "command"),
@@ -690,3 +690,90 @@ def test_channel_feedback_pairs() -> None:
     objects[4].object_size = "2 Bytes"
     assert [4, 5] not in [f["objects"] for f in points(objects)[0]["functions"]]
     assert len(points([objects[0], objects[7]])[0]["functions"]) == 2
+
+
+def test_unit_total_and_central() -> None:
+    (unit,) = points(
+        [
+            obj(1, "Control_ On/Off", "Control"),
+            obj(2, "Status_ Total energy", "Energy", "13.010", "RT"),
+            obj(3, "Status_ Central", "Status", "1.011", "T"),
+        ],
+        "",
+    )
+    assert unit["kind"] == "unit" and len(unit["objects"]) == 3
+
+
+def test_wired_input_has_no_main_target() -> None:
+    (pt,) = points([obj(1, "Status_ In1 - Switching", "Values", flags="WT")], "")
+    assert pt["main_source_id"] == 1 and pt["main_target_id"] is None
+
+
+@pytest.mark.parametrize(
+    ("name", "text", "dpt", "flags", "expected"),
+    [
+        ("Channel A", "Zähler: Leistung (Wh)", "13.010", "RWT", "value"),
+        ("Meter", "Energy", "13.010", "RWT", "value"),
+        ("A", "Rückmeldung Betriebsstunden", "7.007", "RT", "value"),
+        ("A", "Operating hours feedback", "7.007", "RT", "value"),
+        ("F1:", "Status aktueller Sollwert", "9.001", "WTU", "status"),
+        ("F1:", "Status heating/cooling", "1.100", "WTU", "status"),
+        ("A", "Status request", "9.001", "WTU", "unknown"),
+        ("A", "Energy", "13.010", "RWT", "unknown"),
+    ],
+)
+def test_additional_reports(
+    name: str, text: str, dpt: str, flags: str, expected: str
+) -> None:
+    assert role(obj(1, name, text, dpt, flags)) == expected
+
+
+def test_central_duplicates_distinct() -> None:
+    pages = Pages(objects={"1": "p", "2": "p"}, labels={"p": "General"})
+    pts = points(
+        [
+            obj(1, "Central function", "Switch"),
+            obj(2, "Central function", "Status", "1.011", "RT"),
+        ],
+        "",
+        pages,
+    )
+    assert len({pt["label"] for pt in pts}) == 2
+
+
+def test_additional_is_not_main() -> None:
+    for label in ("Output 2 (additional)", "Ausgang 2 (Zusatz)"):
+        pt = points(
+            [
+                obj(1, "Output 1", "Dimmen absolut", "5.001", "T"),
+                obj(2, label, "Switch", flags="T"),
+            ]
+        )[0]
+        assert pt["main_source_id"] == 1
+
+
+@pytest.mark.parametrize(
+    ("de", "en", "dpt", "flags", "expected"),
+    [
+        ("Jalousie Auf /Ab", "Blinds up/down", "1.008", "W", "command"),
+        ("Prozentwert", "Percent value", "5.001", "T", "command"),
+        ("Dimmen relativ", "Dimming relative", "3.007", "T", "command"),
+        ("Referenzfahrt starten", "Start reference drive", "1.010", "W", "service"),
+        ("Sperrobjekt", "Lock object", "1.003", "WTU", "lock"),
+        (
+            "Sperren - Aktivieren / Deaktivieren",
+            "Disabling function - Activate / Deactivate",
+            "1.003",
+            "W",
+            "lock",
+        ),
+    ],
+)
+def test_translation_pairs(
+    de: str, en: str, dpt: str, flags: str, expected: str
+) -> None:
+    assert (
+        role(obj(1, "A", de, dpt, flags))
+        == role(obj(1, "A", en, dpt, flags))
+        == expected
+    )

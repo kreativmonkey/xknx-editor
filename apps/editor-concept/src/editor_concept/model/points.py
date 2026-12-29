@@ -160,9 +160,10 @@ def finish(pt: c.Point, fixed: dict[int, ComObject]) -> None:
                     o["can_send"] and not received(fixed[o["id"]])
                     if source
                     else o["can_receive"]
+                    and not re.match(INPUT, fixed[o["id"]].name, re.I)
                 )
                 and not re.search(
-                    r"\b(?:extension input|auxiliary input|nebenstelle)",
+                    r"\b(?:extension input|auxiliary input|nebenstelle|additional|zusatz)",
                     fixed[o["id"]].name,
                     re.I,
                 )
@@ -335,7 +336,7 @@ def group(
             reason = tr("Object name", "Objektname")
             if not CHANNEL.match(label):
                 kind = "other"
-        if not CHANNEL.match(label) and not CHANNEL.match(o.name):
+        if not unit and not CHANNEL.match(label) and not CHANNEL.match(o.name):
             if re.search(r"\b(?:zentral|central|gesamt|total)", o.name, re.I):
                 kind = (
                     "other"
@@ -447,4 +448,21 @@ def group(
                 or first.name
                 or first.id
             )
+    repeated = Counter(pt["label"] for pt in result)
+    used: set[str] = set()
+    for pt in result:
+        if repeated[pt["label"]] > 1:
+            first = fixed[pt["objects"][0]["id"]]
+            suffix = {
+                "central": tr("Commands", "Befehle"),
+                "other": tr("Reports", "Meldungen"),
+            }.get(pt["kind"], first.name)
+            if suffix and suffix not in pt["label"]:
+                pt["label"] += f" · {suffix}"
+        base = pt["label"]
+        number = 1
+        while pt["label"] in used:
+            number += 1
+            pt["label"] = f"{base} ({number})"
+        used.add(pt["label"])
     return sorted(result, key=lambda pt: pt["kind"] == "central")
