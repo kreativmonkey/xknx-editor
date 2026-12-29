@@ -202,12 +202,52 @@ async function space(ctx) {
   }
   return content
 }
-async function parameters(ctx, d) {
+const pagePath = (parents, label) =>
+  [...parents.map((x) => x.replace(/:\s*$/, "")), label].join(" · ")
+// Navigation between pages must not look like one more parameter.
+function pageList(ctx, pages) {
   const { r, go } = ctx
-  const flatten = (pages) => pages.flatMap((page) => [[page.id, page.label], ...flatten(page.children)])
+  const nav = el("nav", "pages")
+  nav.ariaLabel = t("Seiten")
+  for (const { id, label, parents } of pages) {
+    const entry = button(label, null, () => id !== r.page && go({ ...r, page: id, scroll: 0 }))
+    entry.dataset.page = id
+    entry.ariaLabel = entry.title = pagePath(parents, label)
+    if (parents.length) {
+      entry.classList.add("nested", "level" + Math.min(parents.length, 3))
+      entry.prepend(el("small", "", parents.at(-1)))
+    }
+    if (id === r.page) {
+      entry.classList.add("sel")
+      entry.setAttribute("aria-current", "page")
+    }
+    nav.append(entry)
+  }
+  nav.mount = () => {
+    const current = nav.querySelector(".sel")
+    const [left, top] = r.pageScroll || [nav.scrollLeft, nav.scrollTop]
+    nav.scrollTo(left, top)
+    const box = nav.getBoundingClientRect()
+    const at = current.getBoundingClientRect()
+    // Scroll only the list, never the form around it.
+    if (at.top < box.top || at.bottom > box.bottom)
+      nav.scrollTop += at.top - box.top - (box.height - at.height) / 2
+    if (at.left < box.left || at.right > box.right)
+      nav.scrollLeft += at.left - box.left - (box.width - at.width) / 2
+    nav.onscroll = () => (r.pageScroll = [nav.scrollLeft, nav.scrollTop])
+  }
+  return nav
+}
+async function parameters(ctx, d) {
+  const { r } = ctx
+  const flatten = (pages, parents = []) =>
+    pages.flatMap((page) => [
+      { id: page.id, label: page.label, parents },
+      ...flatten(page.children, [...parents, page.label]),
+    ])
   const pages = flatten(d.pages)
   if (!pages.length) return [hint(t("Keine Einträge"))]
-  if (!pages.some(([id]) => id === r.page)) r.page = pages[0][0]
+  if (!pages.some(({ id }) => id === r.page)) r.page = pages[0].id
   const page = await loadedParameters(
     () => api("devices/" + r.id + "/parameters?page=" + encodeURIComponent(r.page)),
     ctx.current,
@@ -215,13 +255,10 @@ async function parameters(ctx, d) {
   if (!ctx.current()) return null
   ctx.parameterRevision = page.revision
   if (ctx.sameParameters?.(page)) return null
-  const selector = select(t("Seite"), pages, r.page, (id) => {
-    selector.value = r.page
-    go({ ...r, page: id, scroll: 0 })
-  })
+  const shown = pages.find(({ id }) => id === r.page)
   return [
-    title(t("Parameter")),
-    field(t("Seite"), selector),
+    pages.length > 1 ? pageList(ctx, pages) : "",
+    title(pagePath(shown.parents, shown.label)),
     ...page.parameters.map((x) => parameter(ctx, x)),
   ]
 }

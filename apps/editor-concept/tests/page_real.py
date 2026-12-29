@@ -61,7 +61,7 @@ def real_parameters(url: str, device: int, shots: Path | None) -> None:
         expect(page.locator("h1")).to_have_text("Kitchen switch")
         page.locator('[data-tab="parameters"]').click()
         general = APP + "_PB-1"
-        page.locator(".work select").first.select_option(general)
+        page.locator(f'.pages [data-page="{general}"]').click()
         endpoint = f"{url}api/devices/{device}/parameters"
 
         def read() -> ParameterView:

@@ -196,7 +196,7 @@ export function windowed(items, rowHeight, render, cls = "", columns = () => 1, 
   return box
 }
 export function mount(root) {
-  root.querySelectorAll(".window").forEach((box) => box.mount())
+  root.querySelectorAll(".window, .pages").forEach((box) => box.mount())
 }
 export function dispose(root) {
   root.querySelectorAll(".window").forEach((box) => box.dispose?.())

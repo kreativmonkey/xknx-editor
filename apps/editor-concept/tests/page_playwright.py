@@ -13,7 +13,7 @@ from pathlib import Path
 
 import uvicorn
 from fake_server import MARKUP, PREFIX, TRIAL, Sample, app
-from playwright.sync_api import Browser, Page, expect, sync_playwright
+from playwright.sync_api import Browser, Page, Route, expect, sync_playwright
 
 
 class Fixture:
@@ -743,15 +743,82 @@ def leave_form(
     screen(page, shots, theme, "discard")
     dialog.get_by_label("Abbrechen").click()
     expect(delay).to_have_value("88")
-    pages = page.get_by_label("Seite", exact=True)
-    pages.select_option("1")
+    page.locator('.pages [data-page="1"]').click()
     page.keyboard.press("Escape")
-    expect(pages).to_have_value("0")
+    expect(page.locator(".pages [aria-current]")).to_have_attribute("data-page", "0")
     expect(delay).to_have_value("88")
     page.keyboard.press("Alt+ArrowLeft")
     dialog.get_by_label("Verwerfen").click()
     expect(page.locator(".face").first).to_be_visible()
     assert not fixture.sample.data["values"]
+
+
+def page_list(page: Page, fixture: Fixture) -> None:
+    pages = [dict(id="0", label="Allgemein", children=[])] + [
+        dict(
+            id=str(n),
+            label=f"Kanal {n}",
+            children=[dict(id=f"{n}-a", label="Schalten", children=[])],
+        )
+        for n in range(1, 40)
+    ]
+
+    def many(route: Route) -> None:
+        response = route.fetch()
+        body = response.json()
+        body["pages"] = pages
+        route.fulfill(response=response, json=body)
+
+    pattern = re.compile(r"/api/devices/\d+$")
+    page.route(pattern, many)
+    form(page, fixture)
+    nav = page.locator(".pages")
+    current = nav.locator("[aria-current]")
+    expect(nav.locator("button")).to_have_count(79)
+    expect(current).to_have_attribute("data-page", "0")
+    nav.locator('[data-page="30-a"]').click()
+    # Equal names stay distinguishable, and the chosen page stays in sight.
+    expect(current).to_have_attribute("aria-label", "Kanal 30 · Schalten")
+    expect(page.locator(".inner .heading")).to_contain_text("Kanal 30 · Schalten")
+    expect(current).to_be_in_viewport()
+    size = page.viewport_size
+    assert size
+    side = nav.bounding_box()
+    param = page.locator(".param").first.bounding_box()
+    assert side and param and side["x"] + side["width"] <= param["x"]
+    page.set_viewport_size({"width": 400, "height": 850})
+    page.wait_for_function(
+        "() => document.querySelector('.pages').getBoundingClientRect().bottom"
+        " <= document.querySelector('.param').getBoundingClientRect().top"
+    )
+    assert page.evaluate(
+        "() => document.documentElement.scrollWidth <= innerWidth"
+        " && [...document.querySelectorAll('.work')].every(w => w.scrollWidth <= w.clientWidth)"
+    )
+    page.set_viewport_size(size)
+    # The resize reloads the view; let a running answer finish first.
+    page.unroute_all(behavior="wait")
+
+
+def dialog_width(page: Page, fixture: Fixture) -> None:
+    form(page, fixture)
+    size = page.viewport_size
+    assert size
+    page.keyboard.press("Control+k")
+    dialog = page.locator("dialog[open]")
+    expect(dialog.locator(".results")).to_be_attached()
+    width = "d => d.getBoundingClientRect().width"
+    assert dialog.evaluate(width) > 800
+    page.set_viewport_size({"width": 400, "height": 850})
+    assert dialog.evaluate(width) <= 400
+    page.set_viewport_size(size)
+    page.keyboard.press("Escape")
+    # A short question stays small.
+    page.locator(".param input").last.fill("88")
+    page.locator(".tab").first.click()
+    expect(dialog).to_contain_text("Entwurf")
+    assert dialog.evaluate(width) <= 520
+    dialog.get_by_label("Verwerfen").click()
 
 
 def browser_leave(page: Page, fixture: Fixture) -> None:
@@ -1458,7 +1525,7 @@ def choice_refresh(page: Page, fixture: Fixture) -> None:
         }
 
     options([4, 5, 6])
-    page.get_by_label("Seite", exact=True).select_option("1")
+    page.locator('.pages [data-page="1"]').click()
     field = page.locator('[data-ref-id="4:1"]')
     field.focus()
     for own in (False, True):
@@ -1482,7 +1549,7 @@ def choice_refresh(page: Page, fixture: Fixture) -> None:
 
 def choice_conflict(page: Page, fixture: Fixture) -> None:
     form(page, fixture)
-    page.get_by_label("Seite", exact=True).select_option("1")
+    page.locator('.pages [data-page="1"]').click()
     field = page.locator('[data-ref-id="4:1"]')
     field.focus()
     values = fixture.sample.data["values"]
@@ -1520,7 +1587,7 @@ def conflict_sequence(page: Page, fixture: Fixture) -> None:
     form(page, fixture)
     values = fixture.sample.data["values"]
     values.update({"4:1": "2", "4:1X": "1"})
-    page.get_by_label("Seite", exact=True).select_option("1")
+    page.locator('.pages [data-page="1"]').click()
     fields = page.locator('.param input[type="number"]')
     expect(fields).to_have_count(3)
     fields.first.press("Control+a")
@@ -1547,7 +1614,7 @@ def checkbox_conflict(page: Page, fixture: Fixture) -> None:
     form(page, fixture)
     values = fixture.sample.data["values"]
     values["4:1"] = "2"
-    page.get_by_label("Seite", exact=True).select_option("1")
+    page.locator('.pages [data-page="1"]').click()
     check = page.get_by_role("checkbox", name="Sperre")
     check.focus()
     values["4:1X"] = "1"
@@ -1780,6 +1847,8 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 focused_choice,
                 position_after_change,
                 leave_after_enter,
+                page_list,
+                dialog_width,
                 reload_failure,
                 switch_file,
                 server_error,

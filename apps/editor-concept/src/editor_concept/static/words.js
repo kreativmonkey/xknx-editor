@@ -96,7 +96,7 @@ const words = {
   Karten: "Cards",
   Liste: "List",
   Parameter: "Parameters",
-  Seite: "Page",
+  Seiten: "Pages",
   Gruppenadressen: "Group Addresses",
   Gruppenadresse: "Group Address",
   Teilnehmer: "Participants",
