@@ -97,12 +97,30 @@ function direction(o) {
     [o.can_send && t("Sendet"), o.can_receive && t("Empfängt")].filter(Boolean).join(" / ") || t("Nur lesbar")
   )
 }
+// Display hints only. Size-only products still require a manual choice.
+const auxiliary = (o) =>
+  sideRoles.has(o.role) || /alarm|sperr|zwang|forced|\b(?:block|lock)\b|referenzfahrt|reference run|reset/i.test(manufacturer(o))
+function primary(o) {
+  if (auxiliary(o) || /status|feedback|rückmeldung|stopp?|lamelle|slat/i.test(manufacturer(o))) return false
+  return o.role === "command" || o.role === "value" ||
+    /fahren|auf[ /-]+ab|up[ /-]+down|schalten|switch|dimm|wert|value/i.test(manufacturer(o))
+}
+export function preference(point, source) {
+  const options = usable(point, source)
+  const opposite = source ? "load" : "control"
+  const oneWay = options.some((o) => primary(o) && !(source ? o.can_receive : o.can_send))
+  if (point.side === opposite) return 4
+  if (oneWay) return 0
+  if (options.some(primary)) return 1
+  return options.every(auxiliary) ? 3 : 2
+}
 export function picker(point, source, accept, candidates = new Map()) {
   const mains = source == null ? [point.main_source_id, point.main_target_id] : [main(point, source)]
   const order = (o) => [
-    sideRoles.has(o.role),
+    auxiliary(o),
     score(candidates.get(o.id)),
     !mains.includes(o.id),
+    !primary(o),
     roleOrder.indexOf(o.role),
   ]
   const options = usable(point, source).sort((a, b) => {
@@ -136,8 +154,8 @@ export function picker(point, source, accept, candidates = new Map()) {
     if (fit) b.append(fit)
     return b
   }
-  const usual = options.filter((o) => !sideRoles.has(o.role))
-  const side = options.filter((o) => sideRoles.has(o.role))
+  const usual = options.filter((o) => !auxiliary(o))
+  const side = options.filter(auxiliary)
   pop(
     t("Objekt auswählen"),
     hint(

@@ -43,6 +43,7 @@ import {
   usable,
   what,
   alike,
+  preference,
   speaks,
 } from "./objects.js"
 export { addObject, connect, removal }
@@ -802,10 +803,10 @@ export async function board(ctx, hero) {
     const suits = await rankOf({ side: isSource ? "sources" : "targets", ids: [...ids] })
     if (!wanted()) return
     const key = isSource ? "sources" : "targets"
-    const texts = (isSource ? source : target).map((p) => {
+    const texts = (isSource ? source : target).filter((p) => !ids.some((id) => owner(id) === p)).map((p) => {
       const links = p.objects.flatMap((o) => o.links.map((l) => net.groups.get(l.group_address_id)))
       const names = [p.label, p.device_name, p.device_address, p.space, ...p.objects.map(what)]
-      return { p, links, text: plain([...names, ...links.flatMap((g) => [g?.address, g?.name])].join(" · ")) }
+      return { p, links, preference: preference(p, isSource), text: plain([...names, ...links.flatMap((g) => [g?.address, g?.name])].join(" · ")) }
     })
     const q = input("search", t(isSource ? "Quelle suchen …" : "Ziel suchen …"), typed)
     q.id = "query"
@@ -828,7 +829,7 @@ export async function board(ctx, hero) {
       hits = texts
         .map((x) => ({ ...x, far: distance(x.text, words), fit: suits?.get(x.p) ?? 0 }))
         .filter((x) => x.far != null)
-        .map((x) => ({ ...x, order: [x.fit === unfit, x.far >= loosely, x.fit, x.links.length > 0, x.far] }))
+        .map((x) => ({ ...x, order: [x.fit === unfit, x.far >= loosely, x.fit, x.preference, x.links.length > 0, x.far] }))
         .sort((a, b) => a.order.reduce((found, v, i) => found || v - b.order[i], 0))
       const shown = hits.slice(0, 60).map(({ p, links, fit }) => {
         const where = links[0]?.address ?? t("Frei")

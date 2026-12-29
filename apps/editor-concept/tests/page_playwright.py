@@ -2702,6 +2702,36 @@ def rows_belong_together(page: Page, fixture: Fixture) -> None:
     expect(line.first.locator("[data-target]")).to_contain_text("Küchenaktor")
 
 
+def command_first(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    devices = fixture.sample.data["devices"]
+    for device in devices.values():
+        for point in device["points"]:
+            for o in point["objects"]:
+                if o["can_receive"]:
+                    o.update(role="unknown", dpt=None)
+    source = devices[4]["points"][2]
+    devices[5]["points"][0]["objects"][0].update(can_receive=True, role="unknown")
+    source["objects"][0]["can_receive"] = True
+    blind = devices[6]["points"][2]
+    blind.update(label="Ausgang A", side="unknown", main_target_id=None)
+    move = blind["objects"][0]
+    move.update(function="Behang Auf-Ab fahren", links=[])
+    blind["objects"].insert(0, dict(move, id=99001, function="Windalarm Nr. 1"))
+    page.locator('[data-tab="links"]').click()
+    banks(page, 4, 0)
+    page.locator("[data-source]").filter(has_text="Wippe 3").click()
+    page.keyboard.press("Control+k")
+    options = page.locator("dialog .option")
+    expect(options.first).to_be_visible()
+    expect(options.filter(has_text="Wippe 3")).to_have_count(0)
+    expect(options.first).to_contain_text("Prüfen")
+    expect(options.first).to_contain_text("Ausgang A")
+    page.keyboard.press("Enter")
+    expect(page.locator("dialog .choice").first).to_contain_text("fahren")
+    expect(page.locator("dialog h4 + p ~ .choice")).to_contain_text(["Windalarm"])
+
+
 def suitable_first(page: Page, fixture: Fixture) -> None:
     """A click sorts the free tiles opposite, typing narrows both sides down."""
     # Only rows in view are drawn; here all of them are.
@@ -3670,6 +3700,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 table_text,
                 partners,
                 rows_belong_together,
+                command_first,
                 suitable_first,
                 one_object,
                 edit_new_address,
