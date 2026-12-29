@@ -159,6 +159,7 @@ async function start(selected) {
   const list = el("div", "scroll files")
   const action = el("span", "")
   function choose(name, focus = false) {
+    if (name !== selected) password.value = ""
     selected = name
     const trial = files.find((f) => f.name === name)?.trial
     original.checked = !!trial
@@ -742,7 +743,8 @@ narrow.onchange = () => {
   if (!filesOpen && panes.length) redraw()
 }
 let reloadTail = Promise.resolve()
-function reload(changed = false) {
+// Return a distinct promise so fire-and-forget failures reach unhandledrejection.
+async function reload(changed = false) {
   const run = reloadTail.then(() => refreshProject(changed))
   reloadTail = run.catch(() => {})
   return run

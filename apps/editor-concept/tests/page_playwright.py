@@ -1255,6 +1255,38 @@ def leave_after_enter(page: Page, fixture: Fixture) -> None:
     assert fixture.sample.data["values"]["4:0B"] == "48"
 
 
+def reload_failure(page: Page, fixture: Fixture) -> None:
+
+    fixture.sample.state.update(project=None, file=None, language="de")
+    page.route("**/api/state", lambda route: route.abort(), times=1)
+    page.goto(fixture.url)
+    expect(page.locator(".message")).to_have_text(
+        re.compile("Connection lost|Verbindung unterbrochen")
+    )
+    expect(page.locator("form .primary")).to_be_visible(timeout=5000)
+    page.locator("form .primary").click()
+    expect(page.locator("h1")).to_have_text("Wohnzimmer")
+    page.route("**/api/state", lambda route: route.fulfill(status=502), times=1)
+    fixture.sample.state.update(project=None, file=None)
+    fixture.sample.state["revision"] += 1
+    fixture.send("changed")
+    expect(page.locator(".message")).to_have_text("Verbindung unterbrochen")
+    expect(page.locator("form .primary")).to_be_visible(timeout=5000)
+
+
+def switch_file(page: Page, fixture: Fixture) -> None:
+
+    fixture.sample.state.update(project=None, file=None, language="de")
+    page.goto(fixture.url)
+    secret = page.locator("input[type=password]")
+    secret.fill("first file only")
+    page.get_by_text(TRIAL).click()
+    expect(secret).to_have_value("")
+    page.locator("form .primary").click()
+    expect(page.locator("h1")).to_have_text("Wohnzimmer")
+    assert fixture.sample.last_open == {"name": TRIAL, "copy": False}
+
+
 def refresh(page: Page, fixture: Fixture) -> None:
     form(page, fixture)
     field = page.locator(".param input").last
@@ -1470,6 +1502,8 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 focused_choice,
                 position_after_change,
                 leave_after_enter,
+                reload_failure,
+                switch_file,
                 refresh,
                 duplicate,
                 losses,
