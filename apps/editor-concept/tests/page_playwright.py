@@ -613,7 +613,8 @@ def queued(page: Page, fixture: Fixture) -> None:
     assert page.evaluate("posts.map(p=>p.revision)") == [revision, revision + 1]
     page.evaluate("window.fail=true")
     enter("24", "47")
-    expect(page.locator("dialog")).to_contain_text("4:0B")
+    expect(page.locator("dialog")).to_contain_text("Sendeverzögerung")
+    expect(page.locator("dialog")).not_to_contain_text("4:0B")
     expect(page.locator("dialog")).to_contain_text("47")
     page.keyboard.press("Escape")
     fields.first.press("Escape")
@@ -1017,6 +1018,66 @@ def address_rows(page: Page, fixture: Fixture) -> None:
     page.set_viewport_size({"width": 1600, "height": 1000})
 
 
+def slow_preview(page: Page, fixture: Fixture) -> None:
+    form(page, fixture)
+    page.locator(".tab").nth(2).click()
+    banks(page, 4, 6)
+    dialog = page.locator("dialog[open]")
+
+    def choose() -> None:
+        page.locator("[data-source]").first.click()
+        page.locator("[data-target]").nth(1).click()
+
+    page.evaluate("""() => {
+        const original=window.fetch
+        window.fetch=async (path,options)=>{
+            if (path.endsWith("links/preview")) await new Promise(resolve=>setTimeout(resolve,900))
+            return original(path,options)
+        }
+    }""")
+    choose()
+    expect(page.locator(".message")).to_have_text(
+        "Vorschau wird erstellt …", timeout=700
+    )
+    expect(dialog).to_be_visible()
+    expect(page.locator(".message")).not_to_contain_text("Vorschau wird erstellt")
+
+
+def preview_warnings(page: Page, fixture: Fixture) -> None:
+    form(page, fixture)
+    page.locator(".tab").nth(2).click()
+    banks(page, 4, 6)
+    dialog = page.locator("dialog[open]")
+
+    def choose() -> None:
+        page.locator("[data-source]").first.click()
+        page.locator("[data-target]").nth(1).click()
+
+    page.route(
+        "**/api/links/preview",
+        lambda route: route.fulfill(
+            json={
+                "revision": fixture.sample.state["revision"],
+                "rows": [],
+                "unpaired": [],
+                "token": None,
+                "notes": [
+                    {"severity": "warning", "text": "Bitte prüfen"},
+                    {"severity": "info", "text": "Hinweistext"},
+                ],
+            }
+        ),
+        times=1,
+    )
+    choose()
+    expect(
+        dialog.get_by_text("Bitte prüfen", exact=False).locator("svg")
+    ).to_be_visible()
+    expect(dialog.get_by_text("Hinweistext", exact=False).locator("svg")).to_have_count(
+        0
+    )
+
+
 def refresh(page: Page, fixture: Fixture) -> None:
     form(page, fixture)
     field = page.locator(".param input").last
@@ -1222,6 +1283,8 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 own_value,
                 same_field_queue,
                 address_rows,
+                slow_preview,
+                preview_warnings,
                 refresh,
                 duplicate,
                 losses,

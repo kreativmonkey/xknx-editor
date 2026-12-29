@@ -35,7 +35,11 @@ export function details(ctx, point, choose) {
   pointDetails(ctx, point, (id, ga) => removal(ctx, id, ga), choose)
 }
 function notes(list) {
-  return list.map((x) => el("p", x.severity === "error" ? "error" : "notice", t(x.severity) + " · " + x.text))
+  return list.map((x) =>
+    x.severity === "warning"
+      ? el("p", "notice warning", pic("warning"), el("strong", "", t("warning") + " · "), x.text)
+      : el("p", x.severity === "error" ? "error" : "notice", t(x.severity) + " · " + x.text),
+  )
 }
 function summary(ctx, result, again, chosen = new Set()) {
   const body = []
@@ -98,8 +102,18 @@ function summary(ctx, result, again, chosen = new Set()) {
   pop(t("Vorschau"), ...body, actions)
   dialog.revisionBound = true
 }
+async function requestPreview(path, body) {
+  const label = t("Vorschau wird erstellt …")
+  const timer = setTimeout(() => notify(label, true), 300)
+  try {
+    return await api(path, body)
+  } finally {
+    clearTimeout(timer)
+    if (document.querySelector(".message")?.textContent === label) notify("")
+  }
+}
 export async function removal(ctx, object_id, group_address_id) {
-  const result = await api("links/preview-removal", {
+  const result = await requestPreview("links/preview-removal", {
     revision: ctx.state.revision,
     links: [{ object_id, group_address_id }],
   })
@@ -122,7 +136,7 @@ async function preview(ctx) {
   }
   let result
   try {
-    result = await api("links/preview", request)
+    result = await requestPreview("links/preview", request)
   } catch (error) {
     if (error.reason === "expired")
       pop(t("Vorschau"), el("p", "error", t("Anmeldung abgelaufen. Änderung nicht gespeichert.")))

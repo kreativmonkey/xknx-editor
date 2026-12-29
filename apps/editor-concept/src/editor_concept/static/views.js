@@ -330,7 +330,7 @@ export async function view(ctx) {
       return [
         title(t("Projekt prüfen")),
         windowed(findings, 88, (x) =>
-          item(x.text, t(x.severity), "audit", () => {
+          item(x.text, t(x.severity), x.severity === "warning" ? "warning" : "audit", () => {
             if (x.device_id != null) ctx.go({ kind: "device", id: x.device_id })
             else if (x.group_address_id != null) ctx.go({ kind: "groups", id: x.group_address_id })
             else pop(t(x.severity), hint(x.text))

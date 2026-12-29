@@ -1,4 +1,5 @@
 const words = {
+  "Vorschau wird erstellt …": "Preparing preview…",
   Konflikt: "Conflict",
   "Parameter werden geladen …": "Loading parameters…",
   "Wird gespeichert …": "Saving…",

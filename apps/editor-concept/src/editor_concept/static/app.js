@@ -772,7 +772,7 @@ function skippedEdits() {
   const list = el("ul", "")
   for (const entry of queued.splice(0)) {
     entry.refused(t("Nicht gespeichert"))
-    list.append(el("li", "", entry.label + " · " + entry.ref + " · " + entry.value))
+    list.append(el("li", "", entry.label + " · " + entry.value))
   }
   if (dialog.open) dialog.append(hint(t("Nicht gespeichert")), list)
   else pop(t("Nicht gespeichert"), list)

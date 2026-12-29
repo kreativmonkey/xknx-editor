@@ -1778,3 +1778,12 @@ body {
   padding: 6px 12px;
   border-radius: 8px;
 }
+#knx27 .notice.warning {
+  background: var(--warm);
+  color: var(--gold);
+  border-inline-start: 4px solid currentColor;
+}
+#knx27 .warning svg {
+  vertical-align: middle;
+  margin-inline-end: 8px;
+}

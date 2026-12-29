@@ -1,4 +1,5 @@
 const paths = {
+  warning: '<path d="M12 3 2 21h20ZM12 9v5M12 17v.5"/>',
   logo: '<path d="M4 5l6 7-6 7M20 5l-6 7 6 7" stroke-width="3.3" stroke="#93e3be"/><path d="M9 19L20 5" stroke="white" stroke-width="3.3"/>',
   home: '<path d="m3 10 9-7 9 7v10H3zM9 20v-7h6v7"/>',
   tree: '<path d="M5 3v15q0 1 1 1h4M5 8h5"/><rect x="10" y="5" width="10" height="6" rx="1"/><rect x="10" y="16" width="10" height="6" rx="1"/>',
