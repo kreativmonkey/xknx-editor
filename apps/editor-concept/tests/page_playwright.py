@@ -3475,11 +3475,21 @@ def tree_drag_far(page: Page, fixture: Fixture) -> None:
     rooms = sample.data["spaces"][0]["children"][0]["children"]
     for i in range(20, 70):
         sample.device(rooms[0], i, f"Reihe {i}", f"1.3.{i}", [])
+    # Even a room with devices only in a cabinet starts folded.
+    kitchen = rooms[1]
+    cabinet = dict(kitchen, id=90, type="DistributionBoard", name="Verteiler")
+    kitchen["children"] = [cabinet]
     page.reload()
     expect(node(page, "Taster Eingang")).to_have_count(0)
     expect(
         node(page, "Wohnzimmer").locator("..").get_by_label("Aufklappen")
     ).to_be_visible()
+    expect(
+        page.locator(".room")
+        .filter(has_text=re.compile("^Küche2$"))
+        .get_by_label("Aufklappen")
+    ).to_be_visible()
+    expect(node(page, "Verteiler")).to_have_count(0)
     open_device(page, "Reihe 69")
     expect(node(page, "Reihe 69")).to_be_in_viewport()
     page.locator(".tree.scroll").evaluate("e => (e.scrollTop = 0)")

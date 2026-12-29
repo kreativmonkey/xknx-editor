@@ -3226,6 +3226,7 @@ body {
 }
 
 #knx27 .resize {
+  background: linear-gradient(var(--dot), var(--dot)) center / 3px 36px no-repeat;
   z-index: 1;
   flex: 0 0 10px;
   margin: 0 -5px;

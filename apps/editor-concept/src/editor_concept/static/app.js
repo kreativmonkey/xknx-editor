@@ -46,7 +46,7 @@ const fields = ["address", "description", "device_name", "product"]
 let shown = fields
 try {
   const saved = JSON.parse(localStorage.getItem("concept-device-text"))
-  const valid = fields.filter((key) => saved?.includes(key))
+  const valid = fields.filter((key) => Array.isArray(saved) && saved.includes(key))
   if (valid.length) shown = valid
 } catch {}
 function deviceLabel(n) {
@@ -174,6 +174,7 @@ async function openProject(path, body) {
     close()
     filesOpen = false
     panes = []
+    tree = null
     await reload()
     notify("")
   } finally {
@@ -589,7 +590,7 @@ const symbols = {
   Corridor: "corridor", Stairway: "stairs", DistributionBoard: "cabinet",
 }
 const rowHeight = 44
-let selectedDevice, revealDevice
+let selectedRoute, revealDevice
 let mounting = "all"
 function mountingFilter() {
   const hint = t("Geräte ohne Montageangabe bleiben sichtbar.")
@@ -623,8 +624,8 @@ function refreshTree() {
 function unfoldDevice() {
   const route = panes[active]?.current
   const id = ["device", "parameters", "links"].includes(route?.kind) ? route.id : null
-  if (selectedDevice === id) return
-  selectedDevice = id
+  if (selectedRoute === route) return
+  selectedRoute = route
   revealDevice = id
   if (id == null) return
   for (let space = deviceRoom.get(id); space != null; space = parents.get(space)) folded.delete(space)
@@ -823,13 +824,14 @@ const firstDevice = new Map(),
   treeDevices = new Map(),
   parents = new Map(),
   deviceRoom = new Map()
-function indexTree(spaces) {
+function indexTree(spaces, rooms) {
   for (const space of spaces) {
+    if (space.holds_devices && space.children.length) rooms.push(space.id)
     space.count = 0
     for (const n of space.children) {
       if (n.kind === "space") {
         parents.set(n.id, space.id)
-        indexTree([n])
+        indexTree([n], rooms)
         space.count += n.count
       } else {
         space.count++
@@ -1160,9 +1162,6 @@ async function refreshProject(changed) {
     panes = []
     endDrag()
     active = treeScroll = 0
-    mounting = "all"
-    folded.clear()
-    selectedDevice = revealDevice = null
     tree = null
   }
   if (!s.project || filesOpen || resume?.selection) {
@@ -1182,9 +1181,14 @@ async function refreshProject(changed) {
   treeDevices.clear()
   for (const n of tree.unplaced) treeDevices.set(n.id, n)
   parents.clear()
-  indexTree(tree.spaces)
-  if (opening && parents.size + tree.spaces.length + deviceRoom.size + tree.unplaced.length > 50) {
-    for (const id of deviceRoom.values()) folded.add(id)
+  const rooms = []
+  indexTree(tree.spaces, rooms)
+  if (opening) {
+    treeScroll = 0
+    mounting = "all"
+    selectedRoute = revealDevice = null
+    const rows = parents.size + tree.spaces.length + treeDevices.size
+    folded = new Set(rows > 50 ? rooms : [])
   }
   if (resume?.panes.length) {
     panes = resume.panes
