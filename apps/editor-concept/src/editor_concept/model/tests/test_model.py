@@ -2,33 +2,17 @@
 
 from collections.abc import Iterator
 from pathlib import Path
-from time import monotonic, sleep
 
 import pytest
 
 from editor_concept import contract as c
 from editor_concept.errors import ApiError
 from editor_concept.model import Model
+from editor_concept.model.tests.model_support import APP, PRODUCT, loaded
 from xknxeditor.app.runtime import RuntimeHooks, build_runtime
 from xknxeditor.prod import MasterData
 
-PRODUCT = (
-    Path(__file__).resolve().parents[6]
-    / "packages/prod/tests/fixtures/gira_2gang_button_interface.knxprod"
-)
-APP = "M-0008_A-7072-21-5CC3-O000A"
 FUNCTION = f"{APP}_MD-1_M-100_MI-1_UP-3_R-6"
-
-
-def loaded(m: Model) -> list[c.Point]:
-    end = monotonic() + 10
-    while monotonic() < end:
-        pts = m.points()
-        if len(pts) >= 4:
-            return pts
-        m.poll()
-        sleep(0.01)
-    pytest.fail("Product not loaded")
 
 
 @pytest.fixture

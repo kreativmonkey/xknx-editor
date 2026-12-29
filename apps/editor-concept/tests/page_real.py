@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 
 import uvicorn
 from editor_concept.contract import ParameterView
-from editor_concept.model.tests.test_model import APP, PRODUCT, loaded
+from editor_concept.model.tests.model_support import APP, PRODUCT, loaded
 from editor_concept.server import Server
 from playwright.sync_api import expect, sync_playwright
 
