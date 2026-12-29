@@ -648,3 +648,25 @@ def test_input_as_source() -> None:
         assert conflict(a, b)[0] != "fits"
     assert role(obj(1, "Temperature", "Setpoint", "9.001", "W")) == "unknown"
     assert role(obj(1, "Brightness", "Threshold", "9.004", "W")) == "unknown"
+
+
+@pytest.mark.parametrize(
+    ("text", "dpt", "expected"),
+    [
+        ("Stopp / Lamellen Auf/Zu", "1.009", "command"),
+        ("Stop / Slats Open/Close", "1.009", "command"),
+        ("Lamelleneinstellung / Stopp", "1.007", "command"),
+        ("Stopp", "1.017", "command"),
+        ("Scene", "18.001", "other"),
+        ("Szene", "17.001", "other"),
+        ("Setpoint shift", "1.007", "command"),
+        ("Sollwertverschiebung", "1.007", "command"),
+        ("Taster 3: Ausgang", "1.001", "command"),
+        ("Button 2: Output", "1.001", "command"),
+        ("Logic 2: Output", "1.001", "unknown"),
+        ("Logik 2: Ausgang", "1.001", "unknown"),
+        ("Taster 2: Ausgang", "5.001", "unknown"),
+    ],
+)
+def test_button_output(text: str, dpt: str, expected: str) -> None:
+    assert role(obj(1, "{{0}}", text, dpt, "T")) == expected

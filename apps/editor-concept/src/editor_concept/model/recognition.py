@@ -146,7 +146,7 @@ def role(obj: ComObject) -> c.Role:
         return "unknown"
     if text == ("sensor input" if w else "sensor"):
         return "value"
-    if w and d in {"17.001", "18.001"} and text in {"szene", "scene"}:
+    if d in {"17.001", "18.001"} and text in {"szene", "scene"}:
         return "other"
     if re.match(INPUT, name):
         return "command" if t else "unknown"
@@ -174,6 +174,16 @@ def role(obj: ComObject) -> c.Role:
         )
     ):
         return "value"
+    if not w and (
+        (
+            d == "1.001"
+            and re.fullmatch(
+                r"(?:button|taster|taste|push.button) \d+[:,] (?:ausgang|output)", text
+            )
+        )
+        or (d == "1.007" and text in {"setpoint shift", "sollwertverschiebung"})
+    ):
+        return "command"
     direction = bool(
         re.fullmatch(r"(?:.*[:,] )?(?:input|output|eingang|ausgang)(?: \d+)?", text)
     )
@@ -199,10 +209,9 @@ def role(obj: ComObject) -> c.Role:
         or (w and t and re.search("led|status|anzeige|display", name))
     ):
         return "unknown"
-    if (
-        w
-        and d in {"1.001", "1.007", "1.009", "1.017"}
-        and re.fullmatch(r"(?:(?:lamellenverstellung|slats? adjustment)/)?stopp?", text)
+    if d in {"1.001", "1.007", "1.009", "1.017"} and re.fullmatch(
+        r"(?:(?:lamellenverstellung|lamelleneinstellung|slats? adjustment)/)?stopp?(?:/(?:lamellen auf/zu|slats open/close))?",
+        text,
     ):
         return "command"
     if w and d == "1.001" and re.fullmatch("treppenlicht|staircase(?: light)?", text):
