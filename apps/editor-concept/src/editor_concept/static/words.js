@@ -1,4 +1,15 @@
 const words = {
+  Standard: "Default",
+  leer: "empty",
+  "Weicht vom Standard ab": "Differs from the default",
+  Hilfe: "Help",
+  "Hilfe schließen": "Close Help",
+  "Parameter suchen": "Search Parameters",
+  "Parameter suchen …": "Search Parameters…",
+  "Der Hersteller liefert für dieses Gerät keine Hilfetexte mit.":
+    "The manufacturer provides no help texts for this device.",
+  "Hilfetexte fehlen: Die Produktdatei ist nicht im Katalog.":
+    "Help texts missing: the product file is not in the catalog.",
   "Eingabe unvollständig": "Entry incomplete",
   Aktiviert: "Enabled",
   Deaktiviert: "Disabled",

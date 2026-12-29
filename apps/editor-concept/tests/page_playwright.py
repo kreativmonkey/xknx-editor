@@ -67,7 +67,8 @@ def screen(page: Page, directory: Path | None, theme: str, name: str) -> None:
     ), name
     small = page.eval_on_selector_all(
         "button,select",
-        """els=>els.filter(e=>e.offsetWidth && !e.disabled && (e.offsetWidth<44 || e.offsetHeight<44)).map(e=>[e.title,e.offsetWidth,e.offsetHeight])""",
+        # Parameter forms are denser where a mouse is used.
+        """els=>els.filter(e=>e.offsetWidth && !e.disabled && !(innerWidth>960 && e.closest(".form")) && (e.offsetWidth<44 || e.offsetHeight<44)).map(e=>[e.title,e.offsetWidth,e.offsetHeight])""",
     )
     assert not small, (name, small)
     if directory:
@@ -1539,7 +1540,9 @@ def choice_refresh(page: Page, fixture: Fixture) -> None:
 
     def options(ids: list[int]) -> None:
         fixture.sample.data["choices"] = {
-            "4:1": [{"value": str(n), "label": f"Stufe {n}"} for n in ids]
+            "4:1": [
+                {"value": str(n), "label": f"Stufe {n} der Helligkeit"} for n in ids
+            ]
         }
 
     options([4, 5, 6])
@@ -1557,11 +1560,13 @@ def choice_refresh(page: Page, fixture: Fixture) -> None:
             fixture.sample.state["revision"] += 1
             fixture.send("changed")
             expect(field.locator("option:enabled")).to_have_text(
-                [f"Stufe {n}" for n in ids]
+                [f"Stufe {n} der Helligkeit" for n in ids]
             )
             expect(field).to_be_focused()
             expect(field).to_have_value(selected)
-            expect(field.locator("option:checked")).to_have_text(f"Stufe {selected}")
+            expect(field.locator("option:checked")).to_have_text(
+                f"Stufe {selected} der Helligkeit"
+            )
             assert values["4:1"] == selected
 
 
@@ -2465,6 +2470,8 @@ def slow_other_pane(page: Page, fixture: Fixture) -> None:
 
 
 def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
+    from page_parameters import CHECKS  # It uses the helpers above.
+
     errors: list[str] = []
     for theme in ("light", "dark", "mobile", "mobile-dark"):
         mobile = theme.startswith("mobile")
@@ -2558,6 +2565,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 pane_narrow,
                 same_page_twice,
                 slow_other_pane,
+                *CHECKS,
             ]:
                 check(page, fixture)
             journey(page, fixture, None, theme)

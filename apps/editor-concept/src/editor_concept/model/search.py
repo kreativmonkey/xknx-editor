@@ -11,6 +11,8 @@ from typing import TYPE_CHECKING, Literal
 from editor_concept import contract as c
 from xknxeditor.app.word_search import has_words, search_text, search_words
 
+from .pages import TEXTS
+
 if TYPE_CHECKING:
     from .pages import Pages
     from .views import Views
@@ -139,7 +141,7 @@ class Index:
             )
         for page, rows in pages.rows.items():
             for row in rows:
-                if row["kind"] not in ("info", "heading"):
+                if row["kind"] not in (*TEXTS, "ruler"):
                     self.add(
                         "parameter",
                         f"{id}:{page}",

@@ -17,6 +17,8 @@ GET      api/spaces/{id}                                                    Spac
 GET      api/devices/{id}                                                   DeviceView
 GET      api/devices/{id}/parameters ``?page=``                             ParameterView
 POST     api/devices/{id}/parameters ParameterEdit                          EditResult
+GET      api/devices/{id}/find       ``?q=``                                list[FoundParameter]
+GET      api/devices/{id}/help       ``?page=`` (a ``help`` key)            HelpText
 GET      api/points                  ``?side=&device=&space=`` (optional)   list[Point]
 GET      api/group-addresses                                                list[GroupAddress]
 GET      api/group-addresses/{id}                                           GroupAddressView
@@ -197,25 +199,82 @@ class Choice(TypedDict):
     label: str
 
 
+class Cell(TypedDict):
+    table: int  # Index in ParameterView.tables.
+    row: int  # TableRow.number
+    column: int  # From 1.
+
+
 class Parameter(TypedDict):
+    """A parameter, or a text or line the product puts between them."""
+
     ref_id: str
-    label: str
-    kind: Literal["choice", "number", "text", "check", "info", "heading", "unsupported"]
+    label: str  # Names it on its own, also inside a table ("K1 · Use").
+    own_label: (
+        str  # In a table: what the product calls the field itself, "" if nothing.
+    )
+    kind: Literal[
+        "choice",
+        "number",
+        "text",
+        "check",
+        "info",
+        "heading",
+        "note",
+        "error",
+        "ruler",
+        "unsupported",
+    ]
     value: str
     shown: str
     changed: bool  # Not the product's default.
+    default: str  # The default as shown; "" while the value is the default.
     editable: bool
     choices: list[Choice]
     minimum: float | None
     maximum: float | None
+    step: float | None  # What one step up or down adds; other values are allowed.
+    decimal: bool  # Whether a number may have a fraction.
+    radio: bool  # The product shows the choices side by side.
+    slider: bool
     unit: str
-    help: str
+    indent: int  # 0 to 3
+    cell: Cell | None
+    help: str  # Key of its help text, "" without one.
+
+
+class TableRow(TypedDict):
+    number: int
+    label: str
+
+
+class Table(TypedDict):
+    # Column headings, some may be "". An empty list: no table to look at, each row is one line of
+    # the form with several fields, its label in front.
+    columns: list[str]
+    rows: list[TableRow]
 
 
 class ParameterView(TypedDict):
     revision: int
     page: str
     parameters: list[Parameter]
+    tables: list[Table]
+    help: str  # Key of the page's own help text, "" without one.
+    # Whether the manufacturer ships help texts for this device. "missing": the product names them,
+    # but its file is not in the catalog.
+    device_help: Literal["available", "none", "missing"]
+
+
+class HelpText(TypedDict):
+    text: str  # Markdown as the manufacturer wrote it.
+
+
+class FoundParameter(TypedDict):
+    page: str
+    ref_id: str
+    label: str
+    path: list[str]  # Labels of its page and the pages above.
 
 
 class ParameterEdit(TypedDict):

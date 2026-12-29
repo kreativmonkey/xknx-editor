@@ -1909,6 +1909,579 @@ body {
   }
 }
 
+/* Parameter form: one line per parameter, labels left, controls in one column. */
+#knx27 .inner:has(> .form) .hero {
+  min-height: 92px;
+  padding-block: 12px;
+}
+#knx27 .inner:has(> .form) .hero h1 {
+  font-size: clamp(20px, 2.4cqw, 26px);
+  margin: 2px 0;
+}
+#knx27 .inner:has(> .form) {
+  max-width: 1420px;
+  padding-inline: clamp(12px, 3cqw, 48px);
+}
+#knx27 .form {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+}
+#knx27 .form > * {
+  grid-column: 1;
+  min-width: 0;
+  max-width: 860px;
+}
+#knx27 .form > .heading {
+  margin: 22px 0 8px;
+  flex-wrap: nowrap;
+}
+#knx27 .form > .heading .grow {
+  flex: 0 1 auto;
+}
+#knx27 .finder {
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+#knx27 .finder .hint {
+  margin: 0;
+  font-size: 13px;
+  flex: 1 1 200px;
+}
+#knx27 .finder .outline {
+  font-weight: 450;
+  color: var(--dim);
+}
+#knx27 .form > h3 {
+  margin: 20px 0 5px;
+  font-size: 15px;
+}
+#knx27 .form > hr {
+  width: 100%;
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 9px 0;
+}
+#knx27 .remark {
+  color: var(--dim);
+  font-size: 13px;
+  line-height: 1.4;
+  margin: 5px 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+#knx27 .remark:is(.note, .error) {
+  display: flex;
+  align-items: start;
+  gap: 9px;
+  color: var(--ink);
+  background: var(--soft);
+  border-radius: 8px;
+  padding: 8px 11px;
+}
+#knx27 .remark.error {
+  background: var(--warm);
+  color: var(--gold);
+}
+#knx27 .remark svg {
+  flex: none;
+  width: 17px;
+  height: 17px;
+}
+#knx27 :is(.param, .fields, .matrix) {
+  container: field / inline-size;
+}
+#knx27 :is(.fields, .matrix) .param {
+  container: none;
+  container-type: normal;
+}
+#knx27 .entry {
+  display: grid;
+  grid-template-columns: minmax(0, 42fr) minmax(0, 58fr) 44px;
+  column-gap: 16px;
+  align-items: center;
+  padding: 3px 0;
+}
+#knx27 :is(.fields .param, .matrix) .entry {
+  display: flex;
+  gap: 6px;
+  padding: 0;
+}
+#knx27 .form .name {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+#knx27 .param .name .marker {
+  margin-left: 7px;
+}
+#knx27 .marker {
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--gold);
+}
+#knx27 .standard {
+  display: block;
+  color: var(--dim);
+  font-size: 12px;
+  font-weight: 400;
+}
+#knx27 .standard:empty {
+  display: none;
+}
+#knx27 .indent1 > .entry > .name {
+  padding-left: 16px;
+}
+#knx27 .indent2 > .entry > .name {
+  padding-left: 32px;
+}
+#knx27 .indent3 > .entry > .name {
+  padding-left: 48px;
+}
+#knx27 .remark.indent1 {
+  margin-left: 16px;
+}
+#knx27 .remark:is(.indent2, .indent3) {
+  margin-left: 32px;
+}
+#knx27 .form .control {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 9px;
+  min-width: 0;
+}
+#knx27 .unit,
+#knx27 .word,
+#knx27 .shown {
+  font-size: 14px;
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+#knx27 .shown {
+  color: var(--ink);
+}
+#knx27 .unit:empty,
+#knx27 .word:empty {
+  display: none;
+}
+#knx27 .control :is(select, input:is([type="number"], [type="text"])) {
+  background: var(--side);
+  border: 1px solid var(--dim);
+  border-radius: 8px;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 440;
+  padding: 6px 10px;
+  width: 100%;
+  max-width: 330px;
+}
+#knx27 .control input[type="number"] {
+  width: 112px;
+}
+#knx27 .short input[type="text"] {
+  max-width: 180px;
+}
+#knx27 .control input[type="range"] {
+  flex: 0 1 200px;
+  width: 200px;
+  min-width: 90px;
+  accent-color: var(--brand);
+}
+#knx27 .matrix :is(select, input[type="text"]) {
+  min-width: 84px;
+}
+#knx27 .form .control input[role="switch"] {
+  appearance: none;
+  flex: none;
+  width: 40px;
+  min-width: 40px;
+  height: 24px;
+  min-height: 24px;
+  margin: 0;
+  border-radius: 12px;
+  background: var(--dim);
+  position: relative;
+  cursor: pointer;
+}
+#knx27 .form .control input[role="switch"]::after {
+  content: "";
+  position: absolute;
+  inset: 3px auto 3px 3px;
+  width: 18px;
+  border-radius: 50%;
+  background: white;
+  transition: translate 0.12s;
+}
+#knx27 .form .control input[role="switch"]:checked {
+  background: var(--brand);
+}
+#knx27 .form .control input[role="switch"]:checked::after {
+  translate: 16px;
+}
+#knx27 .form .control input[type="checkbox"]:not([role]) {
+  flex: none;
+  width: 22px;
+  min-width: 22px;
+  height: 22px;
+  min-height: 22px;
+  margin: 0;
+}
+#knx27 .form .segments input[type="radio"] {
+  min-width: 0;
+  min-height: 0;
+}
+#knx27 .segments {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  padding: 3px;
+  max-width: 100%;
+  border-radius: 10px;
+  background: var(--soft);
+  border: 1px solid var(--edge);
+}
+#knx27 .segments label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 38px;
+  padding: 3px 12px;
+  border-radius: 7px;
+  font-size: 13.5px;
+  line-height: 1.25;
+  cursor: pointer;
+}
+#knx27 .segments input[type="radio"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+#knx27 .segments label:hover {
+  background: var(--line);
+}
+#knx27 .segments label:has(:checked) {
+  background: var(--brand);
+  color: white;
+  font-weight: 600;
+}
+#knx27 .segments label:has(:disabled) {
+  text-decoration: line-through;
+}
+#knx27 .segments label:has(:focus-visible) {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+#knx27 .form .draft {
+  flex-wrap: wrap;
+  margin: 2px 0 8px;
+  font-size: 13px;
+}
+#knx27 .form .draft .grow {
+  flex-basis: 150px;
+}
+#knx27 .param .hint {
+  margin: 0 0 5px;
+}
+#knx27 .param.found {
+  background: var(--mint);
+  border-radius: 8px;
+  outline: 6px solid var(--mint);
+}
+#knx27 .helper {
+  color: var(--green);
+}
+#knx27 .helper[aria-expanded="true"] {
+  background: var(--mint);
+}
+#knx27 .form .entry > .helper {
+  grid-column: 3;
+  justify-self: end;
+}
+#knx27 .matrix .helper {
+  vertical-align: middle;
+}
+#knx27 :is(.fields .param, .matrix) .control {
+  flex-wrap: nowrap;
+}
+#knx27 .fields .control input[type="number"] {
+  width: 78px;
+}
+#knx27 .fields .param select {
+  width: auto;
+}
+#knx27 .fields .param .name {
+  color: var(--dim);
+}
+@media (pointer: fine) and (min-width: 961px) {
+  #knx27
+    .form
+    :is(.helper, .finder button, .control select, .control input:is([type="number"], [type="text"])) {
+    min-height: 34px;
+    min-width: 34px;
+  }
+  #knx27 .form .helper {
+    height: 34px;
+    width: 34px;
+  }
+  #knx27 .segments label {
+    min-height: 28px;
+  }
+}
+@container (max-width:570px) {
+  #knx27 .inner:has(> .form) .hero .art {
+    display: none;
+  }
+  #knx27 .inner:has(> .form) .hero .herotext {
+    max-width: none;
+    width: 100%;
+  }
+}
+/* Tables the product declares. */
+#knx27 .matrix {
+  margin: 8px 0;
+}
+#knx27 .matrix table {
+  border-collapse: collapse;
+  width: 100%;
+}
+#knx27 .matrix :is(th, td) {
+  text-align: left;
+  vertical-align: middle;
+  padding: 4px 10px 4px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+#knx27 .matrix th {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+#knx27 .matrix thead :is(th, td) {
+  color: var(--dim);
+  font-size: 13px;
+  font-weight: 600;
+}
+#knx27 .matrix .remark {
+  margin: 0;
+}
+#knx27 .legend {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--dim);
+  font-size: 12px;
+  margin: 5px 0;
+}
+/* Help beside the form, or below the parameter where the pane is narrow. */
+#knx27 .help {
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  background: var(--side);
+  padding: 6px 6px 12px 16px;
+  margin: 4px 0 12px;
+}
+#knx27 .help > .row {
+  gap: 8px;
+}
+#knx27 .helptext {
+  font-size: 14px;
+  line-height: 1.5;
+  max-height: 60cqh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding-right: 10px;
+  scrollbar-width: thin;
+}
+#knx27 .helptext > :first-child {
+  margin-top: 0;
+}
+#knx27 .helptext :is(h4, h5) {
+  font-size: 15px;
+  margin: 14px 0 4px;
+}
+#knx27 .helptext :is(p, blockquote, pre) {
+  margin: 7px 0;
+}
+#knx27 .helptext :is(ul, ol) {
+  margin: 6px 0;
+  padding-left: 21px;
+}
+#knx27 .helptext a {
+  color: var(--green);
+}
+#knx27 .helptext blockquote {
+  border-left: 3px solid var(--edge);
+  padding-left: 11px;
+  color: var(--dim);
+}
+#knx27 .helptext :is(code, kbd) {
+  background: var(--soft);
+  border-radius: 4px;
+  padding: 1px 4px;
+  font-size: 13px;
+}
+#knx27 .helptext pre {
+  white-space: pre-wrap;
+}
+#knx27 .helptext :is(th, td) {
+  border: 1px solid var(--line);
+  padding: 4px 7px;
+  text-align: left;
+}
+@container (min-width:1120px) {
+  #knx27 .form:has(> .help) {
+    grid-template-columns: minmax(0, 1fr) minmax(280px, 36%);
+    column-gap: 26px;
+  }
+  #knx27 .form > .help {
+    grid-column: 2;
+    grid-row: 1 / span 900;
+    align-self: start;
+    position: sticky;
+    top: 16px;
+    margin-top: 20px;
+  }
+  #knx27 .form > .help .helptext {
+    max-height: calc(100cqh - 160px);
+  }
+}
+@container field (max-width:470px) {
+  #knx27 .entry {
+    grid-template-columns: minmax(0, 1fr) 44px;
+    row-gap: 3px;
+    padding: 6px 0;
+  }
+  #knx27 .entry > .name {
+    grid-column: 1;
+  }
+  #knx27 .entry > .control {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  #knx27 .form .entry > .helper {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  #knx27 .control :is(select, input[type="text"]) {
+    max-width: none;
+  }
+  #knx27 .indent1 > .entry > .control {
+    margin-left: 16px;
+  }
+  #knx27 :is(.indent2, .indent3) > .entry > .control {
+    margin-left: 32px;
+  }
+  /* A switch fits beside its label. */
+  #knx27 :is(.as-switch, .as-check) > .entry {
+    grid-template-columns: minmax(0, 1fr) auto 44px;
+  }
+  #knx27 :is(.as-switch, .as-check) > .entry > .control {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  #knx27 .form :is(.as-switch, .as-check) > .entry > .helper {
+    grid-column: 3;
+  }
+}
+/* Too narrow for the columns: every row becomes a small block of its own. */
+@container field (max-width:430px) {
+  #knx27 .matrix :is(table, tbody, tr, th, td) {
+    display: block;
+  }
+  #knx27 .matrix thead tr {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 14px;
+    border: 0;
+  }
+  /* The headings move into the rows. Only their help stays above. */
+  #knx27 .matrix thead :is(th, td):not(:has(.helper)) {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  #knx27 .matrix tr {
+    padding: 8px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  #knx27 .matrix :is(tbody th, td) {
+    border: 0;
+    padding: 2px 0;
+  }
+  #knx27 .matrix tbody th {
+    font-weight: 650;
+  }
+  #knx27 .matrix td:empty {
+    display: none;
+  }
+  #knx27 .matrix td[data-title]:not([data-title=""], :empty) {
+    display: grid;
+    grid-template-columns: minmax(0, 40fr) minmax(0, 60fr);
+    align-items: center;
+    gap: 10px;
+  }
+  #knx27 .matrix td[data-title]:not([data-title=""])::before {
+    content: attr(data-title);
+    color: var(--dim);
+    font-size: 13px;
+  }
+}
+@container field (max-width:640px) {
+  #knx27 .matrix:is(.columns4, .columns5) :is(table, tbody, tr, th, td) {
+    display: block;
+  }
+  #knx27 .matrix:is(.columns4, .columns5) thead tr {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 14px;
+    border: 0;
+  }
+  /* The headings move into the rows. Only their help stays above. */
+  #knx27 .matrix:is(.columns4, .columns5) thead :is(th, td):not(:has(.helper)) {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  #knx27 .matrix:is(.columns4, .columns5) tr {
+    padding: 8px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  #knx27 .matrix:is(.columns4, .columns5) :is(tbody th, td) {
+    border: 0;
+    padding: 2px 0;
+  }
+  #knx27 .matrix:is(.columns4, .columns5) tbody th {
+    font-weight: 650;
+  }
+  #knx27 .matrix:is(.columns4, .columns5) td:empty {
+    display: none;
+  }
+  #knx27 .matrix:is(.columns4, .columns5) td[data-title]:not([data-title=""], :empty) {
+    display: grid;
+    grid-template-columns: minmax(0, 40fr) minmax(0, 60fr);
+    align-items: center;
+    gap: 10px;
+  }
+  #knx27 .matrix:is(.columns4, .columns5) td[data-title]:not([data-title=""])::before {
+    content: attr(data-title);
+    color: var(--dim);
+    font-size: 13px;
+  }
+}
+
 /* Dialogs with lists and technical texts need room; short questions do not. */
 #knx27 dialog:has(h3, h4, .choice, .results) {
   width: min(880px, 94%);

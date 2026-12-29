@@ -26,7 +26,7 @@ import {
 import { buildingArt } from "./art.js"
 import { t, language } from "./words.js"
 import { view } from "./views.js"
-import { loadedParameters, reconcile } from "./parameters.js"
+import { loadedParameters, parameterRef, reconcile, reveal } from "./parameters.js"
 
 const root = document.querySelector("#app")
 const narrow = matchMedia("(max-width:960px)")
@@ -686,7 +686,7 @@ async function render(background = false, loadOnly = false) {
   let focused = document.activeElement
   let focusedPane = previous.indexOf(focused?.closest(".pane"))
   const split = panes.length > 1
-  let ref = focused?.dataset.refId
+  let ref = parameterRef(focused)
   let focus = focused?.matches("button") ? focused.ariaLabel : null
   const panels = panes.map((p, i) => {
     setContext(p)
@@ -867,7 +867,7 @@ async function render(background = false, loadOnly = false) {
     focused = now
     const pane = focused.closest(".pane")
     focusedPane = Math.max(previous.indexOf(pane), panels.indexOf(pane))
-    ref = focused.dataset.refId
+    ref = parameterRef(focused)
     focus = focused.matches("button") ? focused.ariaLabel : null
   }
   remember()
@@ -910,7 +910,12 @@ async function render(background = false, loadOnly = false) {
       if (successor) {
         successor.focus()
         if (["number", "text"].includes(successor.type)) successor.select()
-      } else if (document.activeElement !== target) (target || work).focus({ preventScroll: true })
+      } else if (
+        document.activeElement !== target &&
+        (ref == null || parameterRef(document.activeElement) !== ref)
+      )
+        (target || work).focus({ preventScroll: true })
+      if (r.find) reveal(work, r)
     }
   })
 }
@@ -1003,7 +1008,7 @@ function skippedEdits() {
       form.prepend(item)
       lists.set(form, list)
     }
-    lists.get(form).append(el("li", "", entry.label + " · " + entry.value))
+    lists.get(form).append(el("li", "", entry.label + " · " + entry.shown))
   }
 }
 function confirmLoss(entry, reason) {
@@ -1178,13 +1183,14 @@ window.addEventListener("beforeunload", (event) => {
 window.addEventListener("pagehide", () => {
   if (!signedOut || !frame || !state) return
   remember()
-  const fields = [...root.querySelectorAll(".param input[data-ref-id]")]
+  const fields = [...root.querySelectorAll(".param [data-ref-id]")]
     .filter((x) => x.closest(".param").querySelector(".draft:not([hidden])"))
     .map((x) => ({
       pane: +x.closest(".work").dataset.pane,
       ref: x.dataset.refId,
       base: x.base,
-      value: x.value,
+      value: x.read(),
+      text: x.text(),
     }))
   const draft = {
     path: location.pathname,
@@ -1207,20 +1213,17 @@ function restoreDraft() {
   const draft = resume
   resume = null
   const work = root.querySelectorAll(".work")
-  function restore(input, value, base) {
+  function restore(input, value) {
     if (!input) return
-    if (base != null) input.base = base
     input.value = value
     input.dispatchEvent(new Event("input"))
   }
   for (const field of draft.fields) {
     const pane = work[field.pane]
     if (pane)
-      restore(
-        [...pane.querySelectorAll("[data-ref-id]")].find((x) => x.dataset.refId === field.ref),
-        field.value,
-        field.base,
-      )
+      [...pane.querySelectorAll("[data-ref-id]")]
+        .find((x) => x.dataset.refId === field.ref)
+        ?.restore(field.value, field.base, field.text)
   }
   if (draft.details) {
     work[active]?.querySelector(".hero .sq")?.click()

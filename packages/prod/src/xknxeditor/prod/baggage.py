@@ -29,6 +29,12 @@ class _Zip:
                 return self._zip.read(entry)
         return None
 
+    def has_text(self, name: str, extensions: tuple[str, ...]) -> bool:
+        """Whether a file is there and holds more than a byte order mark, without reading it."""
+        entries = (self.names.get(f"{name}{ext}".casefold()) for ext in extensions)
+        entry = next((entry for entry in entries if entry is not None), None)
+        return entry is not None and self._zip.getinfo(entry).file_size > 3
+
 
 class Baggages:
     """Baggage files of one manufacturer, keyed by Baggage id."""
@@ -63,6 +69,11 @@ class Baggages:
         archive = self._zip(help_file)
         data = archive.find(context, _HELP_EXTENSIONS) if archive else None
         return data.decode("utf-8-sig", errors="replace") if data is not None else None
+
+    def has_help(self, help_file: str | None, context: str) -> bool:
+        """Whether :meth:`help_text` has something to show, without reading the text."""
+        archive = self._zip(help_file)
+        return archive is not None and archive.has_text(context, _HELP_EXTENSIONS)
 
     def icon(self, icon_file: str | None, name: str) -> bytes | None:
         """An image named by an ``Icon`` attribute from the ``IconFile`` zip."""

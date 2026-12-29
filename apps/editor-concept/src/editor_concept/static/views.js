@@ -1,4 +1,5 @@
-import { parameter, loadedParameters } from "./parameters.js"
+import { loadedParameters, parameterRows } from "./parameters.js"
+import { parameterHead, restoreHelp } from "./help.js"
 import {
   el,
   row,
@@ -368,8 +369,14 @@ async function parameters(ctx, d) {
   const shown = pages.find(({ id }) => id === r.page)
   return [
     pages.length > 1 ? pageList(ctx, pages) : "",
-    title(pagePath(shown.parents, shown.label)),
-    ...page.parameters.map((x) => parameter(ctx, x)),
+    el(
+      "div",
+      "form",
+      ...restoreHelp(ctx, [
+        ...parameterHead(ctx, page, pagePath(shown.parents, shown.label)),
+        ...parameterRows(ctx, page),
+      ]),
+    ),
   ]
 }
 async function device(ctx) {

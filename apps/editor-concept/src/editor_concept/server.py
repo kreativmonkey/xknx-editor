@@ -384,6 +384,10 @@ class Server(WebAccess):
                     number(i),
                     TypeAdapter(api.ParameterEdit).validate_python(data, strict=True),
                 )
+            case "GET", ["devices", i, "find"]:
+                return m.find_parameters(number(i), q.get("q", ""))
+            case "GET", ["devices", i, "help"]:
+                return m.help_text(number(i), q.get("page", ""))
             case "GET", ["points"]:
                 side = q.get("side")
                 if side not in (None, "control", "load", "both", "unknown"):

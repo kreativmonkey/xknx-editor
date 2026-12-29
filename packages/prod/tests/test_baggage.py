@@ -31,7 +31,10 @@ def _knxprod() -> bytes:
             "M-00FA/Hardware.xml": b"<KNX/>",
             "M-00FA/Baggages.xml": _INDEX,
             "M-00FA/Baggages/A6/01/Help_de.zip": _zip(
-                {"ACC-Aktion.txt": "\ufeff### Aktion\r\n\r\nText".encode()}
+                {
+                    "ACC-Aktion.txt": "\ufeff### Aktion\r\n\r\nText".encode(),
+                    "Empty.txt": b" ",
+                }
             ),
             "M-00FA/Baggages/A6/01/Icons.zip": _zip({"alert.png": b"PNG"}),
         }
@@ -53,4 +56,8 @@ def test_help_and_icon_lookup() -> None:
     assert baggages.help_text("M-00FA_BG-Help", "acc-aktion") is not None
     assert baggages.help_text("M-00FA_BG-Help", "Missing") is None
     assert baggages.help_text(None, "ACC-Aktion") is None
+    assert baggages.has_help("M-00FA_BG-Help", "acc-aktion")
+    assert not baggages.has_help("M-00FA_BG-Help", "Empty")
+    assert not baggages.has_help("M-00FA_BG-Help", "Missing")
+    assert not baggages.has_help(None, "ACC-Aktion")
     assert baggages.icon("M-00FA_BG-Icons", "alert") == b"PNG"

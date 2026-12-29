@@ -24,6 +24,7 @@ const paths = {
   pair: '<path d="M3 6h18l-3-3M3 18h18l-3-3M3 12h18l-3-3"/>',
   sl: '<path d="M3 6h5m5 0h8M3 18h10m5 0h3"/><circle cx="10.5" cy="6" r="2.5"/><circle cx="15.5" cy="18" r="2.5"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7v.5"/>',
+  help: '<circle cx="12" cy="12" r="9"/><path d="M9 9.5a3 3 0 1 1 4.2 2.7c-.8.4-1.2.9-1.2 1.8M12 17v.5"/>',
   couch:
     '<path d="M5 12V7a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v5M5 18v2m14-2v2M6 14h12v-2a2 2 0 0 1 4 0v5a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-5a2 2 0 0 1 4 0z"/>',
   off: '<path d="M3 3 21 21M8 12l-4 4 4 4 4-4m0-8 4-4 4 4-4 4M2 22l4-4M18 6l4-4"/>',

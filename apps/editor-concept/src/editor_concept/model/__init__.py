@@ -12,14 +12,18 @@ from editor_concept import contract as c
 from editor_concept.errors import ApiError
 from xknxeditor.app import __version__
 from xknxeditor.app.concurrency import raise_on_refusal
+from xknxeditor.app.device import Device
 from xknxeditor.app.i18n import get_locale
 from xknxeditor.app.plugins.project.service_mixins.views import RemovesLinks
 from xknxeditor.app.runtime import Runtime
+from xknxeditor.app.word_search import has_words, search_text, search_words
+from xknxeditor.prod.baggage import Baggages
 from xknxeditor.proj import ProjectWriteError
 
 from .common import busy, missing, refused, stale, tr
 from .details import apply_details, described
 from .links import Plan, build, candidates, remove
+from .pages import TEXTS, Pages
 from .views import Views
 
 _REVISIONS = count(1)
@@ -156,7 +160,7 @@ class Model:
             **described(v, "device", id, info.description if info else ""),
         )
 
-    def parameters(self, id: int, page: str | None = None) -> c.ParameterView:
+    def _pages(self, id: int) -> tuple[Views, Pages]:
         v = self._view()
         if id not in v.building.devices:
             missing()
@@ -165,15 +169,79 @@ class Model:
                 v.card(id)["problem"]
                 or tr("Parameters loading.", "Parameter werden geladen.")
             )
-        pages = v.pages[id]
+        return v, v.pages[id]
+
+    def _help(self, device: Device) -> tuple[str | None, Baggages | None]:
+        """The file with the product's help texts and the archive it is in."""
+        facts = device.app.available_facts() if device.app else None
+        file = facts.context_help_file if facts else None
+        found = self.runtime.api.generic_views.device_baggages(device) if file else None
+        return file, found
+
+    def help_text(self, id: int, page: str) -> c.HelpText:
+        v = self._view()
+        if id not in v.devices:
+            missing()
+        file, archive = self._help(v.devices[id])
+        text = archive.help_text(file, page) if archive else None
+        if text is None:
+            missing()
+        return c.HelpText(text=text)
+
+    def find_parameters(self, id: int, q: str) -> list[c.FoundParameter]:
+        """The device's parameters whose label or value has all words, in their order."""
+        _, pages = self._pages(id)
+        words = search_words(q)
+        found: list[c.FoundParameter] = []
+
+        def walk(level: list[c.Page], parents: list[str]) -> None:
+            for page in level:
+                path = [*parents, page["label"]]
+                found.extend(
+                    c.FoundParameter(
+                        page=page["id"],
+                        ref_id=row["ref_id"],
+                        label=row["label"],
+                        path=path,
+                    )
+                    for row in pages.rows.get(page["id"], [])
+                    if row["kind"] not in (*TEXTS, "ruler")
+                    and has_words(words, search_text([row["label"], row["shown"]]))
+                )
+                walk(page["children"], path)
+
+        if words:
+            walk(pages.roots, [])
+        return found
+
+    def parameters(self, id: int, page: str | None = None) -> c.ParameterView:
+        v, pages = self._pages(id)
         key = page or next((k for k, rows in pages.rows.items() if rows), "")
         if key and key not in pages.rows:
             missing()
         if key and not pages.rows[key]:
             # A channel may only be a folder. Show its first populated descendant.
             key = pages.first_page.get(key, key)
+        file, archive = self._help(v.devices[id])
+
+        def known(context: str) -> str:
+            has = context and archive and archive.has_help(file, context)
+            return context if has else ""
+
         return c.ParameterView(
-            revision=v.revision, page=key, parameters=pages.rows.get(key, [])
+            revision=v.revision,
+            page=key,
+            parameters=[
+                {**row, "help": known(row["help"])} if row["help"] else row
+                for row in pages.rows.get(key, [])
+            ],
+            tables=pages.tables.get(key, []),
+            help=known(pages.help.get(key, "")),
+            device_help="none"
+            if not file
+            else "available"
+            if archive and archive.file(file)
+            else "missing",
         )
 
     def points(

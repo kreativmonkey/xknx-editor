@@ -288,7 +288,10 @@ def test_table_and_ambiguous_names() -> None:
     )
     assert not pages.names
     assert pages.rows["p"][0]["label"] == "K1 · Use"
-    assert not pages.rows["p"][1]["editable"]
+    # A cell outside the declared rows lands in the last one.
+    assert pages.rows["p"][1]["label"] == "K1"
+    pages.visit([ui.UiParameter("e", "", "", ui.TextWidget())])
+    assert not pages.rows["general"][0]["editable"]
 
 
 def test_hint_and_override() -> None:

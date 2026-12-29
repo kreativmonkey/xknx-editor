@@ -38,6 +38,30 @@ def node(
     )
 
 
+BLANK: Data = dict(
+    ref_id="",
+    label="",
+    own_label="",
+    kind="choice",
+    value="",
+    shown="",
+    changed=False,
+    default="",
+    editable=True,
+    choices=[],
+    minimum=None,
+    maximum=None,
+    step=None,
+    decimal=False,
+    radio=False,
+    slider=False,
+    unit="",
+    indent=0,
+    cell=None,
+    help="",
+)
+
+
 class Sample:
     def __init__(self) -> None:
         self.files = [HOUSE, LARGE, TRIAL]
@@ -662,16 +686,28 @@ class Sample:
                     space_id=room and room["id"],
                     **self.described("device", i),
                 )
+            if parts[2] == "help":
+                return dict(text=self.data["texts"][q["page"]])
+            if parts[2] == "find":
+                return [
+                    dict(page=page, ref_id=x["ref_id"], label=x["label"], path=[page])
+                    for page, form in self.data.get("forms", {}).items()
+                    for x in form["parameters"]
+                    if x["ref_id"] and q["q"].lower() in x["label"].lower()
+                ]
             if not b:
                 page = q["page"]
                 ref = f"{i}:{page}"
                 value = self.data["values"].get(ref, "0")
                 choices: list[dict[str, str]] = [
                     dict(value=str(j), label=s)
-                    for j, s in enumerate(["Umschalten", "Einschalten", "Ausschalten"])
+                    for j, s in enumerate(
+                        ["Umschalten", "Einschalten", "Ausschalten", "Dimmen", "Szene"]
+                    )
                 ]
                 choices = self.data.get("choices", {}).get(ref, choices)
                 parameter = dict(
+                    BLANK,
                     ref_id=ref,
                     label="Tastendruck",
                     kind="choice",
@@ -680,13 +716,14 @@ class Sample:
                         (c["label"] for c in choices if c["value"] == value), value
                     ),
                     changed=value != "0",
-                    editable=True,
+                    default="Umschalten" if value != "0" else "",
                     choices=choices,
-                    minimum=None,
-                    maximum=None,
-                    unit="",
-                    help="",
                 )
+                view = dict(
+                    revision=rev, page=page, tables=[], help="", device_help="none"
+                )
+                if form := self.data.get("forms", {}).get(page):
+                    return dict(view, **self.form(form))
                 fields = [parameter]
                 values = self.data["values"]
                 if value == "2":
@@ -717,7 +754,7 @@ class Sample:
                             shown=delay,
                         )
                     )
-                return dict(revision=rev, page=page, parameters=fields)
+                return dict(view, parameters=fields)
         if path == "points":
             allowed = {
                 child["id"]
@@ -847,6 +884,26 @@ class Sample:
                 any(o["links"] for o in p["objects"]) for p in d["points"]
             )
         return dict(revision=rev + 1, step="Gespeichert", notes=[])
+
+    def form(self, form: Data) -> Data:
+        """A page a test describes: rows with current values; "needs" hides a dependent one."""
+        values = self.data["values"]
+        rows: list[Data] = []
+        for x in form["parameters"]:
+            row = dict(BLANK, **x)
+            ref, needed = row.pop("needs", (None, None))
+            if ref and values.get(ref) != needed:
+                continue
+            start = row["value"]
+            value = row["value"] = values.get(row["ref_id"], start)
+            shown = {c["value"]: c["label"] for c in row["choices"]}
+            row.update(
+                shown=shown.get(value, value),
+                changed=value != start,
+                default=shown.get(start, start) if value != start else "",
+            )
+            rows.append(row)
+        return dict(form, parameters=rows)
 
     async def api(self, request: Request) -> Response:
         path = request.path_params["path"]
