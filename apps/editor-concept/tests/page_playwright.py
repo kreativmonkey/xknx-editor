@@ -3546,14 +3546,14 @@ def panes(
     expect(delay).to_have_value("88")
     screen(page, shots, theme, "split-columns")
     marked = page.locator(".side [aria-current]")
-    expect(marked).to_have_text("Taster Sofa")
+    expect(marked).to_have_text("1.1.13 Taster Sofa")
     second.locator(".tab").first.click()
     expect(second.locator("h1")).to_have_text("Wohnzimmer")
     second.locator(".work").evaluate("e => (e.scrollTop = 120)")
     # Activating a pane keeps its elements, focus, draft and scroll positions.
     page.evaluate("document.querySelectorAll('.inner').forEach(e => (e.same = true))")
     delay.click()
-    expect(marked).to_have_text("Taster Eingang")
+    expect(marked).to_have_text("1.1.12 Taster Eingang")
     expect(first).to_have_class(re.compile("current"))
     expect(second).not_to_have_class(re.compile("current"))
     expect(delay).to_be_focused()
@@ -3699,7 +3699,7 @@ def slow_other_pane(page: Page, fixture: Fixture) -> None:
     expect(page.locator(".pane").nth(1).locator("h1")).to_have_text("Schaltaktor")
     expect(field).to_have_value("73")
     expect(field).to_be_focused()
-    expect(page.locator(".side [aria-current]")).to_have_text("Taster Eingang")
+    expect(page.locator(".side [aria-current]")).to_have_text("1.1.12 Taster Eingang")
     field.press("Escape")
 
 

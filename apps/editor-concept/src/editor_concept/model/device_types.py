@@ -15,7 +15,7 @@ _PATTERNS: dict[c.DeviceClass, str] = {
     "weather": r"wetterstation|weather station",
     "system": r"spannungsversorgung|power supply|linienkoppler|bereichskoppler|(?:line|area) coupler|(?:ip|usb)[ -](?:interface|router|schnittstelle)",
 }
-_RULES = {
+_RULES: dict[c.DeviceClass, re.Pattern[str]] = {
     kind: re.compile(rf"\b(?:{pattern})\b", re.I) for kind, pattern in _PATTERNS.items()
 }
 
@@ -29,7 +29,9 @@ def device_class(*names: str, commands: Set[str] = frozenset()) -> c.DeviceClass
         re.I,
     ):
         return "unknown"
-    matches = [kind for kind, rule in _RULES.items() if rule.search(text)]
+    matches: list[c.DeviceClass] = [
+        kind for kind, rule in _RULES.items() if rule.search(text)
+    ]
     if matches:
         return matches[0] if len(matches) == 1 else "unknown"
     if re.search(r"\b(?:aktor|actuator)\b", text, re.I):
