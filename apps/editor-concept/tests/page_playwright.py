@@ -1592,6 +1592,22 @@ def address_tree(page: Page, fixture: Fixture) -> None:
     del fixture.sample.data["ranges"]
 
 
+def connection_symbol(
+    page: Page, fixture: Fixture, shots: Path | None, theme: str
+) -> None:
+    workshop(page, fixture)
+    living = fixture.sample.data["spaces"][0]["children"][0]["children"][0]
+    next(n for n in living["children"] if n["id"] == 6)["device_class"] = "switch"
+    fixture.sample.data["devices"][6]["card"]["device_class"] = "switch"
+    page.reload()
+    expect(page.locator("h1")).to_have_text("Wohnzimmer")
+    links_of(page)
+    expect(
+        page.locator("[data-target]").first.locator(".tile svg.device-switch")
+    ).to_be_visible()
+    screen(page, shots, theme, "connection-symbol")
+
+
 def links_of(page: Page, left: int = 4, right: int = 6) -> Locator:
     """The connections of the workshop between two devices; the dialog over them."""
     page.locator('[data-tab="links"]').first.click()
@@ -4763,7 +4779,13 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 else None
             ),
         )
-        for view in (opening_progress, appearance_keys, grouped_check, large_check):
+        for view in (
+            opening_progress,
+            appearance_keys,
+            grouped_check,
+            large_check,
+            connection_symbol,
+        ):
             view(page, fixture, directory, theme)
         if theme == "light":
             for action in (

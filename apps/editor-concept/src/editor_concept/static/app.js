@@ -1168,6 +1168,7 @@ async function render(background = false, loadOnly = false, heading = false) {
         refresh,
         current: () => generation === id,
         // A loaded card can identify a previously generic actuator by its commands.
+        deviceClass: (id) => treeDevices.get(id)?.device_class,
         deviceClasses(cards) {
           if (generation !== id) return
           let changed = false

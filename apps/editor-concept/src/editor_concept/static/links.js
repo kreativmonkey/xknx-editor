@@ -19,6 +19,7 @@ import {
   dispose,
   image,
   pic,
+  deviceSymbol,
 } from "./ui.js"
 import { keyIcon } from "./art.js"
 import { t, count } from "./words.js"
@@ -657,7 +658,7 @@ export async function board(ctx, hero) {
             : pic("check")
           : point.side === "control"
             ? image(keyIcon((position.get(point) ?? 0) % 4))
-            : pic("chip"),
+            : deviceSymbol(ctx.deviceClass(point.device_id)),
       )
       if (isSource) return
       const c = usable(point, false)
