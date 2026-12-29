@@ -3299,11 +3299,74 @@ def over(page: Page, target: Locator) -> None:
     page.mouse.move(x + 1, y)
 
 
+def building_tree(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> None:
+    workshop(page, fixture)
+    floor = fixture.sample.data["spaces"][0]["children"][0]
+    building = fixture.sample.data["spaces"][0]
+    building["children"] = [
+        dict(floor, id=90, type="BuildingPart", name="West", children=[floor])
+    ]
+    living = floor["children"][0]
+    living["children"][0].update(
+        description="Flur links", product="Taster Eingang Plus"
+    )
+    page.reload()
+    expect(page.locator("h1")).to_have_text("Wohnzimmer")
+    mobile = theme.startswith("mobile")
+    if mobile:
+        page.get_by_label("Gebäude", exact=True).last.click()
+    count = sum(len(room["children"]) for room in floor["children"])
+    expect(node(page, "Erdgeschoss")).to_have_accessible_name(
+        f"Erdgeschoss · {count} Geräte"
+    )
+    expect(page.locator(".level .node")).to_have_text(
+        ["Wohnhaus", "West", f"Erdgeschoss{count}"]
+    )
+    expect(page.locator(".room.highlight .node")).to_have_attribute(
+        "title", "Wohnzimmer"
+    )
+    expect(node(page, "Wohnzimmer")).to_have_accessible_name(
+        f"Wohnzimmer · {len(living['children'])} Geräte"
+    )
+    leaf = node(page, "Flur links")
+    expect(leaf).to_have_attribute("title", "1.1.12 Flur links Taster Eingang Plus")
+    screen(page, shots, theme, "building")
+    edge = page.get_by_role("separator", name="Gebäudestruktur")
+    if mobile:
+        expect(edge).to_have_count(0)
+        return
+    box = edge.bounding_box()
+    assert box
+    initial = int(edge.get_attribute("aria-valuenow") or 0)
+    page.mouse.move(box["x"] + 3, box["y"] + 100)
+    page.mouse.down()
+    page.mouse.move(box["x"] + 103, box["y"] + 100, steps=5)
+    page.mouse.up()
+    expect(edge).to_have_attribute("aria-valuenow", str(initial + 100))
+    edge.press("ArrowRight")
+    page.reload()
+    expect(edge).to_have_attribute("aria-valuenow", str(initial + 116))
+    edge.dblclick()
+    expect(edge).to_have_attribute("aria-valuenow", str(initial))
+    page.locator(".rail").get_by_label("Darstellung").click()
+    checks = page.locator("dialog").get_by_role("checkbox")
+    for i in [0, 1, 3]:
+        checks.nth(i).press("Space")
+    expect(checks.nth(2)).to_be_disabled()
+    page.keyboard.press("Escape")
+    page.reload()
+    expect(node(page, "Taster Eingang")).to_have_attribute("title", "Taster Eingang")
+    page.locator(".rail").get_by_label("Darstellung").click()
+    for i in [0, 1, 3]:
+        checks.nth(i).check()
+    page.keyboard.press("Escape")
+
+
 def tree_drag(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> None:
     workshop(page, fixture)
     sample = fixture.sample
     zone = page.locator(".dropzone")
-    kitchen = page.locator(".tree .branch").filter(has_text=re.compile("^Küche$"))
+    kitchen = page.locator(".tree .branch").filter(has_text=re.compile("^Küche2$"))
     living = page.locator(".tree .branch").filter(has_text="Wohnzimmer")
     floor = page.locator(".tree .branch").filter(has_text="Erdgeschoss")
     expect(zone).to_be_hidden()
@@ -3371,9 +3434,16 @@ def tree_drag_far(page: Page, fixture: Fixture) -> None:
     for i in range(20, 70):
         sample.device(rooms[0], i, f"Reihe {i}", f"1.3.{i}", [])
     page.reload()
+    expect(node(page, "Taster Eingang")).to_have_count(0)
+    expect(
+        node(page, "Wohnzimmer").locator("..").get_by_label("Aufklappen")
+    ).to_be_visible()
+    open_device(page, "Reihe 69")
+    expect(node(page, "Reihe 69")).to_be_in_viewport()
+    page.locator(".tree.scroll").evaluate("e => (e.scrollTop = 0)")
     expect(node(page, "Taster Eingang")).to_be_visible()
     listed = page.locator(".tree.scroll")
-    kitchen = page.locator(".tree .branch").filter(has_text=re.compile("^Küche$"))
+    kitchen = page.locator(".tree .branch").filter(has_text=re.compile("^Küche2$"))
     lift(page, node(page, "Taster Eingang"))
     box = listed.bounding_box()
     assert box
@@ -3605,6 +3675,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 else None
             ),
         )
+        building_tree(page, fixture, directory, theme)
         directions(page, fixture, directory, theme)
         devices(page, fixture, directory, theme)
         trial(page, fixture)

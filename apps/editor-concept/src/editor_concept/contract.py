@@ -85,6 +85,9 @@ class OpenRequest(TypedDict):
 
 
 class Node(TypedDict):
+    description: str
+    product: str
+    device_name: str  # As entered, before the display name falls back to the product.
     id: int
     kind: Literal["space", "device"]
     type: str  # KNX space type ("Building", "Floor", "Room", …) or "Device".

@@ -1,4 +1,8 @@
 const paths = {
+  wing: '<path d="M3 21V4h10v17M13 10h8v11H3M7 8h2m-2 4h2m-2 4h2m7-2h2m-2 3h2"/>',
+  stairs: '<path d="M2 20h5v-5h5v-5h5V5h5"/>',
+  corridor: '<path d="M3 3h18v18H3zM3 3l6 5h6l6-5M3 21l6-5h6l6 5M9 8v8m6-8v8"/>',
+  cabinet: '<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M7 7h10M7 11h10M7 15h10"/>',
   warning: '<path d="M12 3 2 21h20ZM12 9v5M12 17v.5"/>',
   logo: '<path d="M4 5l6 7-6 7M20 5l-6 7 6 7" stroke-width="3.3" stroke="#93e3be"/><path d="M9 19L20 5" stroke="white" stroke-width="3.3"/>',
   home: '<path d="m3 10 9-7 9 7v10H3zM9 20v-7h6v7"/>',

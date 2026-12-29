@@ -891,9 +891,10 @@
 #knx27 .tree .branch .node {
   padding: 9px 3px;
   gap: 7px;
-  font-weight: 560;
+  font-weight: inherit;
 }
 #knx27 .tree .highlight {
+  box-shadow: inset 5px 0 var(--green);
   color: var(--green);
   background: var(--mint);
 }
@@ -3222,4 +3223,37 @@ body {
   #knx27 .picked kbd {
     display: none;
   }
+}
+
+#knx27 .resize {
+  z-index: 1;
+  flex: 0 0 10px;
+  margin: 0 -5px;
+  cursor: col-resize;
+  touch-action: none;
+}
+#knx27 .resize:is(:hover, :focus-visible, :active) {
+  background: linear-gradient(90deg, transparent 35%, var(--green) 35% 65%, transparent 65%);
+}
+#knx27 .h44 {
+  height: 44px;
+}
+#knx27 .tree .level {
+  font-weight: 750;
+  background: var(--line);
+}
+#knx27 .tree .room {
+  font-weight: 600;
+  background: color-mix(in srgb, var(--line) 50%, var(--side));
+}
+#knx27 .tree .branch.highlight {
+  background: var(--mint);
+}
+#knx27 .tree .count {
+  margin-left: auto;
+  padding-right: 6px;
+  font-variant-numeric: tabular-nums;
+}
+#knx27 .leaf .indent {
+  width: 22px;
 }

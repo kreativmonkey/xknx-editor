@@ -1,4 +1,7 @@
 const words = {
+  "Gerätetext im Baum": "Device text in tree",
+  Produkt: "Product",
+  "Spaltenbreite ändern": "Resize column",
   Standard: "Default",
   leer: "empty",
   "Weicht vom Standard ab": "Differs from the default",

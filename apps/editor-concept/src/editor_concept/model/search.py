@@ -59,6 +59,7 @@ class Index:
                         None,
                         [
                             node["address"],
+                            node["description"],
                             *v.building.locations[id],
                             info.product_name if info else "",
                         ],
