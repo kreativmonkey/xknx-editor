@@ -616,10 +616,12 @@ def queued(page: Page, fixture: Fixture) -> None:
     assert page.evaluate("posts.map(p=>p.revision)") == [revision, revision + 1]
     page.evaluate("window.fail=true")
     enter("24", "47")
-    expect(page.locator("dialog")).to_contain_text("Sendeverzögerung")
-    expect(page.locator("dialog")).not_to_contain_text("4:0B")
-    expect(page.locator("dialog")).to_contain_text("47")
-    page.keyboard.press("Escape")
+    skipped = page.locator(".skipped")
+    expect(skipped).to_contain_text("Sendeverzögerung")
+    expect(skipped).not_to_contain_text("4:0B")
+    expect(skipped).to_contain_text("47")
+    expect(page.locator("dialog[open]")).to_have_count(0)
+    expect(fields.last).to_be_focused()
     fields.first.press("Escape")
     fields.last.press("Escape")
     assert page.evaluate("posts.length") == 3

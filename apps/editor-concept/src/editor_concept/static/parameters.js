@@ -81,6 +81,7 @@ export function parameter(ctx, x) {
     }
     if (value === (latest?.value ?? saved)) return
     const entry = {
+      control,
       path: "devices/" + ctx.r.id + "/parameters",
       revision: ctx.parameterRevision,
       ref: x.ref_id,
@@ -225,7 +226,7 @@ export function reconcile(work, next) {
   const active = document.activeElement
   let anchor, replacement, successor
   const previous = fields(work)
-  for (const item of work.querySelectorAll(".unsaved")) next.prepend(item)
+  for (const item of work.querySelectorAll(".unsaved, .skipped")) next.prepend(item)
   for (const [key, old] of previous) {
     const fresh = incoming.get(key)
     const dirty = old.closest(".param").querySelector(".draft:not([hidden])")

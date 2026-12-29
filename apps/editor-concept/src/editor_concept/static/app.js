@@ -803,13 +803,24 @@ let saving = false
 let layoutChanged = false
 function skippedEdits() {
   if (!queued.length) return
-  const list = el("ul", "")
+  const lists = new Map()
   for (const entry of queued.splice(0)) {
     entry.refused(t("Nicht gespeichert"))
-    list.append(el("li", "", entry.label + " · " + entry.value))
+    const form = entry.control.closest(".inner")
+    if (!lists.has(form)) {
+      const list = el("ul", "")
+      const item = el(
+        "section",
+        "row notice skipped",
+        el("div", "grow", el("strong", "", t("Nicht gespeichert")), list),
+        tool(t("Schließen"), "close", () => item.remove()),
+      )
+      item.setAttribute("role", "status")
+      form.prepend(item)
+      lists.set(form, list)
+    }
+    lists.get(form).append(el("li", "", entry.label + " · " + entry.value))
   }
-  if (dialog.open) dialog.append(hint(t("Nicht gespeichert")), list)
-  else pop(t("Nicht gespeichert"), list)
 }
 function confirmLoss(entry, reason) {
   entry.undo()
