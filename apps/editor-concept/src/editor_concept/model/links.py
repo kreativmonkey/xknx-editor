@@ -73,6 +73,13 @@ def command_kind(obj: c.ObjectView) -> str:
     return "switch"
 
 
+def missing_subtype() -> tuple[c.Fit, str]:
+    return "check", tr(
+        "Exact DPT missing. Check the function.",
+        "Genauer DPT fehlt. Funktion prüfen.",
+    )
+
+
 def conflict(a: c.ObjectView, b: c.ObjectView) -> tuple[c.Fit, str]:
     if a["id"] == b["id"] or not a["can_send"] or not b["can_receive"]:
         return "no", tr(
@@ -90,10 +97,7 @@ def conflict(a: c.ObjectView, b: c.ObjectView) -> tuple[c.Fit, str]:
             "Check whether this input sends.", "Prüfen, ob dieser Eingang sendet."
         )
     if not x or not y or "." not in x or "." not in y:
-        return "check", tr(
-            "Exact DPT missing. Check the function.",
-            "Genauer DPT fehlt. Funktion prüfen.",
-        )
+        return missing_subtype()
     if a["dpt_from_text"] or b["dpt_from_text"]:
         return "check", tr(
             "DPT inferred from manufacturer text.", "DPT nur aus Herstellertext."
@@ -285,12 +289,9 @@ class AddressRating:
                 "Noch ohne Datentyp und Teilnehmer.",
             )
         if not found or fit[0] == "fits":
-            if (
-                not wanted
-                or not obj["dpt"]
-                or obj["dpt_from_text"]
-                or obj["role"] == "unknown"
-            ):
+            if not obj["dpt"] or "." not in obj["dpt"]:
+                return missing_subtype()
+            if not wanted or obj["dpt_from_text"] or obj["role"] == "unknown":
                 return "check", tr(
                     "Function or exact DPT unclear.",
                     "Funktion oder genauer DPT unklar.",

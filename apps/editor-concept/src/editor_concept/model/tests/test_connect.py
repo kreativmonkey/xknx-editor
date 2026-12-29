@@ -555,3 +555,13 @@ def test_hint_before_declared_type(model: Model) -> None:
     req = single(model)
     view(model, req["sources"][0])["dpt_from_text"] = True
     assert not any("None" in n["text"] for n in model.preview(req)["rows"][0]["notes"])
+
+
+def test_object_main_type_needs_check(model: Model) -> None:
+    ga = address(model, "3/1/1", dpt="9.001")
+    req = alone(model, c.LinkTarget(kind="existing", group_address_id=ga))
+    source = req["sources"][0]
+    view(model, source).update(dpt="9", size="2 Bytes", role="value")
+    fit, reason = fits(model, source)[ga]
+    assert fit == "check" and "Exact DPT missing" in reason
+    assert any(reason in n["text"] for n in model.preview(req)["rows"][0]["notes"])
