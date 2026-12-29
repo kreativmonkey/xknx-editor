@@ -3430,6 +3430,40 @@ def tree_tab_position(page: Page, fixture: Fixture) -> None:
     expect(listed).to_have_js_property("scrollTop", 340)
 
 
+def tree_resize_refresh(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    edge = page.get_by_role("separator", name="Gebäudestruktur")
+    width = int(edge.get_attribute("aria-valuenow") or 0)
+    x, y = centre(edge)
+    page.mouse.move(x, y)
+    page.mouse.down()
+    try:
+        page.mouse.move(x + 40, y, steps=4)
+        fixture.sample.data["spaces"][0]["name"] = "Villa"
+        fixture.send("changed")
+        expect(node(page, "Villa")).to_be_visible()
+        page.mouse.move(x + 120, y, steps=4)
+    finally:
+        page.mouse.up()
+    expect(edge).to_have_attribute("aria-valuenow", str(width + 120))
+    page.reload()
+    expect(edge).to_have_attribute("aria-valuenow", str(width + 120))
+    edge.dblclick()
+
+
+def tree_resize_shortcuts(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    node(page, "Taster Eingang").click()
+    expect(page.locator("h1")).to_have_text("Taster Eingang")
+    edge = page.get_by_role("separator", name="Gebäudestruktur")
+    width = edge.get_attribute("aria-valuenow")
+    assert width
+    for key in ["Control+ArrowRight", "Meta+ArrowRight", "Alt+ArrowLeft"]:
+        edge.press(key)
+        expect(edge).to_have_attribute("aria-valuenow", width)
+    expect(page.locator("h1")).to_have_text("Wohnzimmer")
+
+
 def tree_badges(page: Page, fixture: Fixture) -> None:
     workshop(page, fixture)
     expect(page.locator(".side select")).to_have_count(0)
@@ -3898,6 +3932,8 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 tree_badges,
                 tree_click_position,
                 tree_tab_position,
+                tree_resize_refresh,
+                tree_resize_shortcuts,
                 pane_narrow,
                 same_page_twice,
                 slow_other_pane,

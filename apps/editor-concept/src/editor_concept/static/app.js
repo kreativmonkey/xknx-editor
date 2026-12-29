@@ -718,12 +718,14 @@ let preferred
 try {
   preferred = Number(localStorage.getItem("concept-width"))
 } catch {}
-function separator(aside) {
-  const edge = el("div", "resize")
-  edge.tabIndex = 0
-  edge.role = "separator"
+function separator() {
+  const current = root.querySelector(".resize")
+  const edge = current || el("div", "resize")
   edge.ariaLabel = t("Gebäudestruktur")
   edge.title = t("Spaltenbreite ändern")
+  if (current) return edge
+  edge.tabIndex = 0
+  edge.role = "separator"
   edge.ariaOrientation = "vertical"
   edge.ariaValueMin = "237"
   function resize(value) {
@@ -740,7 +742,7 @@ function separator(aside) {
     } catch {}
   }
   edge.onkeydown = (e) => {
-    if (!["ArrowLeft", "ArrowRight"].includes(e.key)) return
+    if (e.altKey || e.ctrlKey || e.metaKey || !["ArrowLeft", "ArrowRight"].includes(e.key)) return
     e.preventDefault()
     resize(Number(edge.ariaValueNow) + (e.key === "ArrowRight" ? 16 : -16))
     save()
@@ -754,7 +756,7 @@ function separator(aside) {
   }
   edge.onpointerdown = (e) => {
     if (e.button !== 0) return
-    const start = aside.offsetWidth - e.clientX
+    const start = Number(edge.ariaValueNow) - e.clientX
     edge.setPointerCapture(e.pointerId)
     edge.onpointermove = (event) => resize(start + event.clientX)
   }
@@ -826,7 +828,7 @@ function navigation() {
   aside.querySelector(".search").append(el("kbd", "", "Ctrl K"))
   const scrim = el("div", "scrim")
   scrim.onclick = toggle
-  return narrow.matches ? [rail, scrim, aside] : [rail, scrim, aside, separator(aside)]
+  return [rail, scrim, aside]
 }
 function redraw() {
   remember()
@@ -987,14 +989,17 @@ async function render(background = false, loadOnly = false) {
       desktop = el("main", "desktop")
       replace(desktop)
     }
+    // Keep pointer capture on the separator while a background update replaces the tree.
+    const boundary = side && !narrow.matches ? separator() : desktop
+    if (!boundary.isConnected) desktop.before(boundary)
     for (const node of [...root.children])
-      if (node !== desktop) {
+      if (node !== desktop && node !== boundary) {
         dispose(node)
         node.remove()
       }
     desktop.classList.toggle("stacked", split && stacked)
     for (const node of navigation()) {
-      desktop.before(node)
+      boundary.before(node)
       mount(node)
     }
     desktop.inert = side && narrow.matches
