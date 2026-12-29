@@ -634,3 +634,91 @@ def test_fixture_languages_agree(model: Model) -> None:
             ]
 
     assert roles("de") == roles("en") == ["status", "command"] * 2
+
+
+@pytest.mark.parametrize("kind", ["existing", "new", "off"])
+def test_required_security_for_complete_row(
+    model: Model, monkeypatch: pytest.MonkeyPatch, kind: str
+) -> None:
+    from xknxeditor.app.plugins.project.messages import S
+
+    m = model
+    req = single(m)
+    if kind == "off":
+        folder = m.p.create_group_range(None, "Light", 3)
+        assert folder
+        m.p.set_group_range_security(folder, "Off")
+    if kind == "existing":
+        ga = m.p.create_group_address("3/1/1", "Lamp")
+        assert ga
+        req["addresses"] = [c.LinkTarget(kind="existing", group_address_id=ga)]
+    else:
+        req["addresses"] = [c.LinkTarget(kind="new", address="3/1/1")]
+    req["revision"] = m.revision
+    secure = (
+        {d.node_id for d in m.p.devices}
+        if kind == "off"
+        else {loaded(m)[0]["device_id"]}
+    )
+    monkeypatch.setattr(m.p, "secure_device_ids", lambda: secure)
+    monkeypatch.setattr(
+        m.p, "com_object_requires_security", req["sources"].__contains__
+    )
+    view = m.preview(req)
+    assert view["token"] is None
+    assert any(
+        n["severity"] == "error" and S.GA_SECURE_REQUIRED in n["text"]
+        for n in view["rows"][0]["notes"]
+    )
+    assert not m.p.device_links()
+
+
+def test_shared_non_sending_needs_choice(model: Model) -> None:
+    m = model
+    req = single(m)
+    x = m.p.create_group_address("3/1/1", "First")
+    y = m.p.create_group_address("3/1/2", "Other")
+    assert x and y
+    src = req["sources"][0]
+    assert m.p.link_com_object_to_ga(src, x, True)
+    assert m.p.link_com_object_to_ga(src, y)
+    assert m.p.link_com_object_to_ga(req["targets"][0], y)
+    req["revision"] = m.revision
+    view = m.preview(req)
+    assert view["token"] is None and len(view["notes"]) == 1
+    assert "3/1/1" in view["notes"][0]["text"] and "3/1/2" in view["notes"][0]["text"]
+
+
+def test_sizes_across_pairs(model: Model) -> None:
+    m = model
+    ga = m.p.create_group_address("3/1/1", "Lamp")
+    assert ga
+    req = request(m)
+    req["addresses"] = [c.LinkTarget(kind="existing", group_address_id=ga)] * 2
+    for pt in loaded(m):
+        for o in pt["objects"]:
+            o["dpt"] = None
+            if o["id"] in (req["sources"][0], req["targets"][0]):
+                o["size"] = "4 Bytes"
+    view = m.preview(req)
+    assert view["token"] is None
+    assert any(
+        "4 Bytes" in n["text"] and n["severity"] == "error"
+        for n in view["rows"][0]["notes"]
+    )
+
+
+def test_secured_range_note(model: Model, monkeypatch: pytest.MonkeyPatch) -> None:
+    m = model
+    m.p.set_project_password("test")
+    main = m.p.create_group_range(None, "Lights", 3)
+    assert main
+    m.p.set_group_range_security(main, "On")
+    monkeypatch.setattr(
+        m.p, "secure_device_ids", lambda: {d.node_id for d in m.p.devices}
+    )
+    req = single(m)
+    req["addresses"] = [c.LinkTarget(kind="new", address="3/1/1")]
+    view = m.preview(req)
+    assert view["token"]
+    assert any("KNX Data Secure" in n["text"] for n in view["rows"][0]["notes"])

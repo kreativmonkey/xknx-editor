@@ -241,14 +241,22 @@ def reuse(v: Views, sources: list[int], targets: list[int]) -> int | list[int] |
             for obj in senders + receivers
         )
     )
-    if shared:
-        return min(shared & sending or shared)
+    already = shared.intersection(
+        *(
+            {link["group_address_id"] for link in sender["links"] if link["sending"]}
+            for sender in senders
+        )
+    )
+    if already:
+        return min(already)
     own = {
         link["group_address_id"]
         for obj in receivers
         for link in obj["links"]
         if not v.addresses.raw[link["group_address_id"]].central
     }
+    if shared:
+        return sorted(shared | sending | own, key=lambda id: v.addresses.raw[id].raw)
     if len(sending) == 1 and all(obj["role"] == "status" for obj in senders):
         return min(sending)
     choices = sending | own
@@ -264,11 +272,11 @@ def folder_path(folders: list[GroupRangeInfo], raw: int) -> list[GroupRangeInfo]
     return []
 
 
-def check_sizes(v: Views, row: c.PreviewRow, ids: list[int]) -> None:
-    sizes = {v.objects[i][1]["size"] for i in ids}
+def check_sizes(v: Views, row: c.PreviewRow) -> None:
+    sizes: set[str] = set()
     if row["dpt"] and (size := datapoint_type_size(dpt_from_token(row["dpt"]).major)):
         sizes.add(size)
-    for participant in row["others"]:
+    for participant in row["others"] + row["added"]:
         owner = participant["device_id"]
         id = participant["object_id"]
         if id is not None and id in v.objects:
@@ -332,16 +340,60 @@ def resolve(
                     "info",
                 )
             )
-            if (
-                folder.forced_by.mode if folder.forced_by else folder.security_mode
-            ) == "On" and any(
-                v.objects[i][0]["device_id"] not in v.p.secure_device_ids()
-                for i in sources + targets
-            ):
-                row["notes"].append(note(S.GA_SECURE_LINK_REFUSED, "error"))
     except ValueError as e:
         row["notes"].append(note(str(e), "error"))
     return row
+
+
+def check_security(v: Views, row: c.PreviewRow) -> None:
+    """Check all links together, including those absent during per-link preflight."""
+    ga = row["group_address_id"]
+    mode = None
+    if ga is not None:
+        address = v.addresses.raw[ga]
+        mode = address.forced_by.mode if address.forced_by else address.security_mode
+    else:
+        try:
+            raw = parse_ga(row["address"], v.p.group_address_style)
+        except ValueError:
+            return
+        if path := folder_path(v.p.get_group_range_tree(), raw):
+            folder = path[-1]
+            mode = folder.forced_by.mode if folder.forced_by else folder.security_mode
+            if mode == "On":
+                row["notes"].append(
+                    note(
+                        tr(
+                            "KNX Data Secure will be active.",
+                            "KNX Data Secure wird aktiviert.",
+                        ),
+                        "info",
+                    )
+                )
+    participants = row["others"] + row["added"]
+    required = any(
+        v.p.com_object_requires_security(id)
+        for part in participants
+        if (id := part["object_id"]) is not None
+    )
+    if not required and mode != "On":
+        return
+    secure = v.p.secure_device_ids()
+    clear = any(
+        id not in secure
+        for part in participants
+        if (id := part["device_id"]) is not None
+    )
+    if mode == "On" and clear:
+        issue = note(S.GA_SECURE_LINK_REFUSED, "error")
+    elif required:
+        issue = note(
+            S.GA_SECURE_REQUIRED, "error" if clear or mode == "Off" else "warning"
+        )
+    else:
+        return
+    if issue not in row["notes"]:
+        row["notes"].append(issue)
 
 
 def tables(v: Views, plan: Plan) -> None:
@@ -414,13 +466,14 @@ def build(v: Views, request: c.LinkRequest) -> Plan:
             row["notes"].extend(proposal["notes"])
         ga = row["group_address_id"]
         notes = row["notes"]
-        check_sizes(v, row, ids)
         if (
             spec["kind"] == "suggest"
             and ga is not None
             and all(
                 any(
-                    link["group_address_id"] == ga for link in v.objects[id][1]["links"]
+                    link["group_address_id"] == ga
+                    and (id not in send or link["sending"])
+                    for link in v.objects[id][1]["links"]
                 )
                 for id in ids
             )
@@ -499,15 +552,6 @@ def build(v: Views, request: c.LinkRequest) -> Plan:
                 reason := v.p.link_refusal(id, ga, is_sending=sending)
             ):
                 notes.append(note(reason, "error"))
-            if v.p.com_object_requires_security(id):
-                notes.append(
-                    note(
-                        label + " · " + S.GA_SECURE_REQUIRED,
-                        "error"
-                        if pt["device_id"] not in v.p.secure_device_ids()
-                        else "warning",
-                    )
-                )
             if (
                 ga is not None
                 and v.addresses.raw[ga].data_secure
@@ -566,6 +610,10 @@ def build(v: Views, request: c.LinkRequest) -> Plan:
         preview["notes"].append(
             note(tr("Already linked.", "Bereits verbunden."), "error")
         )
+    for row in preview["rows"]:
+        if row["added"]:
+            check_sizes(v, row)
+            check_security(v, row)
     tables(v, plan)
     return plan
 
