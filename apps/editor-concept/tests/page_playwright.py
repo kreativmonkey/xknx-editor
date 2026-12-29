@@ -1387,7 +1387,7 @@ def same_warnings(page: Page, fixture: Fixture) -> None:
 
 
 def further_addresses(page: Page, fixture: Fixture) -> None:
-    """ "+1" lists the further addresses and leaves the tile alone."""
+    """ "+1" lists the addresses by function and leaves the tile alone."""
     workshop(page, fixture)
     dialog = page.locator("dialog[open]")
     objects = fixture.sample.objects()
@@ -1406,14 +1406,20 @@ def further_addresses(page: Page, fixture: Fixture) -> None:
     assert more.evaluate("e => !e.closest('[draggable=true]')")
     more.focus()
     more.press("Enter")
-    options = dialog.locator(".option")
-    expect(options).to_have_count(2)
-    expect(options.first).to_contain_text("1/0/5 · ")
-    expect(options.first).to_contain_text("Empfängt · Schalten")
+    # All addresses, each below the function that uses it.
+    options = dialog.locator(".use .line")
+    expect(dialog.locator("h2")).to_have_text("Deckenlicht")
+    expect(options.filter(has_text="1/0/5")).to_have_count(1)
+    expect(options.filter(has_text="1/0/6")).to_have_count(1)
+    functions = dialog.locator(".use > b").all_inner_texts()
+    assert "Schalten" in functions
+    for way in dialog.locator(".uses").all():
+        names = way.locator(".use > b").all_inner_texts()
+        assert len(names) == len(set(names)), names
     page.keyboard.press("Escape")
     expect(target.locator(".port")).to_have_attribute("aria-pressed", "false")
     more.click()
-    options.last.click()
+    options.filter(has_text="1/0/6").click()
     expect(page.locator("h1")).to_contain_text(fixture.sample.data["groups"][6]["name"])
 
 
@@ -2542,19 +2548,29 @@ def partners(page: Page, fixture: Fixture) -> None:
     expect(panel).to_contain_text("Noch mit keiner Gruppenadresse verbunden.")
     page.locator(".ga").first.hover()
     expect(panel.get_by_label("Objekt hinzufügen …")).to_be_visible()
+    # What was read last stays, also when the way to the panel leads over other tiles.
+    source.first.hover()
+    expect(panel).to_contain_text("Home Assistant · Licht")
     page.locator("h1").hover()
-    expect(panel).to_contain_text("gemeinsame Leitung")
+    page.wait_for_timeout(700)
+    expect(panel).to_contain_text("Home Assistant · Licht")
+    source.first.hover()
+    source.nth(2).hover()
+    page.wait_for_timeout(150)
+    expect(source.first).not_to_have_class(re.compile(r"\bon\b"))
+    panel.hover()
+    page.wait_for_timeout(700)
+    expect(panel).to_contain_text("Home Assistant · Licht")
+    expect(source.first).to_have_class(re.compile(r"\bon\b"))
     assert not requests, requests
     # A selected tile stays when the pointer leaves, and again deselects it.
     source.first.click()
-    page.locator("h1").hover()
-    page.wait_for_timeout(300)
+    source.nth(2).hover()
+    page.wait_for_timeout(700)
     expect(panel).to_contain_text("Schaltaktor")
     expect(source.first).to_have_attribute("aria-pressed", "true")
     source.first.click()
     expect(source.first).to_have_attribute("aria-pressed", "false")
-    page.locator("h1").hover()
-    expect(panel).to_contain_text("gemeinsame Leitung")
     source.nth(2).focus()
     page.keyboard.press("Shift+Tab")
     page.keyboard.press("Shift+Tab")

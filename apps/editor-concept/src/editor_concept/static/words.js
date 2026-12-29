@@ -72,7 +72,6 @@ const words = {
   "Wähle die Quelle.": "Select the source.",
   "weitere Gruppenadresse": "more group address",
   "weitere Gruppenadressen": "more group addresses",
-  "Weitere Gruppenadressen": "Further Group Addresses",
   Nebenfunktion: "Side function",
   Nebenfunktionen: "Side Functions",
   "Sperren, Referenzfahrt und Ähnliches. Kein normaler Schalt- oder Fahrbefehl.":

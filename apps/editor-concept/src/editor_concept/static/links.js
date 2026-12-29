@@ -25,6 +25,7 @@ import {
   centralLast,
   flow,
   main,
+  manufacturer,
   picker,
   pointDetails,
   scope,
@@ -274,26 +275,44 @@ export async function board(ctx, hero) {
     b.ariaExpanded = String(!folded)
     return b
   }
-  const pinned = () => {
+  const last = () => {
     const point = r.shown != null && all.find((p) => p.id === r.shown)
     return point ? { point } : null
   }
-  let subject, timer
+  // The panel stays on it as long as it is selected.
+  const pinned = () => {
+    const next = last()
+    return next && [...r.sources, ...r.targets].some((id) => owner(id) === next.point) ? next : null
+  }
+  // "subject" is what is highlighted, "told" what the panel tells about, "over" whether
+  // the pointer is on a tile: only then the others step back.
+  let subject, told, timer, dwell, over
   const same = (a, b) => a?.point === b?.point && a?.group === b?.group
+  // The panel links a tile as the side it was reached from.
+  const exact = (a, b) => same(a, b) && a?.source === b?.source
   function mark() {
     const ids = new Set(subject && (subject.point ? groups(subject.point) : [subject.group]))
     const points = new Set([subject?.point])
     for (const id of ids) for (const x of net.members.get(id) ?? []) points.add(x.point)
     area.classList.toggle("lit", !!ids.size)
-    area.classList.toggle("hovering", !!ids.size && !same(subject, pinned()))
+    area.classList.toggle("hovering", !!over && !!ids.size && !same(subject, pinned()))
     area.querySelectorAll(".port").forEach((b) => b.classList.toggle("on", points.has(b.point)))
     area.querySelectorAll(".ga,.wires path").forEach((x) => x.classList.toggle("on", ids.has(x.group)))
   }
-  function show(next) {
+  function light(next, pointing = false) {
     clearTimeout(timer)
-    if (panel.children.length && same(subject, next)) return
+    if (same(subject, next) && over === pointing) return
     subject = next
+    over = pointing
     mark()
+  }
+  function show(next) {
+    clearTimeout(dwell)
+    const known = panel.children.length && exact(told, next)
+    told = next
+    light(next, over)
+    mark()
+    if (known) return
     if (!next)
       return panel.replaceChildren(
         el(
@@ -329,29 +348,36 @@ export async function board(ctx, hero) {
     )
     panel.scrollTop = 0
   }
-  const later = (next, delay) => {
+  const later = (next, delay, pointing) => {
     clearTimeout(timer)
-    timer = setTimeout(() => area.isConnected && show(next), delay)
+    timer = setTimeout(() => area.isConnected && light(next, pointing), delay)
   }
   const pointed = (e) => {
     const b = e.target.closest(".port,.ga,.more")
     if (!b) return null
-    return b.point ? { point: b.point, source: !!b.closest(".end").querySelector("[data-source]") } : { group: b.group }
+    return b.point ? { point: b.point, source: !!b.closest(".end")?.querySelector("[data-source]") } : { group: b.group }
   }
   let dragPoint
   area.addEventListener("pointerover", (e) => {
     if (e.pointerType === "touch" || dragPoint) return
     const next = pointed(e)
-    // A short rest separates pointing at a tile from passing over it.
-    if (next) later(next, 70)
-    else later(pinned(), 180)
+    clearTimeout(dwell)
+    if (!next) return later(told, 180)
+    later(next, 70, true)
+    // The way to the panel leads over other tiles. Only a rest on one changes what
+    // the panel tells, and nothing but a click does once a tile is selected.
+    if (!pinned() && !exact(next, told)) dwell = setTimeout(() => area.isConnected && show(next), 500)
   })
-  area.addEventListener("pointerleave", (e) => e.pointerType !== "touch" && later(pinned(), 180))
-  // On the way to the panel the last tile stays, unless one is selected.
-  panel.addEventListener("pointerenter", () => clearTimeout(timer))
+  area.addEventListener("pointerleave", (e) => {
+    if (e.pointerType === "touch") return
+    clearTimeout(dwell)
+    later(told, 180)
+  })
   area.addEventListener("focusin", (e) => {
     const next = pointed(e)
-    if (next && e.target.matches(":focus-visible")) show(next)
+    if (!next || !e.target.matches(":focus-visible")) return
+    if (pinned()) light(next)
+    else show(next)
   })
 
   // What is picked so far and the way on, always in view above the panel.
@@ -539,7 +565,7 @@ export async function board(ctx, hero) {
       }
       b.ondragend = () => {
         dragPoint = null
-        later(pinned(), 0)
+        show(pinned() ?? told)
       }
     } else {
       b.dataset.target = ""
@@ -561,31 +587,54 @@ export async function board(ctx, hero) {
       if (dragPoint) drop()
     }
   }
+  // Every address of a tile below the function that uses it, what it receives apart
+  // from what it sends. The function is what is looked for, so it is named once.
+  function uses(point) {
+    const ways = new Map()
+    for (const o of point.objects)
+      for (const l of o.links) {
+        const way = flow({ sends: speaks(o, l), receives: o.can_receive })
+        if (!ways.has(way)) ways.set(way, new Map())
+        const functions = ways.get(way)
+        if (!functions.has(o)) functions.set(o, [])
+        functions.get(o).push(l.group_address_id)
+      }
+    // Objects with the same function are told apart by their name.
+    const named = (o, all) =>
+      ([...all].some((x) => x !== o && what(x) === what(o)) ? manufacturer(o) : what(o)) || point.label
+    return [...ways].map(([way, functions]) =>
+      el(
+        "section",
+        "uses",
+        el("h3", "", way),
+        ...[...functions].map(([o, ids]) =>
+          el(
+            "div",
+            "use",
+            el("b", "", named(o, functions.keys())),
+            el(
+              "div",
+              "",
+              ...ids.map((id) => {
+                const g = net.groups.get(id)
+                const name = g.name || t("Ohne Namen")
+                const b = button(g.address + " · " + name, null, () => go({ kind: "groups", id }), "line", true)
+                b.append(el("b", "", g.address), el("span", "", name))
+                b.ariaLabel = [b.title, way, named(o, functions.keys())].join(" · ")
+                return b
+              }),
+            ),
+          ),
+        ),
+      ),
+    )
+  }
   function more(point, ids) {
     const rest = ids.slice(1)
     if (!rest.length) return null
     const name = [point.label, point.device_name].join(" · ")
     const label = count(rest.length, "weitere Gruppenadresse", "weitere Gruppenadressen") + " · " + name
-    const uses = (id) =>
-      point.objects.flatMap((o) =>
-        o.links
-          .filter((l) => l.group_address_id === id)
-          .map((l) => flow({ sends: speaks(o, l), receives: o.can_receive }) + " · " + what(o)),
-      )
-    const open = () =>
-      pop(
-        t("Weitere Gruppenadressen"),
-        hint(name),
-        ...rest.map((id) => {
-          const g = net.groups.get(id)
-          return item(
-            g.address + " · " + (g.name || t("Ohne Namen")),
-            [...new Set(uses(id))].join("; "),
-            "layers",
-            () => go({ kind: "groups", id }),
-          )
-        }),
-      )
+    const open = () => pop(point.label, hint([point.device_name, point.device_address].filter(Boolean).join(" · ")), ...uses(point))
     const b = button(label, null, open, "more", true)
     b.point = point
     b.append(el("span", "", "+" + rest.length))
@@ -753,7 +802,7 @@ export async function board(ctx, hero) {
     bank(target, "right", "Ziele"),
   )
   refresh()
-  show(pinned())
+  show(last())
   return [
     head,
     title(t("Verbindungen")),

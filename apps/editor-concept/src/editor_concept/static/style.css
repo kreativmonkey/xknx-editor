@@ -2807,6 +2807,52 @@ body {
   font-size: 12px;
   font-weight: 700;
 }
+#knx27 .uses h3 {
+  margin: 18px 0 4px;
+  color: var(--dim);
+  font-size: 13px;
+}
+#knx27 .use {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 0 20px;
+  border-top: 1px solid var(--edge);
+}
+#knx27 .use > b {
+  padding: 11px 0;
+  font-size: 14px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+#knx27 .use .line {
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr);
+  width: 100%;
+  min-height: 42px;
+  padding: 0 8px;
+  align-items: center;
+  text-align: left;
+  font-size: 14px;
+}
+#knx27 .use .line b {
+  color: var(--green);
+  font-variant-numeric: tabular-nums;
+}
+#knx27 .use .line:hover {
+  background: var(--mint);
+}
+@media (max-width: 680px) {
+  #knx27 .use {
+    grid-template-columns: minmax(0, 1fr);
+    padding-bottom: 6px;
+  }
+  #knx27 .use > b {
+    padding-bottom: 2px;
+  }
+  #knx27 .use .line {
+    padding: 0;
+  }
+}
 #knx27 .gridrow .holder .more {
   display: none;
 }
