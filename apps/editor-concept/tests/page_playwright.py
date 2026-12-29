@@ -1383,6 +1383,31 @@ def room_copy(page: Page, fixture: Fixture) -> None:
     expect(page.locator(".work")).to_contain_text("Was dieser Raum steuert")
 
 
+def port_height(page: Page, fixture: Fixture) -> None:
+
+    page.set_viewport_size({"width": 1500, "height": 950})
+    workshop(page, fixture)
+    fixture.sample.data["devices"][4]["points"][0]["label"] = (
+        "Drei lange Zeilen für die Beleuchtung im Eingangsbereich"
+    )
+    page.locator('[data-tab="links"]').click()
+    banks(page, 4, 6)
+    page.get_by_label("Arbeitsfläche teilen").click()
+    expect(page.locator(".pane")).to_have_count(2)
+    for width in (1500, 400):
+        page.set_viewport_size({"width": width, "height": 950})
+        port = page.locator("[data-source]:visible").first
+        expect(port).to_contain_text("Drei lange")
+        assert port.evaluate("""e=>{
+            const label=e.querySelector("b"), card=e.getBoundingClientRect()
+            const text=e.querySelector(".grow").getBoundingClientRect()
+            return text.top>=card.top && text.bottom<=card.bottom &&
+                card.height<=e.closest(".line").clientHeight &&
+                label.clientHeight>=2.9*parseFloat(getComputedStyle(label).lineHeight)
+        }"""), width
+    page.set_viewport_size({"width": 1600, "height": 1000})
+
+
 def refresh(page: Page, fixture: Fixture) -> None:
     form(page, fixture)
     field = page.locator(".param input").last
@@ -1605,6 +1630,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 open_refusal,
                 initial_language,
                 room_copy,
+                port_height,
                 refresh,
                 duplicate,
                 losses,

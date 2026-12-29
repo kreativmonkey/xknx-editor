@@ -133,7 +133,7 @@ export async function api(path, body) {
 
 // Use intrinsic spacer heights so virtualization works under style-src 'self'.
 // Keep overlapping rows (and their keyboard focus) when the window moves.
-export function windowed(items, height, render, cls = "", columns = () => 1, draw = null) {
+export function windowed(items, rowHeight, render, cls = "", columns = () => 1, draw = null) {
   if (!items.length) return hint(t("Keine Einträge"))
   const box = el("div", "window")
   const spacer = () => document.createElementNS("http://www.w3.org/2000/svg", "svg")
@@ -151,6 +151,7 @@ export function windowed(items, height, render, cls = "", columns = () => 1, dra
     function update() {
       const rect = box.getBoundingClientRect()
       const view = scroller.getBoundingClientRect()
+      const height = typeof rowHeight === "function" ? rowHeight(rect.width) : rowHeight
       const cols = columns(rect.width)
       const total = Math.ceil(items.length / cols)
       const start = Math.max(0, Math.min(total - 1, Math.floor((view.top - rect.top) / height) - buffer))

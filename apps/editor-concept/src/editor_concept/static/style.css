@@ -1438,7 +1438,13 @@ body {
 }
 #knx27 .port {
   flex: 1;
-  height: 86px;
+  min-height: 86px;
+  padding-block: 7px;
+}
+#knx27 .port b.clamp {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  line-height: 1.2;
 }
 #knx27 .port.fits {
   border-color: var(--green);

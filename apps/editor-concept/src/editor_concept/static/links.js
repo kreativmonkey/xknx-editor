@@ -403,6 +403,8 @@ export async function board(ctx, hero) {
     else accept(id)
   }
   let dragPoint
+  // Reserve space for stacked cards without measuring individual points.
+  const rowHeight = (width) => (width < 850 ? 132 : 100)
   function port(point, isSource, index) {
     if (!point) return el("span", "")
     const key = isSource ? "sources" : "targets"
@@ -549,7 +551,7 @@ export async function board(ctx, hero) {
         : "—"
       return columns(false, side(point, true, i), address, el("span", "clamp", names.join(", ") || "—"))
     }
-    table.append(windowed(left, 100, entry))
+    table.append(windowed(left, rowHeight, entry))
     const pick = () =>
       pop(
         t("Ziele"),
@@ -581,7 +583,7 @@ export async function board(ctx, hero) {
   if (r.table) table()
   else {
     const range = Array.from({ length: Math.max(left.length, right.length) })
-    area.append(windowed(range, 100, line, "diagramRows", () => 1, draw))
+    area.append(windowed(range, rowHeight, line, "diagramRows", () => 1, draw))
   }
   const mode = (key, label) =>
     button(
