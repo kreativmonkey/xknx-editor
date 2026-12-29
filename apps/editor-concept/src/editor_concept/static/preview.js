@@ -33,7 +33,8 @@ const single = (sources, targets, address, back) => ({
   back,
 })
 // An object that sends elsewhere keeps doing so unless the person decides.
-const joins = (o, address, back, sends = o.can_send && !(o.can_receive && sendsAlready(o))) =>
+const defaultSender = (o) => o.can_send && !(o.can_receive && sendsAlready(o))
+const joins = (o, address, back, sends = defaultSender(o)) =>
   single(sends ? [o.id] : [], sends ? [] : [o.id], address, back)
 const sendsAlready = (o) => o.links.some((l) => l.sending)
 
@@ -251,6 +252,7 @@ function summary(ctx, result, net, job = null, ranges = [], again = null) {
           return chooseAddress(ctx, net, pair(open), t("Adresse wählen"), (spec) => pick(open, spec), {
             back: () => preview(ctx, job),
             held: holds(job),
+            sources: job.sources,
           })
         },
         "primary",
@@ -527,6 +529,7 @@ async function addresses(ctx, job, issues = []) {
                 back: () => addresses(ctx, job, issues),
                 entered,
                 held: holds(job),
+                sources: job.sources,
               })
             },
             "outline",
@@ -599,9 +602,9 @@ function candidate(text, sub, c, fn) {
 }
 // Fitting ones first, within them the same data type.
 const byFit = (a, b) => score(a.candidate) - score(b.candidate) || Number(b.same) - Number(a.same)
-async function chooseAddress(ctx, net, ids, heading, accept, { above = [], back, entered, held } = {}) {
+async function chooseAddress(ctx, net, ids, heading, accept, { above = [], back, entered, held, sources } = {}) {
   const wanted = ctx.waiting()
-  const candidates = await api("links/addresses", { objects: ids })
+  const candidates = await api("links/addresses", { objects: ids, sources })
   if (!wanted()) return
   const items = candidates
     .filter((c) => net.groups.has(c.group_address_id))
@@ -661,6 +664,7 @@ export async function connect(ctx, point, source = null, id = null, entered = nu
     (address) => preview(ctx, joins(object, address, again, source ?? undefined)),
     {
       entered,
+      sources: (source ?? defaultSender(object)) ? [id] : [],
       above: [
         row(
           hint([point.device_name, point.label, manufacturer(object)].join(" · ")),

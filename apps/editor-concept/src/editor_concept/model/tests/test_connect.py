@@ -285,6 +285,9 @@ def test_sources_on_different_addresses(model: Model) -> None:
     m = model
     first, second = address(m, "3/1/1"), address(m, "3/1/2")
     req = request(m)
+    central = address(m, "3/1/3")
+    m.p.set_group_address_central(central, True)
+    assert m.p.link_com_object_to_ga(req["targets"][0], central)
     for source, ga in zip(req["sources"], (first, second), strict=True):
         assert m.p.link_com_object_to_ga(source, ga, True)
     req.update(
@@ -500,3 +503,55 @@ def test_transmitting_receiver_is_compared(model: Model) -> None:
         next(x for x in m.object_candidates(ga) if x["object_id"] == source)["fit"]
         == "check"
     )
+
+
+def test_address_context_once(model: Model, monkeypatch: pytest.MonkeyPatch) -> None:
+    from unittest.mock import Mock
+
+    from editor_concept.model import links
+
+    ga = address(model, "3/1/1")
+    assert model.p.link_com_object_to_ga(single(model)["targets"][0], ga)
+    sizes = Mock(wraps=links.known_sizes)
+    monkeypatch.setattr(links, "known_sizes", sizes)
+    assert model.object_candidates(ga)
+    assert sizes.call_count == 1
+
+
+def test_required_security_candidate(
+    model: Model, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ga = address(model, "3/1/1", dpt="1.001")
+    source = single(model)["sources"][0]
+    monkeypatch.setattr(
+        type(model.p), "com_object_requires_security", lambda self, i: i == source
+    )
+    assert fits(model, source)[ga][0] == "no"
+
+
+def test_address_with_external_writer(model: Model) -> None:
+    ga = address(model, "3/1/1")
+    model.p.set_group_address_written_by_another_program(ga, True)
+    assert fits(model, single(model)["sources"][0])[ga][0] == "check"
+
+
+def test_change_sending_candidate(model: Model) -> None:
+    first, second = address(model, "3/1/1"), address(model, "3/1/2")
+    source = single(model)["sources"][0]
+    assert model.p.link_com_object_to_ga(source, first, True)
+    assert model.p.link_com_object_to_ga(source, second, False)
+    assert fits(model, source)[second][0] != "no"
+    assert fits(model, source)[first][0] == "no"
+
+
+def test_main_type_candidate(model: Model) -> None:
+    ga = address(model, "3/1/1", dpt="DPT-1")
+    req = alone(model, c.LinkTarget(kind="existing", group_address_id=ga))
+    assert fits(model, req["sources"][0])[ga][0] == "fits"
+    assert not any("≠" in n["text"] for n in model.preview(req)["rows"][0]["notes"])
+
+
+def test_hint_before_declared_type(model: Model) -> None:
+    req = single(model)
+    view(model, req["sources"][0])["dpt_from_text"] = True
+    assert not any("None" in n["text"] for n in model.preview(req)["rows"][0]["notes"])
