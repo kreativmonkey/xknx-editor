@@ -503,7 +503,9 @@ class Model:
         with self._edit(edit["revision"]) as v:
             try:
                 ids, notes = building.copy_device(v, id, edit)
-            except ApiError:
+            except ProjectWriteError:
+                raise
+            except Exception:
                 # Atomic rollback restores the project and history, but its undo
                 # advances the service counter. The form can retry this revision.
                 self._stamp = self.p.project_revision

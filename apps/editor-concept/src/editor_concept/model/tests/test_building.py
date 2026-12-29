@@ -244,3 +244,38 @@ def test_incomplete_copy_rolls_back(model: Model, short: bool) -> None:
     assert (m.tree(), m.p.history()) == before
     m.redo(m.revision)
     assert m.state()["project"] == "Renamed"
+
+
+@pytest.mark.parametrize("security", [False, True])
+def test_copy_service_refusal(model: Model, security: bool) -> None:
+    from collections.abc import Generator
+    from contextlib import contextmanager
+    from unittest.mock import DEFAULT
+
+    from xknxeditor.app.plugins.project.service_mixins.security import (
+        SecurityTablesFull,
+    )
+
+    @contextmanager
+    def full() -> Generator[None]:
+        yield
+        raise SecurityTablesFull("No room")
+
+    node = loaded(model)[0]["device_id"]
+    before = model.tree(), model.p.history()
+    edit = c.DeviceCopy(revision=model.revision, count=2, include_links=False)
+    failure = (
+        patch.object(model.p, "whole_copy", full)
+        if security
+        else patch.object(
+            model.p,
+            "add_device",
+            wraps=model.p.add_device,
+            side_effect=[DEFAULT, ValueError("No room")],
+        )
+    )
+    with failure, pytest.raises(ApiError, match="No room"):
+        model.copy_device(node, edit)
+    assert model.p.history() == before[1]
+    assert model.tree() == before[0]
+    assert len(model.copy_device(node, edit)["device_ids"]) == 2
