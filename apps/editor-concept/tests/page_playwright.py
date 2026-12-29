@@ -5178,6 +5178,32 @@ def catalog_filter_focus(page: Page, fixture: Fixture) -> None:
     expect(maker).to_have_value("0")
 
 
+def import_during_copy(page: Page, fixture: Fixture) -> None:
+    start_catalog_job(page, fixture)
+    split(page)
+    right = page.locator(".pane").last
+    right.locator('[data-tab="space"]').click()
+    right.locator(".face").first.click()
+    right.get_by_label("Kopieren …").click()
+    dialog = page.locator("dialog[open]")
+    dialog.get_by_role("checkbox").check()
+    copies = dialog.get_by_role("spinbutton")
+    copies.fill("2")
+    assert fixture.sample.job
+    fixture.sample.job["done"] = 95
+    expect(page.locator(".catalogJob")).to_contain_text("Fertig")
+    fixture.sample.state["revision"] += 1
+    fixture.send("changed")
+    expect(page.locator(".message")).to_contain_text("geändert")
+    expect(copies).to_have_value("2")
+    expect(copies).to_be_focused()
+    expect(dialog.get_by_role("checkbox")).to_be_checked()
+    copies.press("Enter")
+    expect(right.locator(".face")).to_have_count(5)
+    page.keyboard.press("Control+z")
+    expect(right.locator(".face")).to_have_count(3)
+
+
 def key_repeat(page: Page, fixture: Fixture, mouse: bool = False) -> None:
     fixture.sample.open("Haus.xknx", False)
     page.goto(fixture.url)
@@ -5532,6 +5558,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 catalog_poll_retry,
                 catalog_cancel_press,
                 catalog_filter_focus,
+                import_during_copy,
                 key_repeat,
                 lambda p, f: key_repeat(p, f, True),
                 unplaced_copies,
