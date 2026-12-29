@@ -2263,7 +2263,8 @@ body {
 }
 #knx27 .matrix th {
   font-weight: 500;
-  overflow-wrap: anywhere;
+  /* Not "anywhere", which lets the column shrink below its longest word. */
+  overflow-wrap: break-word;
 }
 #knx27 .matrix thead :is(th, td) {
   color: var(--dim);

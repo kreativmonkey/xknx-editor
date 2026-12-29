@@ -133,9 +133,11 @@ export function parameter(ctx, x, options = {}) {
   function describe() {
     container.className = "param as-" + style + (x.indent && !bare ? " indent" + x.indent : "")
     name.textContent = bare ? (x.unit || x.cell.titled ? "" : x.own_label) : x.label
-    const standardText = t("Standard") + ": " + (x.default || t("leer"))
+    // A product can have a default that is none of its choices.
+    const unknown = x.kind === "choice" && !x.default
+    const standardText = unknown ? "" : t("Standard") + ": " + (x.default || t("leer"))
     marker.hidden = !x.changed
-    marker.title = marker.ariaLabel = t("Weicht vom Standard ab") + " · " + standardText
+    marker.title = marker.ariaLabel = [t("Weicht vom Standard ab"), standardText].filter(Boolean).join(" · ")
     standard.textContent = x.changed && !bare ? standardText : ""
     label.hidden = bare && !name.textContent
     unit.textContent = x.unit

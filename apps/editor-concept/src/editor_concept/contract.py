@@ -228,7 +228,9 @@ class Parameter(TypedDict):
     value: str
     shown: str
     changed: bool  # Not the product's default.
-    default: str  # The default as shown; "" while the value is the default.
+    # The default as shown; "" while the value is the default, and for a choice whose
+    # default is none of the choices.
+    default: str
     editable: bool
     choices: list[Choice]
     minimum: float | None

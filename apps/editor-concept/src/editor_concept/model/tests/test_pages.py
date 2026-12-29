@@ -59,6 +59,8 @@ def test_widgets() -> None:
     assert (row["value"], row["shown"], row["default"]) == ("9", "On", "Off")
     assert row["changed"] and row["radio"] and row["indent"] == 1
     assert [x["value"] for x in row["choices"]] == ["4", "9"]
+    row = parameter(ui.UiParameter("a", "Mode", "9", CHOICE, "6"))
+    assert row["changed"] and row["default"] == ""  # No choice of the product.
     row = parameter(ui.UiParameter("a", "    Delay", "7", NUMBER, "7", suffix=" s "))
     assert (row["label"], row["indent"], row["unit"]) == ("Delay", 1, "s")
     assert (row["step"], row["default"], row["slider"]) == (5, "", False)

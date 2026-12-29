@@ -70,6 +70,14 @@ def _shown(w: ui.Widget, value: str) -> str:
     return value
 
 
+def _default(w: ui.Widget, value: str) -> str:
+    # Some products declare a default that is none of the choices: a bare number
+    # would name nothing the person can pick.
+    if isinstance(w, ui.EnumWidget) and value not in {str(o.value) for o in w.choices}:
+        return ""
+    return _shown(w, value)
+
+
 def parameter(node: ui.UiParameter) -> c.Parameter:
     w = node.widget
     row = _row(node.ref_id, node.label)
@@ -78,7 +86,7 @@ def parameter(node: ui.UiParameter) -> c.Parameter:
         value=node.value,
         shown=_shown(w, node.value),
         changed=changed,
-        default=_shown(w, node.default_value) if changed else "",
+        default=_default(w, node.default_value) if changed else "",
         editable=node.access is Access.READ_WRITE,
         unit=(node.suffix or "").strip(),
         indent=min(3, row["indent"] + node.indent_level),
