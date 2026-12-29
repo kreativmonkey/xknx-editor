@@ -1453,8 +1453,8 @@ def preview_device_identity(page: Page, fixture: Fixture) -> None:
     dialog = links_of(page, 4, 0)
     page.locator("[data-source]").filter(has_text="Wippe 3").click()
     for address in ["1.1.20", "1.1.21"]:
-        page.locator("[data-target]").filter(has_text="Licht").filter(
-            has_text=address
+        page.get_by_role(
+            "button", name=f"Licht · Aktor · {address}", exact=True
         ).click()
     page.locator(".picked .primary").click()
     target = dialog.locator(".party").last

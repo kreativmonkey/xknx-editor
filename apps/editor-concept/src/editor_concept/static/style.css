@@ -2923,6 +2923,9 @@ body {
   color: var(--dim);
   max-width: 95ch;
 }
+#knx27 .partners.folded > :not(.row) {
+  display: none;
+}
 #knx27 .partners.folded {
   height: 64px;
   overflow: hidden;
