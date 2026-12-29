@@ -186,7 +186,7 @@ def known_sizes(
 def different_dpt(a: str | None, b: str | None) -> bool:
     if not a or not b:
         return False
-    return a != b and ("." in a and "." in b or a.split(".")[0] != b.split(".")[0])
+    return a != b and (("." in a and "." in b) or a.split(".")[0] != b.split(".")[0])
 
 
 class AddressRating:

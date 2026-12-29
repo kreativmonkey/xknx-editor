@@ -2611,6 +2611,8 @@ def partners(page: Page, fixture: Fixture) -> None:
     # The target of the first source is hidden by the filter.
     banks(page, 4, 14)
     panel = page.locator(".partners")
+    if panel.get_by_label("Aufklappen").is_visible():
+        panel.get_by_label("Aufklappen").click()
     expect(panel).to_contain_text("gemeinsame Leitung")
     expect(page.locator(".ga").first).to_contain_text("+2 ausgeblendet")
     requests: list[str] = []
@@ -2759,13 +2761,16 @@ def stale_search(page: Page, fixture: Fixture) -> None:
 def retry_search(page: Page, fixture: Fixture) -> None:
     workshop(page, fixture)
     dialog = links_of(page)
-    page.route(
-        "**/api/links/candidates", lambda route: route.fulfill(status=502), times=2
-    )
+
+    def offline(route: Route) -> None:
+        route.fulfill(status=502)
+
+    page.route("**/api/links/candidates", offline)
     page.locator("[data-source]").first.click()
     page.keyboard.press("Control+k")
     page.wait_for_timeout(300)
     expect(dialog.locator(".fits")).to_have_count(0)
+    page.unroute("**/api/links/candidates", offline)
     page.keyboard.press("Escape")
     page.keyboard.press("Control+k")
     expect(dialog.locator(".option").first).to_be_enabled()
@@ -3002,7 +3007,7 @@ def free_targets(page: Page, fixture: Fixture) -> None:
 def compact_board(page: Page, fixture: Fixture) -> None:
     page.set_viewport_size({"width": 1600, "height": 900})
     workshop(page, fixture)
-    page.evaluate("localStorage.removeItem('concept-connect-folded')")
+    page.evaluate("try {localStorage.removeItem('concept-connect-folded')} catch {}")
     page.locator('[data-tab="links"]').click()
     expect(page.locator(".partners:not(.folded)")).to_be_visible()
     page.reload()
