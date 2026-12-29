@@ -247,6 +247,8 @@ def role(obj: ComObject) -> c.Role:
         or (w and t and re.search("led|status|anzeige|display", name))
     ):
         return "unknown"
+    if w and o.dpt.major == 1 and text in {"up/down", "auf/ab", "hoch/runter"}:
+        return "command"
     if d in {"1.001", "1.007", "1.009", "1.017"} and re.fullmatch(
         r"(?:(?:lamellenverstellung|lamelleneinstellung|slats? adjustment)/)?stopp?(?:/(?:lamellen auf/zu|slats open/close))?",
         text,

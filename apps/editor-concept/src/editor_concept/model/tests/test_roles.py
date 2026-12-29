@@ -845,3 +845,11 @@ def test_clock_pairs(name: str, text: str, dpt: str) -> None:
     assert a["role"] == "value"
     assert conflict(a, b)[0] == "fits"
     assert role(obj(3, "Button", "Output", dpt, "T")) == "unknown"
+
+
+@pytest.mark.parametrize("text", ["Up / Down", "Auf/Ab", "Hoch/Runter"])
+def test_move_input_subtype(text: str) -> None:
+    assert role(obj(1, "Motor", text, "1.003")) == "command"
+    assert role(obj(1, "Motor", text, "1.003", "T")) == "unknown"
+    assert role(obj(1, "Motor", "Enable Up/Down", "1.003")) == "lock"
+    assert role(obj(1, "Motor", text, "5.001")) == "unknown"
