@@ -99,38 +99,47 @@ function editor(job, change, ranges, edited, again) {
   group.append(field(t("Gruppenadresse"), address), field(t("Name"), name))
   return group
 }
-// What is linked, by function: "Up/Down" of three channels is one line.
-function parties(net, job) {
-  const group = el("section", "parties")
-  for (const source of [true, false]) {
+// What is linked, sources beside their targets, by function: "Up/Down" of three
+// channels is one entry. "people" are those of the address already in the preview.
+function parties(net, job, people = new Map(), linked = new Set()) {
+  const only = people.size ? (id) => people.has(id) : () => true
+  const side = (source) => {
     const functions = new Map()
-    for (const id of source ? job.sources : job.targets) {
+    for (const id of (source ? job.sources : job.targets).filter(only)) {
       const { point, object } = net.objects.get(id) ?? {}
       if (!point) continue
-      const key = object.role + what(object)
-      if (!functions.has(key)) functions.set(key, { object, devices: new Map() })
+      const x = people.get(id)
+      const state = [
+        linked.has(id) && t("Bereits verbunden"),
+        // Said only where it isn't what the side of the preview promises.
+        x && !(source ? x.sends : x.receives) && flow(x),
+      ]
+        .filter(Boolean)
+        .join(" · ")
+      const key = object.role + what(object) + state
+      if (!functions.has(key)) functions.set(key, { object, state, devices: new Map() })
       const { devices } = functions.get(key)
       devices.set(point.device_name, [...(devices.get(point.device_name) ?? []), point.label])
     }
-    for (const { object, devices } of functions.values())
-      group.append(
-        row(
-          pic(source ? "box" : "chip"),
-          el(
-            "span",
-            "grow",
-            el(
-              "b",
-              "",
-              t(source ? "Quelle" : "Ziel") + " · " + what(object),
-              sideRoles.has(object.role) && el("span", "badge side", t("Nebenfunktion")),
-            ),
-            el("small", "", [...devices].map(([name, labels]) => name + " · " + labels.join(", ")).join("; ")),
-          ),
+    if (!functions.size) return null
+    return el(
+      "div",
+      "party",
+      el("h4", "", pic(source ? "box" : "chip"), t(source ? "Quelle" : "Ziel")),
+      ...[...functions.values()].map(({ object, state, devices }) =>
+        el(
+          "div",
+          "",
+          el("b", "", what(object)),
+          sideRoles.has(object.role) && el("span", "badge aux", t("Nebenfunktion")),
+          state && el("span", "badge", state),
+          ...[...devices].map(([name, labels]) => el("small", "", labels.join(", "), el("span", "", name))),
         ),
-      )
+      ),
+    )
   }
-  return group
+  const sides = [side(true), side(false)].filter(Boolean)
+  return sides.length ? el("section", "parties", sides[0], sides[1] && pic("right"), sides[1]) : null
 }
 // Bus interfaces are entered on every secured address: named once for all of them.
 function interfaces(rows) {
@@ -255,7 +264,8 @@ function summary(ctx, result, net, job = null, ranges = [], again = null) {
     renew.hidden = ![...editors.values()].some((x) => x.changed())
     if (next) next.hidden = !renew.hidden
   }
-  if (job) body.push(parties(net, job))
+  // Every address shows who it links; before one is chosen, nothing else would.
+  if (job && open) body.push(parties(net, job))
   body.push(...notes(result.notes.filter((n) => n.severity !== "error")))
   const undecided = new Set((result.choices ?? []).flatMap((c) => c.group_address_ids))
   const common = repeated(result.rows)
@@ -273,31 +283,47 @@ function summary(ctx, result, net, job = null, ranges = [], again = null) {
   for (const change of result.rows) {
     if (undecided.has(change.group_address_id) && !change.added.length) continue
     const isNew = change.group_address_id == null
+    const editable = job && isNew && change.request != null
+    const selected = change.others.filter((x) => chosen.has(x.object_id))
+    const mine = [...change.added, ...selected].filter((x) => chosen.has(x.object_id) && net.objects.has(x.object_id))
+    if (mine.length)
+      body.push(
+        parties(net, job, new Map(mine.map((x) => [x.object_id, x])), new Set(selected.map((x) => x.object_id))),
+      )
+    // The fields below name a new address already.
     body.push(
-      el(
-        "h3",
-        "",
-        [change.address, change.name || t("Ohne Namen")].filter(Boolean).join(" · "),
-        isNew && el("span", "badge", t("Neu")),
-      ),
+      editable
+        ? el("h3", "", t("Neue Gruppenadresse"))
+        : el(
+            "h3",
+            "",
+            [change.address, change.name || t("Ohne Namen")].filter(Boolean).join(" · "),
+            isNew && el("span", "badge", t("Neu")),
+          ),
     )
-    if (change.reason) body.push(el("p", "why", change.reason))
-    if (job && isNew && change.request != null) {
+    if (editable) {
       const group = editor(job, change, ranges, edited, refresh)
       editors.set(change.request, group)
       body.push(group)
     }
+    if (change.reason || change.dpt)
+      body.push(
+        el(
+          "div",
+          "reason",
+          change.reason && el("p", "why", change.reason),
+          change.dpt && el("span", "hint", "DPT " + change.dpt),
+        ),
+      )
     for (const participant of [...change.added, ...change.removed, ...change.others]) {
       const label = central(net, participant.object_id)
       if (label) body.push(el("p", "notice", pic("info"), " " + label + " · " + t(scope)))
     }
-    if (change.dpt) body.push(hint("DPT " + change.dpt))
-    const selected = change.others.filter((x) => chosen.has(x.object_id))
     const affected = change.others.filter((x) => !chosen.has(x.object_id) && !x.interface)
     for (const [people, label] of [
-      [change.added, "Hinzufügen"],
+      [change.added.filter((x) => !mine.includes(x)), "Hinzufügen"],
       [change.removed, "Trennen"],
-      [selected, "Ausgewählt, bereits verbunden"],
+      [selected.filter((x) => !mine.includes(x)), "Bereits verbunden"],
       [affected, "Auch betroffen"],
     ]) {
       if (!people.length) continue

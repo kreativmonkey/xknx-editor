@@ -102,7 +102,10 @@ def journey(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> Non
     expect(page.locator("dialog")).to_contain_text("Auch betroffen")
     expect(page.locator("dialog .affected")).to_contain_text("Wippe 1")
     expect(page.locator("dialog .affected")).not_to_contain_text("Schaltaktor")
-    expect(page.locator("dialog .participants").last).to_contain_text("Empfängt")
+    sides = page.locator("dialog .party")
+    expect(sides).to_have_count(2)
+    expect(sides.last).to_contain_text("Schaltaktor")
+    expect(sides.last).to_contain_text("Bereits verbunden")
     screen(page, shots, theme, "preview")
     page.keyboard.press("Escape")
     page.locator(".ga").first.click()
@@ -1313,7 +1316,7 @@ def shutters(page: Page, fixture: Fixture) -> None:
     expect(dialog).to_have_count(0)
 
     page.locator(".picked .primary").click()
-    expect(dialog.locator(".parties")).to_contain_text("Ziel · Auf/Ab")
+    expect(dialog.locator(".party").last).to_contain_text("Auf/Ab")
     expect(dialog.locator(".foot p")).to_contain_text("schon verschiedene Adressen")
     options = dialog.locator(".choices .option")
     expect(options).to_have_count(3)
@@ -1333,6 +1336,8 @@ def shutters(page: Page, fixture: Fixture) -> None:
     dialog.locator(".choice").last.click()
     page.locator(".picked .primary").click()
     expect(dialog.locator(".parties .badge")).to_have_text("Nebenfunktion")
+    badge = dialog.locator(".parties .badge").bounding_box()
+    assert badge and badge["height"] < 30 and badge["width"] < 130, badge
     expect(dialog.locator(".parties")).to_contain_text("Fahrzeitmessung starten")
     page.unroute("**/api/links/candidates")
 
@@ -1559,7 +1564,9 @@ def typing(page: Page, fixture: Fixture) -> None:
     write(name, "Licht Flur")
     expect(dialog.get_by_label("Vorschau aktualisieren")).to_be_visible()
     page.keyboard.press("Enter")
-    expect(dialog.locator("h3")).to_contain_text("1/2/3 · Licht Flur")
+    expect(dialog.get_by_label("Übernehmen")).to_be_visible()
+    expect(address).to_have_value("1/2/3")
+    expect(name).to_have_value("Licht Flur")
     name.click()
     page.keyboard.press("Escape")
     expect(dialog).to_have_count(0)
@@ -1683,7 +1690,7 @@ def full_range(page: Page, fixture: Fixture) -> None:
     expect(dialog.locator("h2")).to_have_text("Vorschau")
     expect(bereich).to_have_value("2")
     expect(name).to_have_value("Licht Flur")
-    expect(dialog.locator("h3")).to_have_text("Licht FlurNeu")
+    expect(dialog.locator("h3")).to_have_text("Neue Gruppenadresse")
     expect(dialog.get_by_label("Übernehmen")).to_have_count(0)
     bereich.select_option(first)
     expect(dialog.get_by_label("Übernehmen")).to_be_visible()
@@ -1691,7 +1698,8 @@ def full_range(page: Page, fixture: Fixture) -> None:
     # In a main group, but in none of its middle groups.
     write(dialog.get_by_label("Gruppenadresse", exact=True), "1/7/1")
     page.keyboard.press("Enter")
-    expect(dialog.locator("h3")).to_contain_text("1/7/1")
+    expect(dialog.get_by_label("Übernehmen")).to_be_visible()
+    expect(dialog.get_by_label("Gruppenadresse", exact=True)).to_have_value("1/7/1")
     expect(bereich.locator("option:checked")).to_have_text("Ohne Bereich")
 
 
@@ -1742,7 +1750,8 @@ def entered_stays(page: Page, fixture: Fixture) -> None:
     dialog.locator("select").first.select_option("new")
     write(address, "1/2/5")
     dialog.locator(".primary").click()
-    expect(dialog.locator("h3")).to_contain_text("1/2/5")
+    expect(dialog.get_by_label("Übernehmen")).to_be_visible()
+    expect(address).to_have_value("1/2/5")
     write(name, "Diele")
     dialog.get_by_text("Ändern").click()
     expect(dialog.locator("select").first).to_have_value("new")
@@ -1765,7 +1774,8 @@ def entered_stays(page: Page, fixture: Fixture) -> None:
     expect(dialog.locator("select").first).to_have_value("suggest")
     expect(name).to_have_value("Nur ein Name")
     dialog.locator(".primary").click()
-    expect(dialog.locator("h3")).to_contain_text("Nur ein Name")
+    expect(dialog.get_by_label("Übernehmen")).to_be_visible()
+    expect(name).to_have_value("Nur ein Name")
     page.keyboard.press("Escape")
 
 
@@ -1820,7 +1830,7 @@ def linked_only(page: Page, fixture: Fixture) -> None:
         page.locator(".partners").get_by_label("Mit Gruppenadresse verbinden …").click()
         dialog.locator("input").fill("1/0/3")
         dialog.locator(".candidate:enabled").first.click()
-        expect(dialog.locator(".participants")).to_be_visible()
+        expect(dialog.locator(".parties")).to_be_visible()
         page.keyboard.press("Escape")
         page.locator('[data-tab="groups"]').click()
         page.locator(".work .option").first.click()
@@ -2563,12 +2573,23 @@ def partners(page: Page, fixture: Fixture) -> None:
     expect(panel).to_contain_text("Home Assistant · Licht")
     expect(source.first).to_have_class(re.compile(r"\bon\b"))
     assert not requests, requests
+    # Tiles step back only while the pointer is on one.
+    expect(page.locator(".lit")).to_have_count(1)
+    expect(page.locator(".hovering")).to_have_count(0)
+    source.nth(1).hover()
+    expect(page.locator(".hovering")).to_have_count(1)
     # A selected tile stays when the pointer leaves, and again deselects it.
     source.first.click()
     source.nth(2).hover()
     page.wait_for_timeout(700)
     expect(panel).to_contain_text("Schaltaktor")
     expect(source.first).to_have_attribute("aria-pressed", "true")
+    # Also when the keyboard passes others.
+    source.first.focus()
+    page.keyboard.press("Tab")
+    page.keyboard.press("Tab")
+    page.wait_for_timeout(200)
+    expect(panel.locator(".title")).to_contain_text("Wippe 1")
     source.first.click()
     expect(source.first).to_have_attribute("aria-pressed", "false")
     source.nth(2).focus()
@@ -2648,7 +2669,7 @@ def one_object(page: Page, fixture: Fixture) -> None:
     page.get_by_label("Objekt hinzufügen …").click()
     dialog.locator("input").fill("wippe 4 eingang")
     dialog.locator(".candidate").click()
-    expect(dialog.locator(".participants")).to_contain_text("Wippe 4")
+    expect(dialog.locator(".parties")).to_contain_text("Wippe 4")
     dialog.get_by_text("Ändern").click()
     expect(dialog.locator("h2")).to_have_text("Objekt hinzufügen")
     dialog.locator("input").fill("wippe 4 eingang")
@@ -2680,10 +2701,13 @@ def edit_new_address(page: Page, fixture: Fixture) -> None:
     expect(apply).to_be_visible()
     name.fill("Leuchte")
     renew.click()
-    expect(dialog.locator("h3")).to_contain_text("Leuchte")
+    expect(apply).to_be_visible()
+    expect(name).to_have_value("Leuchte")
     address.fill("4/4/4")
     address.press("Enter")
-    expect(dialog.locator("h3")).to_contain_text("4/4/4 · Leuchte")
+    expect(apply).to_be_visible()
+    expect(address).to_have_value("4/4/4")
+    expect(name).to_have_value("Leuchte")
     requests: list[dict[str, object]] = []
     page.on(
         "request",
@@ -2692,17 +2716,17 @@ def edit_new_address(page: Page, fixture: Fixture) -> None:
         ),
     )
     dialog.locator("select").select_option("2")
-    expect(dialog.locator("h3")).not_to_contain_text("4/4/4")
+    expect(address).not_to_have_value("4/4/4")
     expect(dialog.locator("select")).to_have_value("2")
-    expect(dialog.locator("h3")).to_contain_text("Leuchte")
+    expect(name).to_have_value("Leuchte")
     assert requests[-1]["addresses"] == [
         {"kind": "suggest", "range_id": 2, "name": "Leuchte"}
     ]
-    shown = dialog.locator("h3").inner_text()
+    shown = address.input_value(), name.input_value()
     apply.click()
     expect(page.locator(".message")).to_have_text("Gespeichert")
     group = max(fixture.sample.data["groups"].values(), key=lambda g: g["id"])
-    assert f"{group['address']} · {group['name']}" in shown
+    assert (group["address"], group["name"]) == shown
 
 
 def drop_on_address(page: Page, fixture: Fixture) -> None:
@@ -2711,7 +2735,7 @@ def drop_on_address(page: Page, fixture: Fixture) -> None:
     banks(page, 4, 6)
     page.locator("[data-source]").nth(2).drag_to(page.locator(".ga").first)
     dialog = page.locator("dialog[open]")
-    expect(dialog.locator(".participants")).to_contain_text("Wippe 3")
+    expect(dialog.locator(".parties")).to_contain_text("Wippe 3")
     expect(dialog.locator("h3")).to_contain_text("1/0/1")
     # A change from elsewhere closes the dialog: it shows an outdated project.
     fixture.sample.state["revision"] += 1
