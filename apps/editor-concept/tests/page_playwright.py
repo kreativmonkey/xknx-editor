@@ -5178,6 +5178,43 @@ def catalog_filter_focus(page: Page, fixture: Fixture) -> None:
     expect(maker).to_have_value("0")
 
 
+def key_repeat(page: Page, fixture: Fixture, mouse: bool = False) -> None:
+    fixture.sample.open("Haus.xknx", False)
+    page.goto(fixture.url)
+    page.locator(".face").first.click()
+    page.get_by_label("Entfernen …").click()
+    dialog = page.locator("dialog[open]")
+    page.route(
+        "**/devices/4/remove",
+        lambda route: route.fulfill(
+            status=422,
+            json={"error": {"code": "loses_key", "text": "Schlüssel geht verloren"}},
+        ),
+        times=1,
+    )
+    submit = dialog.locator(".primary")
+    submit.hover()
+    if mouse:
+        page.mouse.down()
+        page.mouse.up()
+    else:
+        submit.focus()
+        page.keyboard.down("Enter")
+    expect(dialog).to_contain_text("Schlüssel geht verloren")
+    if mouse:
+        page.mouse.down(click_count=2)
+        page.mouse.up(click_count=2)
+    else:
+        page.keyboard.down("Enter")
+        page.keyboard.up("Enter")
+        page.keyboard.press("Enter")
+    page.wait_for_timeout(250)
+    assert 4 in fixture.sample.data["devices"]
+    expect(dialog).to_be_visible()
+    dialog.get_by_text("Gerät und Schlüssel entfernen").click()
+    expect(page.locator("h1")).to_have_text("Wohnzimmer")
+
+
 def local_catalog(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> None:
     sample = fixture.sample
     sample.job = None
@@ -5464,6 +5501,8 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 catalog_poll_retry,
                 catalog_cancel_press,
                 catalog_filter_focus,
+                key_repeat,
+                lambda p, f: key_repeat(p, f, True),
                 removal_panes,
                 same_page_twice,
                 slow_other_pane,

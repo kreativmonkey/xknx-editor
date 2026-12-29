@@ -1,4 +1,4 @@
-import { api, close, dialog, el, field, hint, input, pop, select } from "./ui.js"
+import { api, button, close, dialog, el, field, hint, input, pop, row, select } from "./ui.js"
 import { count, t } from "./words.js"
 
 // A dialog may outlive its pane's view. Refresh the target, keeping the controls
@@ -10,7 +10,7 @@ function editor(ctx, title, action, fields, path, values, show, after) {
   error.setAttribute("role", "alert")
   const submit = el("button", "primary", t(action))
   const form = el("form", "", ...fields, error, submit)
-  let confirmed = false
+  let confirmation
   form.refresh = async (next, spaces) => {
     if (revision === next && !submit.disabled) return
     const request = ++reading
@@ -21,8 +21,9 @@ function editor(ctx, title, action, fields, path, values, show, after) {
       if (!update) return close()
       update()
       revision = next
-      confirmed = false
-      submit.textContent = t(action)
+      confirmation?.remove()
+      confirmation = null
+      submit.hidden = false
       error.textContent = ""
       submit.disabled = false
     } catch (e) {
@@ -32,11 +33,14 @@ function editor(ctx, title, action, fields, path, values, show, after) {
       setTimeout(() => request === reading && form.isConnected && form.refresh(next, spaces), 1500)
     }
   }
-  form.onsubmit = async (event) => {
+  form.onsubmit = (event) => {
     event.preventDefault()
+    if (!confirmation) save(false)
+  }
+  async function save(confirmed) {
     if (submit.disabled || form.inert) return
+    let focused = document.activeElement
     form.inert = true
-    const focused = document.activeElement
     const waiting = ctx.waiting?.()
     let current = false
     try {
@@ -49,8 +53,17 @@ function editor(ctx, title, action, fields, path, values, show, after) {
       if (!form.isConnected || !dialog.open) return
       error.textContent = e.text
       if (e.code === "loses_key") {
-        confirmed = true
-        submit.textContent = t("Gerät und Schlüssel entfernen")
+        // The confirmation is neither the default submit action nor under
+        // the pointer that pressed Remove. Repeated Enter stays on the warning.
+        submit.hidden = true
+        error.tabIndex = -1
+        focused = error
+        const confirm = button(t("Gerät und Schlüssel entfernen"), null, (event) => {
+          if (event.detail < 2) save(true)
+        }, "primary")
+        confirmation?.remove()
+        confirmation = row(el("span", "grow"), confirm)
+        form.append(confirmation)
       }
     } finally {
       form.inert = false
