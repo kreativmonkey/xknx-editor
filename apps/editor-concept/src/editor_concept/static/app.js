@@ -543,6 +543,7 @@ function search() {
   q.focus()
 }
 document.addEventListener("keydown", (e) => {
+  if (opening && e.key === "Escape") e.preventDefault()
   if (opening || e.isComposing || e.defaultPrevented) return
   const key = e.key.toLowerCase()
   const historyKey = (key === "z" && (e.ctrlKey || e.metaKey)) || (key === "y" && e.ctrlKey)

@@ -3603,6 +3603,9 @@ def opening_progress(
     page.locator("form .primary").click()
     panel = page.locator(".opening")
     expect(panel.locator("progress:not([value])")).to_be_visible()
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
+    expect(panel).to_be_visible()
     for step in ("copy", "import", "devices"):
         fixture.send("busy", step=step, done=12, total=240)
         expect(panel.locator("progress")).to_have_attribute("value", "12")
