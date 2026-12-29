@@ -41,6 +41,17 @@ def switching_status(a: c.ObjectView, b: c.ObjectView) -> bool:
     )
 
 
+def command_kind(obj: c.ObjectView) -> str:
+    text = re.sub(r"\s*/\s*", "/", obj["function"].casefold())
+    if re.search(r"\b(?:setpoint shift|sollwertverschiebung)\b", text):
+        return "shift"
+    if re.search(r"\bstopp?\b|lamelle|slat", text):
+        return "step"
+    if re.search(r"\b(?:up/down|auf/ab|hoch/runter|fahren)\b", text):
+        return "move"
+    return "switch"
+
+
 def conflict(a: c.ObjectView, b: c.ObjectView) -> tuple[c.Fit, str]:
     if a["id"] == b["id"] or not a["can_send"] or not b["can_receive"]:
         return "no", tr(
@@ -75,6 +86,15 @@ def conflict(a: c.ObjectView, b: c.ObjectView) -> tuple[c.Fit, str]:
             "Switching status (1.001 / 1.011)", "Schaltstatus (1.001 / 1.011)"
         )
     if x == y:
+        if (
+            x.startswith("1.")
+            and a["role"] == "command"
+            and command_kind(a) != command_kind(b)
+        ):
+            return "check", tr(
+                "Different commands. Check their functions.",
+                "Verschiedene Befehle. Funktionen prüfen.",
+            )
         if x == "5.001" and bool(
             re.search("position|slat|lamelle", a["function"], re.I)
         ) != bool(re.search("position|slat|lamelle", b["function"], re.I)):
