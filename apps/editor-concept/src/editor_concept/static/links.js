@@ -23,6 +23,7 @@ import { addObject, connect, join, preview, removal } from "./preview.js"
 import {
   addresses as pointAddresses,
   centralLast,
+  flow,
   main,
   picker,
   pointDetails,
@@ -98,7 +99,7 @@ const explanation = () =>
       .join(" "),
   )
 // Everything one tile or address is connected with, also what is not on screen.
-const direction = (sends) => el("small", sends ? "sends" : "", t(sends ? "Sendet" : "Empfängt"))
+const direction = (x) => el("small", x.sends ? "sends" : "", flow(x))
 function partners(ctx, net, subject) {
   const { point } = subject
   const ids = point ? groups(point) : [subject.group]
@@ -113,7 +114,8 @@ function partners(ctx, net, subject) {
       "link",
     )
     const own = point && net.members.get(id).filter((x) => x.point === point)
-    if (own) open.append(direction(own.some((x) => x.sends)))
+    if (own)
+      open.append(direction({ sends: own.some((x) => x.sends), receives: own.some((x) => x.receives) }))
     const people = net.members.get(id).filter((x) => x.point !== point || !point)
     const rows = people
       .sort((a, b) => Number(b.sends) - Number(a.sends))
@@ -123,7 +125,7 @@ function partners(ctx, net, subject) {
           "",
           el("b", "", x.device),
           " · " + [x.label, x.space].filter(Boolean).join(" · "),
-          direction(x.sends),
+          direction(x),
         ),
       )
     list.append(
@@ -136,13 +138,20 @@ function partners(ctx, net, subject) {
 export async function board(ctx, hero) {
   const { r, go, redraw } = ctx
   const [all, device] = await Promise.all([ctx.points(), r.id == null ? null : api("devices/" + r.id)])
-  if (
-    ctx.refresh &&
-    (!all.length ||
-      (device && !device.card.loaded) ||
-      [r.left, r.right].some((id) => id && !all.some((p) => p.device_id === id)))
-  )
-    return null
+  if (ctx.refresh && (!all.length || (device && !device.card.loaded))) return null
+  // A device chosen above the diagram may be loading, be gone or have nothing left to link.
+  for (const [key, isSource] of [["left", true], ["right", false]]) {
+    const id = r[key]
+    if (!id || all.some((p) => p.device_id === id && usable(p, isSource).length)) continue
+    const found =
+      id === r.id
+        ? device
+        : await api("devices/" + id).catch((error) => {
+            if (error.code !== "not_found") throw error
+          })
+    if (!found || found.card.loaded) r[key] = 0
+    else if (ctx.refresh) return null
+  }
   if (device && !device.card.loaded)
     return [
       title(t("Nicht geladen", true)),
@@ -173,8 +182,14 @@ export async function board(ctx, hero) {
       if (main(point, true) != null) r.sources.push(main(point, true))
     }
   }
-  // Somebody else may have removed what was picked.
-  for (const key of ["sources", "targets"]) r[key] = r[key].filter((id) => net.objects.has(id))
+  // What was picked may be gone: an edit in the other pane, an undo or somebody else.
+  if ([...r.sources, ...r.targets].some((id) => !net.objects.has(id))) {
+    for (const key of ["sources", "targets"]) r[key] = r[key].filter((id) => net.objects.has(id))
+    if (r.mode === "pairs") r.addresses = null
+  }
+  r.addresses &&= r.addresses.map((a) =>
+    a.group_address_id && !net.groups.has(a.group_address_id) ? { kind: "suggest" } : a,
+  )
   function bank(list, key, label) {
     const choices = new Map([[0, t("Alle")]])
     for (const x of list)
@@ -368,8 +383,14 @@ export async function board(ctx, hero) {
     ports().forEach((b) => b.update())
     // Which object of the targets is meant: it may have been taken over from the first one.
     const names = [...new Set(targets.map((id) => what(net.objects.get(id).object)))]
+    // One source is named, as its tile often is out of view.
+    const { point, object } = net.objects.get(sources[0]) ?? {}
+    const from =
+      sources.length === 1
+        ? [...new Set([point.label, what(object)])].join(" · ")
+        : count(sources.length, "Quelle", "Quellen")
     const text = [
-      count(sources.length, "Quelle", "Quellen") + " → " + count(targets.length, "Ziel", "Ziele"),
+      from + " → " + count(targets.length, "Ziel", "Ziele"),
       names.length && shortened(names),
       !targets.length && t("Wähle ein oder mehrere Ziele."),
       !sources.length && t("Wähle die Quelle."),
@@ -547,7 +568,7 @@ export async function board(ctx, hero) {
       point.objects.flatMap((o) =>
         o.links
           .filter((l) => l.group_address_id === id)
-          .map((l) => t(speaks(o, l) ? "Sendet" : "Empfängt") + " · " + what(o)),
+          .map((l) => flow({ sends: speaks(o, l), receives: o.can_receive }) + " · " + what(o)),
       )
     const open = () =>
       pop(

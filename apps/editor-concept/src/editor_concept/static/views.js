@@ -22,7 +22,7 @@ import { art, buildingArt, hardware } from "./art.js"
 import { t, count } from "./words.js"
 import { addObject, board, connect, removal, details } from "./links.js"
 import { addressTree } from "./addresses.js"
-import { addresses, functionSummary, scope, usable } from "./objects.js"
+import { addresses, flow, functionSummary, scope, usable } from "./objects.js"
 
 const emptyDevice = (card) => card.loaded && !card.problem && !card.points
 const noObjects = "Dieses Gerät hat zurzeit keine Kommunikationsobjekte"
@@ -466,7 +466,7 @@ async function groups(ctx) {
       row(
         item(
           x.device,
-          [x.sends ? t("Sendet") : t("Empfängt"), x.space, x.label].filter(Boolean).join(" · "),
+          [flow(x), x.space, x.label].filter(Boolean).join(" · "),
           x.sends ? "box" : "chip",
           x.device_id == null ? null : () => go({ kind: "device", id: x.device_id }),
         ),

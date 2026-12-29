@@ -34,6 +34,7 @@ function build(points, list) {
           dpt: object.dpt,
           label: [...new Set([point.label, object.function || object.name])].filter(Boolean).join(" · "),
           sends: speaks(object, link),
+          receives: object.can_receive,
         })
     }
   return net

@@ -671,6 +671,14 @@ function indexTree(spaces) {
     }
   }
 }
+// What goes wrong in one view must not stop the others.
+function broken(error) {
+  console.error(error)
+  return [
+    hint(t("Diese Ansicht kann gerade nicht angezeigt werden.")),
+    button(t("Erneut laden"), "undo", () => reload(), "outline"),
+  ]
+}
 async function render(background = false, loadOnly = false) {
   const id = ++generation
   if (saving && !background) {
@@ -850,7 +858,8 @@ async function render(background = false, loadOnly = false) {
         p: { ...p },
         hideTab: (key) => panels[i].querySelector('[data-tab="' + key + '"]')?.remove(),
       }).catch((error) => {
-        if (!error.code) throw error
+        if (error instanceof TransportError) throw error
+        if (!error.code) return broken(error)
         if (error.code === "no_project") reload()
         if (refresh && error.code === "refused") {
           if (p.current.kind === "parameters") unavailable[i] = error.text
@@ -899,7 +908,12 @@ async function render(background = false, loadOnly = false) {
       dispose(work)
       successor = reconcile(work, next)
     } else work.replaceChildren(next)
-    mount(work)
+    try {
+      mount(work)
+    } catch (error) {
+      dispose(work)
+      work.replaceChildren(el("div", "inner", ...broken(error)))
+    }
     work.scrollTop = r.scroll || 0
     if (i === active && !dialog.open && !work.closest("[inert]")) {
       const target =

@@ -13,6 +13,9 @@ export function main(point, source) {
 }
 // A measured value that can be written only asks for it, as on the server.
 export const speaks = (o, link) => link.sending && o.can_send && !(o.role === "value" && o.can_receive)
+// What a participant does on an address; some are linked and do neither.
+export const flow = ({ sends, receives }) =>
+  t(sends ? "Sendet" : receives ? "Empfängt" : "Verbunden, sendet hier nicht")
 export function addresses(point, source) {
   return usable(point, source).flatMap((o) => o.links.filter((l) => !source || speaks(o, l)))
 }

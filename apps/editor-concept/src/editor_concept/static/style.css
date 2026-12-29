@@ -2682,7 +2682,8 @@ body {
 #knx27 .dock {
   position: sticky;
   bottom: 0;
-  z-index: 3;
+  /* Below the menu, which covers the page on a phone. */
+  z-index: 2;
   margin-top: 16px;
 }
 #knx27 .picked {

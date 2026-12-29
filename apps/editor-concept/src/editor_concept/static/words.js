@@ -65,6 +65,8 @@ const words = {
   "Alle aufklappen": "Unfold All",
   "Alle zuklappen": "Fold All",
   "Alle auf eine Adresse": "All on One Address",
+  "Verbunden, sendet hier nicht": "Linked, doesn't send here",
+  "Diese Ansicht kann gerade nicht angezeigt werden.": "This view can't be shown right now.",
   "Auswahl aufheben": "Clear Selection",
   "Wähle ein oder mehrere Ziele.": "Select one or more targets.",
   "Wähle die Quelle.": "Select the source.",
