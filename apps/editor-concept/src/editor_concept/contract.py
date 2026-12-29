@@ -25,7 +25,7 @@ GET      api/group-addresses/{id}                                           Grou
 GET      api/group-ranges                                                   list[GroupRange]
 GET      api/search                  ``?q=``                                list[Hit]
 POST     api/links/candidates        CandidateRequest                       list[Candidate]
-POST     api/links/addresses         ``{"object_id"}``                      list[AddressCandidate]
+POST     api/links/addresses         ``{"objects": [object id]}``           list[AddressCandidate]
 POST     api/links/preview           LinkRequest                            LinkPreview
 POST     api/links/preview-removal   RemovalRequest                         LinkPreview
 POST     api/links/apply             ``{"token"}``                          EditResult
@@ -168,6 +168,7 @@ class Point(TypedDict):
     device_id: int
     device_name: str
     device_address: str | None
+    product: str  # The same for devices of the same product.
     space: str
     label: str
     kind: PointKind
@@ -306,6 +307,7 @@ class Participant(TypedDict):
     label: str
     role: Role
     sends: bool
+    interface: NotRequired[bool]  # A bus interface, only entered for KNX Data Secure.
 
 
 class ListedAddress(GroupAddress):
@@ -350,6 +352,8 @@ class CandidateRequest(TypedDict):
 
 
 class AddressCandidate(TypedDict):
+    """How the objects that are not on the address yet suit it, the worst of them."""
+
     group_address_id: int
     fit: Fit
     reason: str
@@ -359,6 +363,8 @@ class LinkTarget(TypedDict):
     kind: Literal["suggest", "existing", "new"]
     # "suggest": a new address in this group range instead of the automatic choice.
     range_id: NotRequired[int]
+    # "suggest": a new address even where one could be shared.
+    fresh: NotRequired[bool]
     group_address_id: NotRequired[int]
     address: NotRequired[str]
     name: NotRequired[str]
@@ -405,10 +411,28 @@ class PreviewRow(TypedDict):
     notes: list[Note]
 
 
+class NewAddress(TypedDict):
+    address: str
+    name: str
+    reason: str
+
+
+class AddressChoice(TypedDict):
+    """Several addresses are possible, so the person decides. Each has a row of its own."""
+
+    request: int  # Index in LinkRequest.addresses.
+    reason: str  # Why it has to be decided, ready to show.
+    group_address_ids: list[int]
+    new: (
+        NewAddress | None
+    )  # What "suggest" with "fresh" would make; None: no free address.
+
+
 class LinkPreview(TypedDict):
     revision: int
     token: str | None  # For api/links/apply; None when an error note forbids it.
     rows: list[PreviewRow]
+    choices: list[AddressChoice]  # Not empty: no token until they are made.
     unpaired: list[int]  # Object ids left over with lists of different length.
     notes: list[Note]
 

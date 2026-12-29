@@ -89,7 +89,7 @@ def journey(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> Non
     expect(page.locator(".work .option").first).to_contain_text("Deckenlicht")
     screen(page, shots, theme, "device")
     page.locator(".heading .primary").click()
-    expect(page.locator(".wires path")).to_have_count(2)
+    expect(page.locator(".wires path")).to_have_count(4)
     screen(page, shots, theme, "connections")
     page.locator("[data-source]").nth(2).press("Enter")
     page.locator("[data-target]").first.press("Space")
@@ -132,8 +132,9 @@ def edits(page: Page, fixture: Fixture) -> None:
     expect(dialog).to_contain_text(MARKUP)
     expect(dialog.locator("img")).to_have_count(0)
     dialog.get_by_text("Übernehmen").click()
-    expect(page.locator(".ga").nth(2)).to_have_text("1/1/1")
-    page.locator(".ga").nth(2).click()
+    own = page.locator(".ga").filter(has_text="1/1/1")
+    expect(own).to_have_count(1)
+    own.click()
     page.get_by_label("Trennen", exact=True).first.click()
     expect(dialog.locator(".affected")).to_contain_text("Schaltaktor")
     dialog.get_by_text("Übernehmen").click()
@@ -141,11 +142,11 @@ def edits(page: Page, fixture: Fixture) -> None:
     page.locator(".rail .undo").click()
     expect(page.locator(".work .option")).to_have_count(2)
     page.get_by_label("Zurück", exact=True).click()
-    expect(page.locator(".ga").nth(2)).to_have_text("1/1/1")
+    expect(own).to_have_count(1)
     page.locator(".rail .undo").click()
-    expect(page.locator(".ga").nth(2)).to_have_text("")
+    expect(own).to_have_count(0)
     page.locator(".rail .redo").click()
-    expect(page.locator(".ga").nth(2)).to_have_text("1/1/1")
+    expect(own).to_have_count(1)
     for mode in ("Gemeinsam", "Paarweise"):
         page.get_by_text(mode, exact=True).click()
         for i in [0, 1]:
@@ -303,7 +304,7 @@ def directions(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> 
         expect(page.locator(".message")).to_have_text("Gespeichert")
 
     banks(page, 4, 6)
-    expect(page.locator(".wires path")).to_have_count(2)
+    expect(page.locator(".wires path")).to_have_count(4)
     source.nth(2).press("Enter")
     expect(target.first).to_have_class(re.compile("fits"))
     target.first.press("Enter")
@@ -311,7 +312,8 @@ def directions(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> 
     banks(page, 10, 10)
     expect(source).to_have_count(2)
     expect(target).to_have_count(2)
-    expect(page.locator(".wires path")).to_have_count(0)
+    # The channel hears its own address: no wire leads back to it.
+    expect(page.locator(".wires path")).to_have_count(1)
     banks(page, 10, 11)
     source.first.press("Enter")
     target.first.press("Enter")
@@ -1085,7 +1087,19 @@ def address_rows(page: Page, fixture: Fixture) -> None:
             sends=False,
         )
         for i in range(20)
+    ] + [
+        dict(
+            object_id=None,
+            device="Busschnittstelle",
+            label=f"1.0.{i}",
+            space="",
+            sends=False,
+            interface=True,
+        )
+        for i in range(3)
     ]
+    secure = {"severity": "warning", "text": "KNX Data Secure ist aktiv."}
+    reason = "Das Ziel hat schon mehrere Adressen."
     rows = [
         dict(
             address=f"1/0/{g}",
@@ -1095,7 +1109,7 @@ def address_rows(page: Page, fixture: Fixture) -> None:
             added=[],
             removed=[],
             others=people,
-            notes=[],
+            notes=[secure],
         )
         for g in (4, 7)
     ]
@@ -1111,28 +1125,178 @@ def address_rows(page: Page, fixture: Fixture) -> None:
                     "rows": rows,
                     "unpaired": [],
                     "token": None,
-                    "notes": [
-                        {"severity": "error", "text": "Adresse wählen · 1/0/4, 1/0/7"}
+                    "choices": [
+                        dict(
+                            request=0, reason=reason, group_address_ids=[4, 7], new=None
+                        )
                     ],
+                    "notes": [{"severity": "error", "text": reason}],
                 }
             ),
             times=1,
         )
         choose()
-        reason = dialog.get_by_text("Adresse wählen", exact=False)
-        change = dialog.get_by_label("Ändern")
-        expect(reason).to_be_in_viewport(ratio=1)
-        expect(change).to_be_in_viewport(ratio=1)
-        change.click()
-        expect(dialog.locator("select").first).to_have_value("existing")
-        address = dialog.locator("select").last
-        expect(address).to_have_value("")
-        options = address.locator("option").all_text_contents()
-        assert "1/0/4" in options[1] and "1/0/7" in options[2]
-        assert "Konflikt" in options[1] and "Konflikt" in options[2]
-        expect(dialog.locator(".primary")).to_be_disabled()
+        # Every candidate is one line, what they have in common is said once.
+        expect(dialog.locator(".choices .option")).to_have_count(2)
+        expect(dialog.locator(".choices .option").first).to_contain_text(
+            "20 Teilnehmer"
+        )
+        expect(dialog.locator(".participants,.affected")).to_have_count(0)
+        expect(dialog.get_by_text("KNX Data Secure ist aktiv.")).to_have_count(1)
+        expect(dialog.locator(".interfaces")).to_have_count(1)
+        dialog.get_by_text("3 Busschnittstellen").click()
+        expect(dialog.get_by_text("1.0.0, 1.0.1, 1.0.2")).to_be_visible()
+        # The next step and its reason stay on screen, there is no dead button.
+        expect(dialog.get_by_label("Übernehmen")).to_have_count(0)
+        next_step = dialog.locator(".foot .primary")
+        for top in (0, 9999):
+            dialog.evaluate("(d, y) => (d.scrollTop = y)", top)
+            expect(dialog.locator(".foot p")).to_have_text(reason)
+            expect(dialog.locator(".foot p")).to_be_in_viewport(ratio=1)
+            expect(next_step).to_be_in_viewport(ratio=1)
+        next_step.click()
+        expect(dialog.locator("h2")).to_have_text("Adresse wählen")
+        expect(dialog.locator(".candidate").first).to_be_visible()
         page.keyboard.press("Escape")
+        expect(dialog).to_have_count(0)
     page.set_viewport_size({"width": 1600, "height": 1000})
+
+
+def impossible(page: Page, fixture: Fixture) -> None:
+    """A preview that cannot be applied says why beside the button that helps."""
+    form(page, fixture)
+    page.locator(".tab").nth(2).click()
+    banks(page, 4, 6)
+    page.route(
+        "**/api/links/preview",
+        lambda route: route.fulfill(
+            json={
+                "revision": fixture.sample.state["revision"],
+                "rows": [],
+                "choices": [],
+                "unpaired": [],
+                "token": None,
+                "notes": [
+                    {"severity": "warning", "text": "Bitte prüfen"},
+                    {"severity": "error", "text": "Gruppentabellen voll"},
+                ],
+            }
+        ),
+        times=1,
+    )
+    page.route(
+        "**/api/links/preview",
+        lambda route: route.fulfill(
+            json={
+                "revision": fixture.sample.state["revision"],
+                "rows": [
+                    dict(
+                        address="1/0/4",
+                        group_address_id=4,
+                        name="Licht",
+                        reason="",
+                        request=0,
+                        range_id=None,
+                        dpt=None,
+                        added=[],
+                        removed=[],
+                        others=[],
+                        notes=[{"severity": "error", "text": "Zu groß"}],
+                    )
+                ],
+                "choices": [],
+                "unpaired": [],
+                "token": None,
+                "notes": [],
+            }
+        ),
+        times=1,
+    )
+    page.locator("[data-source]").first.click()
+    page.locator("[data-target]").nth(1).click()
+    dialog = page.locator("dialog[open]")
+    expect(dialog.locator(".foot p")).to_have_text("Zu groß")
+    expect(dialog.get_by_label("Übernehmen")).to_have_count(0)
+    expect(dialog.locator(".foot .primary")).to_have_text("Ändern")
+    dialog.locator(".foot .primary").click()
+    # The next try fails without any row: the reason leads the address choice.
+    dialog.locator(".primary").click()
+    expect(dialog.locator(".error")).to_contain_text("Gruppentabellen voll")
+
+
+def shutters(page: Page, fixture: Fixture) -> None:
+    """One push button and several channels that have addresses and side functions."""
+    workshop(page, fixture)
+    actuator = fixture.sample.data["devices"][6]
+    for j, point in enumerate(actuator["points"]):
+        (move,) = point["objects"]
+        move.update(function="Auf/Ab", dpt="1.008")
+        stop = dict(move, id=600 + j, function="Stopp", dpt="1.007", links=[])
+        measure = dict(
+            move,
+            id=700 + j,
+            function="Fahrzeitmessung starten",
+            role="service",
+            links=[],
+        )
+        point["objects"][:] = [measure, stop, move]
+    fits = [
+        dict(object_id=o["id"], fit="possible", reason="Untertyp prüfen")
+        for point in actuator["points"]
+        for o in point["objects"]
+    ]
+    page.route("**/api/links/candidates", lambda route: route.fulfill(json=fits))
+    page.locator('[data-tab="links"]').click()
+    banks(page, 4, 6)
+    dialog = page.locator("dialog[open]")
+    page.get_by_text("Gemeinsam", exact=True).click()
+    page.locator("[data-source]").nth(2).click()
+    targets = page.locator("[data-target]")
+
+    # The main object leads and is recommended; side functions stand apart.
+    targets.first.click()
+    choices = dialog.locator(".choice")
+    expect(choices).to_have_count(3)
+    expect(choices.nth(0)).to_contain_text("Auf/Ab")
+    expect(choices.nth(0)).to_contain_text("Empfohlen")
+    expect(choices.nth(1)).to_contain_text("Stopp")
+    expect(dialog.locator("h4 ~ .choice")).to_have_text(re.compile("Fahrzeitmessung"))
+    expect(dialog.get_by_text("Empfohlen")).to_have_count(1)
+    choices.nth(0).click()
+
+    # The next channels take the same object and say so; again removes one.
+    targets.nth(1).click()
+    expect(page.locator(".message")).to_have_text("Wie beim ersten gewählt · Auf/Ab")
+    targets.nth(2).click()
+    hint = page.locator(".board").locator("xpath=preceding-sibling::p[1]")
+    expect(hint).to_have_text("Auswahl · 1 → 3 · Auf/Ab")
+    targets.nth(2).click()
+    expect(hint).to_have_text("Auswahl · 1 → 2 · Auf/Ab")
+    expect(dialog).to_have_count(0)
+
+    page.locator(".heading .primary").click()
+    expect(dialog.locator(".parties")).to_contain_text("Ziel · Auf/Ab")
+    expect(dialog.locator(".foot p")).to_contain_text("schon verschiedene Adressen")
+    options = dialog.locator(".choices .option")
+    expect(options).to_have_count(3)
+    expect(options.first).to_contain_text("Neue gemeinsame Adresse · 1/0/")
+    expect(options.first).to_contain_text("hören zusätzlich")
+    options.first.click()
+    expect(dialog.locator("h3")).to_contain_text("Neu")
+    dialog.get_by_text("Übernehmen").click()
+    expect(page.locator(".message")).to_have_text("Gespeichert")
+    objects = fixture.sample.objects()
+    for i in (60, 61):
+        assert len(objects[i][1]["links"]) == 2
+
+    # A side function that was chosen on purpose is named as one.
+    page.locator("[data-source]").nth(2).click()
+    targets.first.click()
+    dialog.locator(".choice").last.click()
+    page.locator(".heading .primary").click()
+    expect(dialog.locator(".parties .badge")).to_have_text("Nebenfunktion")
+    expect(dialog.locator(".parties")).to_contain_text("Fahrzeitmessung starten")
+    page.unroute("**/api/links/candidates")
 
 
 def slow_preview(page: Page, fixture: Fixture) -> None:
@@ -1800,6 +1964,205 @@ def partial(page: Page, fixture: Fixture) -> None:
     fixture.send("changed")
     page.wait_for_timeout(450)
     expect(page.locator(".banks select").last).to_have_value("6")
+
+
+def partners(page: Page, fixture: Fixture) -> None:
+    """Pointing at a tile names all its partners without a request or a shift."""
+    workshop(page, fixture)
+    fixture.sample.data["unlisted"] = {
+        1: [
+            dict(
+                object_id=None,
+                device_id=None,
+                device="Home Assistant",
+                space="",
+                label="Licht",
+                role="unknown",
+                sends=True,
+            )
+        ]
+    }
+    page.locator('[data-tab="links"]').click()
+    # The target of the first source is hidden by the filter.
+    banks(page, 4, 14)
+    panel = page.locator(".partners")
+    expect(panel).to_contain_text("gemeinsame Leitung")
+    expect(page.locator(".ga").first).to_contain_text("+2 ausgeblendet")
+    requests: list[str] = []
+    page.on("request", lambda x: requests.append(x.url))
+    source = page.locator("[data-source]")
+    before = source.first.bounding_box(), panel.bounding_box()
+    source.first.hover()
+    expect(panel).to_contain_text("1/0/1 · Deckenlicht")
+    expect(panel).to_contain_text("Schaltaktor · Deckenlicht · Schalten · Wohnzimmer")
+    expect(panel).to_contain_text("Home Assistant · Licht")
+    expect(panel).to_contain_text("1/0/2 · Stehlampe")
+    expect(page.locator(".ga.on")).to_have_count(2)
+    expect(source.nth(2)).not_to_have_class(re.compile(r"\bon\b"))
+    assert before == (source.first.bounding_box(), panel.bounding_box())
+    source.nth(2).hover()
+    expect(panel).to_contain_text("Noch mit keiner Gruppenadresse verbunden.")
+    page.locator(".ga").first.hover()
+    expect(panel.get_by_label("Objekt hinzufügen …")).to_be_visible()
+    page.locator("h1").hover()
+    expect(panel).to_contain_text("gemeinsame Leitung")
+    assert not requests, requests
+    # A selected tile stays when the pointer leaves, and again deselects it.
+    source.first.click()
+    page.locator("h1").hover()
+    page.wait_for_timeout(300)
+    expect(panel).to_contain_text("Schaltaktor")
+    expect(source.first).to_have_attribute("aria-pressed", "true")
+    source.first.click()
+    expect(source.first).to_have_attribute("aria-pressed", "false")
+    page.locator("h1").hover()
+    expect(panel).to_contain_text("gemeinsame Leitung")
+    source.nth(2).focus()
+    page.keyboard.press("Shift+Tab")
+    page.keyboard.press("Shift+Tab")
+    expect(panel).to_contain_text("1/0/2 · Stehlampe")
+    panel.get_by_label("Zuklappen").click()
+    page.reload()
+    expect(page.locator("h1")).to_be_visible()
+    page.locator('[data-tab="links"]').click()
+    expect(page.locator(".partners.folded")).to_have_count(1)
+    page.locator(".partners").get_by_label("Aufklappen").click()
+    expect(page.locator(".partners.folded")).to_have_count(0)
+
+
+def rows_belong_together(page: Page, fixture: Fixture) -> None:
+    """Above the divider a row is source, address, target; below nothing is linked."""
+    workshop(page, fixture)
+    page.locator('[data-tab="links"]').click()
+    banks(page, 0, 6)
+    line = page.locator(".diagram")
+    for i, name in enumerate(["Deckenlicht", "Stehlampe", "Leselicht", "Wandleuchte"]):
+        expect(line.nth(i).locator(".ga")).to_contain_text(f"1/0/{i + 1}")
+        expect(line.nth(i).locator("[data-target]")).to_contain_text(name)
+    banks(page, 4, 6)
+    apart = page.locator(".apart")
+    expect(apart).to_contain_text("nicht miteinander verbunden")
+    loose = page.locator(".line:has(.apart) ~ .line")
+    expect(loose.locator("[data-source]")).to_have_count(2)
+    expect(loose.locator("[data-source]").first).to_contain_text("Frei")
+    # Linked to another source: not free, and its tile says so.
+    expect(loose.locator("[data-target]").first).to_contain_text("1/0/3")
+    expect(loose.locator(".ga")).to_have_count(0)
+    page.get_by_label(re.compile("^Zum Verbinden · 2 freie Quellen$")).click()
+    expect(apart).to_be_in_viewport()
+    # Only a target device chosen: whoever has nothing to do with it steps back.
+    banks(page, 0, 9)
+    expect(page.locator(".ga")).to_have_count(4)
+    expect(line.first.locator("[data-target]")).to_contain_text("Küchenaktor")
+
+
+def one_object(page: Page, fixture: Fixture) -> None:
+    """An object by itself: from its tile, a function row, its details and the address."""
+    workshop(page, fixture)
+    dialog = page.locator("dialog[open]")
+    page.locator('[data-tab="links"]').click()
+    banks(page, 4, 6)
+    page.locator("[data-source]").nth(2).click()
+    page.locator(".partners").get_by_label("Mit Gruppenadresse verbinden …").click()
+    expect(dialog.locator(".candidate").first).to_contain_text("Taster Eingang")
+    dialog.locator("input").fill("lesel sofa")
+    expect(dialog.locator(".candidate")).to_have_count(1)
+    dialog.locator(".candidate").click()
+    expect(dialog.locator(".why")).to_have_text("Weil es passt.")
+    expect(dialog.locator(".affected")).to_contain_text("Taster Sofa")
+    (preview,) = fixture.sample.pending.values()
+    assert [x["object_id"] for x in preview[0]["added"]] == [42]
+    dialog.get_by_text("Übernehmen").click()
+    expect(page.locator(".message")).to_have_text("Gespeichert")
+    # The tile that was linked still shows its connections.
+    expect(page.locator(".partners")).to_contain_text("1/0/3 · Leselicht")
+
+    open_device(page, "Taster Eingang")
+    page.get_by_label("Mit Gruppenadresse verbinden … · Wippe 4").click()
+    dialog.get_by_text("Neue Gruppenadresse anlegen").click()
+    expect(dialog.locator(".why")).to_have_text("Nächste freie Adresse.")
+    page.keyboard.press("Escape")
+    page.locator(".work .option").first.click()
+    dialog.get_by_label("Mit Gruppenadresse verbinden …").click()
+    dialog.locator("input").fill("1/0/1 decken")
+    linked = dialog.locator(".candidate:disabled")
+    expect(linked).to_contain_text("Bereits verbunden")
+    dialog.get_by_label("Schließen").click()
+
+    page.locator(".tab").nth(3).click()
+    page.locator(".work .option").first.click()
+    page.get_by_label("Objekt hinzufügen …").click()
+    dialog.locator("input").fill("wippe 4 eingang")
+    dialog.locator(".candidate").click()
+    expect(dialog.locator(".participants")).to_contain_text("Wippe 4")
+    dialog.get_by_text("Ändern").click()
+    expect(dialog.locator("h2")).to_have_text("Objekt hinzufügen")
+    dialog.locator("input").fill("wippe 4 eingang")
+    dialog.locator(".candidate").click()
+    dialog.get_by_text("Übernehmen").click()
+    expect(page.locator(".work .option")).to_have_count(3)
+    page.locator(".rail .undo").click()
+    expect(page.locator(".work .option")).to_have_count(2)
+
+
+def edit_new_address(page: Page, fixture: Fixture) -> None:
+    """Whatever is typed in the preview must be previewed before it can be applied."""
+    workshop(page, fixture)
+    dialog = page.locator("dialog[open]")
+    page.locator('[data-tab="links"]').click()
+    banks(page, 4, 6)
+    page.locator("[data-source]").nth(2).click()
+    page.locator(".partners").get_by_label("Mit Gruppenadresse verbinden …").click()
+    dialog.get_by_text("Neue Gruppenadresse anlegen").click()
+    apply = dialog.get_by_label("Übernehmen")
+    renew = dialog.get_by_label("Vorschau aktualisieren")
+    name = dialog.get_by_label("Name", exact=True)
+    address = dialog.get_by_label("Gruppenadresse", exact=True)
+    expect(apply).to_be_visible()
+    old = name.input_value()
+    name.fill("Leuchte")
+    expect(apply).to_be_hidden()
+    name.fill(old)
+    expect(apply).to_be_visible()
+    name.fill("Leuchte")
+    renew.click()
+    expect(dialog.locator("h3")).to_contain_text("Leuchte")
+    address.fill("4/4/4")
+    address.press("Enter")
+    expect(dialog.locator("h3")).to_contain_text("4/4/4 · Leuchte")
+    requests: list[dict[str, object]] = []
+    page.on(
+        "request",
+        lambda x: (
+            requests.append(x.post_data_json) if "links/preview" in x.url else None
+        ),
+    )
+    dialog.locator("select").select_option("2")
+    expect(dialog.locator("h3")).not_to_contain_text("4/4/4")
+    expect(dialog.locator("select")).to_have_value("2")
+    expect(dialog.locator("h3")).to_contain_text("Leuchte")
+    assert requests[-1]["addresses"] == [
+        {"kind": "suggest", "range_id": 2, "name": "Leuchte"}
+    ]
+    shown = dialog.locator("h3").inner_text()
+    apply.click()
+    expect(page.locator(".message")).to_have_text("Gespeichert")
+    group = max(fixture.sample.data["groups"].values(), key=lambda g: g["id"])
+    assert f"{group['address']} · {group['name']}" in shown
+
+
+def drop_on_address(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    page.locator('[data-tab="links"]').click()
+    banks(page, 4, 6)
+    page.locator("[data-source]").nth(2).drag_to(page.locator(".ga").first)
+    dialog = page.locator("dialog[open]")
+    expect(dialog.locator(".participants")).to_contain_text("Wippe 3")
+    expect(dialog.locator("h3")).to_contain_text("1/0/1")
+    # A change from elsewhere closes the dialog: it shows an outdated project.
+    fixture.sample.state["revision"] += 1
+    fixture.send("changed")
+    expect(page.locator("dialog[open]")).to_have_count(0)
 
 
 def table_text(page: Page, fixture: Fixture) -> None:
@@ -2556,6 +2919,13 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 rapid,
                 partial,
                 table_text,
+                partners,
+                rows_belong_together,
+                one_object,
+                edit_new_address,
+                drop_on_address,
+                impossible,
+                shutters,
                 backdrop,
                 details_conflict,
                 edit_during_save,

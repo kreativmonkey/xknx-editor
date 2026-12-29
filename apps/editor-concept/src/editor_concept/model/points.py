@@ -438,6 +438,7 @@ def group(
                 device_id=device.node_id,
                 device_name=device.display_name,
                 device_address=device.individual_address or None,
+                product=device.product_name,
                 space=space,
                 label=label,
                 reason=reason,

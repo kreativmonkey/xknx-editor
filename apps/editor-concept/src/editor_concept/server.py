@@ -408,7 +408,7 @@ class Server(WebAccess):
                 return m.candidates(wanted.get("sources", []))
             case "POST", ["links", "addresses"]:
                 return m.address_candidates(
-                    TypeAdapter(int).validate_python(data["object_id"], strict=True)
+                    TypeAdapter(list[int]).validate_python(data["objects"], strict=True)
                 )
             case "POST", ["links", "preview"]:
                 return m.preview(

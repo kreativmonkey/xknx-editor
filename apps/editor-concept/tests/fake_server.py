@@ -208,6 +208,7 @@ class Sample:
                     device_id=card["id"],
                     device_name=card["name"],
                     device_address=card["address"],
+                    product=card["product"],
                     space=room["name"],
                     label=label,
                     kind=kind,
@@ -437,6 +438,7 @@ class Sample:
                     device_id=i,
                     device_name=name,
                     device_address=address,
+                    product=product,
                     space=room["name"],
                     label=label,
                     side=side,
@@ -553,6 +555,7 @@ class Sample:
         groups = self.data["groups"]
         rows: list[Data] = []
         extra: list[int] = []
+        choices: list[Data] = []
         specs: list[tuple[int | None, list[int], list[int], Data]]
         if "links" in b:
             specs = [
@@ -567,10 +570,31 @@ class Sample:
             for j, a in enumerate(b["addresses"]):
                 ids = [left[j], right[j]] if pairs else left + right
                 g = a.get("group_address_id")
-                if a["kind"] == "suggest":
+                fresh = "range_id" in a or a.get("fresh")
+                if a["kind"] == "suggest" and left and right and not fresh:
                     links = objects[ids[-1]][1]["links"]
                     if links:
                         g = links[0]["group_address_id"]
+                    own = {
+                        link["group_address_id"]
+                        for i in right
+                        for link in objects[i][1]["links"]
+                    }
+                    if not pairs and len(right) > 1 and len(own) > 1:
+                        choices.append(
+                            dict(
+                                request=j,
+                                reason="Die Ziele haben schon verschiedene Adressen.",
+                                group_address_ids=sorted(own),
+                                new=dict(
+                                    address=f"1/0/{len(groups) + j + 1}",
+                                    name="Licht",
+                                    reason="Nächste freie Adresse.",
+                                ),
+                            )
+                        )
+                        specs += [(x, [], [], a) for x in sorted(own)]
+                        continue
                 specs.append((g, ids, [], a))
         for j, (g, add, remove, a) in enumerate(specs):
             group = groups.get(
@@ -584,6 +608,9 @@ class Sample:
             rows.append(
                 dict(
                     group_address_id=g,
+                    reason="Weil es passt." if g else "Nächste freie Adresse.",
+                    request=None if "links" in b else j,
+                    range_id=None if g else a.get("range_id", 1),
                     address=group["address"],
                     name=group["name"],
                     dpt="1.001",
@@ -593,15 +620,18 @@ class Sample:
                     notes=[],
                 )
             )
-        self.serial += 1
-        token = str(self.serial)
-        self.pending[token] = rows
+        token = None
+        if not choices:
+            self.serial += 1
+            token = str(self.serial)
+            self.pending[token] = rows
         return dict(
             revision=self.state["revision"],
             rows=rows,
             token=token,
+            choices=choices,
             unpaired=extra,
-            notes=[],
+            notes=[dict(severity="error", text=x["reason"]) for x in choices],
         )
 
     def apply(self, rows: list[Data]) -> None:
@@ -772,7 +802,19 @@ class Sample:
                 and ("space" not in q or p["device_id"] in allowed)
             ]
         if path == "group-addresses":
-            return [dict(g, links=len(self.members(i))) for i, g in groups.items()]
+            return [
+                dict(
+                    g,
+                    links=len(self.members(i)),
+                    unlisted=self.data.get("unlisted", {}).get(i, []),
+                )
+                for i, g in groups.items()
+            ]
+        if path == "group-ranges":
+            return [
+                dict(id=1, address="1/0", name="Licht / Erdgeschoss"),
+                dict(id=2, address="2/0", name="Technik"),
+            ]
         if parts[0] == "group-addresses":
             i = int(parts[1])
             people = self.participants()
@@ -831,6 +873,27 @@ class Sample:
                                 )
                             )
             return sorted(hits, key=lambda x: not x["exact"])
+        if path == "links/addresses":
+            objects = self.objects()
+            own = [objects[i][1] for i in b["objects"]]
+            linked = {x["group_address_id"] for o in own for x in o["links"]}
+            return [
+                dict(group_address_id=i, fit="no", reason="Bereits verbunden.")
+                if i in linked
+                else dict(group_address_id=i, fit="no", reason="Andere Größe")
+                if own[0]["size"] != "1 bit"
+                else dict(group_address_id=i, fit="fits", reason="")
+                for i in groups
+            ]
+        if path == "links/candidates" and "group_address_id" in b:
+            return [
+                dict(object_id=i, fit="no", reason="Bereits verbunden.")
+                if any(
+                    x["group_address_id"] == b["group_address_id"] for x in o["links"]
+                )
+                else dict(object_id=i, fit="fits", reason="")
+                for i, (_, o) in self.objects().items()
+            ]
         if path == "links/candidates":
             objects = self.objects()
             src = [objects[i][1] for i in b["sources"]]

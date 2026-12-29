@@ -6,6 +6,7 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 
 from editor_concept import contract as c
+from editor_concept.errors import ApiError
 from xknxeditor.app.dpt import dpt_from_token
 from xknxeditor.app.plugins.health.service import datapoint_type_size
 from xknxeditor.app.plugins.project.messages import S
@@ -16,6 +17,8 @@ from xknxeditor.proj.core.service import GroupRangeInfo
 from .common import missing, refused, tr
 from .recognition import plain_status
 from .views import Views
+
+ORDER: tuple[c.Fit, ...] = ("fits", "possible", "check", "no")
 
 
 def note(text: str, severity: c.Severity = "warning") -> c.Note:
@@ -123,6 +126,10 @@ def conflict(a: c.ObjectView, b: c.ObjectView) -> tuple[c.Fit, str]:
     )
 
 
+def worst(found: Iterable[tuple[c.Fit, str]]) -> tuple[c.Fit, str]:
+    return max(found, key=lambda pair: (ORDER.index(pair[0]), bool(pair[1])))
+
+
 def candidates(v: Views, sources: list[int]) -> list[c.Candidate]:
     objects = [require(v, id) for id in sources]
     if not objects:
@@ -134,13 +141,7 @@ def candidates(v: Views, sources: list[int]) -> list[c.Candidate]:
     for id, (_, obj) in v.objects.items():
         if id in sources:
             continue
-        fit, reason = max(
-            (conflict(src, obj) for src in objects),
-            key=lambda pair: (
-                ("fits", "possible", "check", "no").index(pair[0]),
-                bool(pair[1]),
-            ),
-        )
+        fit, reason = worst(conflict(src, obj) for src in objects)
         result.append(c.Candidate(object_id=id, fit=fit, reason=reason))
     v.last_candidates = key, len(v.objects), result
     return result
@@ -193,14 +194,9 @@ def address_fit(v: Views, id: int, ga: int) -> tuple[c.Fit, str]:
         if obj["can_receive"]
         else None,
     ]
-    order: tuple[c.Fit, ...] = ("fits", "possible", "check", "no")
-    found = [
-        max(way, key=lambda pair: (order.index(pair[0]), bool(pair[1])))
-        for way in ways
-        if way
-    ]
+    found = [worst(way) for way in ways if way]
     fit: tuple[c.Fit, str] = min(
-        found, key=lambda pair: order.index(pair[0]), default=("fits", "")
+        found, key=lambda pair: ORDER.index(pair[0]), default=("fits", "")
     )
     if fit[0] == "no":
         fit = "check", fit[1]
@@ -231,12 +227,17 @@ def object_candidates(v: Views, ga: int) -> list[c.Candidate]:
     ]
 
 
-def address_candidates(v: Views, id: int) -> list[c.AddressCandidate]:
-    require(v, id)
+def address_candidates(v: Views, ids: list[int]) -> list[c.AddressCandidate]:
+    if not ids:
+        refused()
+    linked = {
+        id: {link["group_address_id"] for link in require(v, id)["links"]} for id in ids
+    }
     return [
         c.AddressCandidate(group_address_id=ga, fit=fit, reason=reason)
         for ga in v.addresses.by_id
-        for fit, reason in [address_fit(v, id, ga)]
+        for joining in [[id for id in ids if ga not in linked[id]] or ids]
+        for fit, reason in [worst(address_fit(v, id, ga) for id in joining)]
     ]
 
 
@@ -287,9 +288,42 @@ class Plan:
                 refused()
 
 
+class ServiceUse:
+    """Finds commands that would start a service function, such as a reference run."""
+
+    def __init__(self) -> None:
+        self.found: dict[str, dict[str, None]] = defaultdict(dict)
+
+    def add(self, v: Views, senders: list[int], receivers: list[int]) -> None:
+        if not any(
+            id in v.objects and v.objects[id][1]["role"] == "command" for id in senders
+        ):
+            return
+        for id in receivers:
+            if id in v.objects and id not in senders:
+                pt, obj = v.objects[id]
+                if obj["role"] == "service":
+                    text = obj["function"] or obj["name"]
+                    self.found[text][f"{pt['device_name']} · {pt['label']}"] = None
+
+    def notes(self) -> list[c.Note]:
+        return [
+            note(
+                tr(
+                    f"“{text}” is a service function such as a reference run, a travel time measurement or a reset, not a normal command. The source would start it every time: ",
+                    f"„{text}“ ist eine Servicefunktion wie Referenzfahrt, Fahrzeitmessung oder Rücksetzen, kein normaler Befehl. Die Quelle würde sie jedes Mal auslösen: ",
+                )
+                + ", ".join(labels)
+            )
+            for text, labels in self.found.items()
+        ]
+
+
 def empty(v: Views) -> Plan:
     return Plan(
-        c.LinkPreview(revision=v.revision, token=None, rows=[], unpaired=[], notes=[]),
+        c.LinkPreview(
+            revision=v.revision, token=None, rows=[], choices=[], unpaired=[], notes=[]
+        ),
         set(),
         [],
         [],
@@ -442,6 +476,71 @@ def reuse(v: Views, sources: list[int], targets: list[int]) -> int | list[int] |
     return next(iter(choices), None)
 
 
+def undecided(v: Views, sources: list[int], targets: list[int]) -> str:
+    """Why reuse() cannot tell which address is meant."""
+
+    def on(id: int, sending: bool) -> set[int]:
+        return {
+            link["group_address_id"]
+            for link in v.objects[id][1]["links"]
+            if link["sending"] or not sending
+        }
+
+    if set[int].intersection(*(on(id, False) for id in sources + targets)):
+        why = tr(
+            "They already share an address, but not every source sends on it.",
+            "Sie haben schon eine gemeinsame Adresse, aber nicht jede Quelle sendet darauf.",
+        )
+    elif not any(on(id, False) for id in targets):
+        why = tr(
+            "The sources already send on different addresses.",
+            "Die Quellen senden schon auf verschiedenen Adressen.",
+        )
+    elif any(on(id, True) for id in sources):
+        why = tr(
+            "Source and target already have different addresses.",
+            "Quelle und Ziel haben schon verschiedene Adressen.",
+        )
+    elif len(targets) > 1:
+        why = tr(
+            "The targets already have different addresses.",
+            "Die Ziele haben schon verschiedene Adressen.",
+        )
+    else:
+        why = tr(
+            "The target already has several addresses.",
+            "Das Ziel hat schon mehrere Adressen.",
+        )
+    return f"{why} " + tr(
+        "Choose one of them or create a new shared one.",
+        "Wähle eine davon oder lege eine neue gemeinsame an.",
+    )
+
+
+def new_name(v: Views, sources: list[int], targets: list[int]) -> str:
+    """The receiver's label, or what the sender does for several receivers."""
+    if len(set(targets)) > 1 and (
+        name := v.objects[sources[0]][1]["function"].strip() if sources else ""
+    ):
+        return name
+    pt, obj = v.objects[(targets or sources)[0]]
+    return pt["label"] or obj["name"]
+
+
+def proposed(
+    v: Views, sources: list[int], targets: list[int], used: set[int]
+) -> c.NewAddress | None:
+    try:
+        address, reason = suggest(v, (targets or sources)[0], used)
+    except ApiError:
+        return None
+    # The next pair that has to be decided is offered another one.
+    used.add(parse_ga(address, v.p.group_address_style))
+    return c.NewAddress(
+        address=address, name=new_name(v, sources, targets), reason=reason
+    )
+
+
 def folder_path(folders: list[GroupRangeInfo], raw: int) -> list[GroupRangeInfo]:
     for folder in folders:
         if folder.range_start <= raw <= folder.range_end:
@@ -488,7 +587,6 @@ def resolve(
             tr("You chose this address.", "Diese Adresse hast du gewählt."),
         )
     first = (targets or sources)[0]
-    pt, obj = v.objects[first]
     folders = v.p.get_group_range_tree()
     if spec["kind"] == "new":
         address = spec.get("address", "").strip()
@@ -512,17 +610,14 @@ def resolve(
         )
     else:
         # An object by itself has nothing to share an address with.
-        ga = reuse(v, sources, targets) if sources and targets else None
+        shares = sources and targets and not spec.get("fresh")
+        ga = reuse(v, sources, targets) if shares else None
         if isinstance(ga, list):
             return ga
         if ga is not None:
             return existing(v, ga, reused(v, ga, sources, targets))
         address, reason = suggest(v, first, used)
-    name = spec.get("name", "").strip()
-    if not name and len(set(targets)) > 1:
-        pt, obj = v.objects[sources[0]]
-        name = obj["function"].strip()
-    name = name or pt["label"] or obj["name"]
+    name = spec.get("name", "").strip() or new_name(v, sources, targets)
     row = c.PreviewRow(
         group_address_id=None,
         address=address,
@@ -653,8 +748,8 @@ def build(v: Views, request: c.LinkRequest) -> Plan:
     used = {g.raw for g in v.addresses.raw.values()}
     rows: dict[str, c.PreviewRow] = {}
     stopped: dict[int, list[int]] = defaultdict(list)
-    choices: set[int] = set()
     new_senders: set[int] = set()
+    service = ServiceUse()
     for index, ((send, receive), spec) in enumerate(
         zip(pairs, request["addresses"], strict=True)
     ):
@@ -663,7 +758,15 @@ def build(v: Views, request: c.LinkRequest) -> Plan:
             require(v, id)
         proposal = resolve(v, spec, send, receive, used)
         if isinstance(proposal, list):
-            choices.update(proposal)
+            preview["choices"].append(
+                c.AddressChoice(
+                    request=index,
+                    reason=undecided(v, send, receive),
+                    group_address_ids=proposal,
+                    new=None,
+                )
+            )
+            service.add(v, send, receive)
             for candidate in proposal:
                 address = v.addresses.by_id[candidate]["address"]
                 if address not in rows:
@@ -693,6 +796,11 @@ def build(v: Views, request: c.LinkRequest) -> Plan:
             row["notes"].extend(proposal["notes"])
         ga = row["group_address_id"]
         notes = row["notes"]
+        service.add(
+            v,
+            send + [i for p in row["others"] if p["sends"] and (i := p["object_id"])],
+            ids + [i for p in row["others"] if (i := p["object_id"])],
+        )
         if (
             spec["kind"] == "suggest"
             and ga is not None
@@ -841,14 +949,18 @@ def build(v: Views, request: c.LinkRequest) -> Plan:
                     )
                 )
     preview["rows"] = list(rows.values())
-    if choices:
-        addresses = ", ".join(
-            r["address"] for r in preview["rows"] if r["group_address_id"] in choices
-        )
-        preview["notes"].append(
-            note(tr("Choose an address", "Adresse wählen") + " · " + addresses, "error")
-        )
-    elif not plan.move and not any(r["added"] for r in preview["rows"]):
+    for choice in preview["choices"]:
+        # Last, so that it differs from every address the other pairs get.
+        send, receive = pairs[choice["request"]]
+        choice["new"] = proposed(v, send, receive, used)
+        issue = note(choice["reason"], "error")
+        if issue not in preview["notes"]:
+            preview["notes"].append(issue)
+    if (
+        not preview["choices"]
+        and not plan.move
+        and not any(r["added"] for r in preview["rows"])
+    ):
         preview["notes"].append(
             note(tr("Already linked.", "Bereits verbunden."), "error")
         )
@@ -856,6 +968,7 @@ def build(v: Views, request: c.LinkRequest) -> Plan:
         if row["added"]:
             check_sizes(v, row)
             check_security(v, row)
+    preview["notes"].extend(service.notes())
     tables(v, plan)
     return plan
 

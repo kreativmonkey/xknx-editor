@@ -343,10 +343,10 @@ class Model:
         self._load(v, list(v.devices))
         return object_candidates(v, group_address_id)
 
-    def address_candidates(self, object_id: int) -> list[c.AddressCandidate]:
+    def address_candidates(self, objects: list[int]) -> list[c.AddressCandidate]:
         v = self._view()
         self._load(v, list(v.devices))
-        return address_candidates(v, object_id)
+        return address_candidates(v, objects)
 
     def _remember(self, plan: Plan) -> c.LinkPreview:
         preview = plan.preview

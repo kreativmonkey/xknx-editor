@@ -24,3 +24,31 @@ def loaded(m: Model) -> list[c.Point]:
         m.poll()
         sleep(0.01)
     pytest.fail("Product not loaded")
+
+
+def request(m: Model) -> c.LinkRequest:
+    points = loaded(m)
+    send = [o["id"] for pt in points[:2] for o in pt["objects"] if o["can_send"]]
+    receive = [o["id"] for pt in points[2:] for o in pt["objects"] if o["can_receive"]]
+    assert len(send) == len(receive) == 2
+    return c.LinkRequest(
+        revision=m.revision,
+        mode="pairs",
+        sources=send,
+        targets=receive,
+        addresses=[c.LinkTarget(kind="suggest") for _ in send],
+    )
+
+
+def token(preview: c.LinkPreview) -> str:
+    value = preview["token"]
+    assert value, preview
+    return value
+
+
+def single(m: Model) -> c.LinkRequest:
+    req = request(m)
+    req["sources"].pop()
+    req["targets"].pop()
+    req["addresses"].pop()
+    return req

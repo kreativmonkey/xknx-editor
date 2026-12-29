@@ -6,21 +6,20 @@ import {
   button,
   tool,
   item,
-  input,
   select,
   field,
   close,
-  dialog,
   pop,
   api,
   windowed,
+  notify,
   image,
   pic,
-  notify,
 } from "./ui.js"
 import { keyIcon } from "./art.js"
-import { t } from "./words.js"
-
+import { t, count } from "./words.js"
+import { arrange, groups, network, shortened } from "./network.js"
+import { addObject, connect, join, preview, removal } from "./preview.js"
 import {
   addresses as pointAddresses,
   centralLast,
@@ -30,260 +29,109 @@ import {
   scope,
   score,
   usable,
+  what,
+  alike,
 } from "./objects.js"
+export { addObject, connect, removal }
 export function details(ctx, point, choose) {
-  pointDetails(ctx, point, (id, ga) => removal(ctx, id, ga), choose)
-}
-function notes(list) {
-  return list.map((x) =>
-    x.severity === "warning"
-      ? el("p", "notice warning", pic("warning"), el("strong", "", t("warning") + " · "), x.text)
-      : el("p", x.severity === "error" ? "error" : "notice", t(x.severity) + " · " + x.text),
+  pointDetails(
+    ctx,
+    point,
+    (id, ga) => removal(ctx, id, ga),
+    (id) => connect(ctx, point, null, id),
+    choose,
   )
 }
-function summary(ctx, result, again, chosen = new Set()) {
-  const body = []
-  for (const change of result.rows) {
-    body.push(el("h3", "", change.address + " · " + (change.name || t("Ohne Namen"))))
-    for (const participant of [...change.added, ...change.removed, ...change.others]) {
-      const central = ctx.central?.get(participant.object_id)
-      if (central) body.push(el("p", "notice", pic("info"), " " + central + " · " + t(scope)))
-    }
-    if (change.dpt) body.push(hint("DPT " + change.dpt))
-    const selected = change.others.filter((x) => chosen.has(x.object_id))
-    const affected = change.others.filter((x) => !chosen.has(x.object_id))
-    for (const [people, label] of [
-      [change.added, "Hinzufügen"],
-      [change.removed, "Trennen"],
-      [selected, "Ausgewählt, bereits verbunden"],
-      [affected, "Auch betroffen"],
-    ]) {
-      if (!people.length) continue
-      const extra = people === affected
-      const group = el(
-        "section",
-        extra ? "affected" : "participants",
-        el("h4", "row", extra && pic("info"), t(label)),
-      )
-      for (const x of people)
-        group.append(
-          row(
-            pic(x.sends ? "box" : "chip"),
-            el(
-              "span",
-              "grow",
-              el("b", "", x.device),
-              " · " + x.label,
-              el("small", "", [x.space, t(x.sends ? "Sendet" : "Empfängt")].filter(Boolean).join(" · ")),
-            ),
-          ),
-        )
-      body.push(group)
-    }
-    body.push(...notes(change.notes), el("div", "divider"))
-  }
-  if (result.unpaired.length)
-    body.push(hint(t("Ohne Paar") + " · " + result.unpaired.map((id) => ctx.names?.get(id) || id).join(", ")))
-  const apply = () =>
-    ctx.edit("links/apply", { token: result.token }, () => {
-      Object.assign(ctx.r, { sources: [], targets: [], addresses: null })
-    })
-  const change = again && button(t("Ändern"), "edit", again)
-  const blocked = !result.token && result.notes.some((note) => note.severity === "error")
-  const actions = el(
-    "div",
-    "actions",
-    button(t("Abbrechen"), null, close, "outline"),
-    !blocked && change,
-    button(t("Übernehmen"), "check", result.token ? apply : null, "primary"),
-  )
-  if (blocked) body.unshift(...notes(result.notes), change)
-  else body.push(...notes(result.notes))
-  pop(t("Vorschau"), ...body, actions)
-  dialog.revisionBound = true
-}
-async function requestPreview(path, body) {
-  const label = t("Vorschau wird erstellt …")
-  const timer = setTimeout(() => notify(label, true), 300)
-  try {
-    return await api(path, body)
-  } finally {
-    clearTimeout(timer)
-    if (document.querySelector(".message")?.textContent === label) notify("")
-  }
-}
-export async function removal(ctx, object_id, group_address_id) {
-  const result = await requestPreview("links/preview-removal", {
-    revision: ctx.state.revision,
-    links: [{ object_id, group_address_id }],
-  })
-  summary(ctx, result)
-}
-async function preview(ctx) {
-  const { r, state } = ctx
-  if (!r.sources.length || !r.targets.length) return notify(t("Wähle Quelle und Ziel."))
-  const mode = r.mode === "pairs" ? "pairs" : "shared"
-  const size = mode === "pairs" ? Math.min(r.sources.length, r.targets.length) : 1
-  r.addresses = Array.from({ length: size }, (_, i) =>
-    r.addresses?.[i]?.kind ? r.addresses[i] : { kind: "suggest" },
-  )
-  const request = {
-    revision: state.revision,
-    mode,
-    sources: r.sources,
-    targets: r.targets,
-    addresses: r.addresses,
-  }
-  let result
-  try {
-    result = await requestPreview("links/preview", request)
-  } catch (error) {
-    if (error.reason === "expired")
-      pop(t("Vorschau"), el("p", "error", t("Anmeldung abgelaufen. Änderung nicht gespeichert.")))
-    if (!error.code) throw error
-    if (error.code === "stale" || error.code === "no_project") {
-      pop(t("Vorschau"), el("p", "error", error.text))
-      throw error
-    }
-    return addresses(ctx, [{ severity: "error", text: error.text }])
-  }
-  if (!result.token && !result.rows.length && result.notes.some((n) => n.severity === "error"))
-    return addresses(ctx, result.notes)
-  // Conflict IDs aren't a separate contract field. The model enumerates the
-  // printed addresses after the separator. Match only existing preview rows.
-  const mentioned = new Set(
-    result.notes
-      .filter((n) => n.severity === "error")
-      .flatMap((n) =>
-        n.text
-          .split(" · ")
-          .slice(1)
-          .flatMap((part) => part.split(", ")),
-      ),
-  )
-  const conflicts = new Set(
-    result.rows
-      .filter((row) => row.group_address_id != null && mentioned.has(row.address))
-      .map((row) => row.group_address_id),
-  )
-  summary(ctx, result, () => addresses(ctx, [], conflicts), new Set([...request.sources, ...request.targets]))
-}
-async function addresses(ctx, issues = [], conflicts = new Set()) {
-  const { r, names } = ctx
-  const list = await api("group-addresses")
-  const body = notes(issues)
-  const choices = structuredClone(r.addresses)
-  const optionsById = list
-    .sort((a, b) => Number(conflicts.has(b.id)) - Number(conflicts.has(a.id)))
-    .map((g) => [
-      g.id,
-      [g.address, g.name, conflicts.has(g.id) && "· " + t("Konflikt")].filter(Boolean).join(" "),
-    ])
-  const review = button(
-    t("Vorschau"),
-    "right",
-    () => {
-      r.addresses = choices
-      return preview(ctx)
-    },
-    "primary",
-  )
-  const missingAddress = (a) => a.kind === "new" && !a.address?.trim()
-  const validate = () => {
-    review.disabled = choices.some(
-      (a) => !a.kind || (a.kind === "existing" && !a.group_address_id) || missingAddress(a),
-    )
-  }
-  choices.forEach((a, i) => {
-    const ids = r.mode === "pairs" ? [r.sources[i], r.targets[i]] : [...r.sources, ...r.targets]
-    body.push(hint(ids.map((id) => names.get(id) || id).join(" · ")))
-    const fields = el("div", "")
-    function change(kind) {
-      if (a.kind !== kind) a = choices[i] = { kind }
-      validate()
-      fields.replaceChildren()
-      if (kind === "existing") {
-        a.group_address_id ??= ""
-        fields.append(
-          field(
-            t("Gruppenadresse"),
-            select(
-              t("Gruppenadresse"),
-              [["", t("Adresse auswählen")], ...optionsById],
-              a.group_address_id,
-              (id) => {
-                a.group_address_id = +id
-                validate()
-              },
-            ),
-          ),
-        )
-      }
-      if (kind === "new") {
-        for (const key of ["address", "name"]) {
-          const label = t(key === "address" ? "Gruppenadresse" : "Name")
-          const control = input("text", label, a[key])
-          const entry = field(label, control)
-          fields.append(entry)
-          if (key === "address") {
-            const prompt = hint(t("Bitte gib eine Gruppenadresse ein."))
-            prompt.hidden = !missingAddress(a)
-            control.required = true
-            entry.append(prompt)
-            control.oninput = () => {
-              a.address = control.value
-              prompt.hidden = !missingAddress(a)
-              validate()
-            }
-          } else control.oninput = () => (a.name = control.value)
-        }
-      }
-    }
-    const options = [
-      ["suggest", t("Assistiert")],
-      ["new", t("Neu")],
-    ]
-    if (conflicts.size >= 2 && a.kind === "suggest") a = choices[i] = { kind: "existing" }
-    if (issues.length && a.kind === "suggest") {
-      options.unshift(["", t("Bitte auswählen")])
-      change("")
-    }
-    if (list.length) options.push(["existing", t("Vorhanden")])
-    body.push(field(t("Adressvergabe"), select(t("Adressvergabe"), options, a.kind, change)), fields)
-    change(a.kind)
-  })
-  pop(t("Gruppenadressen"), ...body, review)
-  dialog.revisionBound = true
-}
-const groups = (point, source) => new Set(pointAddresses(point, source).map((l) => l.group_address_id))
-function draw(rows, low, high) {
+const plan = { source: [0, 50], target: [50, 100] }
+// Rows have one height, so a wire also leads to a partner that isn't on screen.
+function draw(rows, wires, marked) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg")
   svg.classList.add("wires")
   svg.setAttribute("aria-hidden", "true")
-  const container = rows.parentElement
-  container.querySelector(".wires")?.remove()
-  rows.append(svg)
-  const visible = [...rows.querySelectorAll(".line")].map((line) =>
-    +line.dataset.index >= low && +line.dataset.index < high ? line : null,
-  )
-  // The middle column is the only geometry needed, regardless of project size.
-  svg.setAttribute("viewBox", "0 0 100 " + visible.length * 100)
+  rows.querySelector(".wires")?.remove()
+  const lines = [...rows.querySelectorAll(".line")]
+  const first = +lines[0].dataset.index
+  svg.setAttribute("viewBox", "0 0 100 " + lines.length * 100)
   svg.setAttribute("preserveAspectRatio", "none")
-  visible.forEach((line, i) => {
-    const source = line?.querySelector("[data-source]")
-    if (!source) return
-    visible.forEach((other, j) => {
-      const target = other?.querySelector("[data-target]")
-      if (!target || source.point === target.point || ![...source.groups].some((g) => target.groups.has(g)))
-        return
-      const path = document.createElementNS(svg.namespaceURI, "path")
-      const y = 100 * i + 50,
-        z = 100 * j + 50
-      path.setAttribute("d", "M0 " + y + " C55 " + y + " 45 " + z + " 100 " + z)
-      svg.append(path)
-    })
-  })
+  const paths = new Map()
+  for (const { from, to, id, side, far } of new Set(lines.flatMap((x) => wires.get(+x.dataset.index) ?? []))) {
+    const [a, b] = plan[side]
+    const y = 100 * (from - first) + 50,
+      z = 100 * (to - first) + 50
+    if (!far) {
+      const middle = (a + b) / 2
+      paths.set(`M${a} ${y} C${middle} ${y} ${middle} ${z} ${b} ${z}`, id)
+      continue
+    }
+    // A long wire would run behind all addresses between: show where it leaves.
+    const down = Math.sign(z - y)
+    for (const [x, at, way] of [
+      [a, y, down],
+      [b, z, -down],
+    ]) {
+      const bend = x === 0 ? 8 : x === 100 ? 92 : 50
+      paths.set(`M${x} ${at} Q${bend} ${at} ${bend} ${at + 55 * way}`, id)
+    }
+  }
+  for (const [d, id] of paths) {
+    const path = document.createElementNS(svg.namespaceURI, "path")
+    path.setAttribute("d", d)
+    path.group = id
+    if (d.includes("Q")) path.classList.add("stub")
+    svg.append(path)
+  }
+  rows.append(svg)
+  marked()
 }
+const foldKey = "concept-connect-folded"
+const explanation = () =>
+  el(
+    "p",
+    "how",
+    [
+      "Eine Gruppenadresse ist die gemeinsame Leitung: Was eine Quelle links darauf sendet, kommt bei allen Zielen rechts an.",
+      "Wähle eine Quelle und dann ein Ziel, oder ziehe die Quelle auf ein Ziel oder eine Gruppenadresse.",
+      "Vor dem Übernehmen siehst du immer, welche Adresse benutzt wird und wen das betrifft.",
+    ]
+      .map((x) => t(x))
+      .join(" "),
+  )
+// Everything one tile or address is connected with, also what is not on screen.
+const direction = (sends) => el("small", sends ? "sends" : "", t(sends ? "Sendet" : "Empfängt"))
+function partners(ctx, net, subject) {
+  const { point } = subject
+  const ids = point ? groups(point) : [subject.group]
+  const list = el("div", "links")
+  for (const id of ids) {
+    const g = net.groups.get(id)
+    if (!g) continue
+    const open = button(
+      g.address + " · " + (g.name || t("Ohne Namen")),
+      "layers",
+      () => ctx.go({ kind: "groups", id }),
+      "link",
+    )
+    const own = point && net.members.get(id).filter((x) => x.point === point)
+    if (own) open.append(direction(own.some((x) => x.sends)))
+    const people = net.members.get(id).filter((x) => x.point !== point || !point)
+    const rows = people
+      .sort((a, b) => Number(b.sends) - Number(a.sends))
+      .map((x) =>
+        el(
+          "li",
+          "",
+          el("b", "", x.device),
+          " · " + [x.label, x.space].filter(Boolean).join(" · "),
+          direction(x.sends),
+        ),
+      )
+    list.append(
+      el("section", "", open, rows.length ? el("ul", "", ...rows) : hint(t("Noch keine Partner"))),
+    )
+  }
+  return list
+}
+
 export async function board(ctx, hero) {
   const { r, go, redraw } = ctx
   const [all, device] = await Promise.all([ctx.points(), r.id == null ? null : api("devices/" + r.id)])
@@ -302,15 +150,8 @@ export async function board(ctx, hero) {
     ]
   const head = device ? hero(ctx, device.card, device.card.product, device.path, "device", device) : title(ctx.state.project)
   if (!all.length) return [head, hint(t("Keine Einträge"))]
-  const byId = new Map()
-  ctx.names = new Map()
-  ctx.central = new Map()
-  for (const point of all)
-    for (const o of point.objects) {
-      byId.set(o.id, point)
-      if (point.kind === "central") ctx.central.set(o.id, point.device_name + " · " + point.label)
-      ctx.names.set(o.id, point.device_name + " · " + point.label + " · " + o.name)
-    }
+  const net = await network(ctx)
+  const owner = (id) => net.objects.get(id)?.point
   const source = all.filter((p) => usable(p, true).length).sort(centralLast)
   const target = all.filter((p) => usable(p, false).length).sort(centralLast)
   if (!r.sources) {
@@ -323,9 +164,13 @@ export async function board(ctx, hero) {
       r.left = r.chosen.source ? r.id : 0
       r.right = r.chosen.source ? 0 : r.id
       r[r.chosen.source ? "sources" : "targets"] = [r.chosen.id]
+      r.shown = owner(r.chosen.id)?.id
     }
     const point = source.find((p) => p.id === r.point)
-    if (point && main(point, true) != null) r.sources.push(main(point, true))
+    if (point) {
+      r.shown = point.id
+      if (main(point, true) != null) r.sources.push(main(point, true))
+    }
   }
   function bank(list, key, label) {
     const choices = new Map([[0, t("Alle")]])
@@ -341,6 +186,8 @@ export async function board(ctx, hero) {
   }
   const left = source.filter((x) => !r.left || x.device_id === r.left)
   const right = target.filter((x) => !r.right || x.device_id === r.right)
+  const position = new Map(left.map((p, i) => [p, i]))
+  const inView = new Set([...left, ...right])
   let prompt
   if (device && ["unknown", "both"].includes(device.card.side) && !r.left && !r.right) {
     function direction(list, key, label) {
@@ -375,20 +222,156 @@ export async function board(ctx, hero) {
       )
     return requests.get(key)
   }
-  const area = el("div", "")
+  const area = el("div", "board")
+  const ports = () => area.querySelectorAll(".port")
+  let highlights = 0
   async function highlight() {
-    if (!r.sources.length) return
     const ids = [...r.sources]
     if (r.mode === "pairs" && r.sources.length > r.targets.length)
       ids.splice(0, ids.length, r.sources[r.targets.length])
-    const data = await fits(ids)
-    if (!area.isConnected && !r.sources.length) return
+    const turn = ++highlights
+    const data = ids.length ? await fits(ids) : new Map()
+    if (turn !== highlights) return
     candidates = data
-    area.querySelectorAll("[data-target]").forEach((b) => b.update())
+    ports().forEach((b) => b.update())
   }
+
+  // The panel below keeps its size, so pointing at a tile moves nothing.
+  const panel = el("section", "partners")
+  panel.ariaLabel = t("Verbindungen der Auswahl")
+  try {
+    panel.classList.toggle("folded", localStorage.getItem(foldKey) === "yes")
+  } catch {}
+  function fold() {
+    const folded = panel.classList.contains("folded")
+    const b = tool(t(folded ? "Aufklappen" : "Zuklappen"), folded ? "up" : "down", () => {
+      const next = panel.classList.toggle("folded")
+      try {
+        localStorage.setItem(foldKey, next ? "yes" : "no")
+      } catch {}
+      const again = fold()
+      b.replaceWith(again)
+      again.focus()
+    })
+    b.ariaExpanded = String(!folded)
+    return b
+  }
+  const pinned = () => {
+    const point = r.shown != null && all.find((p) => p.id === r.shown)
+    return point ? { point } : null
+  }
+  let subject, timer
+  const same = (a, b) => a?.point === b?.point && a?.group === b?.group
+  function mark() {
+    const ids = new Set(subject && (subject.point ? groups(subject.point) : [subject.group]))
+    const points = new Set([subject?.point])
+    for (const id of ids) for (const x of net.members.get(id) ?? []) points.add(x.point)
+    area.classList.toggle("lit", !!ids.size)
+    area.classList.toggle("hovering", !!ids.size && !same(subject, pinned()))
+    area.querySelectorAll(".port").forEach((b) => b.classList.toggle("on", points.has(b.point)))
+    area.querySelectorAll(".ga,.wires path").forEach((x) => x.classList.toggle("on", ids.has(x.group)))
+  }
+  function show(next) {
+    clearTimeout(timer)
+    if (panel.children.length && same(subject, next)) return
+    subject = next
+    mark()
+    if (!next)
+      return panel.replaceChildren(
+        el(
+          "div",
+          "row",
+          el("b", "grow title", t("Zeige auf eine Kachel oder wähle sie, um alle ihre Verbindungen zu sehen.")),
+          fold(),
+        ),
+        explanation(),
+      )
+    const { point } = next
+    const g = net.groups.get(next.group)
+    const text = point
+      ? [point.label, point.device_name, point.space].filter(Boolean).join(" · ")
+      : g.address + " · " + (g.name || t("Ohne Namen"))
+    const heading = el("b", "grow clip title", text)
+    heading.title = text
+    const side = point && (next.source ?? (usable(point, true).length ? true : false))
+    const chosen = () => (side ? r.sources : r.targets).find((id) => owner(id) === point)
+    panel.replaceChildren(
+      el(
+        "div",
+        "row",
+        heading,
+        point
+          ? button(t("Mit Gruppenadresse verbinden …"), "link", () => connect(ctx, point, side, chosen()), "outline")
+          : button(t("Objekt hinzufügen …"), "plus", () => addObject(ctx, g), "outline"),
+        fold(),
+      ),
+      point && !groups(point).length
+        ? hint(t("Noch mit keiner Gruppenadresse verbunden."))
+        : partners(ctx, net, next),
+    )
+    panel.scrollTop = 0
+  }
+  const later = (next, delay) => {
+    clearTimeout(timer)
+    timer = setTimeout(() => area.isConnected && show(next), delay)
+  }
+  const pointed = (e) => {
+    const b = e.target.closest(".port,.ga")
+    if (!b) return null
+    return b.point ? { point: b.point, source: "source" in b.dataset } : { group: b.group }
+  }
+  let dragPoint
+  area.addEventListener("pointerover", (e) => {
+    if (e.pointerType === "touch" || dragPoint) return
+    const next = pointed(e)
+    // A short rest separates pointing at a tile from passing over it.
+    if (next) later(next, 70)
+    else later(pinned(), 180)
+  })
+  area.addEventListener("pointerleave", (e) => e.pointerType !== "touch" && later(pinned(), 180))
+  // On the way to the panel the last tile stays, unless one is selected.
+  panel.addEventListener("pointerenter", () => clearTimeout(timer))
+  area.addEventListener("focusin", (e) => {
+    const next = pointed(e)
+    if (next && e.target.matches(":focus-visible")) show(next)
+  })
+
+  const marks = el("span", "")
+  // Selecting only changes tiles that are there; the page isn't built again.
+  function refresh() {
+    ports().forEach((b) => b.update())
+    review.disabled = !(r.sources.length && r.targets.length)
+    review.onclick = () => preview(ctx, r)
+    // Which object of the targets is meant: it may have been taken over from the first one.
+    const names = [...new Set(r.targets.map((id) => what(net.objects.get(id).object)))]
+    marks.textContent = [t("Auswahl"), r.sources.length + " → " + r.targets.length, names.length && shortened(names)]
+      .filter(Boolean)
+      .join(" · ")
+    if (pickTarget) pickTarget.disabled = !r.sources.length
+    highlight()
+  }
+  let pickTarget
   async function choose(point, key, force = false, drop = null) {
-    review.disabled = true
     const source = key === "sources"
+    const complete = r.sources.length && r.targets.length
+    if (r.mode === "single" && !force && !drop && !complete && r[key].some((id) => owner(id) === point)) {
+      r[key] = []
+      r.addresses = null
+      r.shown = null
+      show(null)
+      return refresh()
+    }
+    r.shown = point.id
+    show({ point, source })
+    mark()
+    const several = r.mode !== "single"
+    const own = several ? r[key].find((id) => owner(id) === point) : null
+    if (own != null && !force) {
+      r[key] = r[key].filter((id) => id !== own)
+      r.addresses = null
+      return refresh()
+    }
+    review.disabled = true
     const opposite = source && r.mode === "single" && r.sources.length ? [] : source ? r.targets : r.sources
     const matches = new Map()
     if (!source && opposite.length) {
@@ -407,129 +390,191 @@ export async function board(ctx, hero) {
       const current = r[key]
       if (source && current.length && r.mode === "single") r.targets = []
       if (r.mode === "single") r[key] = [id]
-      else r[key] = current.includes(id) ? current.filter((x) => x !== id) : [...current, id]
+      else if (own != null) r[key] = current.map((x) => (x === own ? id : x))
+      else r[key] = [...current, id]
       r.addresses = null
+      refresh()
       if (drop) return choose(drop, "targets")
-      if (r.targets.length && r.sources.length && r.mode === "single")
-        return redraw().then(() => preview(ctx))
-      redraw()
+      if (r.targets.length && r.sources.length && r.mode === "single") return preview(ctx, r)
     }
     review.disabled = !(r.sources.length && r.targets.length)
     const id = main(point, source)
+    // The next channel of the same product means the same object as the first one.
+    const first =
+      several &&
+      !force &&
+      r[key]
+        .map((x) => net.objects.get(x))
+        .find((x) => x.point.product === point.product && x.point.kind === point.kind)?.object
+    const same = first ? alike(point, source, first) : null
+    if (same != null && matches.get(same)?.fit !== "no") {
+      if (same !== id || (matches.size && matches.get(id)?.fit !== "fits"))
+        notify(t("Wie beim ersten gewählt") + " · " + what(first))
+      return accept(same)
+    }
     if (force || id == null || (matches.size && matches.get(id)?.fit !== "fits"))
       picker(point, source, accept, matches)
     else accept(id)
   }
-  let dragPoint
   // Reserve space for stacked cards without measuring individual points.
   const rowHeight = (width) => (width < 850 ? 132 : 100)
-  function port(point, isSource, index) {
-    if (!point) return el("span", "")
+  function port(point, isSource, loose) {
     const key = isSource ? "sources" : "targets"
-    const selected = r[key].findIndex((id) => byId.get(id) === point)
     const label = [point.label, point.device_name, point.device_address].join(" · ")
-    const b = button(
-      label,
-      null,
-      () => choose(point, key),
-      "port " + (isSource ? "" : "target ") + (selected >= 0 ? " ison" : ""),
-      true,
-    )
+    const b = button(label, null, () => choose(point, key), "port" + (isSource ? "" : " target"), true)
     b.point = point
-    b.groups = groups(point, isSource)
-    b.ariaPressed = String(selected >= 0)
-    const tile =
-      selected >= 0
-        ? r.mode === "pairs"
-          ? String(selected + 1)
-          : pic("check")
-        : point.side === "control"
-          ? image(keyIcon(index % 4))
-          : pic("chip")
+    const links = loose ? point.objects.flatMap((o) => o.links) : pointAddresses(point, isSource)
+    const linked = [...new Set(links.map((l) => l.address))]
+    const tile = el("span", "tile" + (isSource ? "" : " lamp"))
     b.append(
-      el("span", "tile" + (isSource ? "" : " lamp"), tile),
+      tile,
       el(
         "span",
         "grow",
         point.kind === "central" && el("strong", "scope", t(scope)),
         el("b", "clamp", point.label),
         el("small", "clip", point.device_name + " · " + (point.device_address || point.space)),
+        // Where the middle column doesn't tell it, the tile itself does.
+        (loose || linked.length > 1) &&
+          el("small", "clip at" + (linked.length ? "" : " free"), linked.length ? shortened(linked) : t("Frei")),
       ),
-      ...(!r.table ? [el("span", "socket" + (b.groups.size ? " used" : ""))] : []),
+      ...(!r.table ? [el("span", "socket" + (linked.length ? " used" : ""))] : []),
     )
+    b.update = () => {
+      const selected = r[key].findIndex((id) => owner(id) === point)
+      b.classList.toggle("ison", selected >= 0)
+      b.ariaPressed = String(selected >= 0)
+      tile.replaceChildren(
+        selected >= 0
+          ? r.mode === "pairs"
+            ? String(selected + 1)
+            : pic("check")
+          : point.side === "control"
+            ? image(keyIcon((position.get(point) ?? 0) % 4))
+            : pic("chip"),
+      )
+      if (isSource) return
+      const c = usable(point, false)
+        .map((o) => candidates.get(o.id))
+        .sort((a, b) => score(a) - score(b))[0]
+      b.classList.toggle("fits", c?.fit === "fits")
+      b.title = label + (c?.reason ? " · " + c.reason : "")
+    }
+    b.update()
     if (isSource) {
       b.dataset.source = ""
       b.draggable = true
       b.ondragstart = (e) => {
         dragPoint = point
+        show({ point, source: true })
         e.dataTransfer.setData("text/plain", point.label)
         const id = main(point, true)
         if (id != null)
           fits([id]).then((data) => {
             if (dragPoint === point) {
               candidates = data
-              area.querySelectorAll("[data-target]").forEach((b) => b.update())
+              ports().forEach((b) => b.update())
             }
           })
       }
       b.ondragend = () => {
         dragPoint = null
+        later(pinned(), 0)
       }
     } else {
       b.dataset.target = ""
-      b.update = () => {
-        const c = usable(point, false)
-          .map((o) => candidates.get(o.id))
-          .sort((a, b) => score(a) - score(b))[0]
-        b.classList.toggle("fits", c?.fit === "fits")
-        if (c?.reason) b.title = label + " · " + c.reason
-      }
-      b.update()
-      b.ondragover = (e) => {
-        if (dragPoint) {
-          e.preventDefault()
-          b.classList.add("hover")
-        }
-      }
-      b.ondragleave = () => b.classList.remove("hover")
-      b.ondrop = (e) => {
-        e.preventDefault()
-        b.classList.remove("hover")
-        if (!dragPoint) return
-        if (r.sources.some((id) => byId.get(id) === dragPoint)) choose(point, "targets")
+      dropzone(b, () => {
+        if (r.sources.some((id) => owner(id) === dragPoint)) choose(point, "targets")
         else choose(dragPoint, "sources", false, point)
-      }
+      })
     }
     return b
   }
-  function side(point, src, i) {
+  function dropzone(b, drop) {
+    b.ondragover = (e) => {
+      if (dragPoint) {
+        e.preventDefault()
+        b.classList.add("hover")
+      }
+    }
+    b.ondragleave = () => b.classList.remove("hover")
+    b.ondrop = (e) => {
+      e.preventDefault()
+      b.classList.remove("hover")
+      if (dragPoint) drop()
+    }
+  }
+  function side(point, src, loose = false) {
     return point
       ? el(
           "div",
           "end",
-          port(point, src, i),
+          port(point, src, loose),
           tool(t("Details") + " · " + point.label, "info", () =>
             details(ctx, point, (source) => choose(point, source ? "sources" : "targets", true)),
           ),
         )
       : el("span", "")
   }
-  function line(_, i) {
-    const a = left[i],
-      b = right[i]
-    const links = a ? pointAddresses(a, true) : []
-    const link = links[0]
-    const middle = link
-      ? button(
-          link.address + (links.length > 1 ? " +" : ""),
-          null,
-          () => go({ kind: "groups", id: link.group_address_id }),
-          "ga",
+  function address(id, far = 0) {
+    const g = net.groups.get(id)
+    const members = net.members.get(id)
+    const hidden = members.filter((x) => !inView.has(x.point)).length
+    const more = [
+      far && "↕ " + far + " " + t("weiter weg"),
+      hidden && "+" + hidden + " " + t("ausgeblendet"),
+      members.length < 2 && t("Noch kein Partner"),
+    ].filter(Boolean)
+    const text = g.address + " · " + (g.name || t("Ohne Namen"))
+    const b = button(text + " · " + t("Gruppenadresse öffnen"), null, () => go({ kind: "groups", id }), "ga", true)
+    b.group = id
+    b.append(el("b", "", g.address), el("span", "clip", g.name || t("Ohne Namen")))
+    if (more.length) b.append(el("small", "", more.join(" · ")))
+    dropzone(b, () => {
+      const point = dragPoint
+      const use = (chosen) => join(ctx, net.objects.get(chosen).object, id)
+      const own = main(point, true)
+      own == null ? picker(point, true, use) : use(own)
+    })
+    return b
+  }
+  let jump
+  function diagram() {
+    const { rows, wires, far, rest, sources, targets } = arrange(left, right, !!r.right && !r.left)
+    const render = (x) =>
+      x.heading
+        ? el(
+            "div",
+            "apart",
+            el("b", "", t("Hier nicht miteinander verbunden")),
+            hint(t("Was unten nebeneinander steht, gehört nicht zusammen.")),
+          )
+        : el(
+            "div",
+            "diagram",
+            side(x.source, true, x.loose),
+            x.group == null ? el("span", "") : address(x.group, far.get(x.group)),
+            side(x.target, false, x.loose),
+          )
+    const list = windowed(rows, rowHeight, render, "diagramRows", () => 1, (box) => draw(box, wires, mark))
+    if (rest) {
+      const free = [
+        sources && count(sources, "freie Quelle", "freie Quellen"),
+        targets && count(targets, "freies Ziel", "freie Ziele"),
+      ].filter(Boolean)
+      jump = button(
+          [t("Zum Verbinden"), ...free].join(" · "),
+          "down",
+          () => {
+            const scroller = area.closest(".work")
+            const height = area.querySelector(".line").clientHeight
+            scroller.scrollTop +=
+              list.getBoundingClientRect().top - scroller.getBoundingClientRect().top + rest * height
+          },
+          "jump outline",
         )
-      : a
-        ? tool(t("Verbinden"), "plus", () => choose(a, "sources"), "ga empty")
-        : el("span", "")
-    return el("div", "diagram", side(a, true, i), middle, side(b, false, i))
+    }
+    area.append(list)
   }
   function table() {
     // Keep actual links together even when the two filters have different orders.
@@ -552,22 +597,22 @@ export async function board(ctx, hero) {
     }
     const table = el("div", "table", columns(true, t("Quelle"), t("Gruppenadresse"), t("Verknüpfte Ziele")))
     table.role = "table"
-    function entry(point, i) {
+    function entry(point) {
       const ids = groups(point, true)
-      const links = pointAddresses(point, true)
-      const names = [...ids]
+      const links = ids.map((id) => net.groups.get(id))
+      const names = ids
         .flatMap((id) => destinations.get(id) || [])
         .filter((p) => p !== point)
         .map((p) => p.device_name + " · " + p.label)
       const address = links.length
         ? button(
-            links[0].address + (links.length > 1 ? " +" : ""),
+            shortened(links.map((g) => g.address)),
             null,
-            () => go({ kind: "groups", id: links[0].group_address_id }),
-            "ga",
+            () => (links.length > 1 ? details(ctx, point) : go({ kind: "groups", id: ids[0] })),
+            "link",
           )
         : "—"
-      return columns(false, side(point, true, i), address, el("span", "clamp", names.join(", ") || "—"))
+      return columns(false, side(point, true), address, el("span", "clamp", [...new Set(names)].join(", ") || "—"))
     }
     table.append(windowed(left, rowHeight, entry))
     const pick = () =>
@@ -586,7 +631,7 @@ export async function board(ctx, hero) {
                 choose(point, "targets")
               },
             )
-            if (r.targets.some((id) => byId.get(id) === point)) b.classList.add("sel")
+            if (r.targets.some((id) => owner(id) === point)) b.classList.add("sel")
             return row(
               b,
               tool(t("Anderes Objekt wählen") + " · " + point.label, "sl", () =>
@@ -596,19 +641,17 @@ export async function board(ctx, hero) {
           }),
         ),
       )
-    area.append(button(t("Ziel auswählen"), "plus", r.sources.length ? pick : null, "outline"), table)
+    pickTarget = button(t("Ziel auswählen"), "plus", pick, "outline")
+    area.append(pickTarget, table)
   }
   if (r.table) table()
-  else {
-    const range = Array.from({ length: Math.max(left.length, right.length) })
-    area.append(windowed(range, rowHeight, line, "diagramRows", () => 1, draw))
-  }
+  else diagram()
   const mode = (key, label) =>
     button(
       t(label),
       null,
       () => {
-        Object.assign(r, { mode: key, sources: [], targets: [], addresses: null })
+        Object.assign(r, { mode: key, sources: [], targets: [], addresses: null, shown: null })
         redraw()
       },
       key === r.mode ? "sel" : "",
@@ -624,6 +667,7 @@ export async function board(ctx, hero) {
     mode("shared", "Gemeinsam"),
     mode("pairs", "Paarweise"),
     el("div", "grow"),
+    jump,
     tool(t("Diagramm"), "wire", () => change(false), !r.table ? "sel" : ""),
     tool(t("Tabelle"), "table", () => change(true), r.table ? "sel" : ""),
   )
@@ -631,24 +675,20 @@ export async function board(ctx, hero) {
     "div",
     "banks",
     bank(source, "left", "Quellen"),
-    pic("arrow"),
+    el("span", "between", pic("arrow"), el("span", "", t("Gruppenadressen")), pic("arrow")),
     bank(target, "right", "Ziele"),
   )
-  const review = button(
-    t("Vorschau"),
-    "check",
-    r.sources.length && r.targets.length ? () => preview(ctx) : null,
-    "primary",
-  )
-  highlight()
+  const review = button(t("Vorschau"), "check", () => preview(ctx, r), "primary")
+  refresh()
+  show(pinned())
   return [
     head,
     title(t("Verbindungen"), review),
     prompt,
-    hint(t(r.table ? "Wähle Quelle und Ziel." : "Wähle Quelle und Ziel oder ziehe sie zueinander.")),
     controls,
     tools,
-    r.mode !== "single" && hint(t("Auswahl") + " · " + r.sources.length + " → " + r.targets.length),
+    r.mode !== "single" && el("p", "hint", marks),
     area,
+    panel,
   ]
 }

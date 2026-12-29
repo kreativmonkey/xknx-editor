@@ -415,19 +415,20 @@ class Views:
                 "function": tr("Function", "Funktion"),
                 "another_program": tr("Another program", "Anderes Programm"),
             }.get(use.kind, self.p.integration_label(use.kind))
-            result.append(
-                c.Participant(
-                    object_id=None,
-                    device_id=None,
-                    device=label,
-                    space="",
-                    label=use.name or label,
-                    role="unknown",
-                    sends=use.kind == "another_program"
-                    or any(
-                        i.name == use.kind and self.addresses.raw[id].raw in i.senders()
-                        for i in self.p.integrations
-                    ),
-                )
+            participant = c.Participant(
+                object_id=None,
+                device_id=None,
+                device=label,
+                space="",
+                label=use.name or label,
+                role="unknown",
+                sends=use.kind == "another_program"
+                or any(
+                    i.name == use.kind and self.addresses.raw[id].raw in i.senders()
+                    for i in self.p.integrations
+                ),
             )
+            if use.kind == "tunnel":
+                participant["interface"] = True
+            result.append(participant)
         return result

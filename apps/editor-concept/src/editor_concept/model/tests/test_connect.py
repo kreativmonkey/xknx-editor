@@ -5,7 +5,8 @@ import pytest
 from editor_concept import contract as c
 from editor_concept.errors import ApiError
 from editor_concept.model import Model
-from editor_concept.model.tests.test_model import request, single, token
+from editor_concept.model.tests.model_support import request, single, token
+from xknxeditor.app.plugins.project.service_mixins.group_links import GroupAddressUse
 
 
 def alone(m: Model, spec: c.LinkTarget, *, sends: bool = True) -> c.LinkRequest:
@@ -32,7 +33,7 @@ def ranges(m: Model) -> tuple[int, int]:
 def fits(m: Model, object_id: int) -> dict[int, tuple[c.Fit, str]]:
     return {
         x["group_address_id"]: (x["fit"], x["reason"])
-        for x in m.address_candidates(object_id)
+        for x in m.address_candidates([object_id])
     }
 
 
@@ -184,7 +185,14 @@ def test_address_candidates(model: Model) -> None:
     with pytest.raises(ApiError):
         m.object_candidates(99999)
     with pytest.raises(ApiError):
-        m.address_candidates(99999)
+        m.address_candidates([99999])
+    with pytest.raises(ApiError):
+        m.address_candidates([])
+    together = {
+        x["group_address_id"]: x["fit"] for x in m.address_candidates([source, target])
+    }
+    # The source is on "linked" already, so only the target still has to suit it.
+    assert together[linked] == fits(m, target)[linked][0] != "no"
 
 
 def test_secured_address_is_no_candidate(model: Model) -> None:
@@ -207,3 +215,145 @@ def test_list_names_participants_without_a_point(model: Model) -> None:
     (other,) = m.group_addresses()[0]["unlisted"]
     assert other["object_id"] is None and other["sends"]
     assert len(m.group_address(ga)["participants"]) == 2
+
+
+def view(m: Model, object_id: int) -> c.ObjectView:
+    return next(o for pt in m.points() for o in pt["objects"] if o["id"] == object_id)
+
+
+def shared(m: Model, spec: c.LinkTarget) -> c.LinkRequest:
+    """One source and two targets on one address."""
+    req = request(m)
+    req.update(
+        revision=m.revision, mode="shared", sources=req["sources"][:1], addresses=[spec]
+    )
+    return req
+
+
+def test_targets_with_addresses_of_their_own(model: Model) -> None:
+    m = model
+    first, second = address(m, "3/1/1", "Left"), address(m, "3/1/2", "Right")
+    targets = request(m)["targets"]
+    assert m.p.link_com_object_to_ga(targets[0], first)
+    assert m.p.link_com_object_to_ga(targets[1], second)
+    req = shared(m, c.LinkTarget(kind="suggest"))
+    view(m, req["sources"][0])["function"] = "Up/down"
+    blocked = m.preview(req)
+    (choice,) = blocked["choices"]
+    assert blocked["token"] is None and choice["request"] == 0
+    assert choice["reason"] == (
+        "The targets already have different addresses."
+        " Choose one of them or create a new shared one."
+    )
+    assert choice["group_address_ids"] == [first, second]
+    new = choice["new"]
+    assert new and new["name"] == "Up/down" and "similar objects" in new["reason"]
+
+    # Taking the offer makes exactly the address that was offered.
+    req["addresses"] = [c.LinkTarget(kind="suggest", fresh=True)]
+    preview = m.preview(req)
+    (row,) = preview["rows"]
+    assert not preview["choices"] and row["group_address_id"] is None
+    assert (row["address"], row["name"], row["reason"]) == tuple(
+        new[key] for key in ("address", "name", "reason")
+    )
+    m.apply(token(preview))
+    kept = [
+        {link.group_address_id for link in m.p.get_links_for_com_object(id)}
+        for id in targets
+    ]
+    assert first in kept[0] and second in kept[1] and len(kept[0] & kept[1]) == 1
+
+
+def test_reasons_for_a_decision(model: Model) -> None:
+    m = model
+    first, second = address(m, "3/1/1"), address(m, "3/1/2")
+    req = single(m)
+    source, target = req["sources"][0], req["targets"][0]
+
+    def reason() -> str:
+        req["revision"] = m.revision
+        (choice,) = m.preview(req)["choices"]
+        return choice["reason"]
+
+    assert m.p.link_com_object_to_ga(target, first)
+    assert m.p.link_com_object_to_ga(target, second)
+    assert reason().startswith("The target already has several addresses.")
+    # The first link of an object sends, the next one only listens.
+    assert m.p.link_com_object_to_ga(source, address(m, "3/1/3"), True)
+    assert m.p.link_com_object_to_ga(source, first)
+    assert reason().startswith("They already share an address")
+
+
+def test_sources_on_different_addresses(model: Model) -> None:
+    m = model
+    first, second = address(m, "3/1/1"), address(m, "3/1/2")
+    req = request(m)
+    for source, ga in zip(req["sources"], (first, second), strict=True):
+        assert m.p.link_com_object_to_ga(source, ga, True)
+    req.update(
+        revision=m.revision,
+        mode="shared",
+        targets=req["targets"][:1],
+        addresses=[c.LinkTarget(kind="suggest")],
+    )
+    (choice,) = m.preview(req)["choices"]
+    assert choice["reason"].startswith("The sources already send on different")
+
+
+def test_pairs_are_offered_different_new_addresses(model: Model) -> None:
+    m = model
+    first, second = address(m, "3/1/1"), address(m, "3/1/2")
+    req = request(m)
+    for target in req["targets"]:
+        for ga in (first, second):
+            assert m.p.link_com_object_to_ga(target, ga)
+    req["revision"] = m.revision
+    preview = m.preview(req)
+    offers = [choice["new"] for choice in preview["choices"]]
+    assert offers[0] and offers[1] and offers[0]["address"] != offers[1]["address"]
+    assert len(preview["notes"]) == 1 and preview["token"] is None
+
+
+def test_command_to_service_object_is_pointed_out(model: Model) -> None:
+    m = model
+    ga = address(m, "3/1/1")
+    req = shared(m, c.LinkTarget(kind="suggest"))
+    source, targets = req["sources"][0], req["targets"]
+    view(m, source)["role"] = "command"
+    assert not any("service function" in n["text"] for n in m.preview(req)["notes"])
+    for id in targets:
+        view(m, id).update(role="service", function="Start travel time measurement")
+
+    def notices(request: c.LinkRequest) -> list[str]:
+        return [
+            n["text"]
+            for n in m.preview(request)["notes"]
+            if "service function" in n["text"]
+        ]
+
+    (notice,) = notices(req)
+    assert "“Start travel time measurement”" in notice
+    labels = [pt["label"] for pt in m.points() if pt["main_target_id"] in targets]
+    assert all(label in notice for label in labels)
+    # Also when the button joins an address a service object is on already.
+    assert m.p.link_com_object_to_ga(targets[0], ga)
+    view(m, source)["role"] = "command"
+    view(m, targets[0]).update(role="service", function="Start reference run")
+    joining = alone(m, c.LinkTarget(kind="existing", group_address_id=ga))
+    assert "“Start reference run”" in notices(joining)[0]
+    view(m, source)["role"] = "status"
+    assert not notices(joining)
+
+
+def test_bus_interface_is_marked(model: Model, monkeypatch: pytest.MonkeyPatch) -> None:
+    m = model
+    ga = address(m, "3/1/1")
+    request(m)
+    uses = {ga: (GroupAddressUse("tunnel", "1.0.1 Interface"),)}
+    monkeypatch.setattr(m.p, "group_address_uses", lambda: uses)
+    req = alone(m, c.LinkTarget(kind="existing", group_address_id=ga))
+    (row,) = m.preview(req)["rows"]
+    assert [(x["label"], x.get("interface")) for x in row["others"]] == [
+        ("1.0.1 Interface", True)
+    ]

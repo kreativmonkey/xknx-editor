@@ -14,6 +14,7 @@ const paths = {
   undo: '<path d="M8 4 3 9l5 5m-5-5h11a6 6 0 0 1 0 12h-2"/>',
   right: '<path d="m9 6 6 6-6 6"/>',
   left: '<path d="m15 6-6 6 6 6"/>',
+  up: '<path d="m6 15 6-6 6 6"/>',
   down: '<path d="m6 9 6 6 6-6"/>',
   pin: '<path d="m14 3 7 7-3 1-4 4v4l-9-9h4l4-4zM9 15l-6 6"/>',
   close: '<path d="M6 6l12 12M6 18 18 6"/>',

@@ -20,8 +20,8 @@ import {
 } from "./ui.js"
 import { art, buildingArt, hardware } from "./art.js"
 import { t, count } from "./words.js"
-import { board, removal, details } from "./links.js"
-import { addresses, functionSummary, scope } from "./objects.js"
+import { addObject, board, connect, removal, details } from "./links.js"
+import { addresses, functionSummary, scope, usable } from "./objects.js"
 
 const emptyDevice = (card) => card.loaded && !card.problem && !card.points
 const noObjects = "Dieses Gerät hat zurzeit keine Kommunikationsobjekte"
@@ -428,7 +428,12 @@ async function device(ctx) {
           details(ctx, point),
         )
         if (point.id === r.point) b.classList.add("sel")
-        return b
+        if (!usable(point).length) return b
+        const label = t("Mit Gruppenadresse verbinden …") + " · " + point.label
+        return row(
+          b,
+          tool(label, "link", () => connect(ctx, point)),
+        )
       }),
     )
   }
@@ -465,7 +470,10 @@ async function groups(ctx) {
   return [
     hero(ctx, g, g.dpt ? "DPT " + g.dpt : "", g.range, "group_address", view),
     ...notes(view),
-    title(t("Teilnehmer")),
+    title(
+      t("Teilnehmer"),
+      button(t("Objekt hinzufügen …"), "plus", () => addObject(ctx, g), "outline"),
+    ),
     windowed(participants, 88, (x) =>
       row(
         item(

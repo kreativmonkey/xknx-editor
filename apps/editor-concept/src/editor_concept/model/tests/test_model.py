@@ -7,31 +7,18 @@ import pytest
 from editor_concept import contract as c
 from editor_concept.errors import ApiError
 from editor_concept.model import Model
-from editor_concept.model.tests.model_support import APP, PRODUCT, loaded
+from editor_concept.model.tests.model_support import (
+    APP,
+    PRODUCT,
+    loaded,
+    request,
+    single,
+    token,
+)
 from xknxeditor.app.runtime import RuntimeHooks, build_runtime
 from xknxeditor.prod import MasterData
 
 FUNCTION = f"{APP}_MD-1_M-100_MI-1_UP-3_R-6"
-
-
-def request(m: Model) -> c.LinkRequest:
-    points = loaded(m)
-    send = [o["id"] for pt in points[:2] for o in pt["objects"] if o["can_send"]]
-    receive = [o["id"] for pt in points[2:] for o in pt["objects"] if o["can_receive"]]
-    assert len(send) == len(receive) == 2
-    return c.LinkRequest(
-        revision=m.revision,
-        mode="pairs",
-        sources=send,
-        targets=receive,
-        addresses=[c.LinkTarget(kind="suggest") for _ in send],
-    )
-
-
-def token(preview: c.LinkPreview) -> str:
-    value = preview["token"]
-    assert value, preview
-    return value
 
 
 def test_links(model: Model) -> None:
@@ -302,14 +289,6 @@ def test_link_preview_exposes_integrations_and_mismatch(model: Model) -> None:
     assert m.preview(req)["token"] is None
 
 
-def single(m: Model) -> c.LinkRequest:
-    req = request(m)
-    req["sources"].pop()
-    req["targets"].pop()
-    req["addresses"].pop()
-    return req
-
-
 def test_reuse_and_already_linked(model: Model) -> None:
     m = model
     req = single(m)
@@ -324,9 +303,10 @@ def test_reuse_and_already_linked(model: Model) -> None:
     view = m.preview(req)
     assert view["token"] is None
     assert [r["address"] for r in view["rows"]] == ["2/2/2", "2/2/3"]
-    assert view["notes"] == [
-        {"severity": "error", "text": "Choose an address · 2/2/2, 2/2/3"}
-    ]
+    (choice,) = view["choices"]
+    assert choice["reason"].startswith("Source and target already have different")
+    assert view["notes"] == [{"severity": "error", "text": choice["reason"]}]
+    assert choice["group_address_ids"] == [ga, other]
     assert m.p.link_com_object_to_ga(req["targets"][0], ga)
     req["revision"] = m.revision
     view = m.preview(req)
@@ -647,7 +627,7 @@ def test_shared_non_sending_needs_choice(model: Model) -> None:
     req["revision"] = m.revision
     view = m.preview(req)
     assert view["token"] is None and len(view["notes"]) == 1
-    assert "3/1/1" in view["notes"][0]["text"] and "3/1/2" in view["notes"][0]["text"]
+    assert view["choices"][0]["group_address_ids"] == [x, y]
     shared = next(row for row in view["rows"] if row["group_address_id"] == y)
     assert any("does not send" in n["text"] for n in shared["notes"])
 

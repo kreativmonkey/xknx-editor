@@ -3,14 +3,29 @@ import { t } from "./words.js"
 
 export const scope = "Wirkt auf mehrere Kanäle"
 export const centralLast = (a, b) => Number(a.kind === "central") - Number(b.kind === "central")
-export const usable = (point, source) => point.objects.filter((o) => (source ? o.can_send : o.can_receive))
+// Without a side: every object that can be linked at all.
+export const usable = (point, source) =>
+  point.objects.filter((o) => (source == null ? o.can_send || o.can_receive : source ? o.can_send : o.can_receive))
 export function main(point, source) {
   if (point.kind === "central") return null
   const id = source ? point.main_source_id : point.main_target_id
   return usable(point, source).find((o) => o.id === id)?.id ?? null
 }
+// A measured value that can be written only asks for it, as on the server.
+export const speaks = (o, link) => link.sending && o.can_send && !(o.role === "value" && o.can_receive)
 export function addresses(point, source) {
-  return usable(point, source).flatMap((o) => o.links.filter((l) => !source || l.sending))
+  return usable(point, source).flatMap((o) => o.links.filter((l) => !source || speaks(o, l)))
+}
+// What a normal command never means: these start or block something.
+export const sideRoles = new Set(["lock", "service"])
+const roleOrder = ["command", "value", "status", "other", "unknown", "lock", "service"]
+export const what = (o) => o.function || o.name
+// The same object of another point, such as Up/Down of the next channel.
+export function alike(point, source, o) {
+  const found = usable(point, source).filter((x) =>
+    ["role", "dpt", "size", "function"].every((key) => x[key] === o[key]),
+  )
+  return found.length === 1 ? found[0].id : null
 }
 const roleNames = {
   command: "Befehl",
@@ -24,6 +39,10 @@ const roleNames = {
 const fitNames = { fits: "Passt", possible: "Möglich", check: "Prüfen", no: "Nicht möglich" }
 const rank = { fits: 0, possible: 1, check: 2, no: 3 }
 export const score = (candidate) => rank[candidate?.fit] ?? rank.check
+export function fitLine(c) {
+  const text = [t(fitNames[c.fit]), c.reason].filter(Boolean).join(" · ")
+  return el("span", "row fit " + c.fit, pic(c.fit === "fits" ? "check" : "info"), text)
+}
 function technical(o) {
   return [
     "#" + o.number,
@@ -35,18 +54,28 @@ function technical(o) {
     .filter(Boolean)
     .join(" · ")
 }
-const manufacturer = (o) => [...new Set([o.name, o.function].filter(Boolean))].join(" · ")
+export const manufacturer = (o) => [...new Set([o.name, o.function].filter(Boolean))].join(" · ")
 function direction(o) {
   return (
     [o.can_send && t("Sendet"), o.can_receive && t("Empfängt")].filter(Boolean).join(" / ") || t("Nur lesbar")
   )
 }
 export function picker(point, source, accept, candidates = new Map()) {
-  const options = usable(point, source).sort(
-    (a, b) => score(candidates.get(a.id)) - score(candidates.get(b.id)),
-  )
-  const buttons = options.map((o) => {
+  const mains = source == null ? [point.main_source_id, point.main_target_id] : [main(point, source)]
+  const order = (o) => [
+    sideRoles.has(o.role),
+    score(candidates.get(o.id)),
+    !mains.includes(o.id),
+    roleOrder.indexOf(o.role),
+  ]
+  const options = usable(point, source).sort((a, b) => {
+    const other = order(b)
+    return order(a).reduce((found, x, i) => found || x - other[i], 0)
+  })
+  const best = Math.min(...options.map((o) => score(candidates.get(o.id))))
+  const entry = (o) => {
     const c = candidates.get(o.id)
+    const recommended = mains.includes(o.id) && c?.fit !== "no" && score(c) === best
     const b = button(
       manufacturer(o) || point.label,
       null,
@@ -59,17 +88,35 @@ export function picker(point, source, accept, candidates = new Map()) {
       "choice " + (c?.fit || ""),
       true,
     )
-    const fit = c && [t(fitNames[c.fit]), c.reason].filter(Boolean).join(" · ")
-    b.ariaLabel = [b.title, technical(o), fit].filter(Boolean).join(" · ")
-    b.append(el("b", "", b.title), el("small", "", technical(o)))
-    if (fit) b.append(el("span", "row", pic(c.fit === "fits" ? "check" : "info"), fit))
+    const fit = c && fitLine(c)
+    b.ariaLabel = [b.title, recommended && t("Empfohlen"), technical(o), fit?.textContent]
+      .filter(Boolean)
+      .join(" · ")
+    b.append(
+      el("b", "", b.title, recommended && el("span", "badge", t("Empfohlen"))),
+      el("small", "", t(roleNames[o.role]) + " · " + technical(o)),
+    )
+    if (fit) b.append(fit)
     return b
-  })
+  }
+  const usual = options.filter((o) => !sideRoles.has(o.role))
+  const side = options.filter((o) => sideRoles.has(o.role))
   pop(
     t("Objekt auswählen"),
-    hint([point.device_name, point.label, t(source ? "Quelle" : "Ziel")].join(" · ")),
+    hint(
+      [point.device_name, point.label, source != null && t(source ? "Quelle" : "Ziel")]
+        .filter(Boolean)
+        .join(" · "),
+    ),
     point.kind === "central" && el("p", "notice", t(scope)),
-    ...buttons,
+    ...usual.map(entry),
+    ...(side.length
+      ? [
+          el("h4", "", t("Nebenfunktionen")),
+          hint(t("Sperren, Referenzfahrt und Ähnliches. Kein normaler Schalt- oder Fahrbefehl.")),
+          ...side.map(entry),
+        ]
+      : []),
   )
 }
 export function functionSummary(point) {
@@ -81,7 +128,7 @@ export function functionSummary(point) {
   if (point.functions.length > 3) labels.push("+ " + (point.functions.length - 3) + " " + t("weitere"))
   return labels.join(" · ")
 }
-export function pointDetails(ctx, point, remove, choose) {
+export function pointDetails(ctx, point, remove, connect, choose) {
   const body = [hint(point.device_name), point.kind === "central" && el("p", "notice", t(scope))]
   const actions = row()
   for (const source of [true, false]) {
@@ -114,6 +161,8 @@ export function pointDetails(ctx, point, remove, choose) {
           tool(t("Trennen"), "off", () => remove(o.id, l.group_address_id)),
         ),
       )
+    if (o.can_send || o.can_receive)
+      group.append(button(t("Mit Gruppenadresse verbinden …"), "link", () => connect(o.id), "outline"))
     return group
   }
   for (const f of point.functions) {
