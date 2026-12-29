@@ -3236,6 +3236,14 @@ body {
 #knx27 .resize:is(:hover, :focus-visible, :active) {
   background: linear-gradient(90deg, transparent 35%, var(--green) 35% 65%, transparent 65%);
 }
+#knx27 .tree .h34 {
+  height: 34px;
+}
+#knx27 .tree .h34 .branch button {
+  min-height: 34px;
+  height: 34px;
+  padding-block: 0;
+}
 #knx27 .h44 {
   height: 44px;
 }

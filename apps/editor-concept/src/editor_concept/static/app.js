@@ -401,10 +401,7 @@ function activate(p) {
   if (panes[active] === p || !panes.includes(p)) return
   active = panes.indexOf(p)
   unfoldDevice()
-  if (revealDevice != null && side) {
-    refreshTree()
-    root.querySelector(".tree.scroll").scrollTop = treeScroll
-  }
+  if (revealDevice != null && side) refreshTree()
   mark()
 }
 // Show which pane is active without rendering, so that no input is disturbed.
@@ -513,7 +510,11 @@ document.addEventListener("keydown", (e) => {
     back(panes[active])
   }
 })
-let treeScroll = 0
+// Keep the first visible row and its fractional offset across density changes.
+let treeOffset = 0
+const denseTree = matchMedia("(pointer: fine) and (min-width: 961px)")
+const rowHeight = () => (denseTree.matches ? 34 : 44)
+denseTree.onchange = refreshTree
 // Dragging a device to a room. Rows of the tree come and go meanwhile, so what is
 // dragged is kept here, and each row says by itself what it takes.
 let drag = null,
@@ -569,8 +570,9 @@ function dropArea(aside, list) {
     const row = e.target.closest(".branch, .unplaced")
     const { top, bottom } = list.getBoundingClientRect()
     // Near an edge the list scrolls, the faster the closer.
-    const [up, down] = [top + 36 - e.clientY, e.clientY - bottom + 36]
-    hover(row, up > 0 && up <= 36 ? -up : down > 0 && down <= 36 ? down : 0)
+    const edge = rowHeight()
+    const [up, down] = [top + edge - e.clientY, e.clientY - bottom + edge]
+    hover(row, up > 0 && up <= edge ? -up : down > 0 && down <= edge ? down : 0)
     if (!accepts(row)) return
     e.preventDefault()
     e.dataTransfer.dropEffect = "move"
@@ -597,7 +599,6 @@ const symbols = {
   Building: "home", BuildingPart: "wing", Floor: "layers", Room: "couch",
   Corridor: "corridor", Stairway: "stairs", DistributionBoard: "cabinet",
 }
-const rowHeight = 44
 let selectedRoute, revealDevice
 let mounting = "all", hasMounting = false
 function mountingFilter() {
@@ -624,11 +625,10 @@ function matchesMounting(node) {
 function refreshTree() {
   const list = root.querySelector(".tree.scroll")
   if (!list) return
-  const top = list.scrollTop
   dispose(list)
   list.replaceChildren(treeRows())
   mount(list)
-  list.scrollTop = top
+  list.scrollTop = treeOffset * rowHeight()
 }
 function unfoldDevice() {
   const route = panes[active]?.current
@@ -644,7 +644,7 @@ function treeRows() {
   function walk(node, depth) {
     if (!matchesMounting(node)) return
     if (node.kind === "device" && node.id === revealDevice) {
-      treeScroll = Math.max(0, (rows.length - 2) * rowHeight)
+      treeOffset = Math.max(0, rows.length - 2)
       revealDevice = null
     }
     rows.push({ node, depth })
@@ -655,7 +655,7 @@ function treeRows() {
     rows.push({})
     tree.unplaced.forEach((n) => walk(n, 0))
   }
-  return windowed(rows, rowHeight, ({ node: n, depth }) => {
+  return windowed(rows, rowHeight(), ({ node: n, depth }) => {
     if (!n) return unplaced("")
     const unit = n.kind === "device"
     const b = button(
@@ -787,7 +787,9 @@ function navigation() {
   )
   if (!side) return [rail]
   const list = el("div", "tree scroll grow", treeRows())
-  list.onscroll = () => (treeScroll = list.scrollTop)
+  list.onscroll = () => {
+    if (list.isConnected) treeOffset = list.scrollTop / rowHeight()
+  }
   const project = item(state.project, state.is_copy ? t("Probekopie") : state.file, "home", menu)
   project.classList.add("project")
   const aside = el(
@@ -1003,7 +1005,7 @@ async function render(background = false, loadOnly = false) {
     for (const panel of panels) if (!panel.isConnected) desktop.append(panel)
     mark()
     const list = root.querySelector(".tree.scroll")
-    if (list) list.scrollTop = treeScroll
+    if (list) list.scrollTop = treeOffset * rowHeight()
     if (side && narrow.matches) {
       root.querySelector(".desktop").inert = true
       root.querySelector(".side button").focus({ preventScroll: true })
@@ -1170,7 +1172,7 @@ async function refreshProject(changed) {
     close()
     panes = []
     endDrag()
-    active = treeScroll = 0
+    active = treeOffset = 0
     tree = null
   }
   if (!s.project || filesOpen || resume?.selection) {
@@ -1195,7 +1197,7 @@ async function refreshProject(changed) {
   hasMounting = [...treeDevices.values()].some((n) => n.is_rail_mounted != null)
   if (opening || !hasMounting) mounting = "all"
   if (opening) {
-    treeScroll = 0
+    treeOffset = 0
     selectedRoute = revealDevice = null
     const rows = parents.size + tree.spaces.length + treeDevices.size
     folded = new Set(rows > 50 ? rooms : [])

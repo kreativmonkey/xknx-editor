@@ -67,8 +67,12 @@ def screen(page: Page, directory: Path | None, theme: str, name: str) -> None:
     ), name
     small = page.eval_on_selector_all(
         "button,select",
-        # Parameter forms are denser where a mouse is used.
-        """els=>els.filter(e=>e.offsetWidth && !e.disabled && !(innerWidth>960 && e.closest(".form")) && (e.offsetWidth<44 || e.offsetHeight<44)).map(e=>[e.title,e.offsetWidth,e.offsetHeight])""",
+        """els=>els.filter(e=>{
+          if (!e.offsetWidth || e.disabled || (innerWidth>960 && e.closest(".form"))) return false
+          const dense = matchMedia("(pointer: fine) and (min-width: 961px)").matches
+          const minimum = dense && e.closest(".tree.scroll") ? 24 : 44
+          return e.offsetWidth < minimum || e.offsetHeight < minimum
+        }).map(e=>[e.title,e.offsetWidth,e.offsetHeight])""",
     )
     assert not small, (name, small)
     if directory:
@@ -3359,6 +3363,9 @@ def building_tree(page: Page, fixture: Fixture, shots: Path | None, theme: str) 
     expect(node(page, "Schaltaktor")).to_have_attribute(
         "title", "1.1.20 Bei 1.1.20 Schaltaktor"
     )
+    height = "44px" if mobile else "34px"
+    expect(leaf).to_have_css("height", height)
+    expect(node(page, "Wohnzimmer")).to_have_css("height", height)
     expect(page.locator(".side select option")).to_have_text(
         ["Alle Geräte", "Nur REG", "Nur Raumgeräte"]
     )
@@ -3513,9 +3520,19 @@ def tree_drag_far(page: Page, fixture: Fixture) -> None:
     expect(node(page, "Verteiler")).to_have_count(0)
     open_device(page, "Reihe 69")
     expect(node(page, "Reihe 69")).to_be_in_viewport()
+    listed = page.locator(".tree.scroll")
+    listed.evaluate("e => e.scrollTop = 34 * 30")
+    expect(node(page, "Reihe 36")).to_be_in_viewport()
+    page.set_viewport_size({"width": 900, "height": 1000})
+    expect(page.locator(".side")).to_have_count(0)
+    page.locator(".rail").get_by_label("Gebäude", exact=True).click()
+    expect(node(page, "Reihe 36")).to_have_css("height", "44px")
+    expect(listed).to_have_js_property("scrollTop", 44 * 30)
+    page.set_viewport_size({"width": 1600, "height": 1000})
+    expect(node(page, "Reihe 36")).to_have_css("height", "34px")
+    expect(listed).to_have_js_property("scrollTop", 34 * 30)
     page.locator(".tree.scroll").evaluate("e => (e.scrollTop = 0)")
     expect(node(page, "Taster Eingang")).to_be_visible()
-    listed = page.locator(".tree.scroll")
     kitchen = page.locator(".tree .branch").filter(has_text=re.compile("^Küche2$"))
     lift(page, node(page, "Taster Eingang"))
     box = listed.bounding_box()
@@ -3749,6 +3766,14 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
             ),
         )
         building_tree(page, fixture, directory, theme)
+        if theme == "light":
+            touch = browser.new_page(
+                viewport={"width": 1200, "height": 900}, has_touch=True
+            )
+            workshop(touch, fixture)
+            expect(node(touch, "Taster Eingang")).to_have_css("height", "44px")
+            screen(touch, directory, theme, "building-touch")
+            touch.close()
         directions(page, fixture, directory, theme)
         devices(page, fixture, directory, theme)
         trial(page, fixture)
