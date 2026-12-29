@@ -383,6 +383,31 @@ class Server(WebAccess):
         if path.startswith("catalog/"):
             return self.catalog.handle(request, data)
         if request.method == "POST":
+            if path == "devices":
+                edit = TypeAdapter(api.NewDevice).validate_python(data, strict=True)
+                run = self.runtime.executor.run
+                item = run(
+                    lambda: self._locked(lambda: self.model.prepare_devices(edit))
+                )
+                if item.app is not None:
+                    with running_tasks.running(
+                        tr("Loading product", "Produkt wird geladen")
+                    ):
+                        try:
+                            item.app.resolved()
+                        except Exception as exc:
+                            _LOG.exception("Loading application %s failed", item.app.id)
+                            raise ApiError(
+                                422,
+                                "refused",
+                                tr(
+                                    "The product data could not be read.",
+                                    "Die Produktdaten konnten nicht gelesen werden.",
+                                ),
+                            ) from exc
+                return run(
+                    lambda: self._locked(lambda: self.model.add_devices(edit, item))
+                )
             if path == "project/open":
                 opening = TypeAdapter(api.OpenRequest).validate_python(
                     data, strict=True
@@ -428,6 +453,10 @@ class Server(WebAccess):
             case "POST", ["spaces"]:
                 return m.create_space(
                     TypeAdapter(api.SpaceCreation).validate_python(data, strict=True)
+                )
+            case "POST", ["devices", "placement"]:
+                return m.placement(
+                    TypeAdapter(api.PlacementRequest).validate_python(data, strict=True)
                 )
             case "POST", ["devices", i, "remove"]:
                 return m.remove_device(

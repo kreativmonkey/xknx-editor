@@ -15,7 +15,6 @@ from xknxeditor.app.concurrency import raise_on_refusal
 from xknxeditor.app.device import Device
 from xknxeditor.app.i18n import get_locale
 from xknxeditor.app.plugins.project.device_names import NumberedNameTooLongError
-from xknxeditor.app.plugins.project.medium_text import medium_error_text
 from xknxeditor.app.plugins.project.service_mixins.topology import (
     additional_address_error_text,
 )
@@ -34,7 +33,7 @@ from xknxeditor.proj.core.service import (
 )
 from xknxeditor.proj.core.space_rules import SpaceRuleError
 
-from . import building
+from . import adding, building
 from .common import busy, missing, page_locale, reason, refused, stale, tr
 from .details import apply_details, described
 from .links import (
@@ -428,7 +427,7 @@ class Model:
                     + names,
                 ) from e
             except MediumError as e:
-                refused(medium_error_text(e))
+                refused(adding.medium_refusal(e))
             except SpaceRuleError as e:
                 refused(space_error_text(e))
             except AdditionalAddressError as e:
@@ -499,10 +498,30 @@ class Model:
             building.remove_device(v, id, edit)
         return self._result()
 
-    def copy_device(self, id: int, edit: c.DeviceCopy) -> c.AddedResult:
-        with self._edit(edit["revision"]) as v:
+    def placement(self, request: c.PlacementRequest) -> c.Placement:
+        with page_locale():
+            return adding.placement(
+                self._view(),
+                adding.prepare(self.runtime.api.catalog, request),
+                request["space_id"],
+            )
+
+    def prepare_devices(self, edit: c.NewDevice) -> adding.Prepared:
+        self._view(edit["revision"])
+        return adding.prepare(self.runtime.api.catalog, edit)
+
+    def add_devices(self, edit: c.NewDevice, item: adding.Prepared) -> c.AddedResult:
+        with self._addition(edit["revision"]) as v:
+            ids, notes = adding.add(v, edit, item)
+        result = self._result()
+        result["notes"] = notes
+        return c.AddedResult(**result, device_ids=ids)
+
+    @contextmanager
+    def _addition(self, revision: int) -> Generator[Views]:
+        with self._edit(revision) as v:
             try:
-                ids, notes = building.copy_device(v, id, edit)
+                yield v
             except ProjectWriteError:
                 raise
             except Exception:
@@ -510,6 +529,10 @@ class Model:
                 # advances the service counter. The form can retry this revision.
                 self._stamp = self.p.project_revision
                 raise
+
+    def copy_device(self, id: int, edit: c.DeviceCopy) -> c.AddedResult:
+        with self._addition(edit["revision"]) as v:
+            ids, notes = building.copy_device(v, id, edit)
         result = self._result()
         result["notes"] = notes
         return c.AddedResult(**result, device_ids=ids)

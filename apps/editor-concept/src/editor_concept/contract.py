@@ -14,6 +14,8 @@ POST     api/project/open            OpenRequest                            Stat
 POST     api/project/new             ``{"name"}``                           State
 GET      api/tree                                                           Tree
 POST     api/spaces                  SpaceCreation                          SpaceCreated
+POST     api/devices/placement       PlacementRequest                       Placement
+POST     api/devices                 NewDevice                              AddedResult
 POST     api/devices/{id}/remove     DeviceRemoval                          EditResult
 POST     api/devices/{id}/copy       DeviceCopy                             AddedResult
 GET      api/spaces/{id}                                                    SpaceView
@@ -602,3 +604,32 @@ class CatalogJob(TypedDict):
     can_cancel: bool
     error: str
     result: CatalogResult | None
+
+
+class PlacementRequest(ProductRef):
+    space_id: int | None
+
+
+class LineChoice(TypedDict):
+    segment_id: int
+    label: str
+    prefix: str
+    next_number: int | None
+    refusal: str
+
+
+class Placement(TypedDict):
+    revision: int
+    product: CatalogProduct
+    lines: list[LineChoice]
+    automatic: int | None
+    secure: Literal["no", "yes", "no_password"]
+
+
+class NewDevice(ProductRef):
+    revision: int
+    count: int
+    space_id: int | None
+    segment_id: int | None
+    name: str
+    number: NotRequired[int]

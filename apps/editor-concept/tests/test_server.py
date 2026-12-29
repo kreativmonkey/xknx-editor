@@ -23,6 +23,7 @@ GET = "state files tree spaces/1 devices/1 devices/1/parameters devices/1/find d
 POST = "spaces devices/1/remove devices/1/copy files project/open project/new devices/1/parameters links/candidates links/addresses links/preview links/preview-removal links/apply details undo redo interface/classic"
 ROOT = Path(__file__).resolve().parents[3]
 GET += " catalog/products catalog/job"
+POST += " devices/placement devices"
 POST += " catalog/import catalog/job/cancel"
 
 
@@ -1285,3 +1286,90 @@ def test_catalog_refresh_after_store(client, server, monkeypatch, shutdown):
             return
         time.sleep(0.25)
     assert finished(client)["result"]["refreshed"]
+
+
+def new_device_request(client):
+    client.post("api/project/new", json={"name": "Test"}).raise_for_status()
+    import_product(client).raise_for_status()
+    [product] = finished(client)["result"]["products"]
+    return dict(
+        product_ref_id=product["product_ref_id"],
+        hardware2program_ref_id=product["hardware2program_ref_id"],
+        revision=client.get("api/state").json()["revision"],
+        space_id=None,
+        segment_id=None,
+        name="",
+        count=1,
+    )
+
+
+@pytest.mark.parametrize("failure", ["lookup", "parse"])
+def test_failed_device_load(client, server, monkeypatch, failure):
+    from xknxeditor.prod.errors import ParseError
+
+    body = new_device_request(client)
+    before = client.get("api/tree").json()
+    history = server.runtime.executor.run(server.runtime.project.history)
+
+    def fail(*args):
+        raise (LookupError if failure == "lookup" else ParseError)("broken")
+
+    monkeypatch.setattr(server.runtime.api.catalog._service, "load_application", fail)
+    response = client.post("api/devices", json=body)
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "refused"
+    assert client.get("api/tree").json() == before
+    assert server.runtime.executor.run(server.runtime.project.history) == history
+
+
+@pytest.mark.parametrize("change", [True, False])
+def test_device_loading(client, server, monkeypatch, change):
+    from concurrent.futures import ThreadPoolExecutor
+
+    body = new_device_request(client)
+    url = "api/devices"
+    assert client.post(url + "/placement", json=body).status_code == 200
+    assert (
+        client.post(
+            url + "/placement", json=dict(body, hardware2program_ref_id="wrong")
+        ).status_code
+        == 404
+    )
+    started, release = threading.Event(), threading.Event()
+    catalog = server.runtime.api.catalog._service
+    load = catalog.load_application
+
+    def held(*args):
+        started.set()
+        assert release.wait(10)
+        return load(*args)
+
+    monkeypatch.setattr(catalog, "load_application", held)
+    with ThreadPoolExecutor() as pool:
+        future = pool.submit(client.post, url, json=body)
+        try:
+            assert started.wait(5)
+            for path in ("api/state", "api/tree"):
+                assert client.get(path).status_code == 200
+            if change:
+                client.post(
+                    "api/spaces",
+                    json=dict(
+                        revision=body["revision"],
+                        type="Building",
+                        parent_id=None,
+                        name="House",
+                    ),
+                ).raise_for_status()
+            else:
+                import_product(client).raise_for_status()
+                assert finished(client)["state"] == "done"
+        finally:
+            release.set()
+        result = future.result()
+    if change:
+        assert result.status_code == 409
+        assert client.get(url + "/1").status_code == 404
+    else:
+        assert result.raise_for_status().json()["device_ids"] == [1]
+        assert client.get(url + "/1").status_code == 200
