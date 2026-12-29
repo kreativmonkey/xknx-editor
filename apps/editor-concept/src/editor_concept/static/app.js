@@ -599,14 +599,15 @@ const symbols = {
 }
 const rowHeight = 44
 let selectedRoute, revealDevice
-let mounting = "all"
+let mounting = "all", hasMounting = false
 function mountingFilter() {
+  if (!hasMounting) return []
   const hint = t("Geräte ohne Montageangabe bleiben sichtbar.")
   const note = el("small", "", hint)
   note.hidden = mounting === "all"
   const filter = select(
     t("Montage"),
-    [["all", t("Alle")], ["rail", t("REG")], ["room", t("Raumgeräte")]],
+    [["all", t("Alle Geräte")], ["rail", t("Nur REG")], ["room", t("Nur Raumgeräte")]],
     mounting,
     (value) => {
       mounting = filter.initial = value
@@ -1191,9 +1192,10 @@ async function refreshProject(changed) {
   parents.clear()
   const rooms = []
   indexTree(tree.spaces, rooms)
+  hasMounting = [...treeDevices.values()].some((n) => n.is_rail_mounted != null)
+  if (opening || !hasMounting) mounting = "all"
   if (opening) {
     treeScroll = 0
-    mounting = "all"
     selectedRoute = revealDevice = null
     const rows = parents.size + tree.spaces.length + treeDevices.size
     folded = new Set(rows > 50 ? rooms : [])

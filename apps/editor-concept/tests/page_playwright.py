@@ -3359,6 +3359,9 @@ def building_tree(page: Page, fixture: Fixture, shots: Path | None, theme: str) 
     expect(node(page, "Schaltaktor")).to_have_attribute(
         "title", "1.1.20 Bei 1.1.20 Schaltaktor"
     )
+    expect(page.locator(".side select option")).to_have_text(
+        ["Alle Geräte", "Nur REG", "Nur Raumgeräte"]
+    )
     screen(page, shots, theme, "building")
     edge = page.get_by_role("separator", name="Gebäudestruktur")
     if mobile:
@@ -3393,6 +3396,7 @@ def building_tree(page: Page, fixture: Fixture, shots: Path | None, theme: str) 
 
 def tree_badges(page: Page, fixture: Fixture) -> None:
     workshop(page, fixture)
+    expect(page.locator(".side select")).to_have_count(0)
     floor = fixture.sample.data["spaces"][0]["children"][0]
     devices = floor["children"][0]["children"]
     devices[0].update(is_rail_mounted=False, device_class="unknown")
@@ -3414,6 +3418,11 @@ def tree_badges(page: Page, fixture: Fixture) -> None:
     expect(node(page, "Schaltaktor")).to_be_visible()
     expect(node(page, "Taster Eingang").locator(".device-button")).to_be_visible()
     expect(page.locator(".product .device-button").first).to_be_visible()
+    fixture.sample.state.update(language="en")
+    page.reload()
+    expect(mode.locator("option")).to_have_text(
+        ["All devices", "DIN rail devices only", "Room devices only"]
+    )
 
 
 def tree_drag(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> None:
