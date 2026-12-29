@@ -51,7 +51,7 @@ class SlowParameters(BaseHTTPMiddleware):
 
 
 def real_channel_jump(page: Page) -> None:
-    page.locator(".side .node").filter(has_text="Test actuator").click()
+    page.locator(".side .node").filter(has_text="Bedroom switch").click()
     expect(page.locator(".work .option").first).to_be_visible()
     page.locator(".work").evaluate("e => e.scrollTop = 4700")
     action = page.get_by_label(re.compile(r"^(Verbinden|Connect) · Channel 55$"))
@@ -323,8 +323,10 @@ def run(root: Path, shots: Path | None) -> None:
             )
         building = runtime.project.buildings_view().spaces[0].id
         assert runtime.project.create_space(building, "Room", "Hall")
-        assert runtime.project.add_device("native", None, "Test actuator", None)
-        actuator = runtime.project.devices[-1]
+        # A native profile owns its captions. The catalog template has no
+        # corresponding object refs and would mask them during recognition.
+        actuator = runtime.project.devices[1]
+        actuator.app = None
         actuator.native_objects = [
             obj(1000 + i, f"Channel {i}", "Switch") for i in range(1, 81)
         ]
