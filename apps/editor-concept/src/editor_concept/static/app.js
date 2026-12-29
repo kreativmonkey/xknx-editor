@@ -840,62 +840,80 @@ function treeRows(list) {
 }
 // The page disallows inline styles. Share one numeric override across redraws.
 const widths = new CSSStyleSheet()
-document.adoptedStyleSheets.push(widths)
-let preferred
-try {
-  preferred = Number(localStorage.getItem("concept-width"))
-} catch {}
-function separator() {
-  const current = root.querySelector(".resize")
-  const edge = current || el("div", "resize")
-  edge.ariaLabel = t("Gebäudestruktur")
-  edge.title = t("Spaltenbreite ändern")
-  if (current) return edge
+const shares = new CSSStyleSheet()
+document.adoptedStyleSheets.push(widths, shares)
+
+function separator(desktop = null) {
+  const horizontal = desktop && stacked
+  const orientation = horizontal ? "horizontal" : "vertical"
+  const parent = desktop || root
+  const current = parent.querySelector(":scope > .resize")
+  if (current?.ariaOrientation === orientation) return current
+  current?.remove()
+  const edge = el("div", "resize")
+  edge.ariaLabel = desktop ? t("Anordnung") : t("Gebäudestruktur")
+  edge.title = desktop ? t("Ansichten vergrößern oder verkleinern") : t("Spaltenbreite ändern")
   edge.tabIndex = 0
   edge.role = "separator"
-  edge.ariaOrientation = "vertical"
-  edge.ariaValueMin = "237"
+  edge.ariaOrientation = orientation
+  const key = desktop ? "concept-share-" + orientation : "concept-width"
+  let preferred
+  try {
+    preferred = Number(localStorage.getItem(key))
+  } catch {}
+  const extent = () => horizontal ? desktop.clientHeight : desktop.clientWidth
+  const units = (pixels) => desktop ? pixels * 100 / extent() : pixels
   function resize(value) {
-    const max = Math.min(720, innerWidth - 660)
-    const width = Math.round(Math.max(237, Math.min(max, value || Math.min(298, innerWidth * 0.2))))
-    widths.replaceSync(`@media (min-width:961px) { #knx27 .side { width: ${width}px } }`)
+    const min = desktop ? Math.min(50, Math.ceil(units(horizontal ? 220 : 320))) : 237
+    const max = desktop ? 100 - min : Math.min(720, innerWidth - 660)
+    const fallback = desktop ? 50 : Math.min(298, innerWidth * 0.2)
+    const size = Math.round(Math.max(min, Math.min(max, value ?? fallback)))
+    if (desktop)
+      shares.replaceSync(`#knx27 .desktop:has(> .resize) > .pane:first-child { flex: 0 0 ${size}% }`)
+    else widths.replaceSync(`@media (min-width:961px) { #knx27 .side { width: ${size}px } }`)
+    edge.ariaValueMin = String(min)
     edge.ariaValueMax = String(max)
-    edge.ariaValueNow = String(width)
+    edge.ariaValueNow = String(size)
   }
   function save() {
     preferred = Number(edge.ariaValueNow)
     try {
-      localStorage.setItem("concept-width", preferred)
+      localStorage.setItem(key, preferred)
     } catch {}
   }
+  const keys = horizontal ? ["ArrowUp", "ArrowDown"] : ["ArrowLeft", "ArrowRight"]
   edge.onkeydown = (e) => {
-    if (e.altKey || e.ctrlKey || e.metaKey || !["ArrowLeft", "ArrowRight"].includes(e.key)) return
+    if (e.altKey || e.ctrlKey || e.metaKey || !keys.includes(e.key)) return
     e.preventDefault()
-    resize(Number(edge.ariaValueNow) + (e.key === "ArrowRight" ? 16 : -16))
+    resize(Number(edge.ariaValueNow) + (e.key === keys[1] ? 1 : -1) * (desktop ? 2 : 16))
     save()
   }
   edge.ondblclick = () => {
-    preferred = 0
-    resize(0)
+    preferred = null
+    resize()
     try {
-      localStorage.removeItem("concept-width")
+      localStorage.removeItem(key)
     } catch {}
   }
+  const coordinate = (event) => horizontal ? event.clientY : event.clientX
   edge.onpointerdown = (e) => {
     if (e.button !== 0) return
-    const start = Number(edge.ariaValueNow) - e.clientX
+    const start = Number(edge.ariaValueNow)
     edge.setPointerCapture(e.pointerId)
-    edge.onpointermove = (event) => resize(start + event.clientX)
+    edge.onpointermove = (event) => resize(start + units(coordinate(event) - coordinate(e)))
   }
   edge.onlostpointercapture = () => {
     edge.onpointermove = null
     save()
   }
-  resize(preferred)
-  edge.adjust = () => resize(preferred)
+  edge.adjust = () => {
+    if (!edge.onpointermove) resize(preferred || null)
+  }
+  edge.adjust()
   return edge
 }
-window.addEventListener("resize", () => root.querySelector(".resize")?.adjust())
+window.addEventListener("resize", () => root.querySelector(":scope > .resize")?.adjust())
+const fitPanes = new ResizeObserver(([entry]) => entry.target.querySelector(".resize")?.adjust())
 function navigation() {
   unfoldDevice()
   const jump = (kind) => follow({ kind })
@@ -1117,6 +1135,8 @@ async function render(background = false, loadOnly = false, heading = false) {
     if (!desktop) {
       desktop = el("main", "desktop")
       replace(desktop)
+      fitPanes.disconnect()
+      fitPanes.observe(desktop)
     }
     // Keep pointer capture on the separator while a background update replaces the tree.
     const boundary = side && !narrow.matches ? separator() : desktop
@@ -1150,6 +1170,10 @@ async function render(background = false, loadOnly = false, heading = false) {
       }
     })
     for (const panel of panels) if (!panel.isConnected) desktop.append(panel)
+    if (split && !narrow.matches) {
+      const divider = separator(desktop)
+      if (!divider.isConnected) panels[1].before(divider)
+    } else desktop.querySelector(".resize")?.remove()
     mark()
     const list = root.querySelector(".tree.scroll")
     if (list) restoreTreePosition(list)

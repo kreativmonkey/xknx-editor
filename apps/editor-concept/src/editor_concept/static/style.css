@@ -267,15 +267,8 @@
   flex: 1;
   container-type: size;
 }
-#knx27 .pane + .pane {
-  border-left: 3px solid var(--line);
-}
 #knx27 .desktop.stacked {
   flex-direction: column;
-}
-#knx27 .stacked .pane + .pane {
-  border-left: 0;
-  border-top: 3px solid var(--line);
 }
 @media (min-width: 961px) {
   #knx27 .pane.current .tabs {
@@ -3487,4 +3480,16 @@ body {
 }
 #knx27 .catalog > .outline {
   margin-top: 18px;
+}
+
+#knx27 .desktop > .resize {
+  background: linear-gradient(var(--line), var(--line)) center / 3px 100% no-repeat;
+}
+#knx27 .stacked > .resize {
+  margin: -5px 0;
+  cursor: row-resize;
+  background-size: 100% 3px;
+}
+#knx27 .desktop > .resize:is(:hover, :focus-visible, :active) {
+  background-image: linear-gradient(var(--green), var(--green));
 }

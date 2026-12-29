@@ -5394,6 +5394,45 @@ def found_rows(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> 
             screen(page, shots, theme, "found")
 
 
+def resize_panes(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    split(page)
+    edge = page.locator(".desktop [role=separator]")
+    for vertical in (True, False):
+        expect(edge).to_have_attribute(
+            "aria-orientation", "vertical" if vertical else "horizontal"
+        )
+        expect(edge).to_have_attribute("aria-valuenow", "50")
+        edge.press("ArrowRight" if vertical else "ArrowDown")
+        assert float(edge.get_attribute("aria-valuenow") or 0) > 50
+        x, y = centre(edge)
+        page.mouse.move(x, y)
+        page.mouse.down()
+        try:
+            page.mouse.move(x + 20, y + 20)
+            name = "Villa" if vertical else "Haus"
+            fixture.sample.data["spaces"][0]["name"] = name
+            fixture.send("changed")
+            expect(node(page, name)).to_be_visible()
+            page.mouse.move(x + 100, y + 100)
+        finally:
+            page.mouse.up()
+        assert float(edge.get_attribute("aria-valuenow") or 0) > 55
+        if not vertical:
+            edge.dblclick()
+            expect(edge).to_have_attribute("aria-valuenow", "50")
+        page.get_by_label("Anordnung ändern …").last.click()
+        page.get_by_role(
+            "button", name="Übereinander" if vertical else "Nebeneinander"
+        ).click()
+    expect(edge).to_have_attribute("aria-orientation", "vertical")
+    assert float(edge.get_attribute("aria-valuenow") or 0) > 55
+    edge.dblclick()
+    page.set_viewport_size(dict(width=400, height=850))
+    expect(edge).not_to_be_visible()
+    page.set_viewport_size(dict(width=1600, height=1000))
+
+
 def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
     from page_parameters import CHECKS  # It uses the helpers above.
 
@@ -5580,6 +5619,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 tree_click_position,
                 tree_tab_position,
                 tree_resize_refresh,
+                resize_panes,
                 tree_resize_shortcuts,
                 pane_narrow,
                 catalog_poll_retry,
