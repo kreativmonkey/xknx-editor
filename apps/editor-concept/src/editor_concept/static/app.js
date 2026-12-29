@@ -273,7 +273,12 @@ function remember() {
   }
 }
 const draftSelector = ".draft:not([hidden])"
+let deferredLeave
 function leave(affected, action) {
+  if (saving) {
+    deferredLeave = () => leave(affected, action)
+    return
+  }
   const dirty = [...root.querySelectorAll(".pane")].some(
     (panel) => affected.some((p) => p.current === panel.route) && panel.querySelector(draftSelector),
   )
@@ -863,7 +868,7 @@ async function drain() {
   root.setAttribute("aria-busy", "true")
   notify(t("Wird gespeichert …"), true)
   let revision = queued[0].revision
-  let result, reason
+  let result, reason, navigateAfterSave
   const committed = new Map()
   const failed = new Map()
   try {
@@ -880,7 +885,8 @@ async function drain() {
           continue
         }
         if (committed.has(key) && committed.get(key) !== entry.base) {
-          entry.refused(t("Das Projekt wurde geändert. Bitte prüfe deine Auswahl erneut."))
+          reason = t("Das Projekt wurde geändert. Bitte prüfe deine Auswahl erneut.")
+          entry.refused(reason)
           skippedEdits()
           break
         }
@@ -916,14 +922,17 @@ async function drain() {
       layoutChanged = false
       await reload()
     } while (queued.length || layoutChanged)
+    if (!reason) navigateAfterSave = deferredLeave
     notify(result ? [result.step, ...result.notes.map((n) => n.text)].join(" · ") : reason)
   } finally {
     root.removeAttribute("aria-busy")
+    deferredLeave = null
     saving = writing = false
     if (layoutChanged) redraw()
     skippedEdits()
     flush()
   }
+  navigateAfterSave?.()
 }
 async function edit(path, data, done) {
   if (writing) return notify(t("Bitte warten …"))

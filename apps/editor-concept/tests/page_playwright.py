@@ -1236,6 +1236,25 @@ def position_after_change(page: Page, fixture: Fixture) -> None:
     assert fixture.sample.data["values"] == {"4:0A": "1", "4:0C": "24"}
 
 
+def leave_after_enter(page: Page, fixture: Fixture) -> None:
+    form(page, fixture)
+    page.evaluate("""() => {
+        const original=window.fetch
+        window.fetch=async (path,options)=>{
+            if (path.endsWith("/parameters") && options.body)
+                await new Promise(resolve=>setTimeout(resolve,350))
+            return original(path,options)
+        }
+    }""")
+    delay = page.locator(".param input").last
+    delay.fill("48")
+    delay.press("Enter")
+    page.locator(".tab").first.click()
+    expect(page.locator("dialog[open]")).to_have_count(0)
+    expect(page.locator(".face").first).to_be_visible()
+    assert fixture.sample.data["values"]["4:0B"] == "48"
+
+
 def refresh(page: Page, fixture: Fixture) -> None:
     form(page, fixture)
     field = page.locator(".param input").last
@@ -1450,6 +1469,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 loading_device,
                 focused_choice,
                 position_after_change,
+                leave_after_enter,
                 refresh,
                 duplicate,
                 losses,
