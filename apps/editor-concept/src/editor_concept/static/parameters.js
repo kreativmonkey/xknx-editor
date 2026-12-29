@@ -47,13 +47,14 @@ export function parameter(ctx, x) {
   control.base = x.value
   control.binding = { ctx, x }
   let saved = x.value
+  let latest
   const read = () => (check ? (control.checked ? "1" : "0") : control.value)
   function set(value) {
     if (check) control.checked = ["1", "true"].includes(value)
     else if (control.value !== value) control.value = value
   }
   function refresh() {
-    draft.hidden = read() === saved && !control.failure
+    draft.hidden = read() === saved && !latest && !control.failure
     if (draft.hidden) control.base = saved
     status.textContent = [t("Nicht gespeichert"), control.failure, t("Im Projekt") + " · " + saved]
       .filter(Boolean)
@@ -65,25 +66,32 @@ export function parameter(ctx, x) {
     refresh()
   }
   function submit(value) {
+    if (value === (latest?.value ?? saved)) return
     const entry = {
       path: "devices/" + ctx.r.id + "/parameters",
       revision: ctx.parameterRevision,
       ref: x.ref_id,
       label: x.label || t("Parameter"),
-      base: saved,
+      base: latest?.value ?? saved,
       value,
       accepted() {
+        if (latest === entry) latest = null
         if (draft.hidden) set(value)
-        saved = value
+        control.base = saved = value
         control.failure = ""
         refresh()
       },
       refused(reason) {
+        if (latest === entry) latest = null
         control.failure = reason
         refresh()
       },
-      undo,
+      undo() {
+        latest = null
+        undo()
+      },
     }
+    latest = entry
     ctx.enqueue(entry)
   }
   function save() {

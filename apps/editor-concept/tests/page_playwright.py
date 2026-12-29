@@ -878,6 +878,76 @@ def during_save(page: Page, fixture: Fixture) -> None:
     assert fixture.sample.data["values"] == {"4:0A": "31", "4:0B": "746"}
 
 
+def duplicate_save(page: Page, fixture: Fixture) -> None:
+    form(page, fixture)
+    page.evaluate("""() => {
+        const original=window.fetch
+        window.posts=[]
+        window.fetch=async (path,options)=>{
+            if (path.endsWith("/parameters") && options.body){
+                posts.push(JSON.parse(options.body))
+                await new Promise(resolve=>setTimeout(resolve,200))
+            }
+            return original(path,options)
+        }
+    }""")
+    field = page.locator(".param input").last
+    field.fill("5")
+    field.press("Enter")
+    page.keyboard.press("Enter")
+    expect(page.locator(".message")).to_have_text("Gespeichert")
+    expect(page.locator(".draft:visible")).to_have_count(0)
+    assert page.evaluate("posts.map(p=>p.value)") == ["5"]
+
+
+def own_value(page: Page, fixture: Fixture) -> None:
+    form(page, fixture)
+    page.evaluate("""() => {
+        const original=window.fetch
+        window.posts=[]
+        window.fetch=async (path,options)=>{
+            if (path.endsWith("/parameters") && options.body){
+                posts.push(JSON.parse(options.body))
+                await new Promise(resolve=>setTimeout(resolve,200))
+            }
+            return original(path,options)
+        }
+    }""")
+    field = page.locator(".param input").last
+    field.fill("5")
+    field.press("Enter")
+    page.keyboard.type("7")
+    expect(page.locator(".message")).to_have_text("Gespeichert")
+    expect(field).to_have_value("57")
+    field.press("Enter")
+    expect(page.locator(".draft:visible")).to_have_count(0)
+    assert fixture.sample.data["values"]["4:0B"] == "57"
+
+
+def same_field_queue(page: Page, fixture: Fixture) -> None:
+    form(page, fixture)
+    page.evaluate("""() => {
+        const original=window.fetch
+        window.posts=[]
+        window.fetch=async (path,options)=>{
+            if (path.endsWith("/parameters") && options.body){
+                posts.push(JSON.parse(options.body))
+                await new Promise(resolve=>setTimeout(resolve,200))
+            }
+            return original(path,options)
+        }
+    }""")
+    field = page.locator(".param input").last
+    field.fill("5")
+    field.press("Enter")
+    page.keyboard.type("7")
+    page.keyboard.press("Enter")
+    expect(page.locator(".message")).to_have_text("Gespeichert")
+    expect(page.locator(".draft:visible")).to_have_count(0)
+    assert page.evaluate("posts.map(p=>p.value)") == ["5", "57"]
+    assert fixture.sample.data["values"]["4:0B"] == "57"
+
+
 def refresh(page: Page, fixture: Fixture) -> None:
     form(page, fixture)
     field = page.locator(".param input").last
@@ -1079,6 +1149,9 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 refused_tab,
                 preview_status,
                 during_save,
+                duplicate_save,
+                own_value,
+                same_field_queue,
                 refresh,
                 duplicate,
                 losses,

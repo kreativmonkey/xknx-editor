@@ -820,11 +820,20 @@ async function drain() {
   let revision = queued[0].revision
   let result, reason
   const committed = new Map()
+  const failed = new Map()
   try {
     do {
       while (queued.length) {
         const entry = queued.shift()
         const key = entry.path + "/" + entry.ref
+        if (failed.has(key)) {
+          entry.refused(failed.get(key))
+          continue
+        }
+        if (committed.get(key) === entry.value) {
+          entry.accepted()
+          continue
+        }
         if (committed.has(key) && committed.get(key) !== entry.base) {
           entry.refused(t("Das Projekt wurde geändert. Bitte prüfe deine Auswahl erneut."))
           skippedEdits()
@@ -847,7 +856,10 @@ async function drain() {
           }
           reason = error.text || t("Verbindung unterbrochen")
           entry.refused(reason)
-          if (error.code === "refused") continue
+          if (error.code === "refused") {
+            failed.set(key, reason)
+            continue
+          }
           skippedEdits()
           throw error
         }
