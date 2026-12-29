@@ -470,6 +470,13 @@ def group(
                 and ref in editable
             ):
                 point["name_parameter"] = editable[ref]
+            if (
+                not part
+                and category == "channel"
+                and (note := pages.additional.get(key))
+                and note.casefold() != label.casefold()
+            ):
+                point["additional_text"] = note
             finish(point, fixed)
             result.append(point)
     repeated = Counter(pt["label"] for pt in result)

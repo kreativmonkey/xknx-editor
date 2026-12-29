@@ -225,3 +225,41 @@ def test_find_parameters(model: Model) -> None:
     assert all(x["path"] for x in found)
     assert not model.find_parameters(id, " ")
     assert not model.find_parameters(id, "no parameter is called this")
+
+
+def test_additional_text_edit_and_undo(
+    model: Model, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Use a real editable text, with an additional-text caption for this test."""
+    point = loaded(model)[0]
+    name = point.get("name_parameter")
+    assert name
+    original = Pages.row
+
+    def caption(
+        self: Pages,
+        node: ui.UiParameter | ui.UiSeparator | ui.UiButton,
+        key: str,
+        channel: str,
+        help: str,
+    ) -> c.Parameter | None:
+        if isinstance(node, ui.UiParameter) and node.ref_id == ref:
+            node = replace(node, label="Additional text")
+        return original(self, node, key, channel, help)
+
+    ref = name["ref_id"]
+    monkeypatch.setattr(Pages, "row", caption)
+    device = point["device_id"]
+    model.edit_parameter(
+        device,
+        c.ParameterEdit(
+            revision=model.revision,
+            ref_id=ref,
+            value="Upper door",
+            confirm_lost_links=False,
+        ),
+    )
+    assert loaded(model)[0].get("additional_text") == "Upper door"
+    assert not loaded(model)[1].get("additional_text")
+    model.undo(model.revision)
+    assert not loaded(model)[0].get("additional_text")

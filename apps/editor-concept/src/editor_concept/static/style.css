@@ -3502,3 +3502,16 @@ body {
 #knx27 .desktop > .resize:is(:hover, :focus-visible, :active) {
   background-image: linear-gradient(var(--green), var(--green));
 }
+
+#knx27 small.additional {
+  display: block;
+  color: var(--dim);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+#knx27 .board .port .grow:has(.additional) b.clamp,
+#knx27 .h88 .option:has(.additional) small {
+  -webkit-line-clamp: 1;
+}

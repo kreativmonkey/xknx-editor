@@ -51,11 +51,11 @@ export function button(text, symbol, fn, cls = "", compact = false) {
   return b
 }
 export const tool = (text, symbol, fn, cls = "") => button(text, symbol, fn, "sq " + cls, true)
-export function item(text, sub, symbol, fn) {
-  const b = button([text, sub].filter(Boolean).join(" · "), null, fn, "option", true)
+export function item(text, sub, symbol, fn, additional) {
+  const b = button([text, additional, sub].filter(Boolean).join(" · "), null, fn, "option", true)
   b.append(
     el("span", "tile", pic(symbol)),
-    el("span", "grow", el("b", "", text), el("small", "", sub)),
+    el("span", "grow", el("b", "", text), additional && el("small", "additional", additional), el("small", "", sub)),
     pic("right"),
   )
   return b

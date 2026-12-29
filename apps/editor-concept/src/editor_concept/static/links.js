@@ -444,6 +444,7 @@ export async function board(ctx, hero) {
       : g.address + " · " + (g.name || t("Ohne Namen"))
     const heading = el("b", "grow clip title", text)
     heading.title = text
+    if (point?.additional_text) heading.append(el("small", "clip additional", point.additional_text))
     const side = point && (next.source ?? (usable(point, true).length ? true : false))
     const chosen = () => (side ? r.sources : r.targets).find((id) => owner(id) === point)
     panel.replaceChildren(
@@ -657,7 +658,7 @@ export async function board(ctx, hero) {
   function port(point, isSource, loose) {
     const key = isSource ? "sources" : "targets"
     const reason = !isSource && loose && roomReason(point, sourceRoom(pendingSources()))
-    const label = [point.label, point.device_name, point.device_address, reason].filter(Boolean).join(" · ")
+    const label = [point.label, point.additional_text, point.device_name, point.device_address, reason].filter(Boolean).join(" · ")
     const b = button(label, null, () => choose(point, key), "port" + (isSource ? "" : " target"), true)
     b.point = point
     const links = loose ? point.objects.flatMap((o) => o.links) : pointAddresses(point, isSource)
@@ -670,6 +671,7 @@ export async function board(ctx, hero) {
         "grow",
         point.kind === "central" && el("strong", "scope", t(scope)),
         el("b", "clamp", point.label),
+        point.additional_text && el("small", "clip additional", point.additional_text),
         el("small", "clip", point.device_name + " · " + (point.device_address || point.space)),
         reason && el("small", "roomReason", reason),
         // Where the middle column doesn't tell it, the tile itself does.
@@ -963,7 +965,7 @@ export async function board(ctx, hero) {
     const key = isSource ? "sources" : "targets"
     const texts = (isSource ? source : target).filter((p) => !ids.some((id) => owner(id) === p)).map((p) => {
       const links = p.objects.flatMap((o) => o.links.map((l) => net.groups.get(l.group_address_id)))
-      const names = [p.label, p.device_name, p.device_address, p.space, ...p.objects.map(what)]
+      const names = [p.label, p.additional_text, p.device_name, p.device_address, p.space, ...p.objects.map(what)]
       return { p, links, preference: preference(p, isSource), text: plain([...names, ...links.flatMap((g) => [g?.address, g?.name])].join(" · ")) }
     })
     const q = input("search", t(isSource ? "Quelle suchen …" : "Ziel suchen …"), old?.value ?? pending.typed)
@@ -1043,6 +1045,7 @@ export async function board(ctx, hero) {
             at = i
             take(p, e.ctrlKey || e.metaKey)
           },
+          p.additional_text,
         )
         if (ids.length) b.append(fitLine({ fit: levels[fit] }))
         shown.push(b)

@@ -5512,6 +5512,36 @@ def channel_jump(page: Page, fixture: Fixture, shots: Path | None, theme: str) -
     expect(action).to_be_in_viewport()
 
 
+def additional_text(
+    page: Page, fixture: Fixture, shots: Path | None, theme: str
+) -> None:
+    workshop(page, fixture)
+    device = fixture.sample.data["devices"][4]
+    note = "Eingang Nord"
+    device["points"][0]["additional_text"] = note
+    device["pages"][0]["additional_text"] = note
+    page.reload()
+    page.locator(".face").first.click()
+    expect(page.locator(".work .option").first).to_contain_text(note)
+    screen(page, shots, theme, "additional-device")
+    page.locator('[data-tab="parameters"]').click()
+    expect(page.locator(".heading")).to_contain_text(note)
+    screen(page, shots, theme, "additional-form")
+    dialog = links_of(page)
+    expect(page.locator("[data-source]").first).to_contain_text(note)
+    screen(page, shots, theme, "additional-links")
+    page.get_by_label("Details · Wippe 1", exact=True).click()
+    expect(dialog).to_contain_text(note)
+    screen(page, shots, theme, "additional-details")
+    page.keyboard.press("Escape")
+    page.locator("[data-target]").first.click()
+    page.locator(".picked").get_by_label("Quelle suchen", exact=True).click()
+    dialog.locator("input").fill(note)
+    expect(dialog.locator(".option").first).to_contain_text(note)
+    screen(page, shots, theme, "additional-search")
+    page.keyboard.press("Escape")
+
+
 def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
     from page_parameters import CHECKS  # It uses the helpers above.
 
@@ -5538,6 +5568,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
         )
         for view in (
             found_rows,
+            additional_text,
             channel_jump,
             dock_position,
             building_changes,

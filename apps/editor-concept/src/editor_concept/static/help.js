@@ -302,7 +302,7 @@ function find(ctx) {
   pop(t("Parameter suchen"), q, results)
 }
 // Title of a parameter page with its help and the search over all pages.
-export function parameterHead(ctx, page, text) {
+export function parameterHead(ctx, page, text, additional) {
   const own = page.help && helper("page", () => ctx, () => ({ title: text, key: page.help }), false)
   const missing = {
     none: "Der Hersteller liefert für dieses Gerät keine Hilfetexte mit.",
@@ -313,7 +313,7 @@ export function parameterHead(ctx, page, text) {
   if (first?.kind === "heading" && !first.help && plain(first.label) === plain(text.split(" · ").at(-1)))
     page.parameters.shift()
   return [
-    title(text, own || null),
+    title(additional ? [text, el("small", "additional", additional)] : text, own || null),
     el(
       "div",
       "row finder",

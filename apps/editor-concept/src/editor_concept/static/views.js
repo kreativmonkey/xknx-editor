@@ -367,10 +367,10 @@ function pageList(ctx, pages) {
 }
 async function parameters(ctx, d) {
   const { r } = ctx
-  const flatten = (pages, parents = []) =>
+  const flatten = (pages, parents = [], additional) =>
     pages.flatMap((page) => [
-      { id: page.id, label: page.label, parents },
-      ...flatten(page.children, [...parents, page.label]),
+      { id: page.id, label: page.label, parents, additional: page.additional_text || additional },
+      ...flatten(page.children, [...parents, page.label], page.additional_text || additional),
     ])
   const pages = flatten(d.pages)
   if (!pages.length) return [hint(t("Keine Einträge"))]
@@ -389,7 +389,7 @@ async function parameters(ctx, d) {
       "div",
       "form",
       ...restoreHelp(ctx, [
-        ...parameterHead(ctx, page, pagePath(shown.parents, shown.label)),
+        ...parameterHead(ctx, page, pagePath(shown.parents, shown.label), shown.additional),
         ...parameterRows(ctx, page),
       ]),
     ),
@@ -445,8 +445,9 @@ async function device(ctx) {
     contents.push(
       title(t(label, true)),
       windowed(points, 88, (point) => {
-        const b = item(point.label, functionSummary(point), point.kind === "unit" ? "home" : "chip", () =>
-          details(ctx, point),
+        const b = item(
+          point.label, functionSummary(point), point.kind === "unit" ? "home" : "chip",
+          () => details(ctx, point), point.additional_text,
         )
         if (point.id === r.point) b.classList.add("sel")
         if (!usable(point).length) return b
