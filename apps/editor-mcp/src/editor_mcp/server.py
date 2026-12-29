@@ -536,7 +536,8 @@ def build_server(ctx: McpContext, auth: Any = None) -> FastMCP:
         module.register(mcp, ctx)
     for register in ctx.integration_tools:
         register(mcp, ctx)
-    project.register_project_model(mcp, ctx)
+    if ctx.allow_open_world or ctx.integration_tools:
+        project.register_project_model(mcp, ctx)
     health.register(mcp, ctx)
     web_files.register(mcp, ctx)
     if _SKILLS_DIR.is_dir():

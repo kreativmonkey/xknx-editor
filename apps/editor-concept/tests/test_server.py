@@ -554,6 +554,30 @@ def test_network_requires_password(monkeypatch, proxy):
         start(Start(args, [], []))
 
 
+@pytest.mark.parametrize("inside", [True, False])
+async def test_mcp_home_assistant_tools(server, monkeypatch, inside):
+    from editor_concept import app
+    from editor_mcp.server import build_server
+    from fastmcp import Client
+
+    options = host.HostOptions(home_assistant=inside, mcp_port=8765)
+    monkeypatch.setattr(host, "_current", options)
+    servers = []
+
+    def start(plugin, *_args):
+        servers.append(build_server(plugin._context()))
+
+    monkeypatch.setattr(app.McpServerPlugin, "start", start)
+    app._mcp(server.runtime)
+    async with Client(servers[0]) as client:
+        names = {tool.name for tool in await client.list_tools()}
+    if inside:
+        assert "home_assistant_status" in names
+        assert "home_assistant_send_keys" not in names
+    else:
+        assert not any(name.startswith("home_assistant_") for name in names)
+
+
 def test_mcp_port_in_use(tmp_path, monkeypatch, caplog):
     from editor_concept import app
 

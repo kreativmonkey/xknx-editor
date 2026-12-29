@@ -21,7 +21,7 @@ from xknxeditor.app.ports import PortInUseError
 from xknxeditor.app.runtime import Runtime, RuntimeHooks, RuntimeOptions, build_runtime
 from xknxeditor.app.settings import config_dir, load_settings
 from xknxeditor.home_assistant.host_link import HostLink
-from xknxeditor.home_assistant.wiring import build_home_assistant
+from xknxeditor.home_assistant.wiring import build_home_assistant, register_tools
 from xknxeditor.prod import MasterData, parse_master_xml
 from xknxeditor.proj import master_cache_path
 
@@ -59,7 +59,12 @@ def _mcp(runtime: Runtime) -> None:
             "MCP server not started: a non-local address requires an authentication token."
         )
         return
-    plugin = McpServerPlugin.attach(runtime, config, allow_open_world=False)
+    plugin = McpServerPlugin.attach(
+        runtime,
+        config,
+        integration_tools=(register_tools,) if host.home_assistant() else (),
+        allow_open_world=False,
+    )
     try:
         plugin.start(config.host, int(config.port or "8765"), config.token)
     except PortInUseError as exc:
