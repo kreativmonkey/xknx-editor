@@ -29,6 +29,13 @@ def device_class(*names: str, commands: Set[str] = frozenset()) -> c.DeviceClass
         re.I,
     ):
         return "unknown"
+    # Expand shared suffixes, e.g. Schalt-/Jalousieaktor or switch/blind actuator.
+    text = re.sub(
+        r"\b(\w+)\s*-?\s*/\s*(\w+)(aktor| actuator)\b",
+        r"\1\3 / \2\3",
+        text,
+        flags=re.I,
+    )
     matches: list[c.DeviceClass] = [
         kind for kind, rule in _RULES.items() if rule.search(text)
     ]

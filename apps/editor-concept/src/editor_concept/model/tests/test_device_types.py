@@ -45,6 +45,12 @@ def test_tree_mounting(
         (("IP Interface",), "system"),
         (("Switch actuator", "Blind actuator"), "unknown"),
         (("Universal actuator",), "unknown"),
+        (("Schalt-/Jalousieaktor 16fach",), "unknown"),
+        (("Switch/blind actuator 8-gang",), "unknown"),
+        (("Jalousie-/Schaltaktor",), "unknown"),
+        (("Rollladen-/Schaltaktor",), "unknown"),
+        (("Switch/heating actuator",), "unknown"),
+        (("Shutter/blind actuator",), "blind"),
         (("",), "unknown"),
     ],
 )
