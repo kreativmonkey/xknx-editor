@@ -3257,3 +3257,14 @@ body {
 #knx27 .leaf .indent {
   width: 22px;
 }
+
+#knx27 .side > select {
+  margin-bottom: 6px;
+}
+#knx27 .tree .railmark {
+  margin-left: auto;
+  border: 1px solid currentColor;
+  padding: 1px 4px;
+  border-radius: 4px;
+  font-size: 10px;
+}

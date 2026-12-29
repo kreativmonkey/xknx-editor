@@ -43,6 +43,7 @@ class Building:
         node = c.Node(
             id=d.id,
             kind="device",
+            is_rail_mounted=None,
             type="Device",
             name=d.name or d.product_name or d.hardware_name,
             device_name=d.name,
@@ -63,6 +64,7 @@ class Building:
         node = c.Node(
             id=s.id,
             kind="space",
+            is_rail_mounted=None,
             type=s.space_type,
             name=s.name,
             device_name="",
@@ -155,7 +157,17 @@ class Views:
 
     @cached_property
     def building(self) -> Building:
-        return Building(self.p, self.revision)
+        building = Building(self.p, self.revision)
+        # One bulk project read, shared with cards and search. Catalog summaries
+        # are indexed by product reference and require no application program.
+        refs = {d.product_ref_id for d in self.stored.values() if d.product_ref_id}
+        products = {ref: self.p.catalog.find_product(ref) for ref in refs}
+        for id, node in building.devices.items():
+            info = self.stored.get(id)
+            product = products.get(info.product_ref_id) if info else None
+            if product:
+                node["is_rail_mounted"] = product.is_rail_mounted
+        return building
 
     @cached_property
     def addresses(self) -> Addresses:

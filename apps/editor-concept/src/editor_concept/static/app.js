@@ -589,6 +589,27 @@ const symbols = {
 }
 const rowHeight = 44
 let selectedDevice, revealDevice
+let mounting = "all"
+function mountingFilter() {
+  const hint = t("Geräte ohne Montageangabe bleiben sichtbar.")
+  const note = el("small", "", hint)
+  note.hidden = mounting === "all"
+  const filter = select(
+    t("Montage"),
+    [["all", t("Alle")], ["rail", t("REG")], ["room", t("Raumgeräte")]],
+    mounting,
+    (value) => {
+      mounting = filter.initial = value
+      note.hidden = value === "all"
+      refreshTree()
+    },
+  )
+  filter.title = hint
+  return [filter, note]
+}
+function matchesMounting(node) {
+  return mounting === "all" || node.is_rail_mounted == null || node.is_rail_mounted === (mounting === "rail")
+}
 function refreshTree() {
   const list = root.querySelector(".tree.scroll")
   if (!list) return
@@ -610,6 +631,7 @@ function unfoldDevice() {
 function treeRows() {
   const rows = []
   function walk(node, depth) {
+    if (!matchesMounting(node)) return
     if (node.kind === "device" && node.id === revealDevice) {
       treeScroll = Math.max(0, (rows.length - 2) * rowHeight)
       revealDevice = null
@@ -618,7 +640,7 @@ function treeRows() {
     if (!folded.has(node.id)) node.children.forEach((n) => walk(n, depth + 1))
   }
   tree.spaces.forEach((n) => walk(n, 0))
-  if (tree.unplaced.length) {
+  if (tree.unplaced.some(matchesMounting)) {
     rows.push({})
     tree.unplaced.forEach((n) => walk(n, 0))
   }
@@ -636,6 +658,10 @@ function treeRows() {
     if (!unit && (n.type === "Floor" || n.holds_devices)) {
       b.append(el("small", "count", n.count))
       b.ariaLabel += " · " + count(n.count, "Gerät", "Geräte")
+    }
+    if (n.is_rail_mounted === true) {
+      b.append(el("small", "railmark", t("REG")))
+      b.ariaLabel += " · " + t("REG")
     }
     b.target = n
     const fold = tool(
@@ -758,6 +784,7 @@ function navigation() {
     project,
     button(t("Suchen …"), "find", search, "search"),
     row(el("div", "sub grow", t("Gebäudestruktur")), tool(t("Schließen"), "close", toggle, "mobile")),
+    ...mountingFilter(),
     list,
     unplaced("dropzone"),
     el("div", "divider"),
@@ -1115,6 +1142,7 @@ async function refreshProject(changed) {
     panes = []
     endDrag()
     active = treeScroll = 0
+    mounting = "all"
     folded.clear()
     selectedDevice = revealDevice = null
     tree = null

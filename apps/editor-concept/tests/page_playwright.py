@@ -3362,6 +3362,28 @@ def building_tree(page: Page, fixture: Fixture, shots: Path | None, theme: str) 
     page.keyboard.press("Escape")
 
 
+def tree_badges(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    floor = fixture.sample.data["spaces"][0]["children"][0]
+    devices = floor["children"][0]["children"]
+    devices[0].update(is_rail_mounted=False)
+    next(d for d in devices if d["id"] == 6).update(is_rail_mounted=True)
+    page.reload()
+    expect(node(page, "Schaltaktor").locator(".railmark")).to_have_text("REG")
+    expect(node(page, "Taster Eingang").locator(".railmark")).to_have_count(0)
+    mode = page.locator(".side select")
+    mode.select_option("rail")
+    expect(node(page, "Taster Eingang")).to_have_count(0)
+    expect(node(page, "Schaltaktor")).to_be_visible()
+    expect(node(page, "Taster Sofa")).to_be_visible()
+    mode.select_option("room")
+    expect(node(page, "Taster Eingang")).to_be_visible()
+    expect(node(page, "Schaltaktor")).to_have_count(0)
+    expect(node(page, "Taster Sofa")).to_be_visible()
+    mode.select_option("all")
+    expect(node(page, "Schaltaktor")).to_be_visible()
+
+
 def tree_drag(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> None:
     workshop(page, fixture)
     sample = fixture.sample
@@ -3768,6 +3790,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 typed_details,
                 details_retry,
                 tree_drag_far,
+                tree_badges,
                 pane_narrow,
                 same_page_twice,
                 slow_other_pane,
