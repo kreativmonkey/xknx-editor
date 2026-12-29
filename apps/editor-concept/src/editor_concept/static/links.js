@@ -249,8 +249,21 @@ export async function board(ctx, hero) {
   }
   const area = el("div", "board")
   const revision = ctx.state.revision
+  const selection = () => JSON.stringify([r.sources, r.targets, r.mode])
+  let pendingSearch
   area.mount = () => {
-    boards.set(r, { area, owner, choose, pointById: (id) => all.find((p) => p.id === id) })
+    const pending = boards.get(r)?.pending()
+    boards.set(r, { area, owner, choose, pointById: (id) => all.find((p) => p.id === id), pending: () => pendingSearch })
+    // A product load can replace the board without changing the route or revision.
+    const open = dialog.open && dialog.querySelector("#query")?.partner
+    const search = pending?.wanted() ? pending : open
+    if (search?.route !== r) return
+    if (search.revision === revision && search.selection === selection())
+      findPartner(search.typed, search)
+    else {
+      if (open?.route === r) close()
+      missed()
+    }
   }
   function current() {
     const live = boards.get(r)
@@ -867,27 +880,27 @@ export async function board(ctx, hero) {
   const firstLoose = () =>
     r.table || rest == null ? 0 : Math.max(0, Math.ceil(-listTop() / lineHeight()) - rest - 1)
   // Finds a partner for what is picked: what can be linked first, the rest greyed out.
-  let pendingSearch
-  async function findPartner(typed = "") {
+  async function findPartner(typed = "", previous = null) {
     const isSource = !r.sources.length
     const ids = isSource ? r.targets : pendingSources()
-    const opener = picked.contains(document.activeElement) && document.activeElement.ariaLabel
-    const pending = pendingSearch = { typed }
-    const selection = [r.sources, r.targets, r.mode]
-    const wanted = ctx.waiting()
+    const opener = previous?.opener ?? (picked.contains(document.activeElement) && document.activeElement.ariaLabel)
+    const pending = { typed, opener, route: r, revision, selection: selection(), wanted: ctx.waiting() }
+    pendingSearch = pending
     const suits = ids.length ? await rankOf({ side: isSource ? "sources" : "targets", ids: [...ids] }) : null
     if (pendingSearch !== pending) return
     pendingSearch = null
-    if (!wanted() || !area.isConnected || (ids.length && !suits)) return
-    if (selection[0] !== r.sources || selection[1] !== r.targets || selection[2] !== r.mode) return
+    if (!pending.wanted() || !area.isConnected || (ids.length && !suits)) return
+    if (pending.selection !== selection() || revision !== ctx.state.revision) return
     const key = isSource ? "sources" : "targets"
     const texts = (isSource ? source : target).filter((p) => !ids.some((id) => owner(id) === p)).map((p) => {
       const links = p.objects.flatMap((o) => o.links.map((l) => net.groups.get(l.group_address_id)))
       const names = [p.label, p.device_name, p.device_address, p.space, ...p.objects.map(what)]
       return { p, links, preference: preference(p, isSource), text: plain([...names, ...links.flatMap((g) => [g?.address, g?.name])].join(" · ")) }
     })
-    const q = input("search", t(isSource ? "Quelle suchen …" : "Ziel suchen …"), pending.typed)
+    const old = previous?.query
+    const q = input("search", t(isSource ? "Quelle suchen …" : "Ziel suchen …"), old?.value ?? pending.typed)
     q.id = "query"
+    q.partner = { route: r, revision, selection: selection(), opener, query: q }
     const list = el("div", "scroll results")
     let hits = [],
       at = 0
@@ -902,6 +915,7 @@ export async function board(ctx, hero) {
       if (!more) close()
       await choose(p, key)
       if (more && list.isConnected && dialog.open) {
+        q.partner.selection = selection()
         fill(at)
         q.focus()
       }
@@ -961,15 +975,9 @@ export async function board(ctx, hero) {
         [...picked.querySelectorAll("button")].find((b) => b.ariaLabel === opener)?.focus()
     }
 
-    // A background product load can replace the board at the same revision.
-    const watch = new MutationObserver(() => {
-      if (!area.isConnected && dialog.open && q.isConnected) close()
-      if (!q.isConnected || !area.isConnected || !dialog.open) watch.disconnect()
-    })
-    watch.observe(area.closest(".desktop"), { childList: true, subtree: true })
-    watch.observe(dialog, { childList: true, attributes: true, attributeFilter: ["open"] })
     fill()
     q.focus()
+    if (old) q.setSelectionRange(old.selectionStart, old.selectionEnd, old.selectionDirection)
   }
   area.addEventListener("find", (e) => {
     if (!r.sources.length && !r.targets.length) return

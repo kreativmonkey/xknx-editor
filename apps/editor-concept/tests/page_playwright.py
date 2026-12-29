@@ -2762,12 +2762,42 @@ def partner_reload(page: Page, fixture: Fixture) -> None:
     dialog = links_of(page)
     page.locator("[data-source]").first.click()
     page.keyboard.press("Control+k")
-    expect(dialog.locator(".option").first).to_be_visible()
-    old = page.locator(".board").element_handle()
-    fixture.send("changed")
-    assert old
-    old.wait_for_element_state("hidden")
-    expect(dialog).to_have_count(0)
+    query = dialog.locator("#query")
+    query.fill("1.1.20 Leselicht")
+    query.press("ArrowLeft")
+    query.press("Shift+ArrowLeft")
+    caret = query.evaluate(
+        "e => [e.selectionStart, e.selectionEnd, e.selectionDirection]"
+    )
+    reload_board(page, fixture)
+    expect(query).to_be_focused()
+    expect(query).to_have_value("1.1.20 Leselicht")
+    assert (
+        query.evaluate("e => [e.selectionStart, e.selectionEnd, e.selectionDirection]")
+        == caret
+    )
+    query.press("Enter")
+    expect(page.locator(".picked .primary")).to_be_enabled()
+    expect(page.locator("[data-target][aria-pressed=true]")).to_contain_text(
+        "Leselicht"
+    )
+
+
+def pending_reload(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    dialog = links_of(page)
+    pending: list[Route] = []
+    page.route("**/api/links/candidates", lambda route: pending.append(route), times=1)
+    page.locator("[data-source]").first.click()
+    page.keyboard.type("wand licht")
+    reload_board(page, fixture)
+    pending.pop().continue_()
+    query = dialog.locator("#query")
+    expect(query).to_be_focused()
+    expect(query).to_have_value("wand licht")
+    query.press("End")
+    page.keyboard.type("a")
+    expect(query).to_have_value("wand lichta")
 
 
 def search_listener(page: Page, fixture: Fixture) -> None:
@@ -4073,6 +4103,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 details_reload,
                 picker_missing,
                 partner_reload,
+                pending_reload,
                 search_listener,
                 shared_blocks,
                 delayed_search,
