@@ -250,6 +250,19 @@ def group(
     sizes: dict[str, str] | None = None,
 ) -> list[c.Point]:
     channels = com_object_channels(device.get_ui())
+    editable = (
+        {
+            row["ref_id"]: c.ChannelName(
+                ref_id=row["ref_id"],
+                maximum=int(row["maximum"]) if row["maximum"] is not None else None,
+            )
+            for rows in pages.rows.values()
+            for row in rows
+            if row["kind"] == "text" and row["editable"] and not row["value"]
+        }
+        if pages.name_refs
+        else {}
+    )
     modules = device.get_com_object_modules()
     for key, label in modules.items():
         if key and (device.native_objects is not None or "_CH-" in key):
@@ -449,6 +462,14 @@ def group(
                 main_source_id=None,
                 main_target_id=None,
             )
+            if (
+                not part
+                and category == "channel"
+                and label == pages.labels.get(key)
+                and (ref := pages.name_refs.get(key))
+                and ref in editable
+            ):
+                point["name_parameter"] = editable[ref]
             finish(point, fixed)
             result.append(point)
     repeated = Counter(pt["label"] for pt in result)

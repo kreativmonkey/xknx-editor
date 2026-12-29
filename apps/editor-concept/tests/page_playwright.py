@@ -372,6 +372,42 @@ def room_targets(page: Page, fixture: Fixture, shots: Path | None, theme: str) -
     page.keyboard.press("Escape")
 
 
+def name_channel(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> None:
+    workshop(page, fixture)
+    first, second = fixture.sample.data["devices"][4]["points"][:2]
+    first.update(
+        label="Channel 1 (...)", name_parameter=dict(ref_id="4:name", maximum=8)
+    )
+    second.update(label="Channel 2 (...)")
+    page.reload()
+    dialog = links_of(page)
+    page.get_by_label("Details · Channel 2 (...)").click()
+    expect(dialog).not_to_contain_text("Kanal benennen")
+    page.keyboard.press("Escape")
+    page.get_by_label("Details · Channel 1 (...)").click()
+    dialog.get_by_role("button", name="Kanal benennen").click()
+    field = dialog.locator("input")
+    expect(field).to_be_focused()
+    page.keyboard.type("Door top!")
+    expect(field).to_have_value("Door top")
+    screen(page, shots, theme, "name-channel")
+    reload_board(page, fixture)
+    expect(field).to_have_value("Door top")
+    field.press("Enter")
+    expect(dialog).not_to_be_visible()
+    assert fixture.sample.data["values"]["4:name"] == "Door top"
+    page.get_by_label("Details · Channel 1 (...)").click()
+    dialog.get_by_role("button", name="Kanal benennen").click()
+    field.fill("Other")
+    fixture.sample.state["revision"] += 1
+    reload_board(page, fixture)
+    expect(field).to_have_value("Other")
+    expect(dialog.locator(".primary")).to_be_disabled()
+    field.press("Enter")
+    expect(field).to_have_value("Other")
+    page.keyboard.press("Escape")
+
+
 def device_chooser(
     page: Page, fixture: Fixture, shots: Path | None, theme: str
 ) -> None:
@@ -4949,6 +4985,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
             large_check,
             device_chooser,
             room_targets,
+            name_channel,
             connection_symbol,
         ):
             view(page, fixture, directory, theme)

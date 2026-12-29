@@ -875,3 +875,32 @@ def test_check_pending(model: Model) -> None:
     pending = [f for f in findings if f.get("pending")]
     assert len(pending) == 2
     assert all(f["severity"] == "info" and f["device_id"] for f in pending)
+
+
+def test_channel_name(model: Model) -> None:
+    pt = loaded(model)[0]
+    field = pt.get("name_parameter")
+    assert field
+    assert field["ref_id"] == f"{APP}_MD-1_M-100_MI-1_P-1_R-1"
+    assert field["maximum"] == 40
+    edit = c.ParameterEdit(
+        revision=model.revision,
+        ref_id=field["ref_id"],
+        value="Tür oben",
+        confirm_lost_links=False,
+    )
+    model.edit_parameter(pt["device_id"], edit)
+    updated = loaded(model)[0]
+    assert "Tür oben" in updated["label"]
+    assert not updated.get("name_parameter")
+    assert "Tür oben" not in loaded(model)[1]["label"]
+    assert "Tür oben" in model.preview(single(model))["rows"][0]["added"][0]["label"]
+    rows = model.parameters(pt["device_id"], f"{APP}_MD-1_PB-1")["parameters"]
+    assert (
+        next(r["value"] for r in rows if r["ref_id"] == field["ref_id"]) == "Tür oben"
+    )
+    with pytest.raises(ApiError) as err:
+        model.edit_parameter(pt["device_id"], edit)
+    assert err.value.code == "stale"
+    model.undo(model.revision)
+    assert loaded(model)[0]["label"] == pt["label"]

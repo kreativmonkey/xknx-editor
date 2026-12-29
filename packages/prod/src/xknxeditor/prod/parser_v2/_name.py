@@ -6,7 +6,7 @@ from collections.abc import Mapping
 from functools import lru_cache
 from typing import cast
 
-_NAME_PLACEHOLDER = re.compile(r"\{\{0(?::[^{}]*)?\}\}")
+_NAME_PLACEHOLDER = re.compile(r"\{\{0(?::([^{}]*))?\}\}")
 _ARG_PLACEHOLDER = re.compile(r"\{\{([^{}]+)\}\}")
 _MODIFIER = re.compile(r"\b(Format|Offset)\s*=\s*(\S+)")
 _LEFTOVER = re.compile(r"\{\{[^{}]+\}\}")
@@ -115,6 +115,11 @@ _APPLIED: dict[
 
 # Every evaluation fills the same few texts with the same values again (tens of thousands).
 @lru_cache(maxsize=1 << 16)
+def has_name_fallback(template: str) -> bool:
+    """An empty text parameter leaves a visible fallback in this template."""
+    return any((m[1] or "").strip() for m in _NAME_PLACEHOLDER.finditer(template))
+
+
 def fill_name(template: str, name_value: str, *, keep_whitespace: bool = False) -> str:
     """Resolve {{0}}/{{0:fallback}} to name_value (or its fallback) and drop leftover {{...}}.
 
@@ -125,9 +130,7 @@ def fill_name(template: str, name_value: str, *, keep_whitespace: bool = False) 
     def replace(m: re.Match[str]) -> str:
         if name_value:
             return name_value
-        s = m.group(0)
-        colon = s.find(":")
-        return s[colon + 1 : -2] if colon != -1 else ""
+        return m[1] or ""
 
     text = template
     if "{{" in text:

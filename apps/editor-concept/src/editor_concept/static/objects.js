@@ -1,4 +1,4 @@
-import { button, close, el, hint, item, pic, pop, row, tool } from "./ui.js"
+import { button, close, el, field, hint, input, item, pic, pop, row, tool } from "./ui.js"
 import { t } from "./words.js"
 
 export const scope = "Wirkt auf mehrere Kanäle"
@@ -183,7 +183,40 @@ export function functionSummary(point) {
   if (point.functions.length > 3) labels.push("+ " + (point.functions.length - 3) + " " + t("weitere"))
   return labels.join(" · ")
 }
+function nameChannel(ctx, point, revision) {
+  const { ref_id, maximum } = point.name_parameter
+  const name = input("text", t("Name"))
+  name.required = true
+  if (maximum != null) name.maxLength = maximum
+  const save = el("button", "primary", t("Übernehmen"))
+  const warning = hint("")
+  const form = el("form", "", field(t("Name"), name), warning, save)
+  // Keep the draft visible for copying, even after another client has edited this channel.
+  form.refresh = (next) => {
+    if (revision !== next) {
+      save.disabled = true
+      warning.textContent = t("Das Projekt wurde geändert. Bitte prüfe deine Auswahl erneut.")
+    }
+  }
+  form.onsubmit = async (e) => {
+    e.preventDefault()
+    if (save.disabled || !name.value.trim()) return
+    form.inert = true
+    try {
+      await ctx.edit("devices/" + point.device_id + "/parameters", {
+        revision, ref_id, value: name.value, confirm_lost_links: false,
+      })
+    } finally {
+      form.inert = false
+      if (form.isConnected) name.focus()
+    }
+  }
+  pop(t("Kanal benennen"), hint(point.device_name + " · " + point.label), form)
+  form.refresh(ctx.state.revision)
+}
+
 export function pointDetails(ctx, point, remove, connect, choose) {
+  const revision = ctx.tree.revision
   const body = [hint(point.device_name), point.kind === "central" && el("p", "notice", t(scope))]
   const actions = row()
   for (const source of [true, false]) {
@@ -199,6 +232,8 @@ export function pointDetails(ctx, point, remove, connect, choose) {
     )
     actions.append(action)
   }
+  if (point.name_parameter)
+    actions.prepend(button(t("Kanal benennen"), "edit", () => nameChannel(ctx, point, revision), "outline"))
   body.push(actions)
   const objects = new Map(point.objects.map((o) => [o.id, o]))
   function entry(o) {

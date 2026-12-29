@@ -185,6 +185,11 @@ class RoomEvidence(TypedDict):
     text: str
 
 
+class ChannelName(TypedDict):
+    ref_id: str
+    maximum: int | None
+
+
 class Point(TypedDict):
     """What a person would call one thing: a rocker, an actuator channel."""
 
@@ -196,6 +201,7 @@ class Point(TypedDict):
     space: str
     room_id: NotRequired[int | None]
     serves: NotRequired[list[RoomEvidence]]
+    name_parameter: NotRequired[ChannelName]
     label: str
     kind: PointKind
     side: Side

@@ -1,4 +1,5 @@
 const words = {
+  "Kanal benennen": "Name Channel",
   "Für diesen Raum": "For This Room",
   "Noch frei": "Still Available",
   "Alle anderen": "All Others",

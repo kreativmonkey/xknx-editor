@@ -17,3 +17,5 @@ class UiTab:
     icon: str | None = None
     # A ChannelIndependentBlock: its blocks belong to no channel.
     independent: bool = False
+    # Qualified parameter whose empty value leaves a fallback in the heading.
+    empty_name_ref_id: str | None = None

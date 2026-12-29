@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from .._name import apply_text_args, fill_name
+from .._name import apply_text_args, fill_name, has_name_fallback
 from ..context import EvalContext
 from ..ui import UiNode
 from ..ui.tab import UiTab
@@ -59,12 +59,16 @@ class ChannelNode(DynamicNode):
     def _text(self) -> str | None:
         return self._elem.text if self._elem is not None else None
 
-    def _heading(self, ctx: EvalContext) -> str | None:
+    def _heading(self, ctx: EvalContext) -> tuple[str | None, str | None]:
         template = apply_text_args(self._text or self._name or "", ctx.text_args())
         name_value = (
             ctx.get(self._text_param_ref_id) if self._text_param_ref_id else None
         )
-        return fill_name(template, name_value or "") or None
+        text = fill_name(template, name_value or "") or None
+        ref = self._text_param_ref_id
+        if ref and not name_value and text and has_name_fallback(template):
+            return text, ctx.qualify(ref)
+        return text, None
 
     def eval(self, ctx: EvalContext) -> list[UiNode]:
         if self.pure and ctx.explore is None:
@@ -78,7 +82,7 @@ class ChannelNode(DynamicNode):
     def _eval(self, ctx: EvalContext) -> list[UiNode]:
         explorer = ctx.explore
         if explorer is not None:
-            explorer.enter_section(self._heading(ctx) or "")
+            explorer.enter_section(self._heading(ctx)[0] or "")
         tree = ctx.object_tree
         # The channel-independent block and a converted application's dummy channel are no
         # node of the group object tree: their objects belong to the level around them.
@@ -92,7 +96,7 @@ class ChannelNode(DynamicNode):
                 explorer.leave_section()
             if tree is not None:
                 tree.leave()
-        text = self._heading(ctx)
+        text, empty_name_ref_id = self._heading(ctx)
         if tree_node is not None:
             tree_node.text = text or self._name or tree_node.ref_id
         return [
@@ -104,5 +108,6 @@ class ChannelNode(DynamicNode):
                 number=self._number,
                 icon=self._icon,
                 independent=self._independent,
+                empty_name_ref_id=empty_name_ref_id,
             )
         ]

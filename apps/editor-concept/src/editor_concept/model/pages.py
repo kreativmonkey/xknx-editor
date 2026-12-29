@@ -132,6 +132,7 @@ class Pages:
     labels: dict[str, str] = field(default_factory=dict[str, str])
     first_page: dict[str, str] = field(default_factory=dict[str, str])
     names: dict[str, str] = field(default_factory=dict[str, str])
+    name_refs: dict[str, str] = field(default_factory=dict[str, str])
 
     rendered: dict[str, tuple[str, str]] = field(
         default_factory=dict[str, tuple[str, str]]
@@ -176,6 +177,12 @@ class Pages:
                     key += "-"
                 label = instance_label(node, repeated)
                 self.labels[key] = label
+                if (
+                    isinstance(node, ui.UiTab)
+                    and node.empty_name_ref_id
+                    and key == node.id
+                ):
+                    self.name_refs[key] = node.empty_name_ref_id
                 page = c.Page(id=key, label=label, children=[])
                 self.rows[key] = []
                 self.help[key] = own
