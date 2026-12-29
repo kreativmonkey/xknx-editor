@@ -6,7 +6,8 @@ import {
   button,
   tool,
   item,
-  select,
+  showDevice,
+  deviceNames,
   field,
   close,
   dialog,
@@ -209,17 +210,13 @@ export async function board(ctx, hero) {
     a.group_address_id && !net.groups.has(a.group_address_id) ? { kind: "suggest" } : a,
   )
   function bank(list, key, label) {
-    const choices = new Map([[0, t("Alle")]])
-    for (const x of list)
-      choices.set(x.device_id, [x.device_name, x.device_address, x.space].filter(Boolean).join(" · "))
-    return field(
-      t(label),
-      select(t(label), choices, r[key], (id) => {
-        if (r.order) r.order.start = 0
-        r[key] = +id
-        redraw()
-      }),
-    )
+    const current = list.find((x) => x.device_id === r[key])
+    const name = current ? [current.device_address, current.device_name].filter(Boolean).join(" · ") : t("Alle")
+    const b = button(name, null, () => chooseDevice(ctx, list, key, label), "outline", true)
+    b.append(el("span", "clip grow", name), pic("down"))
+    b.ariaLabel = t(label)
+    b.setAttribute("value", r[key])
+    return field(t(label), b)
   }
   const left = source.filter((x) => !r.left || x.device_id === r.left)
   const right = target.filter((x) => !r.right || x.device_id === r.right)
@@ -255,6 +252,9 @@ export async function board(ctx, hero) {
   area.mount = () => {
     const pending = boards.get(r)?.pending()
     boards.set(r, { area, owner, choose, pointById: (id) => all.find((p) => p.id === id), pending: () => pendingSearch })
+    const chooser = dialog.open && dialog.querySelector(".chooser")?.state
+    if (chooser?.route === r)
+      chooseDevice(ctx, chooser.key === "left" ? source : target, chooser.key, chooser.label, chooser)
     // A product load can replace the board without changing the route or revision.
     const open = dialog.open && dialog.querySelector("#query")?.partner
     const search = pending?.wanted() ? pending : open
@@ -1156,4 +1156,113 @@ export async function board(ctx, hero) {
     area,
     el("div", "dock", picked, panel),
   ]
+}
+
+function chooseDevice(ctx, points, key, label, old) {
+  const { r, tree } = ctx
+  const allowed = new Set(points.map((p) => p.device_id))
+  const devices = []
+  function collect(nodes, path = []) {
+    for (const n of nodes) {
+      if (n.kind === "space") collect(n.children, [...path, n.name])
+      else {
+        const name = ctx.deviceLabel(n)
+        const room = path.join(" / ") || t("Ohne Raum")
+        const text = plain([room, name, n.address, n.name, n.description, n.product].join(" "))
+        devices.push({ n, name, room, text, disabled: !allowed.has(n.id) })
+      }
+    }
+  }
+  collect(tree.spaces)
+  collect(tree.unplaced)
+  const kinds = Object.keys(deviceNames).filter((kind) => devices.some(({ n }) => n.device_class === kind))
+  const q = input("search", t("Suchen …"), old?.q.value)
+  const list = el("div", "scroll results chooser")
+  const state = list.state = { route: r, key, label, q, kind: kinds.includes(old?.kind) ? old.kind : null }
+  const filters = row(...[null, ...kinds].map((kind) => {
+    const b = button(t(deviceNames[kind] ?? "Alle"), null, () => {
+      state.kind = kind
+      fill()
+      q.focus()
+    })
+    b.kind = kind
+    return b
+  }))
+  const height = 60
+  let rows, at, timer, extra = new Set()
+  function take(id) {
+    close()
+    if (r.order) r.order.start = 0
+    r[key] = id
+    ctx.redraw()
+  }
+  function render({ heading, n, name, disabled }, i) {
+    if (heading) return row(el("b", "clip", heading))
+    const reason = disabled ? t(key === "left" ? "Kein sendendes Objekt" : "Kein empfangendes Objekt") : ""
+    const address = n.address && !name.startsWith(n.address) ? n.address : ""
+    const text = [address, name].filter(Boolean).join(" · ")
+    const b = button([text, reason].filter(Boolean).join(" · "), null, disabled ? null : () => take(n.id), "option", true)
+    if (n.id) showDevice(b, n.device_class)
+    b.append(el("span", "grow", el("b", "", text), reason && el("small", "", reason)))
+    if (n.is_rail_mounted) b.append(el("small", "railmark", t("REG")))
+    if (n.id === r[key]) b.append(pic("check"))
+    b.classList.toggle("cur", i === at)
+    return b
+  }
+  function fill(keep = false) {
+    for (const b of filters.children) b.ariaPressed = String(b.kind === state.kind)
+    const words = plain(q.value).split(/\s+/).filter(Boolean)
+    const selected = keep && rows[at]?.n.id
+    rows = words.length || state.kind ? [] : [{ n: { id: 0 }, name: t("Alle") }]
+    const matches = devices.filter(({ n, text }) =>
+      (!state.kind || n.device_class === state.kind) && (extra.has(n.id) || distance(text, words) != null))
+    for (const disabled of [false, true]) {
+      let last
+      for (const d of matches) {
+        if (d.disabled !== disabled) continue
+        if (last !== d.room) rows.push({ heading: d.room })
+        last = d.room
+        rows.push(d)
+      }
+    }
+    at = rows.findIndex((x) => x.n?.id === selected && !x.disabled)
+    if (at < 0) at = rows.findIndex((x) => x.n && !x.disabled)
+    dispose(list)
+    list.replaceChildren(windowed(rows, height, render))
+    if (!keep) list.scrollTop = 0
+    mount(list)
+  }
+  q.oninput = () => {
+    clearTimeout(timer)
+    extra.clear()
+    fill()
+    const term = q.value.trim()
+    if (term) timer = setTimeout(async () => {
+      const hits = await api("search?q=" + encodeURIComponent(term))
+      if (!q.isConnected || !dialog.open || q.value.trim() !== term) return
+      extra = new Set(hits.filter((h) => h.kind === "device").map((h) => +h.id))
+      fill(true)
+    }, 140)
+  }
+  q.onkeydown = (e) => {
+    const step = { ArrowUp: -1, ArrowDown: 1 }[e.key]
+    if (step) {
+      let next = at + step
+      while (rows[next]?.heading) next += step
+      if (rows[next]?.n && !rows[next].disabled) {
+        at = next
+        if (at * height < list.scrollTop) list.scrollTop = at * height
+        else if ((at + 1) * height > list.scrollTop + list.clientHeight)
+          list.scrollTop = (at + 1) * height - list.clientHeight
+        for (const line of list.querySelectorAll(".line"))
+          line.querySelector("button")?.classList.toggle("cur", +line.dataset.index === at)
+      }
+    } else if (e.key === "Escape") close()
+    else if (e.key === "Enter" && !e.isComposing && at >= 0) take(rows[at].n.id)
+    else return
+    e.preventDefault()
+  }
+  pop(t(label), q, filters, list)
+  q.oninput()
+  if (old) q.setSelectionRange(old.q.selectionStart, old.q.selectionEnd)
 }

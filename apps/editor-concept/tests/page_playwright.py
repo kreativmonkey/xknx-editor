@@ -286,7 +286,8 @@ def campus(page: Page, fixture: Fixture) -> None:
     page.locator("[data-target]").first.click()
     expect(page.locator("dialog")).to_contain_text("Choose Object")
     page.keyboard.press("Escape")
-    page.locator(".banks select").last.select_option("0")
+    page.locator(".banks button").last.click()
+    page.keyboard.press("Enter")
     assert page.locator(".port").count() < 40
     work.evaluate("e=>e.scrollTop=e.scrollHeight")
     page.wait_for_timeout(200)
@@ -330,8 +331,49 @@ def propose(page: Page) -> None:
 def banks(page: Page, left: int, right: int) -> None:
     for label, i in [("Quellen", left), ("Ziele", right)]:
         picker = page.get_by_label(label, exact=True)
-        picker.select_option(str(i))
-        expect(picker).to_have_value(str(i))
+        picker.click()
+        if i:
+            address = {4: "1.1.12", 6: "1.1.20", 9: "1.1.21"}.get(i, f"1.2.{i}")
+            page.keyboard.type(address)
+        page.keyboard.press("Enter")
+        expect(picker).to_have_attribute("value", str(i))
+
+
+def device_chooser(
+    page: Page, fixture: Fixture, shots: Path | None, theme: str
+) -> None:
+    workshop(page, fixture)
+    living = fixture.sample.data["spaces"][0]["children"][0]["children"][0]
+    next(n for n in living["children"] if n["id"] == 6).update(
+        device_class="switch", is_rail_mounted=True
+    )
+    page.reload()
+    dialog = links_of(page, 4, 0)
+    picker = page.get_by_label("Ziele", exact=True)
+    picker.click()
+    query = dialog.locator("input")
+    expect(query).to_be_focused()
+    expect(dialog.locator(".device-switch")).to_be_visible()
+    expect(dialog).to_contain_text("REG")
+    screen(page, shots, theme, "chooser")
+    dialog.get_by_role("button", name="Schaltaktor", exact=True).click()
+    expect(dialog.locator(".option")).to_have_count(1)
+    query.fill("wohn schltaktor")
+    reload_board(page, fixture)
+    expect(query).to_have_value("wohn schltaktor")
+    query.press("Enter")
+    expect(picker).to_have_attribute("value", "6")
+    reload_board(page, fixture)
+    expect(picker).to_have_attribute("value", "6")
+    page.get_by_label("Quellen", exact=True).click()
+    query.fill("1.1.20")
+    expect(dialog.locator(".option")).to_be_disabled()
+    query.press("Escape")
+    picker.click()
+    query.press("ArrowDown")
+    query.press("ArrowUp")
+    query.press("Enter")
+    expect(picker).to_have_attribute("value", "0")
 
 
 def directions(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> None:
@@ -462,10 +504,10 @@ def devices(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> Non
     page.keyboard.press("Escape")
     open_device(page, "Modul")
     page.locator(".heading .primary").press("Enter")
-    expect(page.locator(".banks select").first).to_have_value("0")
-    expect(page.locator(".banks select").last).to_have_value("0")
+    expect(page.locator(".banks button").first).to_have_attribute("value", "0")
+    expect(page.locator(".banks button").last).to_have_attribute("value", "0")
     page.get_by_role("button", name="Als Ziel", exact=True).press("Enter")
-    expect(page.locator(".banks select").last).to_have_value("17")
+    expect(page.locator(".banks button").last).to_have_attribute("value", "17")
 
 
 def trial(page: Page, fixture: Fixture) -> None:
@@ -1737,7 +1779,7 @@ def vanished(page: Page, fixture: Fixture) -> None:
     # Nothing is left of the device chosen above the diagram.
     device[6]["points"].clear()
     saves()
-    expect(left.get_by_label("Ziele", exact=True)).to_have_value("0")
+    expect(left.get_by_label("Ziele", exact=True)).to_have_attribute("value", "0")
     expect(left.locator(".picked")).to_contain_text("0 Ziele")
 
 
@@ -2620,11 +2662,11 @@ def partial(page: Page, fixture: Fixture) -> None:
     fixture.sample.state["revision"] += 1
     fixture.send("changed")
     page.wait_for_timeout(450)
-    expect(page.locator(".banks select").last).to_have_value("6")
+    expect(page.locator(".banks button").last).to_have_attribute("value", "6")
     expect(page.locator("[data-target]")).to_have_count(4)
     fixture.send("changed")
     page.wait_for_timeout(450)
-    expect(page.locator(".banks select").last).to_have_value("6")
+    expect(page.locator(".banks button").last).to_have_attribute("value", "6")
 
 
 def partners(page: Page, fixture: Fixture) -> None:
@@ -4872,6 +4914,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
             appearance_keys,
             grouped_check,
             large_check,
+            device_chooser,
             connection_symbol,
         ):
             view(page, fixture, directory, theme)

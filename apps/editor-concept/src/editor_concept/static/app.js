@@ -23,6 +23,7 @@ import {
   image,
   pic,
   showDevice,
+  deviceLabel,
 } from "./ui.js"
 import { buildingArt } from "./art.js"
 import { t, language, count } from "./words.js"
@@ -49,24 +50,6 @@ try {
   const valid = fields.filter((key) => Array.isArray(saved) && saved.includes(key))
   if (valid.length) shown = valid
 } catch {}
-function containsWords(text, part) {
-  // Unlike a regex word boundary, an umlaut also continues a word.
-  for (let at = text.indexOf(part); at !== -1; at = text.indexOf(part, at + 1)) {
-    if (!/[\p{L}\p{N}]$/u.test(text.slice(0, at)) && !/^[\p{L}\p{N}]/u.test(text.slice(at + part.length)))
-      return true
-  }
-  return false
-}
-function deviceLabel(n) {
-  const parts = shown.map((key) => (n[key] ?? (key === "device_name" ? n.name : ""))?.trim() || "")
-  const lower = parts.map((part) => part.toLowerCase())
-  const unique = parts.filter((part, i) => {
-    if (!part) return false
-    if (shown[i] === "address") return true
-    return !lower.some((other, j) => (other === lower[i] ? j < i : containsWords(other, lower[i])))
-  })
-  return unique.join(" ") || t("Ohne Namen")
-}
 function labelOptions() {
   const checks = fields.map((key, i) => {
     const box = input("checkbox", t(["Adresse", "Beschreibung", "Name", "Produkt"][i]))
@@ -798,7 +781,7 @@ function treeRows(list) {
     if (!n) return unplaced("")
     const unit = n.kind === "device"
     const b = button(
-      unit ? deviceLabel(n) : n.name || "—",
+      unit ? deviceLabel(n, shown) : n.name || "—",
       unit ? null : symbols[n.type] || "box",
       () => follow({ kind: n.kind, id: n.id }),
       "node grow",
@@ -1168,6 +1151,7 @@ async function render(background = false, loadOnly = false, heading = false) {
         refresh,
         current: () => generation === id,
         // A loaded card can identify a previously generic actuator by its commands.
+        deviceLabel: (n) => deviceLabel(n, shown),
         deviceClass: (id) => treeDevices.get(id)?.device_class,
         deviceClasses(cards) {
           if (generation !== id) return

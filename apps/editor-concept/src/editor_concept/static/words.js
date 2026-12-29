@@ -1,4 +1,6 @@
 const words = {
+  "Kein sendendes Objekt": "No sending object",
+  "Kein empfangendes Objekt": "No receiving object",
   Taster: "Push button",
   "Präsenz- oder Bewegungsmelder": "Presence or motion detector",
   Schaltaktor: "Switch actuator",

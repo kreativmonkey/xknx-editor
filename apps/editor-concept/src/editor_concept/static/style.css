@@ -1213,7 +1213,7 @@
   #knx27 .banks {
     gap: 4px;
   }
-  #knx27 .banks select {
+  #knx27 .banks button {
     padding-inline: 6px;
   }
   #knx27 .boardTools {
@@ -1598,7 +1598,7 @@ body {
   #knx27 .boardTools button {
     font-size: 12px;
   }
-  #knx27 .banks .field select {
+  #knx27 .banks .field button {
     font-size: 13px;
     padding: 6px;
   }
@@ -3291,20 +3291,20 @@ body {
 #knx27 .side > select {
   margin-bottom: 6px;
 }
-#knx27 .tree .railmark {
+#knx27 .railmark {
   margin-left: auto;
   border: 1px solid currentColor;
   padding: 1px 4px;
   border-radius: 4px;
   font-size: 10px;
 }
-#knx27 :is(.node, .face) svg:is(.device-button, .device-presence, .device-weather) {
+#knx27 :is(.node, .face, .chooser) svg:is(.device-button, .device-presence, .device-weather) {
   color: var(--green);
 }
-#knx27 :is(.node, .face) svg:is(.device-switch, .device-dimmer, .device-climate) {
+#knx27 :is(.node, .face, .chooser) svg:is(.device-switch, .device-dimmer, .device-climate) {
   color: var(--gold);
 }
-#knx27 :is(.node, .face) svg:is(.device-system, .device-blind, .device-unknown) {
+#knx27 :is(.node, .face, .chooser) svg:is(.device-system, .device-blind, .device-unknown) {
   color: var(--dim);
 }
 #knx27 .face .hardware {
@@ -3391,4 +3391,16 @@ body {
   #knx27 .partners.folded .outline {
     order: 0;
   }
+}
+#knx27 .banks button {
+  width: 100%;
+  text-align: left;
+}
+#knx27 dialog:has(.chooser) > .row {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+#knx27 dialog:has(.chooser) [aria-pressed=true] {
+  box-shadow: inset 0 0 0 2px var(--green);
+  font-weight: bold;
 }
