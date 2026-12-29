@@ -276,10 +276,12 @@ class Model:
             )
         ]
         self._load(v, ids)
+        # Wait for the complete board so a central address is counted only once.
+        points = v.points if v.pending or len(ids) != len(v.devices) else v.board_points
         return [
             pt
             for id in ids
-            for pt in v.points.get(id, [])
+            for pt in points.get(id, [])
             if not side
             or pt["side"] == side
             or (side in ("control", "load") and pt["side"] == "both")

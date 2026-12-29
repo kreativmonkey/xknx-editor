@@ -339,6 +339,39 @@ def banks(page: Page, left: int, right: int) -> None:
         expect(picker).to_have_attribute("value", str(i))
 
 
+def room_targets(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> None:
+    workshop(page, fixture)
+    devices = fixture.sample.data["devices"]
+    for pt in devices[4]["points"]:
+        pt["room_id"] = 3
+    targets = devices[9]["points"]
+    targets[1]["serves"] = [dict(room=3, via="name", text="Wohnzimmer")]
+    targets[2]["serves"] = [dict(room=7, via="link", text="Küche")]
+    targets[0]["objects"][0]["links"] = []
+    page.reload()
+    dialog = links_of(page, 4, 9)
+    board = page.locator(".board")
+    expect(board).to_contain_text("Für diesen Raum")
+    expect(board).to_contain_text("Noch frei")
+    expect(board.locator("[data-target]").first).to_contain_text("Vermutung")
+    other = board.get_by_role("button", name="Alle anderen (2)")
+    page.locator(".work").first.evaluate("e => e.scrollTop = e.scrollHeight")
+    other.scroll_into_view_if_needed()
+    screen(page, shots, theme, "rooms")
+    other.click()
+    page.locator(".work").first.evaluate("e => e.scrollTop = e.scrollHeight")
+    expect(board.locator("[data-target]")).to_have_count(4)
+    board.locator("[data-source]").first.click()
+    page.keyboard.press("Control+k")
+    dialog.locator("#query").fill("küchenaktor")
+    expect(dialog).to_contain_text("Für diesen Raum")
+    expect(dialog).to_contain_text("Vermutung")
+    dialog.get_by_role("button", name="Alle anderen (2)").click()
+    expect(dialog.locator(".option")).to_have_count(4)
+    screen(page, shots, theme, "room-search")
+    page.keyboard.press("Escape")
+
+
 def device_chooser(
     page: Page, fixture: Fixture, shots: Path | None, theme: str
 ) -> None:
@@ -4915,6 +4948,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
             grouped_check,
             large_check,
             device_chooser,
+            room_targets,
             connection_symbol,
         ):
             view(page, fixture, directory, theme)

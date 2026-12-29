@@ -3404,3 +3404,19 @@ body {
   box-shadow: inset 0 0 0 2px var(--green);
   font-weight: bold;
 }
+#knx27 .roomSection {
+  display: block;
+  padding: 8px;
+}
+#knx27 .diagram .others {
+  white-space: normal;
+  padding-inline: 5px;
+}
+#knx27 .board .port .roomReason {
+  white-space: normal;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}

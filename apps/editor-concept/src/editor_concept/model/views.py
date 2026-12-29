@@ -20,11 +20,13 @@ from .common import missing, tr
 from .device_types import device_class
 from .pages import Pages
 from .points import code, group, hint_sizes, side
+from .rooms import FOLD_AFTER, Rooms
 from .search import Index
 
 
 class Building:
     def __init__(self, p: ProjectService, revision: int) -> None:
+        self.rooms = Rooms()
         self.spaces: dict[int, c.Node] = {}
         self.devices: dict[int, c.Node] = {}
         self.paths: dict[int, list[str]] = {}
@@ -34,6 +36,7 @@ class Building:
         view = p.buildings_view()
 
         self.tree = c.Tree(
+            fold_after=FOLD_AFTER,
             revision=revision,
             spaces=[self.branch(s, []) for s in view.spaces],
             unplaced=[self.leaf(d, []) for d in view.unassigned],
@@ -59,6 +62,7 @@ class Building:
         return node
 
     def branch(self, s: SpaceInfo, path: list[str]) -> c.Node:
+        self.rooms.add(s)
         path = [*path, s.name]
         self.paths[s.id] = path
         self.descriptions[s.id] = s.description
@@ -139,6 +143,7 @@ class Views:
     ) -> None:
         self.p = p
         self.link_edit: tuple[int, set[int]] | None = None
+        self._rooms: Rooms | None = None
         self._index: Index | None = None
         self._previous_index: Index | None = None
         self.generation = p.generation
@@ -163,6 +168,7 @@ class Views:
     @cached_property
     def building(self) -> Building:
         building = Building(self.p, self.revision)
+        self._rooms = building.rooms
         # One bulk project read, shared with cards and search. Catalog summaries
         # are indexed by product reference and require no application program.
         refs = {d.product_ref_id for d in self.stored.values() if d.product_ref_id}
@@ -236,6 +242,11 @@ class Views:
             if o.db_id is not None
         }
 
+    @cached_property
+    def board_points(self) -> dict[int, list[c.Point]]:
+        rooms = self._rooms or self.building.rooms
+        return rooms.annotate(self.points)
+
     def retain(self, previous: "Views") -> None:
         """The service keeps Device identity only for unchanged product inputs.
 
@@ -247,6 +258,8 @@ class Views:
         self._previous_index = previous._index or previous._previous_index
         edit = previous.link_edit
         changed = edit[1] if edit and edit[0] == self.service_revision else None
+        if changed is not None:
+            self._rooms = previous._rooms
         self.pending.update(previous.pending.intersection(self.devices))
         self.priority.update(previous.priority.intersection(self.devices))
         for id, points in previous.points.items():

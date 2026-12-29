@@ -1,4 +1,10 @@
 const words = {
+  "Für diesen Raum": "For This Room",
+  "Noch frei": "Still Available",
+  "Alle anderen": "All Others",
+  "Schon verbunden": "Already linked",
+  Projektfunktion: "Project function",
+  "Vermutung · Name enthält „…“": "Guess · Name contains “…”",
   "Kein sendendes Objekt": "No sending object",
   "Kein empfangendes Objekt": "No receiving object",
   Taster: "Push button",

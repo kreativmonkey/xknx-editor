@@ -704,7 +704,12 @@ class Sample:
         spaces: list[Data] = self.data["spaces"]
         nodes = self.spaces()
         if path == "tree":
-            return dict(revision=rev, spaces=spaces, unplaced=self.data["unplaced"])
+            return dict(
+                revision=rev,
+                fold_after=5,
+                spaces=spaces,
+                unplaced=self.data["unplaced"],
+            )
         parts = path.split("/")
         if parts[0] in ("spaces", "devices"):
             i = int(parts[1])

@@ -24,7 +24,7 @@ import {
 } from "./ui.js"
 import { keyIcon } from "./art.js"
 import { t, count } from "./words.js"
-import { arrange, groups, network, shortened } from "./network.js"
+import { arrange, groups, network, roomGroups, roomReason, shortened } from "./network.js"
 import { addObject, connect, join, preview, removal } from "./preview.js"
 import {
   addresses as pointAddresses,
@@ -625,9 +625,21 @@ export async function board(ctx, hero) {
   }
   // Reserve space for stacked cards without measuring individual points.
   const rowHeight = (width) => (r.full ? (width < 850 ? 260 : 132) : width < 850 ? 132 : 76)
+  function sourceRoom(ids) {
+    if (!ids.length) return r.left ? left[0]?.room_id : null
+    const rooms = new Set(ids.map((id) => owner(id)?.room_id))
+    return rooms.size === 1 ? owner(ids[0])?.room_id : null
+  }
+  function section(x, open, toggle) {
+    if (!x.toggleOthers) return el("b", "roomSection", x.section)
+    const b = button(x.section, open ? "up" : "down", toggle, "others outline")
+    b.ariaExpanded = String(open)
+    return b
+  }
   function port(point, isSource, loose) {
     const key = isSource ? "sources" : "targets"
-    const label = [point.label, point.device_name, point.device_address].join(" · ")
+    const reason = !isSource && loose && roomReason(point, sourceRoom(pendingSources()))
+    const label = [point.label, point.device_name, point.device_address, reason].filter(Boolean).join(" · ")
     const b = button(label, null, () => choose(point, key), "port" + (isSource ? "" : " target"), true)
     b.point = point
     const links = loose ? point.objects.flatMap((o) => o.links) : pointAddresses(point, isSource)
@@ -641,6 +653,7 @@ export async function board(ctx, hero) {
         point.kind === "central" && el("strong", "scope", t(scope)),
         el("b", "clamp", point.label),
         el("small", "clip", point.device_name + " · " + (point.device_address || point.space)),
+        reason && el("small", "roomReason", reason),
         // Where the middle column doesn't tell it, the tile itself does.
         (loose || linked.length > 1) &&
           el("small", "clip at" + (linked.length ? "" : " free"), linked.length ? net.groups.get(linked[0]).address : t("Frei")),
@@ -768,6 +781,11 @@ export async function board(ctx, hero) {
   }
   function side(point, src, loose = false) {
     if (!point) return el("span", "")
+    if (point.section) return section(point, r.others, () => {
+      r.others = !r.others
+      rebuild()
+      area.querySelector(".others")?.focus({ preventScroll: true })
+    })
     if (point.toggle != null) {
       const id = point.toggle
       const b = button(count(point.count, "Ziel", "Ziele"), point.open ? "up" : "down", () => {
@@ -832,7 +850,7 @@ export async function board(ctx, hero) {
     const order = rank && { ...r.order, rank }
     const showTargets = !!(r.right || r.targets.length || order?.side === "targets")
     const { rows, wires, far, sources, targets, ...at } =
-      arrange(left, right, !!r.right && !r.left, order, r.expanded, showTargets)
+      arrange(left, right, !!r.right && !r.left, order, r.expanded, showTargets, ctx.tree.fold_after, sourceRoom(pendingSources()), r.others)
     rest = at.rest
     const render = (x) =>
       x.central ? el("b", "apart", t("Zentral")) : x.heading
@@ -939,6 +957,8 @@ export async function board(ctx, hero) {
         q.focus()
       }
     }
+    const room = !isSource ? sourceRoom(ids) : null
+    let others = false
     function fill(keep = 0) {
       const words = plain(q.value).split(/\s+/).filter(Boolean)
       hits = texts
@@ -946,11 +966,28 @@ export async function board(ctx, hero) {
         .filter((x) => x.far != null)
         .map((x) => ({ ...x, order: [x.fit === unfit, x.far >= loosely, x.fit, x.preference, x.links.length > 0, x.far] }))
         .sort((a, b) => a.order.reduce((found, v, i) => found || v - b.order[i], 0))
-      const shown = hits.slice(0, 60).map(({ p, links, fit }, i) => {
+      const possible = hits.filter((h) => h.fit !== unfit)
+      const sections = roomGroups(possible, room, others)
+      const rows = [...sections, ...hits.slice(possible.length)]
+      hits = rows.filter((x) => x.p)
+      let index = 0
+      const shown = []
+      for (const x of rows) {
+        if (index >= 60) break
+        if (x.section) {
+          shown.push(section(x, others, () => {
+            others = !others
+            fill(at)
+            list.querySelector(".others")?.focus()
+          }))
+          continue
+        }
+        const { p, links, fit } = x
+        const i = index++
         const where = links[0]?.address ?? t("Frei")
         const b = item(
           p.label,
-          [p.device_name, p.device_address, p.space, where].filter(Boolean).join(" · "),
+          [p.device_name, p.device_address, p.space, where, roomReason(p, room)].filter(Boolean).join(" · "),
           r[key].some((id) => owner(id) === p) ? "check" : "chip",
           fit === unfit ? null : (e) => {
             at = i
@@ -958,9 +995,9 @@ export async function board(ctx, hero) {
           },
         )
         if (ids.length) b.append(fitLine({ fit: levels[fit] }))
-        return b
-      })
-      const rest = hits.length - shown.length
+        shown.push(b)
+      }
+      const rest = hits.length - index
       list.replaceChildren(
         ...(shown.length ? shown : [hint(t("Keine Einträge"))]),
         ...(rest > 0 ? [hint("+" + rest + " " + t("weitere") + " · " + t("Tippe weiter, um einzugrenzen."))] : []),

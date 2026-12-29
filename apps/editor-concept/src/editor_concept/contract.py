@@ -111,6 +111,7 @@ class Node(TypedDict):
 
 
 class Tree(TypedDict):
+    fold_after: int
     revision: int
     spaces: list[Node]
     unplaced: list[Node]  # Devices in no space.
@@ -178,6 +179,12 @@ class Function(TypedDict):
     objects: list[int]  # Object ids, the command first, then its status.
 
 
+class RoomEvidence(TypedDict):
+    room: int
+    via: Literal["link", "function", "name"]
+    text: str
+
+
 class Point(TypedDict):
     """What a person would call one thing: a rocker, an actuator channel."""
 
@@ -187,6 +194,8 @@ class Point(TypedDict):
     device_address: str | None
     product: str  # The same for devices of the same product.
     space: str
+    room_id: NotRequired[int | None]
+    serves: NotRequired[list[RoomEvidence]]
     label: str
     kind: PointKind
     side: Side

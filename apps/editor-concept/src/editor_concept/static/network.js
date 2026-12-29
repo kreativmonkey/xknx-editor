@@ -61,7 +61,30 @@ export const groups = (point, source) => [
 export const shortened = (texts) =>
   texts[0] + (texts.length > 1 ? " · " + (texts.length - 1) + " " + t("weitere") : "")
 
-const foldAfter = 5
+export function roomReason(point, room) {
+  if (room == null) return ""
+  const evidence = point.serves?.find((x) => x.room === room) ?? point.serves?.[0]
+  if (!evidence) return ""
+  if (evidence.via === "name") return t("Vermutung · Name enthält „…“").replace("…", () => evidence.text)
+  return t(evidence.via === "link" ? "Schon verbunden" : "Projektfunktion") + " · " + evidence.text
+}
+
+// Partition the already ranked, linkable part only. Keep the order within each section.
+export function roomGroups(items, room, open) {
+  if (room == null || !items.some((x) => (x.p ?? x).serves?.length)) return items
+  const here = [], free = [], other = []
+  for (const x of items) {
+    const p = x.p ?? x
+    if (p.serves?.some((e) => e.room === room)) here.push(x)
+    else if (!p.serves?.length && !p.objects.some((o) => o.links.length)) free.push(x)
+    else other.push(x)
+  }
+  return [
+    ...(here.length ? [{ section: t("Für diesen Raum") }, ...here] : []),
+    ...(free.length ? [{ section: t("Noch frei") }, ...free] : []),
+    ...(other.length ? [{ section: t("Alle anderen") + " (" + other.length + ")", toggleOthers: true }, ...(open ? other : [])] : []),
+  ]
+}
 
 // Rows of the diagram: every address once, its sources to the left and its
 // targets to the right. A tile stays at the address that few others share, so
@@ -69,7 +92,7 @@ const foldAfter = 5
 // With "chosen" targets only their addresses count, or the sources of the whole
 // project would stand above the free tiles of one device.
 // Once one side is picked, "order" sorts the free part of the other one.
-export function arrange(left, right, chosen = false, order = null, expanded = [], showTargets = true) {
+export function arrange(left, right, chosen, order, expanded = [], showTargets, foldAfter, room, others) {
   const wanted = new Set(chosen ? right.flatMap((p) => groups(p, false)) : [])
   const out = new Map(
     left.map((p) => {
@@ -140,7 +163,7 @@ export function arrange(left, right, chosen = false, order = null, expanded = []
   const taken = (p) => Number(p.objects.some((o) => o.links.length))
   const byFree = (a, b) => centralLast(a, b) || taken(a) - taken(b)
   const sources = left.filter((p) => !out.get(p).length).sort(byFree)
-  const targets = showTargets ? right.filter((p) => !into.get(p).length &&
+  let targets = showTargets ? right.filter((p) => !into.get(p).length &&
     !p.objects.some((o) => order?.side === "targets" && order.ids.includes(o.id))).sort(byFree) : []
   const rest = sources.length || targets.length ? rows.length : null
   const count = (list) => list.filter((p) => !taken(p)).length
@@ -150,14 +173,20 @@ export function arrange(left, right, chosen = false, order = null, expanded = []
     const src = order.side === "sources"
     list.sort((a, b) => order.rank.get(a) - order.rank.get(b) ||
       preference(a, src) - preference(b, src) || byFree(a, b))
-    const from = list.findIndex((p) => order.rank.get(p) === unfit)
+    if (!src) {
+      const possible = list.filter((p) => order.rank.get(p) !== unfit)
+      targets = [...roomGroups(possible, room, others), ...list.slice(possible.length)]
+    }
+    const sorted = src ? sources : targets
+    const from = sorted.findIndex((p) => order.rank.get(p) === unfit)
     if (from >= 0) {
-      const hidden = list.splice(from)
-      list.push({ fold: hidden.length }, ...(order.all ? hidden : []))
+      const hidden = sorted.splice(from)
+      sorted.push({ fold: hidden.length }, ...(order.all ? hidden : []))
     }
     // They begin beside the rows in view, so what was clicked stays where it is.
-    list.unshift(...Array(Math.min(order.start, other.length)))
+    sorted.unshift(...Array(Math.min(order.start, other.length)))
   }
+  if (order?.side !== "targets") targets = roomGroups(targets, room, others)
   if (rest != null) rows.push({ heading: true })
   for (let i = 0; i < Math.max(sources.length, targets.length); i++)
     put({ source: sources[i], target: targets[i], loose: true })
