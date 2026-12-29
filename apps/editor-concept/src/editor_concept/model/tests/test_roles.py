@@ -825,3 +825,23 @@ def test_scene_match(name: str, text: str) -> None:
     override = obj(4, "Scene", "Output", "17.001", "T")
     override.text_override = "Scene"
     assert role(override) == "unknown"
+
+
+@pytest.mark.parametrize(
+    ("name", "text", "dpt"),
+    [
+        ("Uhrzeit", "Ausgang", "10.001"),
+        ("Datum", "Ausgang", "11.001"),
+        ("Uhrzeit/Datum", "Ausgang", "19.001"),
+        ("Time", "Output", "10.001"),
+        ("Date", "Output", "11.001"),
+        ("Date / Time", "Output", "19.001"),
+        ("Time/Date", "Output", "19.001"),
+    ],
+)
+def test_clock_pairs(name: str, text: str, dpt: str) -> None:
+    a = object_view(obj(1, name, text, dpt, "RT"), [])
+    b = object_view(obj(2, name, "Input", dpt, "WTU"), [])
+    assert a["role"] == "value"
+    assert conflict(a, b)[0] == "fits"
+    assert role(obj(3, "Button", "Output", dpt, "T")) == "unknown"

@@ -66,6 +66,11 @@ QUANTITY = {
     "9.007": "feuchte|humidity",
     "9.008": "co2|co₂|ppm",
 }
+CLOCK = {
+    "10.001": {"time", "uhrzeit", "zeit"},
+    "11.001": {"date", "datum"},
+    "19.001": {"time/date", "date/time", "uhrzeit/datum", "datum/uhrzeit"},
+}
 REPORT = {7, 8, 9, 10, 11, 12, 13, 14, 16, 19, 27, 29}
 ACTION = r"taster|taste\b|button|\bkey\b|ausgang|output|logik|logic|schalten|switch|toggle|szene|scene|sollwert|setpoint|zwang|forced|\bwert senden|wertgeber|value transmitter|\bin\d+\b|threshold|limit|grenzwert|schwell"
 
@@ -178,7 +183,10 @@ def role(obj: ComObject) -> c.Role:
         return "status"
     if received(o):
         return "command"
-    if w and d in {"10.001", "11.001", "19.001"}:
+    if d in CLOCK and (
+        w
+        or (text in {"output", "ausgang"} and re.sub(r"\s*/\s*", "/", name) in CLOCK[d])
+    ):
         return "value"
     if w and t and d == "1.002" and re.search(r"\b(?:day|night|tag|nacht)\b", text):
         return "other"
