@@ -25,9 +25,9 @@ from editor_concept.files import Files, checked, file_errors, is_trial
 from editor_concept.model.common import tr
 from xknxeditor.app import interfaces, running_tasks
 from xknxeditor.app.i18n import in_locale
-from xknxeditor.app.integrations.home_assistant.host_link import HostLink
 from xknxeditor.app.messages import S
 from xknxeditor.app.runtime import Runtime
+from xknxeditor.home_assistant.host_link import HostLink
 
 _STATIC = Path(__file__).with_name("static")
 _HEADERS = {

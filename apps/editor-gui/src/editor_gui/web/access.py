@@ -20,7 +20,7 @@ from starlette.types import Message
 from starlette.websockets import WebSocket
 
 from editor_gui.strings import S
-from xknxeditor.app.integrations.home_assistant.host_link import PROTOCOL, HostLink
+from xknxeditor.home_assistant.host_link import PROTOCOL, HostLink
 
 COOKIE = "xknx_web_session"
 _LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
@@ -223,7 +223,7 @@ class WebAccess:
         )
 
     async def _host_socket(self, socket: WebSocket) -> None:
-        """The integration that started the editor (see :mod:`xknxeditor.app.integrations.home_assistant.host_link`). It signs
+        """The integration that started the editor (see :mod:`xknxeditor.home_assistant.host_link`). It signs
         in like its proxy; other programs and browsers are not let in."""
         from editor_gui import host
         from xknxeditor.app import __version__

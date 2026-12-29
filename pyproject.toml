@@ -9,6 +9,7 @@ dependencies = [
     "xknx-editor-app",
     "xknx-editor-mcp",
     "xknx-editor-concept",
+    "xknxeditor-home-assistant",
     "xknxeditor-namespaces",
     "xknxeditor-prod",
     "xknxeditor-proj",
@@ -63,6 +64,7 @@ source = [
     "apps/editor-mcp/src",
     "apps/editor-concept/src",
     "packages/editor-app/src",
+    "packages/home-assistant/src",
 ]
 omit = [
     "*/files/*",
@@ -93,6 +95,7 @@ members = ["packages/*", "apps/*"]
 xknx-editor-app = { workspace = true }
 xknx-editor-mcp = { workspace = true }
 xknx-editor-concept = { workspace = true }
+xknxeditor-home-assistant = { workspace = true }
 xknxeditor-namespaces = { workspace = true }
 xknxeditor-prod = { workspace = true }
 xknxeditor-proj = { workspace = true }

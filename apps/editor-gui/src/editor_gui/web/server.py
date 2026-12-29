@@ -83,7 +83,7 @@ from editor_gui.web.frames import (
 )
 from editor_gui.zoom import STEPS as ZOOM_STEPS
 from xknxeditor.app.browser_files import BrowserFile
-from xknxeditor.app.integrations.home_assistant.host_link import HostLink
+from xknxeditor.home_assistant.host_link import HostLink
 
 if TYPE_CHECKING:
     from editor_gui.web.dialogs import WebDialog

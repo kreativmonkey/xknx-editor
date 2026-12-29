@@ -78,9 +78,11 @@ from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
 from itertools import batched
 from pathlib import Path
+from typing import NamedTuple
 from urllib.request import Request, urlopen
 from uuid import uuid4
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session, load_only, object_session, selectinload
 
 from xknxeditor.namespaces import current_element_names
@@ -115,6 +117,7 @@ from xknxeditor.proj.core.manufacturer_xml import (
     missing_product_devices,
 )
 from xknxeditor.proj.core.member_names import safe_members
+from xknxeditor.proj.core.missing_products import MissingProduct, missing_products
 from xknxeditor.proj.core.packed_members import (
     PackedMember,
     PackedMembers,
@@ -156,6 +159,7 @@ from xknxeditor.proj.models import (
     Installation,
     Line,
     ModuleInstance,
+    Parameter,
     Project,
     Space,
     Trade,
@@ -242,7 +246,9 @@ class ExportResult:
     application-program or hardware-to-program ids the installation references that are absent from
     the bundled manufacturer data - the importer looks these up in a dictionary and aborts
     with "The given key was not present in the dictionary" when one is missing. The caller should
-    surface both to the user. Both empty on a normal, self-contained export. ``import_notes``: the
+    surface both to the user. Both empty on a normal, self-contained export. ``missing_products``:
+    the devices whose product the bundled data lacks, e.g. a color the catalog has no file of; the
+    program can be there all the same. ``import_notes``: the
     lossy-import notes carried on the project (see core.import_notes), echoed so the caller can
     remind the user what a round-trip already merged or dropped. Empty for a lossless import.
 
@@ -265,6 +271,7 @@ class ExportResult:
     unverifiable_folders: list[str] = field(default_factory=list[str])
     unverifiable_files: list[str] = field(default_factory=list[str])
     missing_references: list[str] = field(default_factory=list[str])
+    missing_products: list[MissingProduct] = field(default_factory=list[MissingProduct])
     # Manufacturer product refs whose data is only available at a schema NEWER than the export
     # target (e.g. an ETS6/project-23 product in an ETS5/project-20 export). The target ETS cannot
     # read them and rejects the whole archive, so they are reported for the user to resolve.
@@ -1135,6 +1142,7 @@ def export_knxproj(
                     used.applications,
                 )
             _heal_extra_files(effective_extra, schema, check_cancelled)
+            without_product = missing_products(session, effective_extra)
             # Counts for the caller's success summary, read while the session is open (one DB round
             # trip each; no extra engine). Buildings are the top-level location spaces.
             device_count = session.query(Device).count()
@@ -1204,6 +1212,11 @@ def export_knxproj(
             "the import (the device's product data is missing from the catalog bundle)",
             ref,
         )
+    if without_product:
+        logger.warning(
+            "the export does not have the product of these devices: %s",
+            ", ".join(map(str, without_product)),
+        )
     log_cleaned(writer.cleaned_texts)
     if too_long:
         # Nobody's text is cut without asking: they are written as they are and named here.
@@ -1248,6 +1261,7 @@ def export_knxproj(
         unverifiable_folders=audit.unverifiable,
         unverifiable_files=audit.unverifiable_files,
         missing_references=missing_refs,
+        missing_products=without_product,
         schema_incompatible_products=schema_incompatible,
         import_notes=import_notes.loads(import_notes_raw),
         file_size=file_size,
@@ -1692,34 +1706,57 @@ def _local_id(source_id: str) -> str:
     return source_id
 
 
-def _devices_for_export(devices: Sequence[Device]) -> Iterator[Device]:
+class _ParameterValue(NamedTuple):
+    ref_id: str
+    value: str
+    customized_text: str | None
+    grant_use_by_customer: str | None
+
+
+def _devices_for_export(
+    devices: Sequence[Device],
+) -> Iterator[tuple[Device, Sequence[Parameter | _ParameterValue]]]:
     """Load the collections written for each device in bounded batches, in topology order."""
     for batch in batched(devices, 64, strict=False):
         session = object_session(batch[0])
         if session is None:
-            yield from batch
+            for device in batch:
+                yield device, device.parameters
             continue
         # The topology already owns these instances. Fetch just their IDs to populate
         # the relationships on those same instances, without re-reading all columns.
-        query = session.query(Device).filter(Device.id.in_([d.id for d in batch]))
+        ids = [d.id for d in batch]
+        query = session.query(Device).filter(Device.id.in_(ids))
         # Only assigned devices can have add-in files. Keep them for the later metadata pass.
         if batch[0].segment_id is not None:
             query = query.options(selectinload(Device.addin_data))
         query.options(
             load_only(Device.id),
-            selectinload(Device.parameters),
             selectinload(Device.module_instances),
             selectinload(Device.com_objects).selectinload(ComObject.links),
             selectinload(Device.additional_addresses),
             selectinload(Device.binary_data),
         ).all()
-        yield from batch
+        # Only the XML attributes are needed. Avoid building a tracked ORM
+        # instance for each parameter, often the largest collection by far.
+        values: dict[int, list[_ParameterValue]] = {key: [] for key in ids}
+        rows = select(
+            Parameter.device_id,
+            Parameter.ref_id,
+            Parameter.value,
+            Parameter.customized_text,
+            Parameter.grant_use_by_customer,
+        ).where(Parameter.device_id.in_(ids))
+        for key, ref, value, text, grant in session.execute(rows):
+            values[key].append(_ParameterValue(ref, value, text, grant))
+        for device in batch:
+            yield device, values[device.id]
+        del values
         # Keep the device rows for later space/trade references, release the contents.
         for device in batch:
             session.expire(
                 device,
                 [
-                    "parameters",
                     "module_instances",
                     "com_objects",
                     "additional_addresses",
@@ -2353,12 +2390,12 @@ class _Writer:
                             first_segment_el = container
                     else:
                         container = line_el
-                    for device in _devices_for_export(segment.devices):
+                    for device, parameters in _devices_for_export(segment.devices):
                         # DefaultLine points at a line that actually holds devices.
                         if self._default_line_id is None:
                             self._default_line_id = line_id
                         self._build_device(
-                            container, device, di_id[device.id], ga_link_id
+                            container, device, di_id[device.id], ga_link_id, parameters
                         )
                     # The bus access last used for the segment, after its devices (schema order).
                     if self._uses_segments and segment.bus_access:
@@ -2577,6 +2614,7 @@ class _Writer:
         device: Device,
         device_id: str,
         ga_link_id: dict[int, str],
+        parameters: Sequence[Parameter | _ParameterValue],
     ) -> None:
         di = self._el(
             line_el,
@@ -2643,15 +2681,15 @@ class _Writer:
         # device.
         params_written = [
             param
-            for param in device.parameters
+            for param in parameters
             if not evaluated
             or (instance := _module_instance_of(param.ref_id)) is None
             or instance in written_instances
         ]
-        if len(params_written) < len(device.parameters):
+        if len(params_written) < len(parameters):
             logger.debug(
                 "skipping %d values of module instances device %s has not",
-                len(device.parameters) - len(params_written),
+                len(parameters) - len(params_written),
                 device.address,
             )
         if params_written:
@@ -2960,8 +2998,10 @@ class _Writer:
             logger.debug("schema %s has no UnassignedDevices; skipping", schema)
             return
         container = self._el(topo, "UnassignedDevices")
-        for device in _devices_for_export(loose):
-            self._build_device(container, device, di_id[device.id], ga_link_id)
+        for device, parameters in _devices_for_export(loose):
+            self._build_device(
+                container, device, di_id[device.id], ga_link_id, parameters
+            )
         for raw in stored:
             try:
                 src = ET.fromstring(raw)

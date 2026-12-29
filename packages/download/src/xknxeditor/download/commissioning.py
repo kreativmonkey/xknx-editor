@@ -35,9 +35,6 @@ from xknx.exceptions import (
 from xknx.management.procedures.network.nm_individual_address_check import (
     nm_individual_address_check_conn,
 )
-from xknx.management.procedures.network.nm_individual_address_read import (
-    nm_individual_address_read,
-)
 from xknx.management.procedures.network.nm_individual_address_serial_number_read import (
     nm_individual_address_serial_number_read,
 )
@@ -81,6 +78,7 @@ from .errors import (
     UnsupportedProcedureError,
     VerificationError,
 )
+from .management_transport import address_reply_hops
 from .mask_check import NO_MASK, IncompatibleMaskVersion
 from .rf_commissioning import (
     domain_address_serial_number_write,
@@ -91,7 +89,8 @@ from .rf_commissioning import (
     serial_numbers_in_programming_mode,
 )
 from .serial_numbers import suspicious_serial_number
-from .xknx_errors import address_by_serial_number, one_device_to_address
+from .shared_addresses import DEFAULT_INDIVIDUAL_ADDRESS, SHARED_ADDRESSES
+from .xknx_errors import address_by_serial_number, nm_individual_address_read
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Coroutine
@@ -112,11 +111,6 @@ if TYPE_CHECKING:
     ConfirmSerialNumber = Callable[[bytes, bytes], Awaitable[bool]]
 
 logger = logging.getLogger(__name__)
-
-# Individual address of a factory-fresh / unprogrammed device.
-DEFAULT_INDIVIDUAL_ADDRESS = IndividualAddress("15.15.255")
-# The addresses new devices share: the one above, and that of a coupler.
-_SHARED_ADDRESSES = (DEFAULT_INDIVIDUAL_ADDRESS, IndividualAddress("15.15.0"))
 
 # Wait after writing the address before verifying it, so the device has adopted it.
 _ADDRESS_ADOPTION_DELAY_S = 1.0
@@ -404,11 +398,11 @@ async def _serial_number_unless_programming_mode(
     if len(devices) > 1:
         if serial_number is None:
             return None
-        raise SeveralDevicesInProgrammingMode
+        raise SeveralDevicesInProgrammingMode(devices)
     (found,) = devices
     if security is not None:
         number = await read_serial_number(found)
-        if find is not None and found in _SHARED_ADDRESSES:
+        if find is not None and found in SHARED_ADDRESSES:
             if number is None:
                 if await find(expected) != found:
                     raise SerialNumberNotCompared(
@@ -518,7 +512,7 @@ async def _may_replace(
     ``address``."""
     if mask_check is None or mask_check.any_device:
         return True
-    if target is not None and address in _SHARED_ADDRESSES:
+    if target is not None and address in SHARED_ADDRESSES:
         try:
             await _refuse_other_type(xknx, target, address, mask_check)
         except IncompatibleMaskVersion:
@@ -589,11 +583,11 @@ async def _serial_number_in_programming_mode(
     it is not known. All new devices answer at the address they share, pressed or not: there only a
     broadcast that just the devices in programming mode answer tells it, a service not every
     device has."""
-    if address not in _SHARED_ADDRESSES:
+    if address not in SHARED_ADDRESSES:
         return await _plain_serial_number(xknx, address)
     numbers = await serial_numbers_in_programming_mode(xknx, system_broadcast=False)
     if len(numbers) > 1:
-        raise SeveralDevicesInProgrammingMode
+        raise SeveralDevicesInProgrammingMode(numbers.values())
     return next(iter(numbers), None)
 
 
@@ -799,12 +793,27 @@ async def _write_address_via_programming_mode(
     re-checked here: commissioning only runs when no device already answers at
     ``address``. ``mask_check`` refuses a device of another type before.
     """
-    with one_device_to_address():
+    with address_reply_hops(xknx) as hops:
         devices = await nm_individual_address_read(xknx, raise_if_multiple=True)
-    if not devices:
-        raise NoDeviceToAddress("No device in programming mode detected.")
-    if mask_check is not None:
-        await _refuse_other_type(xknx, address, devices[0], mask_check)
+        if not devices:
+            raise NoDeviceToAddress("No device in programming mode detected.")
+        current = devices[0]
+        if mask_check is not None:
+            try:
+                await _refuse_other_type(xknx, address, current, mask_check)
+            except IncompatibleMaskVersion:
+                # The broadcast can reach a moved device while the descriptor
+                # request goes to its old line. Check the mask at the new address
+                # before loading, as for a device that did not answer.
+                button = hops.get((current.raw, apci.IndividualAddressResponse))
+                descriptor = hops.get((current.raw, apci.DeviceDescriptorResponse))
+                if (
+                    current == address
+                    or button is None
+                    or descriptor is None
+                    or button == descriptor
+                ):
+                    raise
 
     await xknx.management.broadcast.send(
         payload=apci.IndividualAddressWrite(address=address),
@@ -1610,7 +1619,7 @@ async def wait_for_programming_mode(
             xknx, timeout=_PROGRAMMING_MODE_POLL_S
         )
         if len(devices) > 1:
-            raise SeveralDevicesInProgrammingMode
+            raise SeveralDevicesInProgrammingMode(devices)
         if devices:
             return devices
         if waiting is None:

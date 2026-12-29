@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from editor_concept import contract as c
 from editor_concept.errors import ApiError
 from xknxeditor.app.dpt import dpt_from_token
-from xknxeditor.app.plugins.health.service import datapoint_type_size
+from xknxeditor.app.plugins.health.type_sizes import datapoint_type_size
 from xknxeditor.app.plugins.project.messages import S
 from xknxeditor.app.plugins.project.service import ProjectService
 from xknxeditor.proj.core.addressing import format_ga, parse_ga

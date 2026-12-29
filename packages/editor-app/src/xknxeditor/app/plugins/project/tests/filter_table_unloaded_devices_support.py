@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import sqlite3
+import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
 
+from xknxeditor.app import master_data
 from xknxeditor.app.plugins.base import Logger
 from xknxeditor.app.plugins.catalog.service import CatalogService
 from xknxeditor.app.plugins.logger.service import LogService
@@ -39,6 +41,10 @@ def _as_coupler(catalog: CatalogService) -> None:
 def _with_filter_table(monkeypatch: pytest.MonkeyPatch, needed: bool = True) -> None:
     """Whether a download of the button, taken as a coupler, writes a filter table."""
     monkeypatch.setattr(filter_table, "needs_filter_table", lambda _app: needed)
+    # Opening the two lines in a fresh catalog needs master data even offline.
+    with zipfile.ZipFile(_fixture()) as archive:
+        master = archive.read("knx_master.xml")
+    monkeypatch.setattr(master_data, "master_xml_bytes", lambda: master)
 
 
 def _two_lines(tmp_path: Path) -> _TwoLines:

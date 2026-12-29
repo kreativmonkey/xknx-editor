@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from typing import TYPE_CHECKING
 
 from xknx.exceptions import (
@@ -10,7 +11,11 @@ from xknx.exceptions import (
     ManagementConnectionTimeout,
 )
 
+from .shared_addresses import SHARED_ADDRESSES
+
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from xknx.telegram.address import IndividualAddress
 
 
@@ -348,6 +353,10 @@ class PropertyAccessRejected(VerificationError):
         self.error_code = error_code
 
 
+class PropertyAddressVoid(PropertyAccessRejected):
+    """An extended property write addressed a missing object, property or element."""
+
+
 class UnsupportedProcedureError(DownloadError):
     """The Load Procedure contains a step that is not supported."""
 
@@ -380,12 +389,23 @@ class NoDeviceInProgrammingMode(ProgrammingModeError):
 
 
 class SeveralDevicesInProgrammingMode(ProgrammingModeError):
-    """More than one device is in programming mode."""
+    """More than one device is in programming mode. ``addresses`` are those they answered with,
+    in ascending order, one for each answer: devices that share an address are in it as often as
+    they answered. Others may be in programming mode as well."""
 
-    def __init__(
-        self, message: str = "More than one device is in programming mode."
-    ) -> None:
-        super().__init__(message)
+    def __init__(self, addresses: Iterable[IndividualAddress]) -> None:
+        self.addresses = tuple(sorted(addresses, key=lambda address: address.raw))
+        devices = ", ".join(
+            _answered(address, count)
+            for address, count in Counter(self.addresses).items()
+        )
+        super().__init__(f"More than one device is in programming mode: {devices}.")
+
+
+def _answered(address: IndividualAddress, count: int) -> str:
+    if address in SHARED_ADDRESSES:
+        return f"{'several new devices' if count > 1 else 'a new device'} ({address})"
+    return f"several devices with the address {address}" if count > 1 else str(address)
 
 
 class NoDeviceToAddress(NoDeviceInProgrammingMode, ManagementConnectionError):

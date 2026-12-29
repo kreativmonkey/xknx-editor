@@ -49,8 +49,10 @@ from xknxeditor.app.plugins.backups.store import (
 from xknxeditor.app.plugins.backups.tests.damage import damage, halve_page
 from xknxeditor.app.plugins.backups.tests.secure_device import (
     PASSWORD,
+    SERIAL_NUMBERS,
     add_device,
     give_key,
+    scan_in_another_project,
 )
 from xknxeditor.app.plugins.base import API_VERSION, Logger, PluginAPI
 from xknxeditor.app.plugins.catalog.service import CatalogService
@@ -927,9 +929,10 @@ def test_the_keys_only_the_damaged_project_has(env: Env, screen: Screen) -> None
     (device,) = env.project.unloaded_devices
     shown = "\n".join(screen.texts)
     assert S.KEYS_MISSING_TEXT in screen.texts
-    assert S.KEYS_ONLY_IN_DAMAGED in screen.texts
+    assert S.KEYS_NEEDED in screen.texts
+    assert S.MISSING_ONLY_IN_DAMAGED in screen.texts
     # No backup is kept that could give them back.
-    assert S.KEYS_MISSING_HINT not in screen.texts
+    assert S.MISSING_KEPT not in screen.texts
     assert f"{device.individual_address} Sensor" in shown
     assert key not in shown
     screen.click(S.BTN_RESTORE_ANYWAY)
@@ -1051,7 +1054,10 @@ def test_a_restore_that_leaves_a_key_behind_names_the_devices(
     screen.click(S.BTN_RESTORE)
     screen.click(S.BTN_RESTORE_OK)
     assert S.KEYS_MISSING_TEXT in screen.texts
-    assert S.KEYS_MISSING_HINT in screen.texts
+    assert S.KEYS_NEEDED in screen.texts
+    assert S.MISSING_KEPT in screen.texts
+    assert S.CERTIFICATES_MISSING_TEXT not in screen.texts
+    assert S.CERTIFICATES_NEEDED not in screen.texts
     shown = "\n".join(screen.texts)
     names = [d.individual_address for d in env.project.unloaded_devices]
     assert len(names) == 2
@@ -1070,6 +1076,38 @@ def test_a_restore_that_leaves_a_key_behind_names_the_devices(
     env.plugin.service.wait_idle(30)
     kept = next(b for b in env.plugin.service.list_now() if b.info.kind == "restore")
     assert kept.pinned
+
+
+@pytest.mark.parametrize("damaged", [False, True])
+@pytest.mark.parametrize("with_key", [False, True])
+def test_a_restore_that_leaves_certificates_behind_names_them(
+    env: Env, screen: Screen, with_key: bool, damaged: bool
+) -> None:
+    """Of a project that was imported over the one of the backup."""
+    backup = env.backup()
+    scan_in_another_project(env.project, env.path)
+    if with_key:
+        give_key(env.project, env.path)
+    if damaged:
+        _damaged(env, PASSWORD)
+    screen.choose(backup)
+    screen.click(S.BTN_RESTORE)
+    screen.click(S.BTN_RESTORE_OK)
+    assert S.CERTIFICATES_MISSING_TEXT in screen.texts
+    assert S.CERTIFICATES_NEEDED in screen.texts
+    assert set(SERIAL_NUMBERS) <= set(screen.texts)
+    assert (S.KEYS_MISSING_TEXT in screen.texts) is with_key
+    assert (S.KEYS_NEEDED in screen.texts) is with_key
+    assert (S.MISSING_KEPT in screen.texts) is not damaged
+    assert (S.MISSING_ONLY_IN_DAMAGED in screen.texts) is damaged
+
+    screen.click(S.BTN_RESTORE_ANYWAY)
+    assert env.project.device_certificate_list() == []
+    assert env.project.project_password is None
+    if not damaged:
+        env.plugin.service.wait_idle(30)
+        backups = env.plugin.service.list_now()
+        assert next(b for b in backups if b.info.kind == "restore").pinned
 
 
 def test_the_whole_name_of_a_device_is_shown(
@@ -1660,8 +1698,9 @@ def test_the_user_is_told_once_where_the_later_steps_are(env: Env) -> None:
     (backup,) = env.plugin.service.list_now()
     told = S.STEPS_KEPT.format(created=when(backup.info.created))
     assert env.notes == [told]
-    # The same later steps: at once, and nothing more to tell.
+    # The same later steps: reused once checked in the background, and nothing more to tell.
     env.plugin.restore_step(steps[1])
+    _steps_saved(env)
     assert env.name() == "One"
     assert env.notes == [told]
     # Nothing is left behind.
@@ -1733,6 +1772,20 @@ def test_a_change_meanwhile_is_told(env: Env) -> None:
     env.frames(3)
     assert env.name() == "Other"
     assert env.warnings == [S.STEPS_CHANGED]
+
+
+def test_a_missing_backup_while_going_back_is_told(env: Env) -> None:
+    """The backup ZIP is gone before the jump: the plugin warns instead of reporting success."""
+    steps = _named_steps(env)
+    env.plugin.restore_step(steps[1])
+    assert env.plugin.service.wait_idle(30)
+    (backup,) = env.plugin.service.list_now()
+    backup.path.rename(env.path.with_name("gone.zip"))
+    env.frames(3)
+    assert env.name() == "Three"
+    assert env.warnings == [
+        S.FAILED.format(error="the backup that holds the later steps no longer exists")
+    ]
 
 
 def test_without_a_project_it_is_told(env: Env) -> None:

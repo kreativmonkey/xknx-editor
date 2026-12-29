@@ -19,8 +19,8 @@ from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoin
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
-from xknxeditor.app.integrations.home_assistant.host_link import HostLink
 from xknxeditor.app.runtime import RuntimeHooks, build_runtime
+from xknxeditor.home_assistant.host_link import HostLink
 from xknxeditor.prod import MasterData
 
 

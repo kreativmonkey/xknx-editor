@@ -15,8 +15,8 @@ from editor_gui import host
 from starlette.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
-from xknxeditor.app.integrations.home_assistant.host_link import HostLink
 from xknxeditor.app.runtime import RuntimeHooks, build_runtime
+from xknxeditor.home_assistant.host_link import HostLink
 from xknxeditor.prod import MasterData
 
 GET = "state files tree spaces/1 devices/1 devices/1/parameters devices/1/find devices/1/help points group-addresses group-addresses/1 group-ranges search check"
@@ -431,7 +431,7 @@ def check_host_link(client, port, guid, files):
 
     from websockets.sync.client import connect
 
-    from xknxeditor.app.integrations.home_assistant.service import (
+    from xknxeditor.home_assistant.service import (
         CREATED_BY,
         DEBOUNCE_SECONDS,
     )

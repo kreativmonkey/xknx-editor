@@ -9,7 +9,7 @@ from editor_concept import contract as c
 from xknxeditor.app.device import ComObject, Device, object_size_text
 from xknxeditor.app.device_channels import com_object_channels
 from xknxeditor.app.dpt import DPT, dpt_from_token
-from xknxeditor.app.plugins.health.service import datapoint_type_size
+from xknxeditor.app.plugins.health.type_sizes import datapoint_type_size
 from xknxeditor.prod import MasterData
 
 from .common import tr

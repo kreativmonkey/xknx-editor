@@ -27,10 +27,11 @@ from editor_gui.plugins.home_assistant.tests.integration import (
     Server,
     wait_until,
 )
+from editor_gui.web import access
 from editor_gui.web import server as server_module
 from editor_gui.web.server import WebHub
 from xknxeditor.app import __version__
-from xknxeditor.app.integrations.home_assistant.host_link import PROTOCOL, HostLink
+from xknxeditor.home_assistant.host_link import PROTOCOL, HostLink
 
 _PASSWORD = "integration-password"
 
@@ -429,7 +430,7 @@ def _refused(server: Server, cookie: str | None, **headers: str) -> bytes:
 def test_a_refused_connection_is_told_nothing_and_changes_nothing(
     server: Server, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(server_module, "_LOGIN_DELAY", 0.0)
+    monkeypatch.setattr(access, "_LOGIN_DELAY", 0.0)
     integration = Integration(server)
     generation = server.link.generation
     # The editor started again: the sign-in at the one before does not count any more.

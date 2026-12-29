@@ -16,12 +16,12 @@ from editor_mcp.settings import McpSettings, should_autostart
 from editor_concept.errors import ApiError
 from editor_concept.server import Server
 from xknxeditor.app.cache import product_cache_dir
-from xknxeditor.app.integrations.home_assistant.host_link import HostLink
-from xknxeditor.app.integrations.home_assistant.wiring import build_home_assistant
 from xknxeditor.app.interfaces import Start
 from xknxeditor.app.ports import PortInUseError
 from xknxeditor.app.runtime import Runtime, RuntimeHooks, RuntimeOptions, build_runtime
 from xknxeditor.app.settings import config_dir, load_settings
+from xknxeditor.home_assistant.host_link import HostLink
+from xknxeditor.home_assistant.wiring import build_home_assistant
 from xknxeditor.prod import MasterData, parse_master_xml
 from xknxeditor.proj import master_cache_path
 
