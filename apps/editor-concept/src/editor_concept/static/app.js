@@ -22,6 +22,7 @@ import {
   dispose,
   image,
   pic,
+  showDevice,
 } from "./ui.js"
 import { buildingArt } from "./art.js"
 import { t, language, count } from "./words.js"
@@ -649,7 +650,7 @@ function treeRows() {
     const unit = n.kind === "device"
     const b = button(
       unit ? deviceLabel(n) : n.name || "—",
-      unit ? "chip" : symbols[n.type] || "box",
+      unit ? null : symbols[n.type] || "box",
       () => follow({ kind: n.kind, id: n.id }),
       "node grow",
       true,
@@ -659,6 +660,7 @@ function treeRows() {
       b.append(el("small", "count", n.count))
       b.ariaLabel += " · " + count(n.count, "Gerät", "Geräte")
     }
+    if (unit) showDevice(b, n.device_class)
     if (n.is_rail_mounted === true) {
       b.append(el("small", "railmark", t("REG")))
       b.ariaLabel += " · " + t("REG")
@@ -818,6 +820,7 @@ function setContext(p) {
   }
 }
 const firstDevice = new Map(),
+  treeDevices = new Map(),
   parents = new Map(),
   deviceRoom = new Map()
 function indexTree(spaces) {
@@ -830,6 +833,7 @@ function indexTree(spaces) {
         space.count += n.count
       } else {
         space.count++
+        treeDevices.set(n.id, n)
         deviceRoom.set(n.id, space.id)
         if (!firstDevice.has(space.id)) firstDevice.set(space.id, n.id)
       }
@@ -1003,6 +1007,20 @@ async function render(background = false, loadOnly = false) {
       return view({
         refresh,
         current: () => generation === id,
+        // A loaded card can identify a previously generic actuator by its commands.
+        deviceClasses(cards) {
+          if (generation !== id) return
+          let changed = false
+          for (const card of cards) {
+            const node = treeDevices.get(card.id)
+            if (node && card.device_class && card.device_class !== node.device_class) {
+              node.device_class = card.device_class
+              changed = true
+            }
+          }
+          if (changed)
+            for (const b of root.querySelectorAll(".leaf .node")) showDevice(b, b.target.device_class)
+        },
         enqueue,
         unavailable: (reason) => {
           unavailable[i] = reason
@@ -1161,6 +1179,8 @@ async function refreshProject(changed) {
   if (id !== generation) return false
   firstDevice.clear()
   deviceRoom.clear()
+  treeDevices.clear()
+  for (const n of tree.unplaced) treeDevices.set(n.id, n)
   parents.clear()
   indexTree(tree.spaces)
   if (opening && parents.size + tree.spaces.length + deviceRoom.size + tree.unplaced.length > 50) {

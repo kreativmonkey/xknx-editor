@@ -40,6 +40,17 @@ WS       api/events                                                         Even
 from typing import Literal, NotRequired, TypedDict
 
 type Severity = Literal["info", "warning", "error"]
+type DeviceClass = Literal[
+    "button",
+    "presence",
+    "switch",
+    "blind",
+    "dimmer",
+    "climate",
+    "weather",
+    "system",
+    "unknown",
+]
 # What a point is for. "unknown": the product data does not tell; the page then shows the
 # manufacturer's texts only and never guesses.
 type Side = Literal["control", "load", "both", "unknown"]
@@ -85,6 +96,7 @@ class OpenRequest(TypedDict):
 
 
 class Node(TypedDict):
+    device_class: DeviceClass
     description: str
     product: str
     is_rail_mounted: bool | None
@@ -105,6 +117,7 @@ class Tree(TypedDict):
 
 
 class DeviceCard(TypedDict):
+    device_class: DeviceClass
     id: int
     name: str
     address: str | None

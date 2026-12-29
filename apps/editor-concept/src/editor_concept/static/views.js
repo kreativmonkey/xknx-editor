@@ -17,8 +17,9 @@ import {
   windowed,
   image,
   pic,
+  showDevice,
 } from "./ui.js"
-import { art, buildingArt, hardware } from "./art.js"
+import { art, buildingArt } from "./art.js"
 import { t, count } from "./words.js"
 import { addObject, board, connect, removal, details } from "./links.js"
 import { addressTree } from "./addresses.js"
@@ -204,10 +205,8 @@ function card(ctx, d) {
     "face" + (d.side === "load" ? " sand" : ""),
     true,
   )
-  face.append(
-    ["load", "control"].includes(d.side) ? image(hardware({ kind: d.side === "load" })) : pic("chip"),
-    el("span", "code", d.address),
-  )
+  showDevice(face, d.device_class)
+  face.append(el("span", "code", d.address))
   const status = emptyDevice(d)
     ? t(noObjects)
     : d.loaded
@@ -233,6 +232,7 @@ async function space(ctx) {
   const { p, tree, r, go, redraw } = ctx
   if (r.id == null) return [title(ctx.state.project), hint(t("Keine Einträge"))]
   const s = await api("spaces/" + r.id)
+  ctx.deviceClasses(s.devices)
   const find = (nodes) =>
     nodes.find((n) => n.id === s.id && n.kind === "space") || nodes.map((n) => find(n.children)).find(Boolean)
   const children = find(tree.spaces)?.children.filter((n) => n.kind === "space") || []
@@ -391,6 +391,7 @@ async function device(ctx) {
     return null
   }
   const card = d.card
+  ctx.deviceClasses([card])
   p.noLinks = emptyDevice(card)
   p.noPages = card.loaded && !card.problem && !d.pages.length
   if (p.noLinks) ctx.hideTab("links")

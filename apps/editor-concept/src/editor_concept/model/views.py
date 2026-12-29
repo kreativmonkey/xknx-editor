@@ -17,6 +17,7 @@ from xknxeditor.proj.core.service import (
 from xknxeditor.proj.core.space_rules import holds_devices
 
 from .common import missing, tr
+from .device_types import device_class
 from .pages import Pages
 from .points import code, group, hint_sizes, side
 from .search import Index
@@ -43,6 +44,7 @@ class Building:
         node = c.Node(
             id=d.id,
             kind="device",
+            device_class="unknown",
             is_rail_mounted=None,
             type="Device",
             name=d.name or d.product_name or d.hardware_name,
@@ -64,6 +66,7 @@ class Building:
         node = c.Node(
             id=s.id,
             kind="space",
+            device_class="unknown",
             is_rail_mounted=None,
             type=s.space_type,
             name=s.name,
@@ -143,6 +146,7 @@ class Views:
         self.has_master = master is not None and master.raw is not None
         self.revision = revision
         self.service_revision = p.revision
+        self.product_names: dict[int, tuple[str, ...]] = {}
         self.cards: dict[int, c.DeviceCard] = {}
         self.points: dict[int, list[c.Point]] = {}
         self.objects: dict[int, tuple[c.Point, c.ObjectView]] = {}
@@ -165,8 +169,18 @@ class Views:
         for id, node in building.devices.items():
             info = self.stored.get(id)
             product = products.get(info.product_ref_id) if info else None
+            names = (node["product"], info.hardware_name if info else "")
             if product:
                 node["is_rail_mounted"] = product.is_rail_mounted
+                names += (product.main_name or product.name or "",)
+                if (
+                    info
+                    and product.hardware2program_ref_id == info.hardware2program_ref_id
+                ):
+                    names += (product.application_name or "",)
+            self.product_names[id] = names
+            node["device_class"] = device_class(*names)
+
         return building
 
     @cached_property
@@ -356,7 +370,24 @@ class Views:
         loaded = self.prepare(id)
         points = self.points.get(id, [])
         problem = None if loaded else self._problem(id, d)
+        # Only use points that this view already requested. A switch command
+        # alone says little, since dimmers have one too.
+        if points and node["device_class"] == "unknown":
+            commands = {
+                o["dpt"]
+                for pt in points
+                if pt["side"] == "load"
+                for o in pt["objects"]
+                if o["role"] == "command"
+                and o["can_receive"]
+                and o["dpt"]
+                and not o["dpt_from_text"]
+            }
+            node["device_class"] = device_class(
+                *self.product_names[id], commands=commands
+            )
         card = c.DeviceCard(
+            device_class=node["device_class"],
             id=id,
             name=node["name"],
             address=node["address"],

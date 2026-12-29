@@ -3310,6 +3310,23 @@ def building_tree(page: Page, fixture: Fixture, shots: Path | None, theme: str) 
     living["children"][0].update(
         description="Flur links", product="Taster Eingang Plus"
     )
+    kinds = (
+        "button",
+        "system",
+        "button",
+        "switch",
+        "presence",
+        "weather",
+        "climate",
+        "unknown",
+        "blind",
+        "dimmer",
+        "unknown",
+    )
+    for device, kind in zip(living["children"], kinds, strict=True):
+        device["device_class"] = kind
+        device["is_rail_mounted"] = kind in {"system", "switch", "blind", "dimmer"}
+        fixture.sample.data["devices"][device["id"]]["card"]["device_class"] = kind
     page.reload()
     expect(page.locator("h1")).to_have_text("Wohnzimmer")
     mobile = theme.startswith("mobile")
@@ -3366,7 +3383,8 @@ def tree_badges(page: Page, fixture: Fixture) -> None:
     workshop(page, fixture)
     floor = fixture.sample.data["spaces"][0]["children"][0]
     devices = floor["children"][0]["children"]
-    devices[0].update(is_rail_mounted=False)
+    devices[0].update(is_rail_mounted=False, device_class="unknown")
+    fixture.sample.data["devices"][4]["card"]["device_class"] = "button"
     next(d for d in devices if d["id"] == 6).update(is_rail_mounted=True)
     page.reload()
     expect(node(page, "Schaltaktor").locator(".railmark")).to_have_text("REG")
@@ -3382,6 +3400,8 @@ def tree_badges(page: Page, fixture: Fixture) -> None:
     expect(node(page, "Taster Sofa")).to_be_visible()
     mode.select_option("all")
     expect(node(page, "Schaltaktor")).to_be_visible()
+    expect(node(page, "Taster Eingang").locator(".device-button")).to_be_visible()
+    expect(page.locator(".product .device-button").first).to_be_visible()
 
 
 def tree_drag(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> None:

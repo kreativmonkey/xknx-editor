@@ -1,4 +1,12 @@
 const words = {
+  Taster: "Push button",
+  "Präsenz- oder Bewegungsmelder": "Presence or motion detector",
+  Schaltaktor: "Switch actuator",
+  Jalousieaktor: "Blind actuator",
+  "Dimmer oder DALI": "Dimmer or DALI",
+  "Heizung oder Klima": "Heating or climate",
+  Wetterstation: "Weather station",
+  Systemgerät: "System device",
   "Gerätetext im Baum": "Device text in tree",
   Produkt: "Product",
   "Spaltenbreite ändern": "Resize column",
