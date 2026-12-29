@@ -112,14 +112,15 @@ function parties(net, job, people = new Map(), linked = new Set()) {
       const state = [
         linked.has(id) && t("Bereits verbunden"),
         // Said only where it isn't what the side of the preview promises.
-        x && !(source ? x.sends : x.receives) && flow(x),
+        x && (source ? !x.sends : x.sends || !x.receives) && flow(x),
       ]
         .filter(Boolean)
         .join(" · ")
       const key = object.role + what(object) + state
       if (!functions.has(key)) functions.set(key, { object, state, devices: new Map() })
       const { devices } = functions.get(key)
-      devices.set(point.device_name, [...(devices.get(point.device_name) ?? []), point.label])
+      if (!devices.has(point.device_id)) devices.set(point.device_id, { point, labels: [] })
+      devices.get(point.device_id).labels.push([...new Set([point.label, object.name].filter(Boolean))].join(" · "))
     }
     if (!functions.size) return null
     return el(
@@ -133,7 +134,14 @@ function parties(net, job, people = new Map(), linked = new Set()) {
           el("b", "", what(object)),
           sideRoles.has(object.role) && el("span", "badge aux", t("Nebenfunktion")),
           state && el("span", "badge", state),
-          ...[...devices].map(([name, labels]) => el("small", "", labels.join(", "), el("span", "", name))),
+          ...[...devices.values()].map(({ point, labels }) =>
+            el(
+              "small",
+              "",
+              labels.join(", "),
+              el("span", "", [point.device_name, point.device_address, point.space].filter(Boolean).join(" · ")),
+            ),
+          ),
         ),
       ),
     )

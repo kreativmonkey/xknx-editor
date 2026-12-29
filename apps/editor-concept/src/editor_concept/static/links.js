@@ -9,6 +9,7 @@ import {
   select,
   field,
   close,
+  dialog,
   pop,
   api,
   windowed,
@@ -868,6 +869,7 @@ export async function board(ctx, hero) {
       list,
       hint(t("Enter wählt aus, Strg+Enter wählt mehrere nacheinander.")),
     )
+    dialog.revisionBound = true
     fill()
     q.focus()
   }

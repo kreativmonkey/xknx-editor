@@ -178,10 +178,7 @@ def edits(page: Page, fixture: Fixture) -> None:
     dialog.get_by_text("Übernehmen").click()
     expect(page.locator(".message")).to_contain_text("geändert")
     expect(page.locator("[aria-pressed=true].port")).to_have_count(4)
-    page.keyboard.press("Control+k")
-    page.locator("#query").fill("1.1.13")
-    page.locator(".results button").first.click()
-    expect(page.locator("h1")).to_have_text("Taster Sofa")
+    open_device(page, "Taster Sofa")
     page.locator(".tab").nth(1).click()
     page.locator(".param select").select_option("2")
     expect(page.locator(".param select")).to_have_value("2")
@@ -1435,6 +1432,73 @@ def further_addresses(page: Page, fixture: Fixture) -> None:
     expect(page.locator("h1")).to_contain_text(fixture.sample.data["groups"][6]["name"])
 
 
+def preview_target_sends(page: Page, fixture: Fixture) -> None:
+    """A receiving target that also sends must say so before applying the link."""
+    workshop(page, fixture)
+    target = fixture.sample.data["devices"][6]["points"][1]["objects"][0]
+    target.update(can_send=True, flags="C-WT-")
+    dialog = links_of(page)
+    propose(page)
+    expect(dialog.locator(".party").last).to_contain_text("Sendet")
+    page.keyboard.press("Escape")
+
+
+def preview_device_identity(page: Page, fixture: Fixture) -> None:
+    """Equal device/channel names still identify each address, room and object."""
+    workshop(page, fixture)
+    for device, object_name in [(6, "Ausgang A"), (9, "Ausgang B")]:
+        point = fixture.sample.data["devices"][device]["points"][0]
+        point.update(device_name="Aktor", label="Licht")
+        point["objects"][0].update(name=object_name, links=[])
+    dialog = links_of(page, 4, 0)
+    page.locator("[data-source]").filter(has_text="Wippe 3").click()
+    for address in ["1.1.20", "1.1.21"]:
+        page.locator("[data-target]").filter(has_text="Licht").filter(
+            has_text=address
+        ).click()
+    page.locator(".picked .primary").click()
+    target = dialog.locator(".party").last
+    for address, room, object_name in [
+        ("1.1.20", "Wohnzimmer", "Ausgang A"),
+        ("1.1.21", "Küche", "Ausgang B"),
+    ]:
+        participant = target.locator("small").filter(has_text=address)
+        expect(participant).to_have_count(1)
+        for text in ["Aktor", "Licht", room, object_name]:
+            expect(participant).to_contain_text(text)
+    page.keyboard.press("Escape")
+
+
+def partner_refresh(page: Page, fixture: Fixture) -> None:
+    """A partner search expires with its board; a fresh search updates the new board."""
+    for source in [True, False]:
+        workshop(page, fixture)
+        links_of(page)
+        side, other = ("source", "target") if source else ("target", "source")
+        page.locator(f"[data-{side}]").first.click()
+        page.locator(".picked").get_by_label(
+            "Ziel suchen" if source else "Quelle suchen", exact=True
+        ).click()
+        dialog = page.locator("dialog[open]")
+        expect(dialog.locator(".option").first).to_be_visible()
+        old = page.locator(".board").element_handle()
+        fixture.sample.state["revision"] += 1
+        fixture.send("changed")
+        assert old
+        old.wait_for_element_state("hidden")
+        expect(dialog).to_have_count(0)
+        page.locator(".picked").get_by_label(
+            "Ziel suchen" if source else "Quelle suchen", exact=True
+        ).click()
+        dialog.locator("input").fill(
+            "1.1.20 Deckenlicht" if source else "1.1.12 Wippe 1"
+        )
+        dialog.locator(".option").first.click()
+        expect(dialog).to_have_count(0)
+        expect(page.locator(f'[data-{other}][aria-pressed="true"]')).to_have_count(1)
+        expect(page.locator(".picked .primary")).to_be_enabled()
+
+
 def address_tree(page: Page, fixture: Fixture) -> None:
     """Main and middle groups fold, a search opens what it finds, thousands stay fast."""
     workshop(page, fixture)
@@ -2641,6 +2705,8 @@ def rows_belong_together(page: Page, fixture: Fixture) -> None:
 def suitable_first(page: Page, fixture: Fixture) -> None:
     """A click sorts the free tiles opposite, typing narrows both sides down."""
     # Only rows in view are drawn; here all of them are.
+    size = page.viewport_size
+    assert size
     page.set_viewport_size({"width": 1600, "height": 2600})
     workshop(page, fixture)
     page.locator('[data-tab="links"]').click()
@@ -2733,6 +2799,7 @@ def suitable_first(page: Page, fixture: Fixture) -> None:
     page.keyboard.press("Control+k")
     expect(dialog.locator("h2")).to_have_text("Suche")
     page.keyboard.press("Escape")
+    page.set_viewport_size(size)
 
 
 def one_object(page: Page, fixture: Fixture) -> None:
@@ -3611,6 +3678,9 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 shutters,
                 same_warnings,
                 further_addresses,
+                preview_target_sends,
+                preview_device_identity,
+                partner_refresh,
                 address_tree,
                 typing,
                 vanished,

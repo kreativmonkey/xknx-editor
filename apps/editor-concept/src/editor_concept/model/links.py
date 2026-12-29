@@ -19,6 +19,7 @@ from .recognition import plain_status
 from .views import Views
 
 ORDER: tuple[c.Fit, ...] = ("fits", "possible", "check", "no")
+UNKNOWN_SIZES = {"", "Variable", "LegacyVarData"}
 
 
 def note(text: str, severity: c.Severity = "warning") -> c.Note:
@@ -77,7 +78,7 @@ def conflict(a: c.ObjectView, b: c.ObjectView) -> tuple[c.Fit, str]:
         return "no", tr(
             "Check transmit and write flags.", "Sende- und Schreibflag prüfen."
         )
-    if a["size"] and b["size"] and a["size"] != b["size"]:
+    if len({a["size"], b["size"]} - UNKNOWN_SIZES) > 1:
         return "no", tr("Different object sizes.", "Unterschiedliche Objektgrößen.")
     x, y = a["dpt"], b["dpt"]
     if a["can_receive"] and (
@@ -179,7 +180,7 @@ def known_sizes(
             sizes.update(
                 o.object_size for o in v.devices[owner].com_objects if o.db_id == id
             )
-    return sizes - {"", "Variable", "LegacyVarData"}
+    return sizes - UNKNOWN_SIZES
 
 
 def address_fit(v: Views, id: int, ga: int) -> tuple[c.Fit, str]:
@@ -194,7 +195,7 @@ def address_fit(v: Views, id: int, ga: int) -> tuple[c.Fit, str]:
             "Check transmit and write flags.", "Sende- und Schreibflag prüfen."
         )
     sizes = known_sizes(v, row["dpt"], ((device, obj) for device, obj, _ in members))
-    if len(sizes | ({obj["size"]} - {"", "Variable", "LegacyVarData"})) > 1:
+    if len(sizes | ({obj["size"]} - UNKNOWN_SIZES)) > 1:
         return "no", tr("Different object sizes.", "Unterschiedliche Objektgrößen.")
     if point["device_id"] not in v.p.secure_device_ids():
         if (raw.forced_by.mode if raw.forced_by else raw.security_mode) == "On":

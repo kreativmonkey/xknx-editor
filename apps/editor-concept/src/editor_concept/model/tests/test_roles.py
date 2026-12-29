@@ -263,6 +263,19 @@ def test_fit(source: tuple[str, str], target: tuple[str, str], fit: str) -> None
     assert conflict(a, b)[0] == fit
 
 
+@pytest.mark.parametrize("size", ["", "Variable", "LegacyVarData", "1 Bit", "1 Byte"])
+@pytest.mark.parametrize("source", [False, True])
+def test_fit_only_rejects_mismatched_fixed_sizes(size: str, source: bool) -> None:
+    a = object_view(obj(1, "A", "Switch", flags="T"), [])
+    b = object_view(obj(2, "B", "Switch"), [])
+    (a if source else b)["size"] = size
+    fit, reason = conflict(a, b)
+    if size == "1 Byte":
+        assert (fit, reason) == ("no", "Different object sizes.")
+    else:
+        assert (fit, reason) == ("fits", "")
+
+
 def test_table_and_ambiguous_names() -> None:
     from xknxeditor.namespaces.intermediate.parameter_block_layout_t import (
         ParameterBlockLayout,
