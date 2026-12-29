@@ -1185,3 +1185,36 @@ def test_catalog_stop_import(monkeypatch, tmp_path):
     monkeypatch.setattr(app.uvicorn.Server, "run", serve)
     app.start(Start(args, [], []))
     assert cancelled.is_set()
+
+
+def test_catalog_versions(client, server, monkeypatch):
+    from dataclasses import replace
+
+    from editor_concept import catalog
+
+    from xknxeditor.catalog import ProductSummary
+
+    first = ProductSummary("p", "hp", "Switch", "B", "app", "m", "Manufacturer", 16)
+    newer = replace(first, hardware2program_ref_id="new", application_version=33)
+    other = replace(
+        first,
+        product_ref_id="other",
+        order_number="A",
+        application_id=None,
+        application_version=None,
+    )
+    source = [first, newer, other, replace(first, name="Another listing")]
+    monkeypatch.setattr(server.runtime.api.catalog, "get_products", lambda: source)
+    url = "api/catalog/products"
+    rows = client.get(url).json()["products"]
+    assert [row["version"] for row in rows] == ["", "V2.1", "V1.0"]
+    assert not rows[0]["has_application"] and rows[1]["has_application"]
+    with monkeypatch.context() as patch:
+        patch.setattr(
+            catalog,
+            "product_search_text",
+            lambda _: pytest.fail("rebuilt search index"),
+        )
+        assert client.get(url + "?q=V2.1").json()["products"] == [rows[1]]
+    source = [other]
+    assert client.get(url).json()["products"] == [rows[0]]

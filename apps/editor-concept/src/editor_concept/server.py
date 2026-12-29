@@ -46,10 +46,27 @@ class TooLarge(MultiPartException):
 class StagedUpload(MultiPartParser):
     """Keep Starlette's validation and threaded writes, directing them to the file folder."""
 
-    target: BinaryIO
-    complete = False
-    check_name: Callable[[str], str]
-    message: str
+    def __init__(
+        self,
+        request: Request,
+        target: BinaryIO,
+        check_name: Callable[[str], str],
+        message: str,
+        limit: int,
+    ) -> None:
+        async def limited() -> AsyncGenerator[bytes]:
+            size = 0
+            async for part in request.stream():
+                size += len(part)
+                if size > limit + 65536:
+                    raise TooLarge(tr("File too large.", "Datei zu groß."))
+                yield part
+
+        super().__init__(request.headers, limited(), max_files=1, max_fields=0)
+        self.target = target
+        self.check_name = check_name
+        self.message = message
+        self.complete = False
 
     def on_headers_finished(self) -> None:
         super().on_headers_finished()
@@ -72,36 +89,17 @@ async def upload(
     message: str,
     limit: int,
 ) -> str:
-    async def limited() -> AsyncGenerator[bytes]:
-        size = 0
-        async for part in request.stream():
-            size += len(part)
-            if size > limit + 65536:
-                raise TooLarge(tr("File too large.", "Datei zu groß."))
-            yield part
-
     try:
-        parser = StagedUpload(request.headers, limited(), max_files=1, max_fields=0)
-        parser.target = target
-        parser.check_name = check_name
-        parser.message = message
+        parser = StagedUpload(request, target, check_name, message, limit)
         form = await parser.parse()
     except TooLarge as exc:
         raise ApiError(413, "refused", exc.message) from exc
     except MultiPartException as exc:
-        raise ApiError(
-            422,
-            "refused",
-            message,
-        ) from exc
+        raise ApiError(422, "refused", message) from exc
     try:
         item = form.get("file")
         if not parser.complete or not isinstance(item, UploadFile) or not item.filename:
-            raise ApiError(
-                422,
-                "refused",
-                message,
-            )
+            raise ApiError(422, "refused", message)
         if item.size is None or item.size > limit:
             raise ApiError(413, "refused", tr("File too large.", "Datei zu groß."))
         return item.filename
@@ -256,7 +254,7 @@ class Server(WebAccess):
 
     def _finish(self) -> None:
         self._opening = None
-        self._event = api.Event(kind="changed", revision=self.model.revision)
+        self._changed()
 
     def _switch(self, change: Callable[[], None]) -> api.State:
         run = self.runtime.executor.run
