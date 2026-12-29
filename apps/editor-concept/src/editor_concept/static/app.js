@@ -599,7 +599,7 @@ const symbols = {
   Building: "home", BuildingPart: "wing", Floor: "layers", Room: "couch",
   Corridor: "corridor", Stairway: "stairs", DistributionBoard: "cabinet",
 }
-let selectedRoute, revealDevice
+let selectedDevice, revealDevice
 let mounting = "all", hasMounting = false
 function mountingFilter() {
   if (!hasMounting) return []
@@ -626,25 +626,35 @@ function refreshTree() {
   const list = root.querySelector(".tree.scroll")
   if (!list) return
   dispose(list)
-  list.replaceChildren(treeRows())
+  list.replaceChildren(treeRows(list))
   mount(list)
-  list.scrollTop = treeOffset * rowHeight()
+  restoreTreePosition(list)
+}
+function restoreTreePosition(list) {
+  const height = rowHeight()
+  const row = list.revealRow
+  // A click can hit even a partly visible row. Keep that row under the pointer.
+  if (row != null && (row + 1 <= treeOffset || row >= treeOffset + list.clientHeight / height))
+    treeOffset = Math.max(0, row - 2)
+  list.revealRow = null
+  list.scrollTop = treeOffset * height
+  treeOffset = list.scrollTop / height
 }
 function unfoldDevice() {
   const route = panes[active]?.current
   const id = ["device", "parameters", "links"].includes(route?.kind) ? route.id : null
-  if (selectedRoute === route) return
-  selectedRoute = route
+  if (selectedDevice === id) return
+  selectedDevice = id
   revealDevice = id
   if (id == null) return
   for (let space = deviceRoom.get(id); space != null; space = parents.get(space)) folded.delete(space)
 }
-function treeRows() {
+function treeRows(list) {
   const rows = []
   function walk(node, depth) {
     if (!matchesMounting(node)) return
     if (node.kind === "device" && node.id === revealDevice) {
-      treeOffset = Math.max(0, rows.length - 2)
+      list.revealRow = rows.length
       revealDevice = null
     }
     rows.push({ node, depth })
@@ -786,7 +796,8 @@ function navigation() {
     tool(t("Menü"), "info", menu),
   )
   if (!side) return [rail]
-  const list = el("div", "tree scroll grow", treeRows())
+  const list = el("div", "tree scroll grow")
+  list.append(treeRows(list))
   list.onscroll = () => {
     if (list.isConnected) treeOffset = list.scrollTop / rowHeight()
   }
@@ -1005,7 +1016,7 @@ async function render(background = false, loadOnly = false) {
     for (const panel of panels) if (!panel.isConnected) desktop.append(panel)
     mark()
     const list = root.querySelector(".tree.scroll")
-    if (list) list.scrollTop = treeOffset * rowHeight()
+    if (list) restoreTreePosition(list)
     if (side && narrow.matches) {
       root.querySelector(".desktop").inert = true
       root.querySelector(".side button").focus({ preventScroll: true })
@@ -1198,7 +1209,7 @@ async function refreshProject(changed) {
   if (opening || !hasMounting) mounting = "all"
   if (opening) {
     treeOffset = 0
-    selectedRoute = revealDevice = null
+    selectedDevice = revealDevice = null
     const rows = parents.size + tree.spaces.length + treeDevices.size
     folded = new Set(rows > 50 ? rooms : [])
   }

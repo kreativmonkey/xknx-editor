@@ -3401,6 +3401,35 @@ def building_tree(page: Page, fixture: Fixture, shots: Path | None, theme: str) 
     page.keyboard.press("Escape")
 
 
+def long_tree(page: Page, fixture: Fixture) -> Locator:
+    workshop(page, fixture)
+    room = fixture.sample.data["spaces"][0]["children"][0]["children"][0]
+    for i in range(20, 42):
+        fixture.sample.device(room, i, f"Reihe {i}", f"1.3.{i}", [])
+    page.reload()
+    return page.locator(".tree.scroll")
+
+
+def tree_click_position(page: Page, fixture: Fixture) -> None:
+    listed = long_tree(page, fixture)
+    node(page, "Taster Sofa").click()
+    expect(page.locator("h1")).to_have_text("Taster Sofa")
+    expect(listed).to_have_js_property("scrollTop", 0)
+
+
+def tree_tab_position(page: Page, fixture: Fixture) -> None:
+    listed = long_tree(page, fixture)
+    node(page, "Taster Eingang").click()
+    expect(page.locator("h1")).to_have_text("Taster Eingang")
+    listed.evaluate("e => e.scrollTop = 0")
+    listed.hover()
+    page.mouse.wheel(0, 340)
+    expect(listed).to_have_js_property("scrollTop", 340)
+    page.locator(".tab").nth(1).click()
+    expect(page.locator(".param input")).to_have_count(2)
+    expect(listed).to_have_js_property("scrollTop", 340)
+
+
 def tree_badges(page: Page, fixture: Fixture) -> None:
     workshop(page, fixture)
     expect(page.locator(".side select")).to_have_count(0)
@@ -3867,6 +3896,8 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 details_retry,
                 tree_drag_far,
                 tree_badges,
+                tree_click_position,
+                tree_tab_position,
                 pane_narrow,
                 same_page_twice,
                 slow_other_pane,
