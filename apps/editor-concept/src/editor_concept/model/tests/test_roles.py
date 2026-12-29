@@ -891,3 +891,12 @@ def test_named_stop_output() -> None:
     b = object_view(obj(2, "A", "Switch"), [])
     assert a["role"] == "command"
     assert conflict(a, b)[0] == "check"
+
+
+def test_size_only_explains_check() -> None:
+    a = object_view(obj(1, "Taste", "Auf/Ab", "1.008", "T"), [])
+    b = object_view(obj(2, "Ausgang", "Behang Auf-Ab fahren"), [])
+    b.update(dpt=None, role="unknown")
+    fit, reason = conflict(a, b)
+    assert fit == "check" and "DPT" in reason and "manuell" not in reason
+    assert "manually" not in reason

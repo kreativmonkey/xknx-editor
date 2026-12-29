@@ -89,19 +89,19 @@ def conflict(a: c.ObjectView, b: c.ObjectView) -> tuple[c.Fit, str]:
         return "check", tr(
             "Check whether this input sends.", "Prüfen, ob dieser Eingang sendet."
         )
-    if (
-        not x
-        or not y
-        or "." not in x
-        or "." not in y
-        or a["dpt_from_text"]
-        or b["dpt_from_text"]
-        or "unknown" in (a["role"], b["role"])
-        or a["role"] != b["role"]
-    ):
+    if not x or not y or "." not in x or "." not in y:
         return "check", tr(
-            "Check the function and DPT manually.", "Funktion und DPT manuell prüfen."
+            "Exact DPT missing. Check the function.",
+            "Genauer DPT fehlt. Funktion prüfen.",
         )
+    if a["dpt_from_text"] or b["dpt_from_text"]:
+        return "check", tr(
+            "DPT inferred from manufacturer text.", "DPT nur aus Herstellertext."
+        )
+    if "unknown" in (a["role"], b["role"]):
+        return "check", tr("Function unclear.", "Funktion nicht eindeutig.")
+    if a["role"] != b["role"]:
+        return "check", tr("Different functions.", "Unterschiedliche Funktionen.")
     if x == "18.001" and y == "17.001" and a["role"] == "other":
         return "possible", tr(
             "Saving a scene may not work.",
