@@ -555,6 +555,7 @@ export async function board(ctx, hero) {
       .map((x) => net.objects.get(x))
       .find((x) => x.point.product === point.product && x.point.kind === point.kind)?.object
     const accept = (id) => {
+      if (!area.isConnected) return
       const now = r[key].findIndex((x) => owner(x) === point)
       r[key] = now >= 0 ? r[key].map((x, i) => (i === now ? id : x)) : [...r[key], id]
       r.addresses = null
@@ -843,7 +844,7 @@ export async function board(ctx, hero) {
     const ids = isSource ? r.targets : r.sources
     const wanted = ctx.waiting()
     const suits = ids.length ? await rankOf({ side: isSource ? "sources" : "targets", ids: [...ids] }) : null
-    if (!wanted()) return
+    if (!wanted() || !area.isConnected) return
     const key = isSource ? "sources" : "targets"
     const texts = (isSource ? source : target).filter((p) => !ids.some((id) => owner(id) === p)).map((p) => {
       const links = p.objects.flatMap((o) => o.links.map((l) => net.groups.get(l.group_address_id)))
@@ -862,6 +863,7 @@ export async function board(ctx, hero) {
       entries()[at]?.scrollIntoView({ block: "nearest" })
     }
     async function take(p, more) {
+      if (!area.isConnected) return
       if (!more) close()
       await choose(p, key)
       if (more && list.isConnected) fill(at)
@@ -913,6 +915,13 @@ export async function board(ctx, hero) {
       hint(t("Enter wählt aus, Strg+Enter wählt mehrere nacheinander.")),
     )
     dialog.revisionBound = true
+    // A background product load can replace the board at the same revision.
+    const watch = new MutationObserver(() => {
+      if (!area.isConnected && dialog.open && q.isConnected) close()
+      if (!q.isConnected || !area.isConnected || !dialog.open) watch.disconnect()
+    })
+    watch.observe(area.closest(".desktop"), { childList: true, subtree: true })
+    watch.observe(dialog, { childList: true, attributes: true, attributeFilter: ["open"] })
     fill()
     q.focus()
   }

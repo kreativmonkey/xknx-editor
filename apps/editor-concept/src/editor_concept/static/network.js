@@ -124,10 +124,10 @@ export function arrange(left, right, chosen = false, order = null, expanded = []
   // Addresses nobody in view listens to come after the real connections.
   const ordered = [...out].filter(([, ids]) => ids.length)
   const listened = ([, ids]) => Number(!ids.some((id) => heard.has(id)))
-  for (const [, ids] of ordered.sort((a, b) => listened(a) - listened(b))) {
+  for (const [point, ids] of ordered.sort((a, b) => listened(a) - listened(b))) {
     const first = base(ids)
     // Everybody at this address first, then what else they send on.
-    const together = blocks.get(first)?.sources ?? []
+    const together = blocks.get(first)?.sources ?? [point]
     emit(first)
     for (const x of together) out.get(x).forEach((id) => emit(id))
   }

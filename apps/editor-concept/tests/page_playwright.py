@@ -2702,6 +2702,33 @@ def rows_belong_together(page: Page, fixture: Fixture) -> None:
     expect(line.first.locator("[data-target]")).to_contain_text("Küchenaktor")
 
 
+def partner_reload(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    dialog = links_of(page)
+    page.locator("[data-source]").first.click()
+    page.keyboard.press("Control+k")
+    expect(dialog.locator(".option").first).to_be_visible()
+    old = page.locator(".board").element_handle()
+    fixture.send("changed")
+    assert old
+    old.wait_for_element_state("hidden")
+    expect(dialog).to_have_count(0)
+
+
+def shared_blocks(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    objects = fixture.sample.objects()
+    for i, g in [(40, 2), (41, 3)]:
+        objects[i][0]["objects"].append(
+            dict(objects[i][1], id=9000 + i, links=[fixture.sample.link(g, True)])
+        )
+    for i in [63, 90]:
+        objects[i][1]["links"] = [fixture.sample.link(3, False)]
+    links_of(page, 4, 0)
+    expect(page.locator(".ga")).to_have_count(3)
+    expect(page.locator("[data-target]")).to_have_count(5)
+
+
 def command_first(page: Page, fixture: Fixture) -> None:
     workshop(page, fixture)
     devices = fixture.sample.data["devices"]
@@ -3769,6 +3796,8 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 table_text,
                 partners,
                 rows_belong_together,
+                partner_reload,
+                shared_blocks,
                 command_first,
                 compact_board,
                 central_targets,
