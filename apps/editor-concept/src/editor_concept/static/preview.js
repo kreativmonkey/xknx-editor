@@ -72,7 +72,10 @@ function editor(job, change, ranges, edited, again) {
   }
   for (const control of [address, name]) {
     control.oninput = edited
-    control.onkeydown = (e) => e.key === "Enter" && again()
+    // In braces: a handler that returns false cancels the key.
+    control.onkeydown = (e) => {
+      if (e.key === "Enter") again()
+    }
   }
   if (ranges.length) {
     const options = ranges.map((r) => [r.id, r.address + " " + r.name])
