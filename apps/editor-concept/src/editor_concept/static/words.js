@@ -1,4 +1,6 @@
 const words = {
+  "Parameter werden geladen …": "Loading parameters…",
+  "Wird gespeichert …": "Saving…",
   "Entwurf verwerfen?": "Discard Draft?",
   "Ungespeicherte Eingaben gehen verloren.": "You will lose unsaved changes.",
   "Adresse auswählen": "Choose an address",

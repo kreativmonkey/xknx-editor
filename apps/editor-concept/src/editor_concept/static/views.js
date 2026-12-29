@@ -1,3 +1,4 @@
+import { parameter, loadedParameters } from "./parameters.js"
 import {
   el,
   row,
@@ -10,8 +11,6 @@ import {
   select,
   field,
   pop,
-  close,
-  dialog,
   api,
   windowed,
   image,
@@ -203,162 +202,17 @@ async function space(ctx) {
   }
   return content
 }
-function parameter(ctx, x) {
-  if (x.kind === "heading") return el("h3", "", x.label)
-  const draft = el("div", "row draft")
-  draft.hidden = true
-  let saved = x.value
-  const update = (value) => {
-    // Drop-downs and checkboxes show the committed value until the server accepts.
-    if (x.kind === "choice") control.value = saved
-    if (x.kind === "check") control.checked = ["1", "true"].includes(saved)
-    return ctx.edit(
-      "devices/" + ctx.r.id + "/parameters",
-      { revision: ctx.parameterRevision, ref_id: x.ref_id, value, confirm_lost_links: false },
-      () => {
-        saved = value
-        if (x.kind === "choice" || draft.hidden) control.value = value
-        if (x.kind === "check") control.checked = value === "1"
-        if (control.value === value) draft.hidden = true
-      },
-      () => {
-        if (!draft.hidden && control.value === value) {
-          control.value = saved
-          draft.hidden = true
-        }
-      },
-      x.label || x.ref_id,
-    )
-  }
-  let control = el("span", "", x.shown)
-  if (x.editable) {
-    if (x.kind === "choice")
-      control = select(
-        x.label,
-        x.choices.map((c) => [c.value, c.label]),
-        x.value,
-        update,
-      )
-    if (["number", "text", "check"].includes(x.kind)) {
-      const check = x.kind === "check"
-      control = input(check ? "checkbox" : x.kind, x.label, x.value)
-      control.checked = ["1", "true"].includes(x.value)
-      if (x.minimum != null) control.min = x.minimum
-      if (x.maximum != null) control.max = x.maximum
-      control.step = "any"
-      if (x.kind === "text" && x.maximum != null) control.maxLength = x.maximum
-      if (check) control.onchange = () => update(control.checked ? "1" : "0")
-      else {
-        control.base = saved
-        const status = el("span", "grow")
-        const current = () => t("Im Projekt") + " · " + saved
-        let waiting = null
-        async function advance(step) {
-          const work = control.closest(".work")
-          const controls = () => [...work.querySelectorAll("[data-ref-id]")]
-          const before = controls().indexOf(control)
-          waiting = []
-          try {
-            if (!(await update(control.value)) || !work.isConnected) return
-            const active = document.activeElement
-            if (active !== work && (active.closest(".work") !== work || active.dataset.refId !== x.ref_id))
-              return
-            const after = controls()
-            const index = after.findIndex((field) => field.dataset.refId === x.ref_id)
-            const next = after[index < 0 ? before + (step < 0 ? -1 : 0) : index + step]
-            if (!next) return work.focus()
-            next.focus()
-            if (next.type === "number" || next.type === "text") {
-              next.select()
-              next.resumeTyping?.(waiting)
-            }
-          } finally {
-            waiting = null
-          }
-        }
-        // The next ref can change after the server evaluates dependencies.
-        // Consume type-ahead only on the resolved text or numeric parameter.
-        control.resumeTyping = (keys) => {
-          let value = ""
-          for (const key of keys) {
-            if (waiting) waiting.push(key)
-            else if (key === "Tab" || key === "Shift+Tab" || key === "Enter") {
-              if (!value) return
-              save(key === "Tab" ? 1 : key === "Shift+Tab" ? -1 : 0)
-            } else {
-              value = key === "Backspace" ? value.slice(0, -1) : value + key
-              control.value = value
-              control.dispatchEvent(new Event("input"))
-            }
-          }
-        }
-        function save(step = 0) {
-          if (draft.hidden || !control.reportValidity()) return
-          const commit = () => (step ? advance(step) : update(control.value))
-          if (control.base === saved) return commit()
-          pop(
-            t("Projektwert ersetzen?"),
-            hint(x.label),
-            hint(current()),
-            hint(t("Entwurf") + " · " + control.value),
-            row(
-              button(t("Abbrechen"), null, close, "outline"),
-              button(t("Ersetzen"), "check", commit, "primary"),
-            ),
-          )
-          dialog.revisionBound = true
-        }
-        function undo() {
-          control.base = saved
-          control.value = saved
-          draft.hidden = true
-        }
-        draft.append(
-          status,
-          button(t("Übernehmen"), "check", () => save(), "outline"),
-          tool(t("Verwerfen"), "undo", undo),
-        )
-        control.oninput = () => {
-          draft.hidden = control.value === saved
-          if (draft.hidden) control.base = saved
-          status.textContent = t("Nicht gespeichert") + " · " + current()
-        }
-        // Removing focused nodes can dispatch change and blur, even on an
-        // unsolicited refresh. Commit only from a deliberate user action.
-        control.onkeydown = (e) => {
-          if (e.isComposing || e.repeat) return
-          if (waiting !== null) {
-            if (
-              !e.ctrlKey &&
-              !e.metaKey &&
-              !e.altKey &&
-              (e.key.length === 1 || ["Tab", "Enter", "Backspace"].includes(e.key))
-            ) {
-              waiting.push(e.shiftKey && e.key === "Tab" ? "Shift+Tab" : e.key)
-              e.preventDefault()
-            }
-            return
-          }
-          if (e.key === "Enter" || (e.key === "Tab" && !draft.hidden)) {
-            e.preventDefault()
-            save(e.key === "Tab" ? (e.shiftKey ? -1 : 1) : 0)
-          }
-          if (e.key === "Escape") undo()
-        }
-      }
-    }
-    control.dataset.refId = x.ref_id
-  }
-  const label = x.label + (x.changed ? " •" : "") + (x.unit ? " (" + x.unit + ")" : "")
-  return el("div", "param", field(label, control), draft, x.help && hint(x.help))
-}
 async function parameters(ctx, d) {
   const { r, go } = ctx
   const flatten = (pages) => pages.flatMap((page) => [[page.id, page.label], ...flatten(page.children)])
   const pages = flatten(d.pages)
   if (!pages.length) return [hint(t("Keine Einträge"))]
   if (!pages.some(([id]) => id === r.page)) r.page = pages[0][0]
-  const page = await api("devices/" + r.id + "/parameters?page=" + encodeURIComponent(r.page))
+  const page = await loadedParameters(
+    () => api("devices/" + r.id + "/parameters?page=" + encodeURIComponent(r.page)),
+    ctx.current,
+  )
+  if (!ctx.current()) return null
   ctx.parameterRevision = page.revision
   if (ctx.sameParameters?.(page)) return null
   const selector = select(t("Seite"), pages, r.page, (id) => {

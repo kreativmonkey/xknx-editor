@@ -573,18 +573,15 @@ def value_conflict(
 def tab_order(page: Page, fixture: Fixture) -> None:
     form(page, fixture)
     first = page.locator('[data-ref-id="4:0A"]')
-    last = page.locator('[data-ref-id="4:0C"]')
-    first.fill("1")
+    last = page.locator('[data-ref-id="4:0B"]')
+    first.fill("2")
     first.press("Tab")
     expect(last).to_be_focused()
     page.keyboard.type("34")
-    last.press("Shift+Tab")
+    page.keyboard.press("Shift+Tab")
     expect(first).to_be_focused()
-    assert fixture.sample.data["values"]["4:0C"] == "34"
-    page.keyboard.type("2")
-    first.press("Tab")
-    expect(page.locator('[data-ref-id="4:0B"]')).to_be_focused()
-    assert fixture.sample.data["values"]["4:0A"] == "2"
+    expect(page.locator(".draft:visible")).to_have_count(0)
+    assert fixture.sample.data["values"] == {"4:0A": "2", "4:0B": "34"}
 
 
 def queued(page: Page, fixture: Fixture) -> None:
@@ -596,7 +593,7 @@ def queued(page: Page, fixture: Fixture) -> None:
             if (path.endsWith("/parameters") && options.body) {
                 window.posts.push(JSON.parse(options.body))
                 await new Promise(resolve=>setTimeout(resolve,300))
-                if(window.fail) return new Response(JSON.stringify({error:{code:"refused",text:"Ungültig"}}),{status:422,headers:{"Content-Type":"application/json"}})
+                if(window.fail) return new Response(JSON.stringify({error:{code:"stale",text:"Ungültig"}}),{status:409,headers:{"Content-Type":"application/json"}})
             }
             return original(path,options)
         }
@@ -780,19 +777,51 @@ def fast_tab(page: Page, fixture: Fixture) -> None:
     form(page, fixture)
     page.evaluate("""() => {
         const original=window.fetch
+        window.posts=[]
         window.fetch=async (path,options)=>{
-            if (path.endsWith("/parameters") && options.body) await new Promise(resolve=>setTimeout(resolve,200))
+            if (path.endsWith("/parameters") && options.body){
+                posts.push(JSON.parse(options.body))
+                await new Promise(resolve=>setTimeout(resolve,300))
+            }
             return original(path,options)
         }
     }""")
     fields = page.locator(".param input")
     fields.first.fill("1")
     page.keyboard.press("Tab")
+    assert fields.last.evaluate("e=>document.activeElement===e")
     page.keyboard.type("37")
-    page.keyboard.press("Shift+Tab")
-    expect(fields.last).to_have_value("37")
-    expect(fields.first).to_be_focused()
-    assert fixture.sample.data["values"] == {"4:0A": "1", "4:0C": "37"}
+    expect(page.locator(".work")).to_be_focused()
+    expect(page.locator(".unsaved")).to_contain_text("37")
+    expect(fields.last).to_have_value("0")
+    assert page.evaluate("posts.length") == 1
+    assert fixture.sample.data["values"] == {"4:0A": "1"}
+
+
+def refused_tab(page: Page, fixture: Fixture) -> None:
+    form(page, fixture)
+    page.evaluate("""() => {
+      const original=window.fetch
+      let first=true
+      window.fetch=async(path,options)=>{
+        if(first && path.endsWith("/parameters") && options.body){
+          first=false
+          await new Promise(resolve=>setTimeout(resolve,250))
+          return new Response(JSON.stringify({error:{code:"refused",text:"Zu groß"}}),{status:422,headers:{"Content-Type":"application/json"}})
+        }
+        return original(path,options)
+      }
+    }""")
+    fields = page.locator(".param input")
+    fields.first.fill("88")
+    page.keyboard.press("Tab")
+    page.keyboard.type("7")
+    page.keyboard.press("Enter")
+    expect(page.locator(".draft:visible").first).to_contain_text("Zu groß")
+    expect(page.locator(".message")).to_have_text("Gespeichert")
+    assert fixture.sample.data["values"] == {"4:0B": "7"}
+    expect(fields.first).to_have_value("88")
+    fields.first.press("Escape")
 
 
 def preview_status(page: Page, fixture: Fixture) -> None:
@@ -820,6 +849,33 @@ def preview_status(page: Page, fixture: Fixture) -> None:
             "Anmeldung abgelaufen" if status == 403 else f"({status})"
         )
         page.keyboard.press("Escape")
+
+
+def during_save(page: Page, fixture: Fixture) -> None:
+    form(page, fixture)
+    fields = page.locator(".param input")
+    page.evaluate("""() => {
+        const original=window.fetch
+        window.loads=0
+        window.fetch=async (path,options)=>{
+            if(path.includes("/parameters?") && ++loads<=2)
+                return new Response(JSON.stringify({error:{code:"refused",text:"Parameter werden geladen."}}),{status:422,headers:{"Content-Type":"application/json"}})
+            return original(path,options)
+        }
+    }""")
+    fields.first.fill("31")
+    page.keyboard.press("Tab")
+    field = fields.last.element_handle()
+    page.keyboard.type("76")
+    page.keyboard.press("ArrowLeft")
+    expect(page.locator(".message")).to_contain_text("geladen")
+    expect(page.locator(".message")).to_have_text("Gespeichert")
+    assert field and field.evaluate("e=>document.activeElement===e")
+    page.keyboard.type("4")
+    expect(fields.last).to_have_value("746")
+    page.keyboard.press("Enter")
+    expect(page.locator(".draft:visible")).to_have_count(0)
+    assert fixture.sample.data["values"] == {"4:0A": "31", "4:0B": "746"}
 
 
 def refresh(page: Page, fixture: Fixture) -> None:
@@ -879,8 +935,10 @@ def losses(page: Page, fixture: Fixture) -> None:
     field.select_option("1")
     expect(dialog.locator("li")).to_have_count(2)
     fixture.sample.state["revision"] += 3
-    fixture.send("changed")
+    with page.expect_response("**/api/devices/4/parameters?*"):
+        fixture.send("changed")
     expect(dialog).not_to_be_visible()
+    expect(page.locator(".message")).to_contain_text("geändert")
     expect(field).to_have_value("0")
     assert not fixture.sample.data["values"]
     delay.fill("99")
@@ -1018,7 +1076,9 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 browser_leave,
                 during_refresh,
                 fast_tab,
+                refused_tab,
                 preview_status,
+                during_save,
                 refresh,
                 duplicate,
                 losses,

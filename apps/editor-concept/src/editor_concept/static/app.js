@@ -24,6 +24,7 @@ import {
 import { buildingArt } from "./art.js"
 import { t, language } from "./words.js"
 import { view } from "./views.js"
+import { loadedParameters, reconcile } from "./parameters.js"
 
 const root = document.querySelector("#app")
 const narrow = matchMedia("(max-width:960px)")
@@ -499,9 +500,6 @@ function indexTree(spaces) {
     }
   }
 }
-function parametersOf(panel) {
-  return new Map([...panel.querySelectorAll("[data-ref-id]")].map((x) => [x.dataset.refId, x]))
-}
 async function render(background = false, loadOnly = false) {
   const id = ++generation
   const previous = [...root.querySelectorAll(".desktop>.pane")]
@@ -645,6 +643,8 @@ async function render(background = false, loadOnly = false) {
 
       return view({
         refresh,
+        current: () => generation === id,
+        enqueue,
         sameParameters: (page) => {
           signatures[i] = JSON.stringify(page)
           return loadOnly && refresh && previous[i].signature === signatures[i]
@@ -668,7 +668,7 @@ async function render(background = false, loadOnly = false) {
     }),
   )
   if (generation !== id) return
-  if (document.activeElement?.closest(".param")) {
+  if (background || document.activeElement?.closest(".param")) {
     focused = document.activeElement
     focusedPane = previous.indexOf(focused.closest(".pane"))
     ref = focused.dataset.refId
@@ -682,20 +682,11 @@ async function render(background = false, loadOnly = false) {
     const r = p.current,
       work = panels[i].querySelector(".work")
     const next = el("div", "inner", ...views[i])
-    if (panels[i] === previous[i]) {
-      const fields = parametersOf(next)
-      for (const [key, old] of parametersOf(work)) {
-        const field = fields.get(key)
-        if (field && old.closest(".param").querySelector(".draft:not([hidden])")) {
-          field.base = old.base
-          field.value = old.value
-          field.dispatchEvent(new Event("input"))
-        }
-      }
-      dispose(work)
-    }
     panels[i].signature = signatures[i]
-    work.replaceChildren(next)
+    if (panels[i] === previous[i]) {
+      dispose(work)
+      reconcile(work, next)
+    } else work.replaceChildren(next)
     mount(work)
     work.scrollTop = r.scroll || 0
     if (i === active && !dialog.open && !work.closest("[inert]")) {
@@ -704,7 +695,7 @@ async function render(background = false, loadOnly = false) {
         (ref != null
           ? [...work.querySelectorAll("[data-ref-id]")].find((x) => x.dataset.refId === ref)
           : focus && [...panels[i].querySelectorAll("button")].find((b) => b.ariaLabel === focus))
-      ;(target || work).focus({ preventScroll: true })
+      if (document.activeElement !== target) (target || work).focus({ preventScroll: true })
     }
   })
 }
@@ -712,7 +703,13 @@ narrow.onchange = () => {
   side = !narrow.matches
   if (!filesOpen && panes.length) redraw()
 }
-async function reload(changed = false) {
+let reloadTail = Promise.resolve()
+function reload(changed = false) {
+  const run = reloadTail.then(() => refreshProject(changed))
+  reloadTail = run.catch(() => {})
+  return run
+}
+async function refreshProject(changed) {
   const id = ++generation
   const s = await api("state")
   if (signedOut) {
@@ -761,34 +758,118 @@ async function reload(changed = false) {
   }
   if (changed) {
     if (dialog.revisionBound) close()
-    notify(t("Das Projekt wurde geändert. Bitte prüfe deine Auswahl erneut."))
   }
   remember()
   await render(!reset && !!root.querySelector(".desktop"), loadOnly)
+  if (changed) notify(t("Das Projekt wurde geändert. Bitte prüfe deine Auswahl erneut."))
   restoreDraft()
   if (s.busy) notify(s.busy)
 }
 const queued = []
+let saving = false
 function skippedEdits() {
+  if (!queued.length) return
   const list = el("ul", "")
   for (const entry of queued.splice(0)) {
-    list.append(el("li", "", entry.label + " · " + entry.data.ref_id + " · " + entry.data.value))
-    entry.resolve(false)
+    entry.refused(t("Nicht gespeichert"))
+    list.append(el("li", "", entry.label + " · " + entry.ref + " · " + entry.value))
   }
   if (dialog.open) dialog.append(hint(t("Nicht gespeichert")), list)
   else pop(t("Nicht gespeichert"), list)
 }
-async function edit(path, data, done, onLoss, label) {
-  if (writing) {
-    if (!label) return notify(t("Bitte warten …"))
-    return new Promise((resolve, reject) => queued.push({ path, data, done, onLoss, label, resolve, reject }))
+function confirmLoss(entry, reason) {
+  entry.undo()
+  pop(
+    t("Verbindungen entfernen?"),
+    el(
+      "ul",
+      "",
+      ...reason
+        .split("\n")
+        .filter(Boolean)
+        .map((line) => el("li", "", line)),
+    ),
+    row(
+      button(t("Abbrechen"), null, close, "outline"),
+      button(
+        t("Übernehmen"),
+        "check",
+        () => {
+          close()
+          enqueue({ ...entry, confirm: true })
+        },
+        "primary",
+      ),
+    ),
+  )
+  dialog.revisionBound = true
+}
+function enqueue(entry) {
+  if ((writing && !saving) || state.busy) {
+    entry.refused(state.busy || t("Bitte warten …"))
+    return
   }
-  if (state.busy) {
-    if (queued.length) skippedEdits()
-    return notify(state.busy)
+  queued.push(entry)
+  ++generation // stop a form read already in flight
+  if (!saving) drain()
+}
+async function drain() {
+  saving = writing = true
+  root.setAttribute("aria-busy", "true")
+  notify(t("Wird gespeichert …"), true)
+  let revision = queued[0].revision
+  let result, reason
+  const committed = new Map()
+  try {
+    do {
+      while (queued.length) {
+        const entry = queued.shift()
+        const key = entry.path + "/" + entry.ref
+        if (committed.has(key) && committed.get(key) !== entry.base) {
+          entry.refused(t("Das Projekt wurde geändert. Bitte prüfe deine Auswahl erneut."))
+          skippedEdits()
+          break
+        }
+        try {
+          result = await loadedParameters(() =>
+            api(entry.path, {
+              revision,
+              ref_id: entry.ref,
+              value: entry.value,
+              confirm_lost_links: !!entry.confirm,
+            }),
+          )
+        } catch (error) {
+          if (error.code === "loses_links") {
+            confirmLoss({ ...entry, revision }, error.text)
+            skippedEdits()
+            return
+          }
+          reason = error.text || t("Verbindung unterbrochen")
+          entry.refused(reason)
+          if (error.code === "refused") continue
+          skippedEdits()
+          throw error
+        }
+        revision = result.revision
+        committed.set(key, entry.value)
+        entry.accepted()
+      }
+      pending = null
+      await reload()
+    } while (queued.length)
+    notify(result ? [result.step, ...result.notes.map((n) => n.text)].join(" · ") : reason)
+  } finally {
+    root.removeAttribute("aria-busy")
+    saving = writing = false
+    skippedEdits()
+    flush()
   }
+}
+async function edit(path, data, done) {
+  if (writing) return notify(t("Bitte warten …"))
+  if (state.busy) return notify(state.busy)
   writing = true
-  let revision
   try {
     const result = await api(
       path,
@@ -799,44 +880,9 @@ async function edit(path, data, done, onLoss, label) {
     close()
     await reload()
     notify([result.step, ...result.notes.map((n) => n.text)].join(" · "))
-    revision = result.revision
-    return true
-  } catch (e) {
-    if (e.code !== "loses_links") throw e
-    onLoss?.()
-    pop(
-      t("Verbindungen entfernen?"),
-      el(
-        "ul",
-        "",
-        ...e.text
-          .split("\n")
-          .filter(Boolean)
-          .map((line) => el("li", "", line)),
-      ),
-      row(
-        button(t("Abbrechen"), null, close, "outline"),
-        button(
-          t("Übernehmen"),
-          "check",
-          () => edit(path, { ...data, confirm_lost_links: true }, done),
-          "primary",
-        ),
-      ),
-    )
-    dialog.revisionBound = true
   } finally {
     writing = false
-    if (queued.length && revision != null) {
-      const next = queued.shift()
-      edit(next.path, { ...next.data, revision }, next.done, next.onLoss, next.label).then(
-        next.resolve,
-        next.reject,
-      )
-    } else {
-      if (queued.length) skippedEdits()
-      flush()
-    }
+    flush()
   }
 }
 function flush() {

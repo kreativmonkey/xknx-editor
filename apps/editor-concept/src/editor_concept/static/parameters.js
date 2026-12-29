@@ -1,0 +1,200 @@
+import { button, close, dialog, el, field, hint, input, pop, row, select, tool, notify } from "./ui.js"
+import { t } from "./words.js"
+
+// The contract uses "refused" for both transient product loading and invalid values.
+// Retry only explicit loading responses. A lost POST response is never replayed.
+export async function loadedParameters(send, current = () => true) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await send()
+    } catch (error) {
+      if (
+        error.code !== "refused" ||
+        !["Parameters loading.", "Parameter werden geladen."].includes(error.text) ||
+        !current() ||
+        attempt >= 30
+      )
+        throw error
+      notify(t("Parameter werden geladen …"))
+      await new Promise((resolve) => setTimeout(resolve, Math.min(500, 80 * (attempt + 1))))
+      if (!current()) throw error
+    }
+  }
+}
+
+export function parameter(ctx, x) {
+  if (x.kind === "heading") return el("h3", "", x.label)
+  const label = x.label + (x.changed ? " •" : "") + (x.unit ? " (" + x.unit + ")" : "")
+  if (!x.editable || !["check", "choice", "text", "number"].includes(x.kind))
+    return el("div", "param", field(label, el("span", "", x.shown)), x.help && hint(x.help))
+  const check = x.kind === "check",
+    choice = x.kind === "choice"
+  const control = choice
+    ? select(
+        x.label,
+        x.choices.map((c) => [c.value, c.label]),
+        x.value,
+        submit,
+      )
+    : input(check ? "checkbox" : x.kind, x.label, x.value)
+  const status = el("span", "grow")
+  const apply = button(t("Übernehmen"), "check", () => save(), "outline")
+  const discard = tool(t("Verwerfen"), "undo", undo)
+  apply.tabIndex = discard.tabIndex = -1
+  const draft = el("div", "row draft", status, apply, discard)
+  const container = el("div", "param", field(label, control), draft, x.help && hint(x.help))
+  control.dataset.refId = x.ref_id
+  control.base = x.value
+  control.binding = { ctx, x }
+  let saved = x.value
+  const read = () => (check ? (control.checked ? "1" : "0") : control.value)
+  function set(value) {
+    if (check) control.checked = ["1", "true"].includes(value)
+    else if (control.value !== value) control.value = value
+  }
+  function refresh() {
+    draft.hidden = read() === saved && !control.failure
+    if (draft.hidden) control.base = saved
+    status.textContent = [t("Nicht gespeichert"), control.failure, t("Im Projekt") + " · " + saved]
+      .filter(Boolean)
+      .join(" · ")
+  }
+  function undo() {
+    control.failure = ""
+    set(saved)
+    refresh()
+  }
+  function submit(value) {
+    const entry = {
+      path: "devices/" + ctx.r.id + "/parameters",
+      revision: ctx.parameterRevision,
+      ref: x.ref_id,
+      label: x.label || t("Parameter"),
+      base: saved,
+      value,
+      accepted() {
+        if (draft.hidden) set(value)
+        saved = value
+        control.failure = ""
+        refresh()
+      },
+      refused(reason) {
+        control.failure = reason
+        refresh()
+      },
+      undo,
+    }
+    ctx.enqueue(entry)
+  }
+  function save() {
+    if (draft.hidden || !control.reportValidity()) return
+    const value = read()
+    if (control.base === saved) return submit(value)
+    pop(
+      t("Projektwert ersetzen?"),
+      hint(x.label),
+      hint(t("Im Projekt") + " · " + saved),
+      hint(t("Entwurf") + " · " + value),
+      row(
+        button(t("Abbrechen"), null, close, "outline"),
+        button(
+          t("Ersetzen"),
+          "check",
+          () => {
+            close()
+            submit(value)
+          },
+          "primary",
+        ),
+      ),
+    )
+    dialog.revisionBound = true
+  }
+  function configure() {
+    if (x.minimum != null) control.min = x.minimum
+    if (x.maximum != null) control.max = x.maximum
+    if (x.kind === "text" && x.maximum != null) control.maxLength = x.maximum
+    if (x.kind === "number") control.step = "any"
+  }
+  configure()
+  set(saved)
+  refresh()
+  control.oninput = () => {
+    control.failure = ""
+    refresh()
+  }
+  if (check) control.onchange = () => submit(read())
+  control.onkeydown = (e) => {
+    if (e.isComposing || e.repeat) return
+    if (e.key === "Escape") undo()
+    if (check || choice) return
+    if (e.key === "Enter") e.preventDefault()
+    // The browser moves focus on Tab, even during a slow or refused save.
+    if (e.key === "Enter" || e.key === "Tab") save()
+  }
+  control.adopt = (fresh) => {
+    const dirty = !draft.hidden
+    control.binding = fresh.binding
+    ;({ ctx, x } = fresh.binding)
+    saved = x.value
+    configure()
+    if (!dirty) set(saved)
+    refresh()
+    control.closest("label").firstChild.textContent = fresh.closest("label").firstChild.textContent
+  }
+  control.copyDraft = (old) => {
+    control.base = old.base
+    control.failure = old.failure
+    set(check ? (old.checked ? "1" : "0") : old.value)
+    refresh()
+  }
+  return container
+}
+
+const fields = (node) => new Map([...node.querySelectorAll("[data-ref-id]")].map((f) => [f.dataset.refId, f]))
+export function reconcile(work, next) {
+  const inner = work.querySelector(".inner")
+  const incoming = fields(next)
+  const active = document.activeElement
+  let anchor, replacement
+  for (const item of work.querySelectorAll(".unsaved")) next.prepend(item)
+  for (const [key, old] of fields(work)) {
+    const fresh = incoming.get(key)
+    const dirty = old.closest(".param").querySelector(".draft:not([hidden])")
+    if (!fresh || old.type !== fresh.type) {
+      if (dirty || old === active) {
+        const item = el(
+          "div",
+          "row draft unsaved",
+          el(
+            "span",
+            "grow",
+            [
+              t("Nicht gespeichert"),
+              old.ariaLabel,
+              old.type === "checkbox" ? String(old.checked) : old.value,
+              old.failure,
+            ]
+              .filter(Boolean)
+              .join(" · "),
+          ),
+          tool(t("Verwerfen"), "undo", () => item.remove()),
+        )
+        next.prepend(item)
+      }
+    } else if (old === active && old.tagName === "INPUT") {
+      // Never detach a focused editor. Number inputs expose no selection offsets.
+      old.adopt(fresh)
+      anchor = old.closest(".param")
+      replacement = fresh.closest(".param")
+    } else if (dirty) fresh.copyDraft(old)
+  }
+  if (!anchor) {
+    work.replaceChildren(next)
+    return
+  }
+  for (const node of [...inner.children]) if (node !== anchor) node.remove()
+  while (next.firstChild !== replacement) inner.insertBefore(next.firstChild, anchor)
+  replacement.remove()
+  inner.append(...next.childNodes)
+}
