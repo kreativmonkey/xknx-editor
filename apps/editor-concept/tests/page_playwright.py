@@ -4045,6 +4045,14 @@ def building_tree(page: Page, fixture: Fixture, shots: Path | None, theme: str) 
     expect(page.locator(".side select option")).to_have_text(
         ["Alle Geräte", "Nur REG", "Nur Raumgeräte"]
     )
+    for selector in (".branch", ".node", ".branch .sq"):
+        expect(page.locator(".tree.scroll " + selector).first).to_have_css(
+            "border-radius", "0px"
+        )
+    assert page.locator(".tree.scroll").evaluate(
+        "e => e.querySelector('.branch').getBoundingClientRect().left"
+        " === e.closest('.side').getBoundingClientRect().left"
+    )
     screen(page, shots, theme, "building")
     edge = page.get_by_role("separator", name="Gebäudestruktur")
     if mobile:

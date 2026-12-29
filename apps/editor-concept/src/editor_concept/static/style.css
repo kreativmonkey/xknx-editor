@@ -885,8 +885,6 @@
 #knx27 .tree .branch {
   display: flex;
   align-items: center;
-  margin: 2px 0;
-  border-radius: 8px;
 }
 #knx27 .tree .branch .node {
   padding: 9px 3px;
@@ -1379,6 +1377,7 @@ body {
   border-bottom: 1px solid var(--line);
 }
 #knx27 .side .grow.scroll {
+  margin-inline: -14px;
   flex: 1 0 145px;
 }
 #knx27 .side > .row:last-of-type {
@@ -1389,7 +1388,7 @@ body {
   transform: scaleX(-1);
 }
 #knx27 .tree .branch {
-  margin: 0;
+  height: 100%;
 }
 #knx27 .depth1 {
   padding-left: 12px;
@@ -2630,9 +2629,8 @@ body {
 }
 #knx27 .dragging .dropzone {
   display: block;
-  margin-top: 8px;
+  margin-inline: -14px;
   padding: 12px 10px;
-  border-radius: 8px;
 }
 #knx27 .dragging .tree .branch:not(.accepts) {
   opacity: 0.4;
@@ -3257,6 +3255,24 @@ body {
 #knx27 .resize:is(:hover, :focus-visible, :active) {
   background: linear-gradient(90deg, transparent 35%, var(--green) 35% 65%, transparent 65%);
 }
+#knx27 .tree .branch button {
+  border-radius: 0;
+  outline-offset: -3px;
+}
+#knx27 .tree .branch:has(.node:hover):not(.highlight) {
+  background: var(--soft);
+}
+#knx27 .tree .highlight button:hover {
+  background: transparent;
+  text-decoration: underline;
+}
+#knx27 .tree .unplaced {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  padding: 0 14px;
+  background: var(--line);
+}
 #knx27 .tree .h34 {
   height: 34px;
 }
@@ -3269,8 +3285,11 @@ body {
   height: 44px;
 }
 #knx27 .tree .level {
+  background-image: linear-gradient(var(--side), var(--side));
+  background-size: 100% 1px;
+  background-repeat: no-repeat;
   font-weight: 750;
-  background: var(--line);
+  background-color: var(--line);
 }
 #knx27 .tree .room {
   font-weight: 600;
