@@ -172,4 +172,16 @@ class Index:
                 found.append(hit)
             elif all(w in text or i in matches[w] for w in words):
                 fuzzy.append(hit)
+        phrase = " ".join(words)
+
+        def rank(hit: c.Hit) -> int:
+            title = " ".join(search_words(hit["title"]))
+            if title.startswith(phrase):
+                return 0
+            if phrase in title:
+                return 1
+            tokens = set(re.findall(r"\w+", title))
+            return 2 if all(word in tokens for word in words) else 3
+
+        found.sort(key=rank)
         return exact + found + fuzzy

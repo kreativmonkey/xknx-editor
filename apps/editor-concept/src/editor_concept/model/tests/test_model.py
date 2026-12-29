@@ -743,3 +743,13 @@ def test_save_as_promotes_trial_only_at_destination(
     assert m.p.save_as(dest) == dest
     assert is_trial(trial) and not is_trial(dest)
     assert len(loaded(m)) == 4
+
+
+def test_search_phrase_rank(model: Model) -> None:
+    for i, name in enumerate(
+        ["Kanal Licht", "C für Kanal", "Bad Kanal C", "Kanal C (Bad)"], 1
+    ):
+        assert model.p.create_group_address(f"1/1/{i}", name)
+    hits = [h["title"] for h in model.search("Kanal C") if h["kind"] == "group_address"]
+    assert hits == ["Kanal C (Bad)", "Bad Kanal C", "C für Kanal", "Kanal Licht"]
+    assert model.search("1/1/1")[0]["title"] == "Kanal Licht"
