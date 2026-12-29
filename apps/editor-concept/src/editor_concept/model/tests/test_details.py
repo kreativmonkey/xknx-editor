@@ -362,3 +362,16 @@ def test_second_session_and_rooms(model: Model) -> None:
     assert (building["holds_devices"], room["holds_devices"]) == (False, True)
     assert [n["holds_devices"] for n in room["children"]] == [False]
     assert [n["holds_devices"] for n in other.tree()["unplaced"]] == [False]
+
+
+def test_tree_device_texts(model: Model) -> None:
+    id = device_of(model)
+    model.details(
+        c.Details(
+            revision=model.revision, kind="device", id=id, description="Flur links"
+        )
+    )
+    leaf = next(n for n in model.tree()["unplaced"] if n["id"] == id)
+    assert leaf["description"] == "Flur links"
+    assert model.search("Flur links")[0]["id"] == str(id)
+    assert leaf["product"] == model.device(id)["card"]["product"]

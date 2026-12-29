@@ -22,9 +22,10 @@ import {
   dispose,
   image,
   pic,
+  showDevice,
 } from "./ui.js"
 import { buildingArt } from "./art.js"
-import { t, language } from "./words.js"
+import { t, language, count } from "./words.js"
 import { view } from "./views.js"
 import { finishEntry, loadedParameters, parameterRef, reconcile, reveal } from "./parameters.js"
 import { raise } from "./pending.js"
@@ -41,6 +42,51 @@ function paint() {
 }
 system.onchange = paint
 paint()
+const fields = ["address", "description", "device_name", "product"]
+let shown = fields
+try {
+  const saved = JSON.parse(localStorage.getItem("concept-device-text"))
+  const valid = fields.filter((key) => Array.isArray(saved) && saved.includes(key))
+  if (valid.length) shown = valid
+} catch {}
+function containsWords(text, part) {
+  // Unlike a regex word boundary, an umlaut also continues a word.
+  for (let at = text.indexOf(part); at !== -1; at = text.indexOf(part, at + 1)) {
+    if (!/[\p{L}\p{N}]$/u.test(text.slice(0, at)) && !/^[\p{L}\p{N}]/u.test(text.slice(at + part.length)))
+      return true
+  }
+  return false
+}
+function deviceLabel(n) {
+  const parts = shown.map((key) => (n[key] ?? (key === "device_name" ? n.name : ""))?.trim() || "")
+  const lower = parts.map((part) => part.toLowerCase())
+  const unique = parts.filter((part, i) => {
+    if (!part) return false
+    if (shown[i] === "address") return true
+    return !lower.some((other, j) => (other === lower[i] ? j < i : containsWords(other, lower[i])))
+  })
+  return unique.join(" ") || t("Ohne Namen")
+}
+function labelOptions() {
+  const checks = fields.map((key, i) => {
+    const box = input("checkbox", t(["Adresse", "Beschreibung", "Name", "Produkt"][i]))
+    box.checked = shown.includes(key)
+    box.onchange = () => {
+      shown = fields.filter((_, j) => checks[j].checked)
+      update()
+      try {
+        localStorage.setItem("concept-device-text", JSON.stringify(shown))
+      } catch {}
+      refreshTree()
+    }
+    return box
+  })
+  function update() {
+    for (const box of checks) box.disabled = box.checked && shown.length === 1
+  }
+  update()
+  return [el("h3", "", t("Gerätetext im Baum")), ...checks.map((box) => el("label", "radio", box, box.ariaLabel))]
+}
 function appearance() {
   pop(
     t("Darstellung"),
@@ -59,6 +105,7 @@ function appearance() {
         "outline",
       ),
     )),
+    ...labelOptions(),
   )
 }
 const themeButton = () => tool(t("Darstellung"), "moon", appearance)
@@ -166,6 +213,7 @@ async function openProject(path, body) {
     close()
     filesOpen = false
     panes = []
+    tree = null
     await reload()
     notify("")
   } finally {
@@ -388,6 +436,8 @@ function follow(route, heading = false) {
 function activate(p) {
   if (panes[active] === p || !panes.includes(p)) return
   active = panes.indexOf(p)
+  unfoldDevice()
+  if (revealDevice != null && side) refreshTree()
   if (p.history.length) guardBack()
   mark()
 }
@@ -589,7 +639,11 @@ document.addEventListener("keydown", (e) => {
     back(panes[active])
   }
 })
-let treeScroll = 0
+// Keep the first visible row and its fractional offset across density changes.
+let treeOffset = 0
+const denseTree = matchMedia("(pointer: fine) and (min-width: 961px)")
+const rowHeight = () => (denseTree.matches ? 34 : 44)
+denseTree.onchange = refreshTree
 // Dragging a device to a room. Rows of the tree come and go meanwhile, so what is
 // dragged is kept here, and each row says by itself what it takes.
 let drag = null,
@@ -636,13 +690,7 @@ function hover(row, speed = 0) {
   if (folded.has(row.space))
     unfolding = setTimeout(() => {
       folded.delete(row.space)
-      const list = root.querySelector(".tree.scroll")
-      if (!list) return
-      const top = list.scrollTop
-      dispose(list)
-      list.replaceChildren(treeRows())
-      mount(list)
-      list.scrollTop = top
+      refreshTree()
     }, 700)
 }
 function dropArea(aside, list) {
@@ -651,8 +699,9 @@ function dropArea(aside, list) {
     const row = e.target.closest(".branch, .unplaced")
     const { top, bottom } = list.getBoundingClientRect()
     // Near an edge the list scrolls, the faster the closer.
-    const [up, down] = [top + 36 - e.clientY, e.clientY - bottom + 36]
-    hover(row, up > 0 && up <= 36 ? -up : down > 0 && down <= 36 ? down : 0)
+    const edge = rowHeight()
+    const [up, down] = [top + edge - e.clientY, e.clientY - bottom + edge]
+    hover(row, up > 0 && up <= edge ? -up : down > 0 && down <= edge ? down : 0)
     if (!accepts(row)) return
     e.preventDefault()
     e.dataTransfer.dropEffect = "move"
@@ -675,28 +724,96 @@ function unplaced(cls) {
   row.label = t("Ohne Raum")
   return row
 }
-function treeRows() {
+const symbols = {
+  Building: "home", BuildingPart: "wing", Floor: "layers", Room: "couch",
+  Corridor: "corridor", Stairway: "stairs", DistributionBoard: "cabinet",
+}
+let selectedDevice, revealDevice
+let mounting = "all", hasMounting = false
+function mountingFilter() {
+  if (!hasMounting) return []
+  const hint = t("Geräte ohne Montageangabe bleiben sichtbar.")
+  const note = el("small", "", hint)
+  note.hidden = mounting === "all"
+  const filter = select(
+    t("Montage"),
+    [["all", t("Alle Geräte")], ["rail", t("Nur REG")], ["room", t("Nur Raumgeräte")]],
+    mounting,
+    (value) => {
+      mounting = filter.initial = value
+      note.hidden = value === "all"
+      refreshTree()
+    },
+  )
+  filter.title = hint
+  return [filter, note]
+}
+function matchesMounting(node) {
+  return mounting === "all" || node.is_rail_mounted == null || node.is_rail_mounted === (mounting === "rail")
+}
+function refreshTree() {
+  const list = root.querySelector(".tree.scroll")
+  if (!list) return
+  dispose(list)
+  list.replaceChildren(treeRows(list))
+  mount(list)
+  restoreTreePosition(list)
+}
+function restoreTreePosition(list) {
+  const height = rowHeight()
+  const row = list.revealRow
+  // A click can hit even a partly visible row. Keep that row under the pointer.
+  if (row != null && (row + 1 <= treeOffset || row >= treeOffset + list.clientHeight / height))
+    treeOffset = Math.max(0, row - 2)
+  list.revealRow = null
+  list.scrollTop = treeOffset * height
+  treeOffset = list.scrollTop / height
+}
+function unfoldDevice() {
+  const route = panes[active]?.current
+  const id = ["device", "parameters", "links"].includes(route?.kind) ? route.id : null
+  if (selectedDevice === id) return
+  selectedDevice = id
+  revealDevice = id
+  if (id == null) return
+  for (let space = deviceRoom.get(id); space != null; space = parents.get(space)) folded.delete(space)
+}
+function treeRows(list) {
   const rows = []
   function walk(node, depth) {
+    if (!matchesMounting(node)) return
+    if (node.kind === "device" && node.id === revealDevice) {
+      list.revealRow = rows.length
+      revealDevice = null
+    }
     rows.push({ node, depth })
     if (!folded.has(node.id)) node.children.forEach((n) => walk(n, depth + 1))
   }
   tree.spaces.forEach((n) => walk(n, 0))
-  if (tree.unplaced.length) {
+  if (tree.unplaced.some(matchesMounting)) {
     rows.push({})
     tree.unplaced.forEach((n) => walk(n, 0))
   }
-  return windowed(rows, 48, ({ node: n, depth }) => {
+  return windowed(rows, rowHeight(), ({ node: n, depth }) => {
     if (!n) return unplaced("")
     const unit = n.kind === "device"
     const b = button(
-      n.name || n.address || "—",
-      unit ? "chip" : depth === 0 ? "home" : depth === 1 ? "layers" : "couch",
+      unit ? deviceLabel(n) : n.name || "—",
+      unit ? null : symbols[n.type] || "box",
       () => follow({ kind: n.kind, id: n.id }),
       "node grow",
       true,
     )
     b.append(el("span", "clip", b.title))
+    if (!unit && (n.type === "Floor" || n.holds_devices)) {
+      b.append(el("small", "count", n.count))
+      b.ariaLabel += " · " + count(n.count, "Gerät", "Geräte")
+    }
+    if (unit) showDevice(b, n.device_class)
+    if (n.is_rail_mounted === true) {
+      b.append(el("small", "railmark", t("REG")))
+      b.ariaLabel += " · " + t("REG")
+    }
     b.target = n
     const fold = tool(
       t(folded.has(n.id) ? "Aufklappen" : "Zuklappen"),
@@ -709,11 +826,11 @@ function treeRows() {
     fold.ariaExpanded = String(!folded.has(n.id))
     const branch = el(
       "div",
-      "branch depth" + Math.min(depth, 3),
+      "branch depth" + Math.min(depth, 3) + (unit ? " leaf" : n.holds_devices ? " room" : " level"),
       !unit && n.children.length ? fold : el("span", "indent"),
       b,
     )
-    if (unit) draggable(b, n.id, b.title)
+    if (unit) draggable(b, n.id, n.name || b.title)
     else {
       branch.space = n.id
       branch.label = b.title
@@ -723,7 +840,66 @@ function treeRows() {
     return branch
   })
 }
+// The page disallows inline styles. Share one numeric override across redraws.
+const widths = new CSSStyleSheet()
+document.adoptedStyleSheets.push(widths)
+let preferred
+try {
+  preferred = Number(localStorage.getItem("concept-width"))
+} catch {}
+function separator() {
+  const current = root.querySelector(".resize")
+  const edge = current || el("div", "resize")
+  edge.ariaLabel = t("Gebäudestruktur")
+  edge.title = t("Spaltenbreite ändern")
+  if (current) return edge
+  edge.tabIndex = 0
+  edge.role = "separator"
+  edge.ariaOrientation = "vertical"
+  edge.ariaValueMin = "237"
+  function resize(value) {
+    const max = Math.min(720, innerWidth - 660)
+    const width = Math.round(Math.max(237, Math.min(max, value || Math.min(298, innerWidth * 0.2))))
+    widths.replaceSync(`@media (min-width:961px) { #knx27 .side { width: ${width}px } }`)
+    edge.ariaValueMax = String(max)
+    edge.ariaValueNow = String(width)
+  }
+  function save() {
+    preferred = Number(edge.ariaValueNow)
+    try {
+      localStorage.setItem("concept-width", preferred)
+    } catch {}
+  }
+  edge.onkeydown = (e) => {
+    if (e.altKey || e.ctrlKey || e.metaKey || !["ArrowLeft", "ArrowRight"].includes(e.key)) return
+    e.preventDefault()
+    resize(Number(edge.ariaValueNow) + (e.key === "ArrowRight" ? 16 : -16))
+    save()
+  }
+  edge.ondblclick = () => {
+    preferred = 0
+    resize(0)
+    try {
+      localStorage.removeItem("concept-width")
+    } catch {}
+  }
+  edge.onpointerdown = (e) => {
+    if (e.button !== 0) return
+    const start = Number(edge.ariaValueNow) - e.clientX
+    edge.setPointerCapture(e.pointerId)
+    edge.onpointermove = (event) => resize(start + event.clientX)
+  }
+  edge.onlostpointercapture = () => {
+    edge.onpointermove = null
+    save()
+  }
+  resize(preferred)
+  edge.adjust = () => resize(preferred)
+  return edge
+}
+window.addEventListener("resize", () => root.querySelector(".resize")?.adjust())
 function navigation() {
+  unfoldDevice()
   const jump = (kind) => follow({ kind })
   const toggle = () => {
     side = !side
@@ -751,8 +927,11 @@ function navigation() {
     tool(t("Menü"), "info", menu),
   )
   if (!side) return [rail]
-  const list = el("div", "tree scroll grow", treeRows())
-  list.onscroll = () => (treeScroll = list.scrollTop)
+  const list = el("div", "tree scroll grow")
+  list.append(treeRows(list))
+  list.onscroll = () => {
+    if (list.isConnected) treeOffset = list.scrollTop / rowHeight()
+  }
   const project = item(state.project, state.is_copy ? t("Probekopie") : state.file, "home", menu)
   project.classList.add("project")
   const aside = el(
@@ -761,6 +940,7 @@ function navigation() {
     project,
     button(t("Suchen …"), "find", search, "search"),
     row(el("div", "sub grow", t("Gebäudestruktur")), tool(t("Schließen"), "close", toggle, "mobile")),
+    ...mountingFilter(),
     list,
     unplaced("dropzone"),
     el("div", "divider"),
@@ -794,12 +974,21 @@ function setContext(p) {
   }
 }
 const firstDevice = new Map(),
+  treeDevices = new Map(),
+  parents = new Map(),
   deviceRoom = new Map()
-function indexTree(spaces) {
+function indexTree(spaces, rooms) {
   for (const space of spaces) {
+    if (space.holds_devices && space.children.length) rooms.push(space.id)
+    space.count = 0
     for (const n of space.children) {
-      if (n.kind === "space") indexTree([n])
-      else {
+      if (n.kind === "space") {
+        parents.set(n.id, space.id)
+        indexTree([n], rooms)
+        space.count += n.count
+      } else {
+        space.count++
+        treeDevices.set(n.id, n)
         deviceRoom.set(n.id, space.id)
         if (!firstDevice.has(space.id)) firstDevice.set(space.id, n.id)
       }
@@ -929,14 +1118,17 @@ async function render(background = false, loadOnly = false, heading = false) {
       desktop = el("main", "desktop")
       replace(desktop)
     }
+    // Keep pointer capture on the separator while a background update replaces the tree.
+    const boundary = side && !narrow.matches ? separator() : desktop
+    if (!boundary.isConnected) desktop.before(boundary)
     for (const node of [...root.children])
-      if (node !== desktop) {
+      if (node !== desktop && node !== boundary) {
         dispose(node)
         node.remove()
       }
     desktop.classList.toggle("stacked", split && stacked)
     for (const node of navigation()) {
-      desktop.before(node)
+      boundary.before(node)
       mount(node)
     }
     const shortcut = root.querySelector(".search kbd")
@@ -960,7 +1152,7 @@ async function render(background = false, loadOnly = false, heading = false) {
     for (const panel of panels) if (!panel.isConnected) desktop.append(panel)
     mark()
     const list = root.querySelector(".tree.scroll")
-    if (list) list.scrollTop = treeScroll
+    if (list) restoreTreePosition(list)
     if (side && narrow.matches) {
       root.querySelector(".desktop").inert = true
       root.querySelector(".side button").focus({ preventScroll: true })
@@ -975,6 +1167,20 @@ async function render(background = false, loadOnly = false, heading = false) {
       return view({
         refresh,
         current: () => generation === id,
+        // A loaded card can identify a previously generic actuator by its commands.
+        deviceClasses(cards) {
+          if (generation !== id) return
+          let changed = false
+          for (const card of cards) {
+            const node = treeDevices.get(card.id)
+            if (node && card.device_class && card.device_class !== node.device_class) {
+              node.device_class = card.device_class
+              changed = true
+            }
+          }
+          if (changed)
+            for (const b of root.querySelectorAll(".leaf .node")) showDevice(b, b.target.device_class)
+        },
         enqueue,
         unavailable: (reason) => {
           unavailable[i] = reason
@@ -1125,8 +1331,8 @@ async function refreshProject(changed) {
     close()
     panes = []
     endDrag()
-    active = treeScroll = 0
-    folded.clear()
+    active = treeOffset = 0
+    tree = null
   }
   if (!s.project || filesOpen || resume?.selection) {
     if (closed) notify(t("Projekt geschlossen"))
@@ -1136,12 +1342,25 @@ async function refreshProject(changed) {
   }
   const next = await api("tree")
   if (id !== generation) return false
+  const opening = !tree
   tree = next
   if (dialog.open) await dialog.querySelector("form")?.refresh?.(s.revision, tree.spaces)
   if (id !== generation) return false
   firstDevice.clear()
   deviceRoom.clear()
-  indexTree(tree.spaces)
+  treeDevices.clear()
+  for (const n of tree.unplaced) treeDevices.set(n.id, n)
+  parents.clear()
+  const rooms = []
+  indexTree(tree.spaces, rooms)
+  hasMounting = [...treeDevices.values()].some((n) => n.is_rail_mounted != null)
+  if (opening || !hasMounting) mounting = "all"
+  if (opening) {
+    treeOffset = 0
+    selectedDevice = revealDevice = null
+    const rows = parents.size + tree.spaces.length + treeDevices.size
+    folded = new Set(rows > 50 ? rooms : [])
+  }
   if (resume?.panes.length) {
     panes = resume.panes
     active = resume.active

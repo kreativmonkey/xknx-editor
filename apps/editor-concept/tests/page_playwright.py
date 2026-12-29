@@ -67,8 +67,12 @@ def screen(page: Page, directory: Path | None, theme: str, name: str) -> None:
     ), name
     small = page.eval_on_selector_all(
         "button,select",
-        # Parameter forms are denser where a mouse is used.
-        """els=>els.filter(e=>e.offsetWidth && !e.disabled && !(innerWidth>960 && e.closest(".form")) && (e.offsetWidth<44 || e.offsetHeight<44)).map(e=>[e.title,e.offsetWidth,e.offsetHeight])""",
+        """els=>els.filter(e=>{
+          if (!e.offsetWidth || e.disabled || (innerWidth>960 && e.closest(".form"))) return false
+          const dense = matchMedia("(pointer: fine) and (min-width: 961px)").matches
+          const minimum = dense && e.closest(".tree.scroll") ? 24 : 44
+          return e.offsetWidth < minimum || e.offsetHeight < minimum
+        }).map(e=>[e.title,e.offsetWidth,e.offsetHeight])""",
     )
     assert not small, (name, small)
     if directory:
@@ -3315,11 +3319,203 @@ def over(page: Page, target: Locator) -> None:
     page.mouse.move(x + 1, y)
 
 
+def building_tree(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> None:
+    workshop(page, fixture)
+    floor = fixture.sample.data["spaces"][0]["children"][0]
+    building = fixture.sample.data["spaces"][0]
+    building["children"] = [
+        dict(floor, id=90, type="BuildingPart", name="West", children=[floor])
+    ]
+    living = floor["children"][0]
+    living["children"][0].update(
+        description="Flur links", product="Taster Eingang Plus"
+    )
+    living["children"][1].update(description="EG", product="Regler REG")
+    living["children"][2].update(description="Bad", product="Badüberwachung Badlüfter")
+    living["children"][3].update(description="Bei 1.1.20", product="Schaltaktor")
+    kinds = (
+        "button",
+        "system",
+        "button",
+        "switch",
+        "presence",
+        "weather",
+        "climate",
+        "unknown",
+        "blind",
+        "dimmer",
+        "unknown",
+    )
+    for device, kind in zip(living["children"], kinds, strict=True):
+        device["device_class"] = kind
+        device["is_rail_mounted"] = kind in {"system", "switch", "blind", "dimmer"}
+        fixture.sample.data["devices"][device["id"]]["card"]["device_class"] = kind
+    page.reload()
+    expect(page.locator("h1")).to_have_text("Wohnzimmer")
+    mobile = theme.startswith("mobile")
+    if mobile:
+        page.get_by_label("Gebäude", exact=True).last.click()
+    count = sum(len(room["children"]) for room in floor["children"])
+    expect(node(page, "Erdgeschoss")).to_have_accessible_name(
+        f"Erdgeschoss · {count} Geräte"
+    )
+    expect(page.locator(".level .node")).to_have_text(
+        ["Wohnhaus", "West", f"Erdgeschoss{count}"]
+    )
+    expect(page.locator(".room.highlight .node")).to_have_attribute(
+        "title", "Wohnzimmer"
+    )
+    expect(node(page, "Wohnzimmer")).to_have_accessible_name(
+        f"Wohnzimmer · {len(living['children'])} Geräte"
+    )
+    leaf = node(page, "Flur links")
+    expect(leaf).to_have_attribute("title", "1.1.12 Flur links Taster Eingang Plus")
+    expect(node(page, "Koppler")).to_have_attribute(
+        "title", "1.2.16 EG Koppler Regler REG"
+    )
+    expect(node(page, "Taster Sofa")).to_have_attribute(
+        "title", "1.1.13 Bad Taster Sofa Badüberwachung Badlüfter"
+    )
+    expect(node(page, "Schaltaktor")).to_have_attribute(
+        "title", "1.1.20 Bei 1.1.20 Schaltaktor"
+    )
+    height = "44px" if mobile else "34px"
+    expect(leaf).to_have_css("height", height)
+    expect(node(page, "Wohnzimmer")).to_have_css("height", height)
+    expect(page.locator(".side select option")).to_have_text(
+        ["Alle Geräte", "Nur REG", "Nur Raumgeräte"]
+    )
+    screen(page, shots, theme, "building")
+    edge = page.get_by_role("separator", name="Gebäudestruktur")
+    if mobile:
+        expect(edge).to_have_count(0)
+        return
+    box = edge.bounding_box()
+    assert box
+    initial = int(edge.get_attribute("aria-valuenow") or 0)
+    page.mouse.move(box["x"] + 3, box["y"] + 100)
+    page.mouse.down()
+    page.mouse.move(box["x"] + 103, box["y"] + 100, steps=5)
+    page.mouse.up()
+    expect(edge).to_have_attribute("aria-valuenow", str(initial + 100))
+    edge.press("ArrowRight")
+    page.reload()
+    expect(edge).to_have_attribute("aria-valuenow", str(initial + 116))
+    edge.dblclick()
+    expect(edge).to_have_attribute("aria-valuenow", str(initial))
+    page.locator(".rail").get_by_label("Darstellung").click()
+    checks = page.locator("dialog").get_by_role("checkbox")
+    for i in [0, 1, 3]:
+        checks.nth(i).press("Space")
+    expect(checks.nth(2)).to_be_disabled()
+    page.keyboard.press("Escape")
+    page.reload()
+    expect(node(page, "Taster Eingang")).to_have_attribute("title", "Taster Eingang")
+    page.locator(".rail").get_by_label("Darstellung").click()
+    for i in [0, 1, 3]:
+        checks.nth(i).check()
+    page.keyboard.press("Escape")
+
+
+def long_tree(page: Page, fixture: Fixture) -> Locator:
+    workshop(page, fixture)
+    room = fixture.sample.data["spaces"][0]["children"][0]["children"][0]
+    for i in range(20, 42):
+        fixture.sample.device(room, i, f"Reihe {i}", f"1.3.{i}", [])
+    page.reload()
+    return page.locator(".tree.scroll")
+
+
+def tree_click_position(page: Page, fixture: Fixture) -> None:
+    listed = long_tree(page, fixture)
+    node(page, "Taster Sofa").click()
+    expect(page.locator("h1")).to_have_text("Taster Sofa")
+    expect(listed).to_have_js_property("scrollTop", 0)
+
+
+def tree_tab_position(page: Page, fixture: Fixture) -> None:
+    listed = long_tree(page, fixture)
+    node(page, "Taster Eingang").click()
+    expect(page.locator("h1")).to_have_text("Taster Eingang")
+    listed.evaluate("e => e.scrollTop = 0")
+    listed.hover()
+    page.mouse.wheel(0, 340)
+    expect(listed).to_have_js_property("scrollTop", 340)
+    page.locator(".tab").nth(1).click()
+    expect(page.locator(".param input")).to_have_count(2)
+    expect(listed).to_have_js_property("scrollTop", 340)
+
+
+def tree_resize_refresh(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    edge = page.get_by_role("separator", name="Gebäudestruktur")
+    width = int(edge.get_attribute("aria-valuenow") or 0)
+    x, y = centre(edge)
+    page.mouse.move(x, y)
+    page.mouse.down()
+    try:
+        page.mouse.move(x + 40, y, steps=4)
+        fixture.sample.data["spaces"][0]["name"] = "Villa"
+        fixture.send("changed")
+        expect(node(page, "Villa")).to_be_visible()
+        page.mouse.move(x + 120, y, steps=4)
+    finally:
+        page.mouse.up()
+    expect(edge).to_have_attribute("aria-valuenow", str(width + 120))
+    page.reload()
+    expect(edge).to_have_attribute("aria-valuenow", str(width + 120))
+    edge.dblclick()
+
+
+def tree_resize_shortcuts(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    node(page, "Taster Eingang").click()
+    expect(page.locator("h1")).to_have_text("Taster Eingang")
+    edge = page.get_by_role("separator", name="Gebäudestruktur")
+    width = edge.get_attribute("aria-valuenow")
+    assert width
+    for key in ["Control+ArrowRight", "Meta+ArrowRight", "Alt+ArrowLeft"]:
+        edge.press(key)
+        expect(edge).to_have_attribute("aria-valuenow", width)
+    expect(page.locator("h1")).to_have_text("Wohnzimmer")
+
+
+def tree_badges(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    expect(page.locator(".side select")).to_have_count(0)
+    floor = fixture.sample.data["spaces"][0]["children"][0]
+    devices = floor["children"][0]["children"]
+    devices[0].update(is_rail_mounted=False, device_class="unknown")
+    fixture.sample.data["devices"][4]["card"]["device_class"] = "button"
+    next(d for d in devices if d["id"] == 6).update(is_rail_mounted=True)
+    page.reload()
+    expect(node(page, "Schaltaktor").locator(".railmark")).to_have_text("REG")
+    expect(node(page, "Taster Eingang").locator(".railmark")).to_have_count(0)
+    mode = page.locator(".side select")
+    mode.select_option("rail")
+    expect(node(page, "Taster Eingang")).to_have_count(0)
+    expect(node(page, "Schaltaktor")).to_be_visible()
+    expect(node(page, "Taster Sofa")).to_be_visible()
+    mode.select_option("room")
+    expect(node(page, "Taster Eingang")).to_be_visible()
+    expect(node(page, "Schaltaktor")).to_have_count(0)
+    expect(node(page, "Taster Sofa")).to_be_visible()
+    mode.select_option("all")
+    expect(node(page, "Schaltaktor")).to_be_visible()
+    expect(node(page, "Taster Eingang").locator(".device-button")).to_be_visible()
+    expect(page.locator(".product .device-button").first).to_be_visible()
+    fixture.sample.state.update(language="en")
+    page.reload()
+    expect(mode.locator("option")).to_have_text(
+        ["All devices", "DIN rail devices only", "Room devices only"]
+    )
+
+
 def tree_drag(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> None:
     workshop(page, fixture)
     sample = fixture.sample
     zone = page.locator(".dropzone")
-    kitchen = page.locator(".tree .branch").filter(has_text=re.compile("^Küche$"))
+    kitchen = page.locator(".tree .branch").filter(has_text=re.compile("^Küche2$"))
     living = page.locator(".tree .branch").filter(has_text="Wohnzimmer")
     floor = page.locator(".tree .branch").filter(has_text="Erdgeschoss")
     expect(zone).to_be_hidden()
@@ -3386,10 +3582,37 @@ def tree_drag_far(page: Page, fixture: Fixture) -> None:
     rooms = sample.data["spaces"][0]["children"][0]["children"]
     for i in range(20, 70):
         sample.device(rooms[0], i, f"Reihe {i}", f"1.3.{i}", [])
+    # Even a room with devices only in a cabinet starts folded.
+    kitchen = rooms[1]
+    cabinet = dict(kitchen, id=90, type="DistributionBoard", name="Verteiler")
+    kitchen["children"] = [cabinet]
     page.reload()
-    expect(node(page, "Taster Eingang")).to_be_visible()
+    expect(node(page, "Taster Eingang")).to_have_count(0)
+    expect(
+        node(page, "Wohnzimmer").locator("..").get_by_label("Aufklappen")
+    ).to_be_visible()
+    expect(
+        page.locator(".room")
+        .filter(has_text=re.compile("^Küche2$"))
+        .get_by_label("Aufklappen")
+    ).to_be_visible()
+    expect(node(page, "Verteiler")).to_have_count(0)
+    open_device(page, "Reihe 69")
+    expect(node(page, "Reihe 69")).to_be_in_viewport()
     listed = page.locator(".tree.scroll")
-    kitchen = page.locator(".tree .branch").filter(has_text=re.compile("^Küche$"))
+    listed.evaluate("e => e.scrollTop = 34 * 30")
+    expect(node(page, "Reihe 36")).to_be_in_viewport()
+    page.set_viewport_size({"width": 900, "height": 1000})
+    expect(page.locator(".side")).to_have_count(0)
+    page.locator(".rail").get_by_label("Gebäude", exact=True).click()
+    expect(node(page, "Reihe 36")).to_have_css("height", "44px")
+    expect(listed).to_have_js_property("scrollTop", 44 * 30)
+    page.set_viewport_size({"width": 1600, "height": 1000})
+    expect(node(page, "Reihe 36")).to_have_css("height", "34px")
+    expect(listed).to_have_js_property("scrollTop", 34 * 30)
+    page.locator(".tree.scroll").evaluate("e => (e.scrollTop = 0)")
+    expect(node(page, "Taster Eingang")).to_be_visible()
+    kitchen = page.locator(".tree .branch").filter(has_text=re.compile("^Küche2$"))
     lift(page, node(page, "Taster Eingang"))
     box = listed.bounding_box()
     assert box
@@ -3440,14 +3663,14 @@ def panes(
     expect(delay).to_have_value("88")
     screen(page, shots, theme, "split-columns")
     marked = page.locator(".side [aria-current]")
-    expect(marked).to_have_text("Taster Sofa")
+    expect(marked).to_have_text("1.1.13 Taster Sofa")
     second.locator(".tab").first.click()
     expect(second.locator("h1")).to_have_text("Wohnzimmer")
     second.locator(".work").evaluate("e => (e.scrollTop = 120)")
     # Activating a pane keeps its elements, focus, draft and scroll positions.
     page.evaluate("document.querySelectorAll('.inner').forEach(e => (e.same = true))")
     delay.click()
-    expect(marked).to_have_text("Taster Eingang")
+    expect(marked).to_have_text("1.1.12 Taster Eingang")
     expect(first).to_have_class(re.compile("current"))
     expect(second).not_to_have_class(re.compile("current"))
     expect(delay).to_be_focused()
@@ -3593,7 +3816,7 @@ def slow_other_pane(page: Page, fixture: Fixture) -> None:
     expect(page.locator(".pane").nth(1).locator("h1")).to_have_text("Schaltaktor")
     expect(field).to_have_value("73")
     expect(field).to_be_focused()
-    expect(page.locator(".side [aria-current]")).to_have_text("Taster Eingang")
+    expect(page.locator(".side [aria-current]")).to_have_text("1.1.12 Taster Eingang")
     field.press("Escape")
 
 
@@ -4071,6 +4294,15 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 pane_history,
             ):
                 action(page, fixture)
+        building_tree(page, fixture, directory, theme)
+        if theme == "light":
+            touch = browser.new_page(
+                viewport={"width": 1200, "height": 900}, has_touch=True
+            )
+            workshop(touch, fixture)
+            expect(node(touch, "Taster Eingang")).to_have_css("height", "44px")
+            screen(touch, directory, theme, "building-touch")
+            touch.close()
         directions(page, fixture, directory, theme)
         devices(page, fixture, directory, theme)
         trial(page, fixture)
@@ -4163,6 +4395,11 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 typed_details,
                 details_retry,
                 tree_drag_far,
+                tree_badges,
+                tree_click_position,
+                tree_tab_position,
+                tree_resize_refresh,
+                tree_resize_shortcuts,
                 pane_narrow,
                 same_page_twice,
                 slow_other_pane,

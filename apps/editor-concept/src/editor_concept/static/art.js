@@ -1,4 +1,16 @@
 const paths = {
+  button: '<rect x="4" y="3" width="16" height="18" rx="3"/><path d="M4 12h16M10 7h4m-4 10h4"/>',
+  presence: '<circle cx="12" cy="12" r="2"/><path d="M8 7a6 6 0 0 0 0 10m8-10a6 6 0 0 1 0 10M5 4a10 10 0 0 0 0 16M19 4a10 10 0 0 1 0 16"/>',
+  switch: '<circle cx="6" cy="15" r="2"/><circle cx="18" cy="15" r="2"/><path d="M2 15h2m16 0h2M7 13l10-8"/>',
+  blind: '<path d="M3 4h18M5 8h14M5 12h14M5 16h14M5 20h14M7 4v16M17 4v16"/>',
+  dimmer: '<path d="M8 16c0-3-3-3-3-7a7 7 0 0 1 14 0c0 4-3 4-3 7zM9 20h6m-5 2h4M7 13l10-8"/>',
+  climate: '<path d="M9 14V5a3 3 0 0 1 6 0v9a5 5 0 1 1-6 0ZM12 9v8m6-12h2m-2 4h2"/><circle cx="12" cy="17" r="1"/>',
+  weather: '<path d="M7 11a5 5 0 1 1 9-4M5 3l1 1M2 8h1m8-7v1m7 1-1 1M7 18a4 4 0 1 1 1-8 6 6 0 0 1 11 2 3 3 0 0 1 0 6ZM9 21l-1 1m6-1-1 1"/>',
+  system: '<rect x="8" y="2" width="8" height="6" rx="1"/><rect x="2" y="16" width="7" height="6" rx="1"/><rect x="15" y="16" width="7" height="6" rx="1"/><path d="M12 8v4M5.5 16v-4h13v4"/>',
+  wing: '<path d="M3 21V4h10v17M13 10h8v11H3M7 8h2m-2 4h2m-2 4h2m7-2h2m-2 3h2"/>',
+  stairs: '<path d="M2 20h5v-5h5v-5h5V5h5"/>',
+  corridor: '<path d="M3 3h18v18H3zM3 3l6 5h6l6-5M3 21l6-5h6l6 5M9 8v8m6-8v8"/>',
+  cabinet: '<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M7 7h10M7 11h10M7 15h10"/>',
   warning: '<path d="M12 3 2 21h20ZM12 9v5M12 17v.5"/>',
   logo: '<path d="M4 5l6 7-6 7M20 5l-6 7 6 7" stroke-width="3.3" stroke="#93e3be"/><path d="M9 19L20 5" stroke="white" stroke-width="3.3"/>',
   home: '<path d="m3 10 9-7 9 7v10H3zM9 20v-7h6v7"/>',
@@ -100,19 +112,4 @@ const buildingArt = `<svg class="art" viewBox="0 0 430 180" preserveAspectRatio=
 <ellipse cx="80" cy="108" rx="24" ry="35" fill="#347766"/><ellipse cx="363" cy="92" rx="27" ry="45" fill="#276754"/>
 <path d="M302 157q3-24 23-19 18-21 32 4 22-4 24 15Z" fill="#85b477"/>
 </svg>`
-function hardware(n) {
-  return `<svg class="hardware" viewBox="0 0 118 92" aria-hidden="true">
- <ellipse cx="60" cy="82" rx="43" ry="5" fill="#223e3a" opacity=".11"/>
- ${
-   n.kind
-     ? `<rect x="14" y="12" width="91" height="66" rx="5" fill="#95a7a5"/>
- <rect x="12" y="8" width="91" height="66" rx="5" fill="#fffdf8" stroke="#cfdbd6"/>
- <path fill="#dbe4e1" d="M13 21h89v6H13zM13 58h89v4H13z"/>
- ${ix.map((i) => `<g transform="translate(${21 + i * 21},0)"><rect y="11" width="11" height="8" rx="2" fill="#5a7272"/><circle cx="5.5" cy="15" r="2.6" fill="#c0cdca"/><rect y="32" width="11" height="13" rx="2" fill="#d8e3df"/><rect x="2" y="34" width="7" height="6" rx="1" fill="#3c5956"/><circle cx="5.5" cy="51" r="2" fill="#26aa86"/><rect y="64" width="11" height="7" rx="2" fill="#5a7272"/></g>`).join("")}`
-     : `<rect x="25" y="9" width="72" height="73" rx="8" fill="#afc0bb"/>
- <rect x="22" y="6" width="72" height="73" rx="8" fill="#fffefa" stroke="#cdd8d5"/>
- ${ix.map((i) => `<g transform="translate(${29 + (i % 2) * 30},${13 + Math.floor(i / 2) * 30})"><rect y="1" width="28" height="28" rx="3" fill="#b9c9c5"/><rect width="28" height="27" rx="3" fill="#f3f6f5" stroke="#d5ddda"/><rect x="11" y="20" width="6" height="2" rx="1" fill="${n.led ? "#46b89e" : "#c6cfcc"}"/></g>`).join("")}`
- }</svg>`
-}
-const ix = [0, 1, 2, 3]
-export { icon, keyIcon, art, buildingArt, hardware }
+export { icon, keyIcon, art, buildingArt }

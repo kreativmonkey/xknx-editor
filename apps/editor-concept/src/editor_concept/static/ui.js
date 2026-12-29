@@ -15,6 +15,29 @@ export function image(svg) {
   return template.content
 }
 export const pic = (name) => image(icon(name))
+const deviceNames = {
+  button: "Taster",
+  presence: "Präsenz- oder Bewegungsmelder",
+  switch: "Schaltaktor",
+  blind: "Jalousieaktor",
+  dimmer: "Dimmer oder DALI",
+  climate: "Heizung oder Klima",
+  weather: "Wetterstation",
+  system: "Systemgerät",
+}
+export function deviceSymbol(kind) {
+  const known = Object.hasOwn(deviceNames, kind)
+  const symbol = pic(known ? kind : "chip").firstElementChild
+  symbol.classList.add("device-" + (known ? kind : "unknown"))
+  return symbol
+}
+export function showDevice(button, kind) {
+  button.ariaDescription = Object.hasOwn(deviceNames, kind) ? t(deviceNames[kind]) : null
+  const symbol = deviceSymbol(kind)
+  if (button.classList.contains("face")) symbol.classList.add("hardware")
+  button.querySelector("svg")?.remove()
+  button.prepend(symbol)
+}
 export const row = (...xs) => el("div", "row", ...xs)
 export const hint = (text) => el("p", "hint", text)
 export const title = (text, ...actions) => el("div", "heading", el("h2", "grow", text), ...actions)

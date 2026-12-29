@@ -17,6 +17,7 @@ from xknxeditor.proj.core.service import (
 from xknxeditor.proj.core.space_rules import holds_devices
 
 from .common import missing, tr
+from .device_types import device_class
 from .pages import Pages
 from .points import code, group, hint_sizes, side
 from .search import Index
@@ -43,8 +44,13 @@ class Building:
         node = c.Node(
             id=d.id,
             kind="device",
+            device_class="unknown",
+            is_rail_mounted=None,
             type="Device",
             name=d.name or d.product_name or d.hardware_name,
+            device_name=d.name,
+            description=d.description,
+            product=d.product_name or d.hardware_name,
             address=d.individual_address or None,
             holds_devices=False,
             children=[],
@@ -60,8 +66,13 @@ class Building:
         node = c.Node(
             id=s.id,
             kind="space",
+            device_class="unknown",
+            is_rail_mounted=None,
             type=s.space_type,
             name=s.name,
+            device_name="",
+            description=s.description,
+            product="",
             address=None,
             holds_devices=holds_devices(s.space_type),
             children=[self.branch(child, path) for child in s.children]
@@ -135,6 +146,8 @@ class Views:
         self.has_master = master is not None and master.raw is not None
         self.revision = revision
         self.service_revision = p.revision
+        self.product_names: dict[int, tuple[str, ...]] = {}
+        self.command_classes: dict[int, c.DeviceClass] = {}
         self.cards: dict[int, c.DeviceCard] = {}
         self.points: dict[int, list[c.Point]] = {}
         self.objects: dict[int, tuple[c.Point, c.ObjectView]] = {}
@@ -149,7 +162,27 @@ class Views:
 
     @cached_property
     def building(self) -> Building:
-        return Building(self.p, self.revision)
+        building = Building(self.p, self.revision)
+        # One bulk project read, shared with cards and search. Catalog summaries
+        # are indexed by product reference and require no application program.
+        refs = {d.product_ref_id for d in self.stored.values() if d.product_ref_id}
+        products = {ref: self.p.catalog.find_product(ref) for ref in refs}
+        for id, node in building.devices.items():
+            info = self.stored.get(id)
+            product = products.get(info.product_ref_id) if info else None
+            names = (node["product"], info.hardware_name if info else "")
+            if product:
+                node["is_rail_mounted"] = product.is_rail_mounted
+                names += (product.main_name or product.name or "",)
+                if (
+                    info
+                    and product.hardware2program_ref_id == info.hardware2program_ref_id
+                ):
+                    names += (product.application_name or "",)
+            self.product_names[id] = names
+            node["device_class"] = self.command_classes.get(id) or device_class(*names)
+
+        return building
 
     @cached_property
     def addresses(self) -> Addresses:
@@ -223,6 +256,11 @@ class Views:
             if previous.devices[id] is not device or device.edited_in_place:
                 self.pending.add(id)
                 continue
+            if kind := previous.command_classes.get(id):
+                self.command_classes[id] = kind
+                # A link-only revision builds its tree lazily from command_classes.
+                if changed is None:
+                    self.building.devices[id]["device_class"] = kind
             location = self.building.locations.get(id, []) if changed is None else []
             self.points[id] = []
             for point in points:
@@ -338,7 +376,26 @@ class Views:
         loaded = self.prepare(id)
         points = self.points.get(id, [])
         problem = None if loaded else self._problem(id, d)
+        # Only use points that this view already requested. A switch command
+        # alone says little, since dimmers have one too.
+        if points and node["device_class"] == "unknown":
+            commands = {
+                o["dpt"]
+                for pt in points
+                if pt["side"] == "load"
+                for o in pt["objects"]
+                if o["role"] == "command"
+                and o["can_receive"]
+                and o["dpt"]
+                and not o["dpt_from_text"]
+            }
+            node["device_class"] = device_class(
+                *self.product_names[id], commands=commands
+            )
+            if node["device_class"] != "unknown":
+                self.command_classes[id] = node["device_class"]
         card = c.DeviceCard(
+            device_class=node["device_class"],
             id=id,
             name=node["name"],
             address=node["address"],
