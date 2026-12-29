@@ -1,6 +1,7 @@
 """Starting an installed interface needs no window."""
 
 import sys
+from importlib.metadata import Distribution
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -30,6 +31,9 @@ def test_installed_interfaces(
         "classic = example_ui:UI\n"
         "example = example_ui:UI\n"
         "example = example_ui:OTHER\n"
+    )
+    monkeypatch.setattr(
+        interfaces, "entry_points", Distribution.at(metadata).entry_points.select
     )
     interfaces.installed.cache_clear()
     try:
