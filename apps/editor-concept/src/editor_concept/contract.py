@@ -395,6 +395,9 @@ class RemovalRequest(TypedDict):
 class Note(TypedDict):
     severity: Severity
     text: str
+    about: NotRequired[
+        list[str]
+    ]  # The objects it is about; the text does not name them.
 
 
 class PreviewRow(TypedDict):

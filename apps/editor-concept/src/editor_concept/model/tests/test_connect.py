@@ -237,7 +237,8 @@ def test_targets_with_addresses_of_their_own(model: Model) -> None:
     assert m.p.link_com_object_to_ga(targets[0], first)
     assert m.p.link_com_object_to_ga(targets[1], second)
     req = shared(m, c.LinkTarget(kind="suggest"))
-    view(m, req["sources"][0])["function"] = "Up/down"
+    for id in targets:
+        view(m, id)["function"] = "Up/down"
     blocked = m.preview(req)
     (choice,) = blocked["choices"]
     assert blocked["token"] is None and choice["request"] == 0
@@ -356,4 +357,23 @@ def test_bus_interface_is_marked(model: Model, monkeypatch: pytest.MonkeyPatch) 
     (row,) = m.preview(req)["rows"]
     assert [(x["label"], x.get("interface")) for x in row["others"]] == [
         ("1.0.1 Interface", True)
+    ]
+
+
+def test_same_warning_for_several_channels_is_one(model: Model) -> None:
+    m = model
+    req = shared(m, c.LinkTarget(kind="suggest"))
+    source, targets = req["sources"][0], req["targets"]
+    view(m, source).update(dpt="1.001", dpt_from_text=False)
+    for id in targets:
+        view(m, id).update(dpt="1.008", dpt_from_text=False)
+    # The first object gives the address its data type, the others differ from it.
+    notes = [n for n in m.preview(req)["rows"][0]["notes"] if "≠" in n["text"]]
+    assert [n["text"] for n in notes] == ["DPT 1.008 ≠ 1.001"]
+    assert len(notes[0].get("about", [])) == 2
+    view(m, targets[1])["dpt"] = "1.007"
+    notes = [n for n in m.preview(req)["rows"][0]["notes"] if "≠" in n["text"]]
+    assert [(n["text"], len(n.get("about", []))) for n in notes] == [
+        ("DPT 1.008 ≠ 1.001", 1),
+        ("DPT 1.007 ≠ 1.001", 1),
     ]

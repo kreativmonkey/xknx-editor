@@ -57,6 +57,8 @@ const words = {
   "Feld gewechselt. Eingabe pausiert bis Tab, Eingabetaste oder Klick.":
     "Field changed. Input paused until you press Tab, press Enter or click.",
   "Vorschau wird erstellt …": "Preparing preview…",
+  Kanal: "channel",
+  Kanäle: "channels",
   Nebenfunktion: "Side function",
   Nebenfunktionen: "Side Functions",
   "Sperren, Referenzfahrt und Ähnliches. Kein normaler Schalt- oder Fahrbefehl.":

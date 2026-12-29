@@ -712,7 +712,16 @@ def test_shared_name_from_sender(model: Model) -> None:
         if o["id"] == req["sources"][0]
     )
     source["function"] = "All lights"
+    receivers = [
+        o for pt in model.points() for o in pt["objects"] if o["id"] in req["targets"]
+    ]
+    for o, function in zip(receivers, ("Ceiling", "Wall"), strict=True):
+        o["function"] = function
     assert model.preview(req)["rows"][0]["name"] == "All lights"
+    # What all targets do says more than what the push button does.
+    for o in receivers:
+        o["function"] = "Shutter up/down"
+    assert model.preview(req)["rows"][0]["name"] == "Shutter up/down"
     req["addresses"] = [c.LinkTarget(kind="new", address="1/2/3", name="Custom")]
     assert model.preview(req)["rows"][0]["name"] == "Custom"
 

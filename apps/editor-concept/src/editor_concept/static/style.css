@@ -2819,6 +2819,13 @@ body {
   border-top: 1px solid var(--edge);
   border-radius: 0;
 }
+#knx27 .about summary {
+  cursor: pointer;
+}
+#knx27 .about ul {
+  margin: 8px 0 2px;
+  padding-left: 22px;
+}
 #knx27 .interfaces summary {
   padding: 12px 0;
   min-height: 44px;

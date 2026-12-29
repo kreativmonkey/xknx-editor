@@ -25,6 +25,19 @@ def note(text: str, severity: c.Severity = "warning") -> c.Note:
     return c.Note(text=text, severity=severity)
 
 
+def tell(
+    notes: list[c.Note], about: str, text: str, severity: c.Severity = "warning"
+) -> None:
+    """Add a note on one object. What is true of several objects stays one note."""
+    for issue in notes:
+        if issue["text"] == text and issue["severity"] == severity:
+            names = issue.setdefault("about", [])
+            if about not in names:
+                names.append(about)
+            return
+    notes.append(c.Note(text=text, severity=severity, about=[about]))
+
+
 def require(v: Views, id: int) -> c.ObjectView:
     if id not in v.objects:
         owner = v.owners.get(id)
@@ -518,11 +531,14 @@ def undecided(v: Views, sources: list[int], targets: list[int]) -> str:
 
 
 def new_name(v: Views, sources: list[int], targets: list[int]) -> str:
-    """The receiver's label, or what the sender does for several receivers."""
-    if len(set(targets)) > 1 and (
-        name := v.objects[sources[0]][1]["function"].strip() if sources else ""
-    ):
-        return name
+    """The receiver's label; for several what they all do, else what the sender does."""
+    if len(set(targets)) > 1:
+        functions = {v.objects[id][1]["function"].strip() for id in targets}
+        common = functions.pop() if len(functions) == 1 else ""
+        if name := common or (
+            v.objects[sources[0]][1]["function"].strip() if sources else ""
+        ):
+            return name
     pt, obj = v.objects[(targets or sources)[0]]
     return pt["label"] or obj["name"]
 
@@ -820,9 +836,7 @@ def build(v: Views, request: c.LinkRequest) -> Plan:
                 fit, reason = address_fit(v, id, ga)
                 if fit in ("possible", "check"):
                     pt = v.objects[id][0]
-                    notes.append(
-                        note(f"{pt['device_name']} · {pt['label']} · {reason}")
-                    )
+                    tell(notes, f"{pt['device_name']} · {pt['label']}", reason)
         compatible = not alone and all(
             switching_status(v.objects[s][1], v.objects[t][1])
             for s in send
@@ -835,43 +849,39 @@ def build(v: Views, request: c.LinkRequest) -> Plan:
             if (sending and not obj["can_send"]) or (
                 not sending and not obj["can_receive"]
             ):
-                notes.append(
-                    note(
-                        label + " · " + tr("Incompatible flags.", "Unpassende Flags."),
-                        "error",
-                    )
+                tell(
+                    notes,
+                    label,
+                    tr("Incompatible flags.", "Unpassende Flags."),
+                    "error",
                 )
             if not row["dpt"] and not obj["dpt_from_text"]:
                 row["dpt"] = obj["dpt"]
             if obj["dpt"] and row["dpt"] != obj["dpt"]:
-                notes.append(
-                    note(
-                        f"{label} · DPT {obj['dpt']} ≠ {row['dpt']}",
-                        "info"
-                        if compatible and row["dpt"] in {"1.001", "1.011"}
-                        else "warning",
-                    )
+                tell(
+                    notes,
+                    label,
+                    f"DPT {obj['dpt']} ≠ {row['dpt']}",
+                    "info"
+                    if compatible and row["dpt"] in {"1.001", "1.011"}
+                    else "warning",
                 )
             if obj["role"] == "unknown" or not obj["dpt"] or obj["dpt_from_text"]:
-                notes.append(
-                    note(
-                        label
-                        + " · "
-                        + tr("Check function and DPT.", "Funktion und DPT prüfen.")
-                    )
+                tell(
+                    notes,
+                    label,
+                    tr("Check function and DPT.", "Funktion und DPT prüfen."),
                 )
             links = obj["links"]
             old = next((link for link in links if link["sending"]), None)
             if sending:
                 plan.senders.add(id)
                 if old and old["group_address_id"] != ga:
-                    notes.append(
-                        note(
-                            label
-                            + " · "
-                            + tr("Sending address changes", "Sendeadresse wechselt")
-                            + f" {old['address']} → {row['address']}"
-                        )
+                    tell(
+                        notes,
+                        label,
+                        tr("Sending address changes", "Sendeadresse wechselt")
+                        + f" {old['address']} → {row['address']}",
                     )
                     stopped[old["group_address_id"]].append(id)
                     if not v.p.sending_can_be_chosen(id):
@@ -894,34 +904,32 @@ def build(v: Views, request: c.LinkRequest) -> Plan:
             if ga is not None and (
                 reason := v.p.link_refusal(id, ga, is_sending=sending)
             ):
-                notes.append(note(reason, "error"))
+                tell(notes, label, reason, "error")
             if (
                 ga is not None
                 and v.addresses.raw[ga].data_secure
                 and pt["device_id"] not in v.p.secure_device_ids()
             ):
-                notes.append(
-                    note(
-                        label
-                        + " · "
-                        + tr(
-                            "This device is commissioned in the clear. The address may lose KNX Data Secure.",
-                            "Dieses Gerät ist ungesichert. Die Adresse kann KNX Data Secure verlieren.",
-                        )
-                    )
+                tell(
+                    notes,
+                    label,
+                    tr(
+                        "Commissioned in the clear. The address may lose KNX Data Secure.",
+                        "Ungesichert in Betrieb. Die Adresse kann KNX Data Secure verlieren.",
+                    ),
                 )
         for s in send:
             for t in receive:
                 a, b = v.objects[s][1], v.objects[t][1]
                 if {a["role"], b["role"]} == {"command", "status"}:
-                    notes.append(
-                        note(
-                            tr(
-                                "Command and feedback share the address.",
-                                "Befehl und Rückmeldung teilen die Adresse.",
-                            )
+                    issue = note(
+                        tr(
+                            "Command and feedback share the address.",
+                            "Befehl und Rückmeldung teilen die Adresse.",
                         )
                     )
+                    if issue not in notes:
+                        notes.append(issue)
     for old_id, objects in stopped.items():
         address = v.addresses.by_id[old_id]["address"]
         if address not in rows:

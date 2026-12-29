@@ -37,12 +37,24 @@ const joins = (o, address, back, sends = o.can_send && !(o.can_receive && sendsA
   single(sends ? [o.id] : [], sends ? [] : [o.id], address, back)
 const sendsAlready = (o) => o.links.some((l) => l.sending)
 
+// A note on one object names it, one on several counts them and lists them on demand.
+const noteText = ({ text, about = [] }) =>
+  (about.length === 1 ? [about[0], text] : [text, about.length && count(about.length, "Kanal", "Kanäle")])
+    .filter(Boolean)
+    .join(" · ")
 function notes(list) {
-  return list.map((x) =>
-    x.severity === "warning"
-      ? el("p", "notice warning", pic("warning"), el("strong", "", t("warning") + " · "), x.text)
-      : el("p", x.severity === "error" ? "error" : "notice", t(x.severity) + " · " + x.text),
-  )
+  return list.map((x) => {
+    const warning = x.severity === "warning"
+    const line = [
+      warning && pic("warning"),
+      el(warning ? "strong" : "span", "", t(x.severity) + " · "),
+      noteText(x),
+    ]
+    const cls = warning ? "notice warning" : x.severity === "error" ? "error" : "notice"
+    return x.about?.length > 1
+      ? el("details", cls + " about", el("summary", "", ...line), el("ul", "", ...x.about.map((name) => el("li", "", name))))
+      : el("p", cls, ...line)
+  })
 }
 // Range, address and name of a new address. Every edit asks for a new preview
 // before it can be applied, so that the dialog always shows what will happen.
@@ -130,7 +142,7 @@ function interfaces(rows) {
     )
   )
 }
-const noteKey = (note) => note.severity + note.text
+const noteKey = (note) => note.severity + noteText(note) + (note.about ?? [])
 // The same note on several addresses is shown once for all of them.
 function repeated(rows) {
   const seen = new Map()
@@ -151,7 +163,7 @@ function decision(choice, result, job, common, pick) {
     const sub = [
       count(people.length, "Teilnehmer", "Teilnehmer"),
       devices.slice(0, 3).join(", ") + (devices.length > 3 ? " …" : ""),
-      ...r.notes.filter((n) => !common.has(noteKey(n))).map((n) => n.text),
+      ...r.notes.filter((n) => !common.has(noteKey(n))).map(noteText),
     ]
     return item(r.address + " · " + (r.name || t("Ohne Namen")), sub.filter(Boolean).join(" · "), "layers", () =>
       pick(choice, { kind: "existing", group_address_id: id }),
@@ -304,7 +316,7 @@ function summary(ctx, result, net, job = null, ranges = [], again = null) {
     ...new Set(
       [...result.notes, ...result.rows.flatMap((r) => r.notes)]
         .filter((n) => n.severity === "error")
-        .map((n) => n.text),
+        .map(noteText),
     ),
   ]
   if (problems.length > 1 && !open) body.push(...notes(result.notes.filter((n) => n.severity === "error")))
