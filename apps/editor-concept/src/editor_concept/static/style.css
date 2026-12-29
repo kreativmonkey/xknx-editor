@@ -53,6 +53,44 @@
   --brand: #136f5f;
   color-scheme: dark;
 }
+/* Leave touch and high-contrast scrollbars to the platform. Chromium
+   ignores its scrollbar pseudo-elements when standard properties are set. */
+@media (pointer: fine) and (forced-colors: none) {
+  #knx27 {
+    --thumb: color-mix(in srgb, var(--dim) 60%, var(--dot));
+  }
+  #knx27 .tabstrip {
+    scrollbar-width: none;
+  }
+  @supports selector(::-webkit-scrollbar) {
+    #knx27 ::-webkit-scrollbar {
+      background: transparent;
+      width: 12px;
+      height: 12px;
+    }
+    #knx27 ::-webkit-scrollbar-button {
+      display: none;
+    }
+    #knx27 ::-webkit-scrollbar-thumb {
+      background: var(--thumb);
+      background-clip: padding-box;
+      border: 2px solid transparent;
+      border-radius: 12px;
+    }
+    #knx27 ::-webkit-scrollbar-thumb:hover {
+      background-color: var(--dim);
+    }
+    #knx27 ::-webkit-scrollbar-thumb:active {
+      background-color: var(--green);
+    }
+  }
+  @supports not selector(::-webkit-scrollbar) {
+    #knx27 * {
+      scrollbar-width: thin;
+      scrollbar-color: var(--thumb) transparent;
+    }
+  }
+}
 #knx27 * {
   box-sizing: border-box;
 }
@@ -294,7 +332,6 @@
   display: flex;
   align-self: stretch;
   overflow: auto;
-  scrollbar-width: none;
   flex: 1;
   min-width: 0;
   gap: 3px;
@@ -323,7 +360,6 @@
   overflow: auto;
   scrollbar-gutter: stable;
   flex: 1;
-  scrollbar-width: thin;
 }
 #knx27 .inner {
   margin: auto;
@@ -1843,7 +1879,6 @@ body {
   margin-top: 24px;
   max-height: calc(100cqh - 130px);
   overflow: auto;
-  scrollbar-width: thin;
   overflow-anchor: none;
   border-right: 1px solid var(--line);
   padding-right: 10px;
@@ -2240,7 +2275,6 @@ body {
   z-index: 4;
   max-height: min(180px, 40cqh);
   overflow: auto;
-  scrollbar-width: thin;
   pointer-events: none;
 }
 #knx27 .pending.up {
@@ -2394,7 +2428,6 @@ body {
   overflow: auto;
   overflow-wrap: anywhere;
   padding: 0 10px 12px 0;
-  scrollbar-width: thin;
 }
 #knx27 .helptext > * {
   max-width: 100ch;
@@ -2882,7 +2915,6 @@ body {
 #knx27 .partners {
   height: clamp(64px, 36cqh, 184px);
   overflow: auto;
-  scrollbar-width: thin;
   padding: 10px 16px;
   background: var(--bg);
   border: 1px solid var(--edge);

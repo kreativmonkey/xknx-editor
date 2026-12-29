@@ -5623,6 +5623,34 @@ def home_history(page: Page, fixture: Fixture) -> None:
     page.keyboard.press("Escape")
 
 
+def scrollbars(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> None:
+    if theme.startswith("mobile"):
+        return
+    tree = long_tree(page, fixture)
+    expect(tree).to_be_visible()
+    work = page.locator(".work")
+    for scroller in (tree, work):
+        assert scroller.evaluate("e => e.scrollHeight > e.clientHeight")
+        assert (
+            scroller.evaluate("e => getComputedStyle(e, '::-webkit-scrollbar').width")
+            == "12px"
+        )
+        scroller.hover()
+        page.mouse.wheel(0, 300)
+        expect(scroller).not_to_have_js_property("scrollTop", 0)
+    assert tree.evaluate("""e => Math.abs(e.querySelector('.branch').getBoundingClientRect().right
+        - e.getBoundingClientRect().left - e.clientWidth) < 1""")
+    screen(page, shots, theme, "scrollbars")
+    page.emulate_media(forced_colors="active")
+    try:
+        assert (
+            tree.evaluate("e => getComputedStyle(e, '::-webkit-scrollbar').width")
+            != "12px"
+        )
+    finally:
+        page.emulate_media(forced_colors="none")
+
+
 def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
     from page_parameters import CHECKS  # It uses the helpers above.
 
@@ -5649,6 +5677,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
         )
         for view in (
             found_rows,
+            scrollbars,
             home_page,
             additional_text,
             channel_jump,
