@@ -73,6 +73,10 @@ let state,
   side = !narrow.matches,
   folded = new Set(),
   generation = 0
+let stacked = false
+try {
+  stacked = localStorage.getItem("concept-split") === "stacked"
+} catch {}
 let filesOpen = false,
   writing = false,
   pending = false
@@ -289,7 +293,10 @@ async function start(selected) {
 function remember() {
   for (const [i, node] of root.querySelectorAll(".work[data-pane]").entries()) {
     const p = panes[i]
-    if (p && node.querySelector(".inner")) p.current.scroll = node.scrollTop
+    const panel = node.closest(".pane")
+    // A hidden pane reports no position, a replaced one that of another view.
+    if (p?.current !== panel.route || panel.hidden) continue
+    if (node.querySelector(".inner")) p.current.scroll = node.scrollTop
   }
 }
 const draftSelector = ".draft:not([hidden])"
@@ -321,26 +328,72 @@ function leave(affected, action) {
   )
 }
 function go(p, route) {
-  const moving = panes.filter((a) => a === p || (!a.pin && !p.pin))
-  leave(moving, () => navigate(p, route, moving))
+  leave([p], () => {
+    remember()
+    close()
+    if (narrow.matches) side = false
+    p.history.push(p.current)
+    if (p.history.length > 50) p.history.shift()
+    p.current = { ...route }
+    active = panes.indexOf(p)
+    render()
+  })
 }
-function navigate(p, route, moving) {
-  remember()
-  close()
-  if (narrow.matches) side = false
-  for (const a of moving) {
-    const old = a.current
-    a.history.push(old)
-    if (a.history.length > 50) a.history.shift()
-    const next = { ...route }
-    if (p !== a && route.kind === "device" && ["parameters", "links"].includes(old.kind)) next.kind = old.kind
-    a.current = next
-  }
-  render()
-}
+// Tree, rail and search use the active pane, or the other one if it is pinned.
 function follow(route) {
-  if (panes[active].pin && panes.some((p) => !p.pin)) active = panes.findIndex((p) => !p.pin)
-  go(panes[active], route)
+  const p = panes[active]
+  go((p.pin && panes.find((x) => !x.pin)) || p, route)
+}
+function activate(p) {
+  if (panes[active] === p || !panes.includes(p)) return
+  active = panes.indexOf(p)
+  mark()
+}
+// Show which pane is active without rendering, so that no input is disturbed.
+function mark() {
+  root.querySelectorAll(".desktop>.pane").forEach((node, i) => {
+    const split = panes.length > 1
+    node.classList.toggle("current", split && i === active)
+    node.ariaCurrent = split && i === active ? "true" : null
+    node.ariaLabel = split ? t("Ansicht") + " " + (i + 1) : null
+  })
+  root.querySelectorAll(".tree .node").forEach(markNode)
+}
+function markNode(b) {
+  // While a project opens, the old tree is still there without any pane.
+  const { kind, id } = panes[active]?.current ?? {}
+  const kinds = b.target.kind === "device" ? ["device", "parameters", "links"] : ["space"]
+  const on = id === b.target.id && kinds.includes(kind)
+  b.parentElement.classList.toggle("highlight", on)
+  b.ariaCurrent = on ? "page" : null
+}
+function arrange(p) {
+  const split = panes.length > 1
+  const options = ["Nebeneinander", "Übereinander"].map((text, i) => {
+    const chosen = stacked === !!i
+    const b = button(
+      t(text),
+      i ? "stack" : "split",
+      () => {
+        stacked = !!i
+        try {
+          localStorage.setItem("concept-split", i ? "stacked" : "columns")
+        } catch {}
+        remember()
+        close()
+        if (panes.length === 1) {
+          panes.push({ ...p, current: structuredClone(p.current), history: [], pin: false })
+          active = 1
+        }
+        render()
+      },
+      "outline" + (split && chosen ? " sel" : ""),
+    )
+    if (split) b.ariaPressed = String(chosen)
+    return b
+  })
+  pop(t("Anordnung"), row(...options))
+  options[+stacked].focus()
 }
 function back(p) {
   if (!p.history.length) return
@@ -400,9 +453,8 @@ document.addEventListener("keydown", (e) => {
   }
 })
 let treeScroll = 0
-function navigation(p) {
-  const r = p.current
-  const jump = (kind) => go(p, { kind })
+function navigation() {
+  const jump = (kind) => follow({ kind })
   const toggle = () => {
     side = !side
     redraw()
@@ -445,8 +497,6 @@ function navigation(p) {
     windowed(rows, 48, ({ node: n, depth, label }) => {
       if (!n) return el("div", "sub", label)
       const unit = n.kind === "device"
-      const on =
-        r.id === n.id && (unit ? ["device", "parameters", "links"].includes(r.kind) : r.kind === "space")
       const b = button(
         n.name || n.address || "—",
         unit ? "chip" : depth === 0 ? "home" : depth === 1 ? "layers" : "couch",
@@ -455,7 +505,7 @@ function navigation(p) {
         true,
       )
       b.append(el("span", "clip", b.title))
-      if (on) b.ariaCurrent = "page"
+      b.target = n
       const fold = tool(
         t(folded.has(n.id) ? "Aufklappen" : "Zuklappen"),
         folded.has(n.id) ? "right" : "down",
@@ -465,12 +515,14 @@ function navigation(p) {
         },
       )
       fold.ariaExpanded = String(!folded.has(n.id))
-      return el(
+      const branch = el(
         "div",
-        "branch depth" + Math.min(depth, 3) + (on ? " highlight" : ""),
+        "branch depth" + Math.min(depth, 3),
         !unit && n.children.length ? fold : el("span", "indent"),
         b,
       )
+      markNode(b)
+      return branch
     }),
   )
   list.onscroll = () => (treeScroll = list.scrollTop)
@@ -539,8 +591,9 @@ async function render(background = false, loadOnly = false) {
   const current = (i) => !!panes[i] && previous[i]?.route === panes[i].current
   let focused = document.activeElement
   let focusedPane = previous.indexOf(focused?.closest(".pane"))
+  const split = panes.length > 1
   let ref = focused?.dataset.refId
-  const focus = focused?.matches("button") ? focused.ariaLabel : null
+  let focus = focused?.matches("button") ? focused.ariaLabel : null
   const panels = panes.map((p, i) => {
     setContext(p)
     const r = p.current
@@ -572,22 +625,13 @@ async function render(background = false, loadOnly = false) {
       t(p.pin ? "Fixierung lösen" : "Ansicht fixieren"),
       "pin",
       () => {
-        const other = panes.find((x) => x !== p)
-        if (p.pin && other)
-          return leave([p], () => {
-            p.pin = false
-            remember()
-            p.history.push(r)
-            p.current = structuredClone(other.current)
-            render()
-          })
-        p.pin = !p.pin
+        // Only one pane can be pinned: the tree needs the other one.
+        for (const x of panes) x.pin = x === p && !p.pin
         redraw()
       },
       p.pin ? "sel" : "",
     )
     pin.ariaPressed = String(p.pin)
-    const split = panes.length === 1
     const bar = el(
       "div",
       "tabs",
@@ -602,31 +646,42 @@ async function render(background = false, loadOnly = false) {
       ),
       tool(t("Zurück"), "left", p.history.length ? () => back(p) : null),
       el("div", "tabstrip", ...tabs),
-      pin,
+      split && !narrow.matches && pin,
       tool(
-        t(split ? "Arbeitsfläche teilen" : "Teilansicht schließen"),
-        split ? "split" : "close",
-        () => {
-          remember()
-          if (split) panes.push({ ...p, current: structuredClone(r), history: [], pin: false })
-          else
-            return leave([p], () => {
+        t(split ? "Anordnung ändern …" : "Arbeitsfläche teilen …"),
+        stacked ? "stack" : "split",
+        () => arrange(p),
+        "wide",
+      ),
+      split &&
+        tool(
+          t("Teilansicht schließen"),
+          "close",
+          () =>
+            leave([p], () => {
+              remember()
               const removed = root.querySelectorAll(".desktop>.pane")[i]
               dispose(removed)
               removed.remove()
               panes.splice(i, 1)
+              panes[0].pin = false
               active = 0
               render()
-            })
+            }),
+          "wide",
+        ),
+      split &&
+        narrow.matches &&
+        tool(t("Andere Ansicht zeigen"), "split", () => {
+          remember()
+          active = 1 - i
           render()
-        },
-        "wide",
-      ),
+        }),
       tool(t("Suche"), "find", search, "mobile"),
     )
     const pane = el("section", "pane", bar, work)
     pane.route = r
-    pane.onpointerdown = () => (active = panes.indexOf(p))
+    pane.onpointerdown = () => activate(p)
     pane.addEventListener("focusin", pane.onpointerdown)
     if (narrow.matches && i !== active) pane.hidden = true
     return pane
@@ -642,13 +697,17 @@ async function render(background = false, loadOnly = false) {
         dispose(node)
         node.remove()
       }
-    for (const node of navigation(panes[active])) {
+    desktop.classList.toggle("stacked", split && stacked)
+    for (const node of navigation()) {
       desktop.before(node)
       mount(node)
     }
     desktop.inert = side && narrow.matches
     previous.forEach((old, i) => {
-      if (current(i) && (panes[i].current.kind === "parameters" || (background && views[i] == null))) {
+      // Work in one pane must not make the other flicker. In the active one,
+      // outdated rows must not stay clickable; only forms keep their drafts.
+      const keep = i !== active || panes[i].current.kind === "parameters" || (background && views[i] == null)
+      if (current(i) && keep) {
         old.querySelector(".tabs").replaceWith(panels[i].querySelector(".tabs"))
         old.querySelector(".work").dataset.pane = i
         old.hidden = panels[i].hidden
@@ -660,6 +719,7 @@ async function render(background = false, loadOnly = false) {
       }
     })
     for (const panel of panels) if (!panel.isConnected) desktop.append(panel)
+    mark()
     const list = root.querySelector(".tree.scroll")
     if (list) list.scrollTop = treeScroll
     if (side && narrow.matches) {
@@ -706,15 +766,17 @@ async function render(background = false, loadOnly = false) {
     }),
   )
   if (generation !== id) return
-  if (background || document.activeElement?.closest(".param")) {
-    focused = document.activeElement
-    focusedPane = previous.indexOf(focused.closest(".pane"))
+  // The person may have moved on while the views were loading.
+  const now = document.activeElement
+  if (background || now?.closest(".pane")) {
+    focused = now
+    const pane = focused.closest(".pane")
+    focusedPane = Math.max(previous.indexOf(pane), panels.indexOf(pane))
     ref = focused.dataset.refId
+    focus = focused.matches("button") ? focused.ariaLabel : null
   }
-  if (background) {
-    remember()
-    show()
-  }
+  remember()
+  if (background) show()
   panes.forEach((p, i) => {
     const r = p.current,
       work = panels[i].querySelector(".work")

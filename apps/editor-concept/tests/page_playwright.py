@@ -13,7 +13,7 @@ from pathlib import Path
 
 import uvicorn
 from fake_server import MARKUP, PREFIX, TRIAL, Sample, app
-from playwright.sync_api import Browser, Page, Route, expect, sync_playwright
+from playwright.sync_api import Browser, Locator, Page, Route, expect, sync_playwright
 
 
 class Fixture:
@@ -165,7 +165,7 @@ def edits(page: Page, fixture: Fixture) -> None:
     page.locator(".tab").nth(1).click()
     page.locator(".param select").select_option("2")
     expect(page.locator(".param select")).to_have_value("2")
-    page.get_by_label("Arbeitsfläche teilen").click()
+    split(page)
     page.get_by_label("Ansicht fixieren").first.click()
     page.locator(".pane").nth(1).locator(".tab").first.click()
     page.locator(".face").first.click()
@@ -1253,8 +1253,7 @@ def split_while_saving(page: Page, fixture: Fixture) -> None:
     page.locator(".param input").last.fill("41")
     page.keyboard.press("Enter")
     expect(page.locator("body")).to_have_attribute("data-reading", "true")
-    page.get_by_label("Arbeitsfläche teilen").click()
-    expect(page.locator(".pane")).to_have_count(2)
+    split(page)
     expect(page.locator(".message")).to_have_text("Gespeichert")
     fixture.send("disconnect")
     expect(page.locator(".message")).to_have_text("Verbindung unterbrochen")
@@ -1496,8 +1495,7 @@ def port_height(page: Page, fixture: Fixture) -> None:
     )
     page.locator('[data-tab="links"]').click()
     banks(page, 4, 6)
-    page.get_by_label("Arbeitsfläche teilen").click()
-    expect(page.locator(".pane")).to_have_count(2)
+    split(page)
     for width in (1500, 400):
         page.set_viewport_size({"width": width, "height": 950})
         port = page.locator("[data-source]:visible").first
@@ -1667,7 +1665,7 @@ def refresh(page: Page, fixture: Fixture) -> None:
 
 def duplicate(page: Page, fixture: Fixture) -> None:
     form(page, fixture)
-    page.get_by_label("Arbeitsfläche teilen").click()
+    split(page)
     fields = page.locator(".param input")
     expect(fields).to_have_count(4)
     fields.last.fill("1")
@@ -1807,6 +1805,16 @@ def table_text(page: Page, fixture: Fixture) -> None:
     expect(page.locator("dialog .choice").first).to_contain_text("Deckenlicht")
 
 
+def split(page: Page, direction: str = "Nebeneinander") -> None:
+    page.get_by_label("Arbeitsfläche teilen …").click()
+    page.locator("dialog[open]").get_by_role("button", name=direction).click()
+    expect(page.locator(".pane")).to_have_count(2)
+
+
+def node(page: Page, name: str) -> Locator:
+    return page.locator(".side .node").filter(has_text=name)
+
+
 def backdrop(page: Page, fixture: Fixture) -> None:
     form(page, fixture)
     dialog = page.locator("dialog[open]")
@@ -1867,6 +1875,180 @@ def backdrop(page: Page, fixture: Fixture) -> None:
     assert fixture.sample.data["values"] == {"4:0B": "12"}
 
 
+def panes(
+    page: Page, fixture: Fixture, shots: Path | None = None, theme: str = "light"
+) -> None:
+    form(page, fixture)
+    delay = page.locator(".pane").first.locator(".param input").last
+    delay.fill("88")
+    split(page)
+    first, second = page.locator(".pane").first, page.locator(".pane").nth(1)
+    expect(second).to_have_class(re.compile("current"))
+    expect(second.locator(".param input")).to_have_count(2)
+    # The tree moves the new pane only, without asking about the other's draft.
+    node(page, "Taster Sofa").click()
+    expect(second.locator("h1")).to_have_text("Taster Sofa")
+    expect(first.locator("h1")).to_have_text("Taster Eingang")
+    expect(delay).to_have_value("88")
+    screen(page, shots, theme, "split-columns")
+    marked = page.locator(".side [aria-current]")
+    expect(marked).to_have_text("Taster Sofa")
+    second.locator(".tab").first.click()
+    expect(second.locator("h1")).to_have_text("Wohnzimmer")
+    second.locator(".work").evaluate("e => (e.scrollTop = 120)")
+    # Activating a pane keeps its elements, focus, draft and scroll positions.
+    page.evaluate("document.querySelectorAll('.inner').forEach(e => (e.same = true))")
+    delay.click()
+    expect(marked).to_have_text("Taster Eingang")
+    expect(first).to_have_class(re.compile("current"))
+    expect(second).not_to_have_class(re.compile("current"))
+    expect(delay).to_be_focused()
+    assert page.evaluate("[...document.querySelectorAll('.inner')].every(e => e.same)")
+    expect(delay).to_have_value("88")
+    delay.press("Escape")
+    # Rail and search follow the active pane; each pane has its own way back.
+    page.locator(".rail").get_by_label("Gruppenadressen").click()
+    expect(first.locator("h2").first).to_have_text("Gruppenadressen")
+    expect(second.locator("h1")).to_have_text("Wohnzimmer")
+    expect(second.locator(".product").first).to_be_visible()
+    assert second.locator(".work").evaluate("e => e.scrollTop") == 120
+    second.get_by_label("Zurück", exact=True).click()
+    expect(second.locator("h1")).to_have_text("Taster Sofa")
+    expect(first.locator("h2").first).to_have_text("Gruppenadressen")
+    # A pinned pane stays; releasing it does not copy the other one.
+    second.get_by_label("Ansicht fixieren").click()
+    expect(second.locator(".hero")).to_contain_text("Fixiert")
+    node(page, "Schaltaktor").click()
+    expect(first.locator("h1")).to_have_text("Schaltaktor")
+    expect(first).to_have_class(re.compile("current"))
+    second.locator(".hero").click()
+    page.locator(".rail").get_by_label("Projekt prüfen").click()
+    expect(first.locator("h2").first).to_have_text("Projekt prüfen")
+    expect(second.locator("h1")).to_have_text("Taster Sofa")
+    second.get_by_label("Fixierung lösen").click()
+    expect(second.locator(".hero")).not_to_contain_text("Fixiert")
+    expect(second.locator("h1")).to_have_text("Taster Sofa")
+    first.get_by_label("Ansicht fixieren").click()
+    second.get_by_label("Ansicht fixieren").click()
+    expect(
+        page.locator(".pane [aria-pressed=true][title='Fixierung lösen']")
+    ).to_have_count(1)
+    second.get_by_label("Teilansicht schließen").click()
+    expect(page.locator(".pane")).to_have_count(1)
+    expect(page.locator(".pane.current")).to_have_count(0)
+    expect(page.get_by_label("Ansicht fixieren")).to_have_count(0)
+
+
+def pane_direction(
+    page: Page, fixture: Fixture, shots: Path | None = None, theme: str = "light"
+) -> None:
+    page.goto(fixture.url)
+    page.evaluate("localStorage.removeItem('concept-split')")
+    form(page, fixture)
+    boxes = """() => [...document.querySelectorAll(".pane")].map(e => {
+        const {x, y, width, height} = e.getBoundingClientRect()
+        return [x, y, width, height].map(Math.round)
+    })"""
+    # The keyboard starts on the last direction.
+    page.get_by_label("Arbeitsfläche teilen …").press("Enter")
+    expect(page.get_by_role("button", name="Nebeneinander")).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(page.locator(".pane")).to_have_count(2)
+    a, b = page.evaluate(boxes)
+    assert a[1] == b[1] and a[0] < b[0] and abs(a[2] - b[2]) < 5, (a, b)
+    delay = page.locator(".pane").nth(1).locator(".param input").last
+    delay.fill("61")
+    page.get_by_label("Anordnung ändern …").last.press("Enter")
+    dialog = page.locator("dialog[open]")
+    expect(dialog.locator("[aria-pressed=true]")).to_contain_text("Nebeneinander")
+    dialog.get_by_role("button", name="Übereinander").press("Enter")
+    expect(page.locator(".desktop.stacked")).to_be_visible()
+    a, b = page.evaluate(boxes)
+    assert a[0] == b[0] and a[1] < b[1] and abs(a[3] - b[3]) < 5, (a, b)
+    expect(delay).to_have_value("61")
+    screen(page, shots, theme, "split-rows")
+    # Each half scrolls on its own, and its list of pages fits into it.
+    works = page.locator(".work")
+    works.first.evaluate("e => (e.scrollTop = 60)")
+    assert works.nth(1).evaluate("e => e.scrollTop") == 0
+    assert page.evaluate("""[...document.querySelectorAll(".pages")].every(
+        e => e.offsetHeight < e.closest(".work").clientHeight)""")
+    delay.press("Escape")
+    page.reload()
+    expect(page.locator(".pane")).to_have_count(1)
+    page.get_by_label("Arbeitsfläche teilen …").press("Enter")
+    page.keyboard.press("Enter")
+    expect(page.locator(".desktop.stacked .pane")).to_have_count(2)
+    page.evaluate("localStorage.removeItem('concept-split')")
+
+
+def pane_narrow(page: Page, fixture: Fixture) -> None:
+    size = page.viewport_size
+    assert size
+    form(page, fixture)
+    split(page)
+    node(page, "Schaltaktor").click()
+    first, second = page.locator(".pane").first, page.locator(".pane").nth(1)
+    expect(second.locator("h1")).to_have_text("Schaltaktor")
+    first.locator(".param input").last.fill("77")
+    for width in (400, 900):
+        page.set_viewport_size({"width": width, "height": 400})
+        expect(first).to_be_visible()
+        expect(second).to_be_hidden()
+        expect(page.get_by_label("Anordnung ändern …").first).to_be_hidden()
+        expect(page.get_by_label("Ansicht fixieren")).to_have_count(0)
+        first.locator(".work").evaluate("e => (e.scrollTop = 50)")
+        first.get_by_label("Andere Ansicht zeigen").click()
+        expect(second).to_be_visible()
+        expect(first).to_be_hidden()
+        second.get_by_label("Andere Ansicht zeigen").click()
+        expect(first.locator(".param input").last).to_have_value("77")
+        assert first.locator(".work").evaluate("e => e.scrollTop") == 50
+    page.set_viewport_size(size)
+    expect(second).to_be_visible()
+    first.locator(".param input").last.press("Escape")
+
+
+def same_page_twice(page: Page, fixture: Fixture) -> None:
+    form(page, fixture)
+    split(page)
+    left = page.locator(".pane").first.locator(".param input")
+    right = page.locator(".pane").nth(1).locator(".param input")
+    expect(right).to_have_count(2)
+    right.first.fill("8")
+    left.last.fill("21")
+    left.last.press("Enter")
+    expect(right.last).to_have_value("21")
+    expect(right.first).to_have_value("8")
+    expect(page.locator(".draft:visible")).to_have_count(1)
+    expect(left.last).to_be_focused()
+    right.first.press("Enter")
+    expect(left.first).to_have_value("8")
+    expect(page.locator(".draft:visible")).to_have_count(0)
+    assert fixture.sample.data["values"] == {"4:0A": "8", "4:0B": "21"}
+
+
+def slow_other_pane(page: Page, fixture: Fixture) -> None:
+    """A pane still loading must not take over the one used meanwhile."""
+    form(page, fixture)
+    split(page)
+    page.evaluate("""() => {
+        const original=window.fetch
+        window.fetch=async (path,options)=>{
+            if (path==="api/devices/6") await new Promise(resolve=>setTimeout(resolve,500))
+            return original(path,options)
+        }
+    }""")
+    node(page, "Schaltaktor").click()
+    field = page.locator(".pane").first.locator(".param input").last
+    field.fill("73")
+    expect(page.locator(".pane").nth(1).locator("h1")).to_have_text("Schaltaktor")
+    expect(field).to_have_value("73")
+    expect(field).to_be_focused()
+    expect(page.locator(".side [aria-current]")).to_have_text("Taster Eingang")
+    field.press("Escape")
+
+
 def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
     errors: list[str] = []
     for theme in ("light", "dark", "mobile", "mobile-dark"):
@@ -1896,6 +2078,9 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
         value_conflict(page, fixture, directory, theme)
         address_required(page, fixture, directory, theme)
         leave_form(page, fixture, directory, theme)
+        if not mobile:
+            panes(page, fixture, directory, theme)
+            pane_direction(page, fixture, directory, theme)
         if theme == "light":
             for check in [
                 dependent,
@@ -1948,6 +2133,9 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 partial,
                 table_text,
                 backdrop,
+                pane_narrow,
+                same_page_twice,
+                slow_other_pane,
             ]:
                 check(page, fixture)
             journey(page, fixture, None, theme)
