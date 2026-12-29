@@ -1609,7 +1609,7 @@ class ProjectService:
         file was moved or deleted, or another one is in its place."""
         return self._state(project_id).session.connection()
 
-    def copy_to(self, project_id: str, dest: Path) -> None:
+    def copy_to(self, project_id: str, dest: Path, *, save_as: bool = False) -> None:
         """Write the project as it is now to the new file ``dest``, also when its own file was
         moved or deleted meanwhile: the open connection still reads it. Raises
         ``sqlite3.Error`` when ``dest`` cannot be written, or while another program has the
@@ -1626,6 +1626,13 @@ class ProjectService:
         ):
             reading.fetchone()
             source.backup(target)
+            # Save As publishes a regular project. Backups and snapshots keep the marker.
+            if (
+                save_as
+                and target.execute("PRAGMA application_id").fetchone()[0]
+                == TRIAL_APPLICATION_ID
+            ):
+                target.execute("PRAGMA application_id = 0")
 
     def carry_loaded_state(
         self, project_id: str, restored: Path, password: str | None = None

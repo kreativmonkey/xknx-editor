@@ -764,7 +764,7 @@ class ProjectFileMixin(Declared):
             tmp = working.with_name(f"{working.name}.save-as-{os.getpid()}.tmp")
             tmp.unlink(missing_ok=True)
             try:
-                self._svc.copy_to(self._pid, tmp)
+                self._svc.copy_to(self._pid, tmp, save_as=True)
                 if working != new_path:
                     # Also where the user wants it, at once: a folder that cannot be written
                     # at all looks like a network location too.

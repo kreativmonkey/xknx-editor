@@ -722,3 +722,24 @@ def test_secured_range_note(model: Model, monkeypatch: pytest.MonkeyPatch) -> No
     view = m.preview(req)
     assert view["token"]
     assert any("KNX Data Secure" in n["text"] for n in view["rows"][0]["notes"])
+
+
+def test_save_as_promotes_trial_only_at_destination(
+    model: Model, tmp_path: Path
+) -> None:
+    from editor_concept.files import is_trial
+    from xknxeditor.proj.core.service import give_copy_new_guid
+
+    m = model
+    trial = tmp_path / "house.xknx"
+    m.p.close()
+    give_copy_new_guid(trial)
+    assert is_trial(trial)
+    m.p.open(trial)
+    backup = tmp_path / "backup.xknx"
+    m.p.copy_to(backup)
+    assert is_trial(backup)
+    dest = tmp_path / "Mine.xknx"
+    assert m.p.save_as(dest) == dest
+    assert is_trial(trial) and not is_trial(dest)
+    assert len(loaded(m)) == 4
