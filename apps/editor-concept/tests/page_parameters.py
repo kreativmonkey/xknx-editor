@@ -464,20 +464,36 @@ def help_texts(page: Page, fixture: Fixture) -> None:
     expect(text.locator("ul ul li")).to_have_text("zwei")
     expect(text.locator("strong")).to_have_text("fett")
     expect(mode).to_have_attribute("aria-expanded", "true")
-    # Beside the form in a wide pane, below its parameter in a narrow one.
-    place = "e => { const r = e.getBoundingClientRect(); return [r.left, r.top] }"
+    # At the lower edge of the pane, where it moves and narrows nothing.
     panel = page.locator(".help")
-    form_right = param(page, "N").evaluate("e => e.getBoundingClientRect().right")
-    assert panel.evaluate(place)[0] >= form_right
+    page.get_by_label("Hilfe schließen").click()
     size = page.viewport_size
     assert size
-    page.set_viewport_size({"width": 400, "height": 850})
-    page.wait_for_function(
-        "() => document.querySelector('.help').getBoundingClientRect().left < 60"
-    )
-    assert panel.evaluate(place)[1] > field(page, "M").evaluate(place)[1]
-    assert panel.evaluate(place)[1] < field(page, "L").evaluate(place)[1]
+    for width, height in ((1600, 1000), (820, 1000), (400, 850)):
+        page.set_viewport_size({"width": width, "height": height})
+        page.wait_for_timeout(300)
+        page.locator(".work").first.evaluate("e => (e.scrollTop = 0)")
+        mode.evaluate("e => e.scrollIntoView({block: 'center'})")
+        before = page.evaluate(BOXES)
+        mode.click()
+        expect(text).to_contain_text("fett")
+        page.wait_for_timeout(100)
+        assert page.evaluate(BOXES) == before, width
+        edge = "e => Math.round(e.getBoundingClientRect().bottom)"
+        assert panel.evaluate(edge) == page.locator(".pane").first.evaluate(edge)
+        wide = "e => e.getBoundingClientRect().width"
+        assert panel.evaluate(wide) > page.locator(".pane").first.evaluate(wide) - 20
+        mode.click()
+        expect(panel).to_have_count(0)
+        # What it explains is moved out from below it.
+        mode.evaluate("e => e.scrollIntoView({block: 'end'})")
+        mode.click()
+        page.wait_for_timeout(100)
+        top = panel.evaluate("e => e.getBoundingClientRect().top")
+        assert field(page, "M").evaluate(edge) <= top, width
+        mode.click()
     page.set_viewport_size(size)
+    mode.click()
     # It stays open while entering values, and is read once.
     field(page, "N").fill("21")
     field(page, "N").press("Enter")

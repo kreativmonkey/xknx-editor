@@ -234,11 +234,13 @@ export function toggleHelp(ctx, opener) {
     page: ctx.r.page,
     keys: opener.tabIndex < 0,
   })
-  let block = opener
-  while (block.parentElement !== form) block = block.parentElement
-  // Below the parameter it explains; wide panes put it beside the form.
-  block.after(panel(ctx, help))
+  const node = panel(ctx, help)
+  form.append(node)
   mark(form, help.ref)
+  // It lies over the lower edge of the pane, but not over what it explains.
+  const row = (opener.closest(".param, .matrix tr") ?? opener).getBoundingClientRect()
+  const hidden = row.bottom + 12 - node.getBoundingClientRect().top
+  if (hidden > 0) form.closest(".work").scrollTop += hidden
 }
 // From the keyboard into the text, opened first if it isn't yet.
 export function enterHelp(ctx, opener, field) {
@@ -276,7 +278,7 @@ export function restoreHelp(ctx, nodes) {
     return nodes
   }
   mark(nodes[at], help.ref)
-  return [...nodes.slice(0, at + 1), panel(ctx, help), ...nodes.slice(at + 1)]
+  return [...nodes, panel(ctx, help)]
 }
 function find(ctx) {
   const { r, go } = ctx

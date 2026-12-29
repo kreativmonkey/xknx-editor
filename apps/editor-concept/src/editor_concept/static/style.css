@@ -2364,13 +2364,28 @@ body {
   font-size: 12px;
   margin: 5px 0;
 }
-/* Help beside the form, or below the parameter where the pane is narrow. */
+/* Help over the lower edge of the pane: opening it moves nothing and takes no width. */
 #knx27 .help {
-  border: 1px solid var(--edge);
-  border-radius: 12px;
-  background: var(--side);
-  padding: 6px 6px 12px 16px;
-  margin: 4px 0 12px;
+  position: absolute;
+  inset: auto 14px 0 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  max-width: none;
+  height: min(200px, 38cqh);
+  padding: 6px clamp(12px, 3cqw, 48px) 0;
+  border-top: 1px solid var(--edge);
+  background: var(--bg);
+  box-shadow: 0 -8px 24px #213c3318;
+}
+#knx27 .form:has(> .help) {
+  margin-bottom: min(200px, 38cqh);
+}
+#knx27 .form:has(> .help) :is(input, select, button) {
+  scroll-margin-bottom: calc(min(200px, 38cqh) + 16px);
+}
+#knx27 .pane:has(.form > .help) > .pending:not(.up) {
+  bottom: min(200px, 38cqh);
 }
 #knx27 .help > .row {
   gap: 8px;
@@ -2378,11 +2393,15 @@ body {
 #knx27 .helptext {
   font-size: 14px;
   line-height: 1.5;
-  max-height: 60cqh;
+  flex: 1;
+  min-height: 0;
   overflow: auto;
   overflow-wrap: anywhere;
-  padding-right: 10px;
+  padding: 0 10px 12px 0;
   scrollbar-width: thin;
+}
+#knx27 .helptext > * {
+  max-width: 100ch;
 }
 #knx27 .helptext > :first-child {
   margin-top: 0;
@@ -2419,23 +2438,6 @@ body {
   border: 1px solid var(--line);
   padding: 4px 7px;
   text-align: left;
-}
-@container (min-width:1120px) {
-  #knx27 .form:has(> .help) {
-    grid-template-columns: minmax(0, 1fr) minmax(280px, 36%);
-    column-gap: 26px;
-  }
-  #knx27 .form > .help {
-    grid-column: 2;
-    grid-row: 1 / span 900;
-    align-self: start;
-    position: sticky;
-    top: 16px;
-    margin-top: 20px;
-  }
-  #knx27 .form > .help .helptext {
-    max-height: calc(100cqh - 160px);
-  }
 }
 @container field (max-width:470px) {
   #knx27 .entry {
