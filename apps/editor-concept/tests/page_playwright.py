@@ -646,7 +646,7 @@ def address_required(
                 "unpaired": [],
                 "token": None,
                 "notes": [
-                    {"severity": "error", "text": "Choose an address · 1/0/1, 1/0/2"}
+                    {"severity": "error", "text": "Adresse auswählen · 1/0/1, 1/0/2"}
                 ],
             }
         ),
@@ -748,6 +748,32 @@ def browser_leave(page: Page, fixture: Fixture) -> None:
     delay.press("Escape")
     page.reload()
     expect(page.locator(".face").first).to_be_visible()
+
+
+def during_refresh(page: Page, fixture: Fixture) -> None:
+    form(page, fixture)
+    delay = page.locator(".param input").last
+    delay.fill("44")
+    page.evaluate("""() => {
+        const original=window.fetch
+        window.fetch=async (path,options)=>{
+            if (path.includes("/parameters?") && !window.loading){
+                document.body.dataset.loading="true";window.loading=true
+                await new Promise(resolve=>setTimeout(resolve,700))
+            }
+            return original(path,options)
+        }
+    }""")
+    fixture.sample.data["values"]["4:0B"] = "55"
+    fixture.sample.state["revision"] += 1
+    fixture.send("changed")
+    expect(page.locator("body")).to_have_attribute("data-loading", "true")
+    with page.expect_response("**/api/devices/4/parameters") as reply:
+        delay.press("Enter")
+    assert reply.value.status == 409
+    assert fixture.sample.data["values"]["4:0B"] == "55"
+    expect(page.locator(".draft:visible")).to_contain_text("55")
+    delay.press("Escape")
 
 
 def refresh(page: Page, fixture: Fixture) -> None:
@@ -875,6 +901,7 @@ def partial(page: Page, fixture: Fixture) -> None:
             status=422,
             json={"error": {"code": "refused", "text": "Parameter werden geladen."}},
         ),
+        times=1,
     )
     fixture.sample.state["revision"] += 1
     fixture.send("changed")
@@ -943,6 +970,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 preview_refused,
                 cancel_preview,
                 browser_leave,
+                during_refresh,
                 refresh,
                 duplicate,
                 losses,

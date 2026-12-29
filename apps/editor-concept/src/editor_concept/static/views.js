@@ -214,7 +214,7 @@ function parameter(ctx, x) {
     if (x.kind === "check") control.checked = ["1", "true"].includes(saved)
     return ctx.edit(
       "devices/" + ctx.r.id + "/parameters",
-      { ref_id: x.ref_id, value, confirm_lost_links: false },
+      { revision: ctx.parameterRevision, ref_id: x.ref_id, value, confirm_lost_links: false },
       () => {
         saved = value
         if (x.kind === "choice" || draft.hidden) control.value = value
@@ -339,6 +339,7 @@ async function parameters(ctx, d) {
   if (!pages.length) return [hint(t("Keine Einträge"))]
   if (!pages.some(([id]) => id === r.page)) r.page = pages[0][0]
   const page = await api("devices/" + r.id + "/parameters?page=" + encodeURIComponent(r.page))
+  ctx.parameterRevision = page.revision
   if (ctx.sameParameters?.(page)) return null
   const selector = select(t("Seite"), pages, r.page, (id) => {
     selector.value = r.page
