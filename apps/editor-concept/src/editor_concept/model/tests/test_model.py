@@ -741,3 +741,22 @@ def test_search_phrase_rank(model: Model) -> None:
     hits = [h["title"] for h in model.search("Kanal C") if h["kind"] == "group_address"]
     assert hits == ["Kanal C (Bad)", "Bad Kanal C", "C für Kanal", "Kanal Licht"]
     assert model.search("1/1/1")[0]["title"] == "Kanal Licht"
+
+
+def test_shared_name_from_sender(model: Model) -> None:
+    req = request(model)
+    req.update(
+        mode="shared",
+        sources=req["sources"][:1],
+        addresses=[c.LinkTarget(kind="suggest")],
+    )
+    source = next(
+        o
+        for pt in model.points()
+        for o in pt["objects"]
+        if o["id"] == req["sources"][0]
+    )
+    source["function"] = "All lights"
+    assert model.preview(req)["rows"][0]["name"] == "All lights"
+    req["addresses"] = [c.LinkTarget(kind="new", address="1/2/3", name="Custom")]
+    assert model.preview(req)["rows"][0]["name"] == "Custom"

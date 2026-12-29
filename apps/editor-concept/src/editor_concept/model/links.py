@@ -335,7 +335,11 @@ def resolve(
         address = suggest(v, first, used)
     else:
         address = spec.get("address", "").strip()
-    name = spec.get("name", "").strip() or pt["label"] or obj["name"]
+    name = spec.get("name", "").strip()
+    if not name and len(set(targets)) > 1:
+        pt, obj = v.objects[sources[0]]
+        name = obj["function"].strip()
+    name = name or pt["label"] or obj["name"]
     row = c.PreviewRow(
         group_address_id=None,
         address=address,
