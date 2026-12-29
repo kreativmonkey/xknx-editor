@@ -355,6 +355,11 @@ def room_targets(page: Page, fixture: Fixture, shots: Path | None, theme: str) -
     board = page.locator(".board")
     expect(board).to_contain_text("Für diesen Raum")
     expect(board).to_contain_text("Noch frei")
+    headings = board.locator(".roomSection")
+    expect(headings).to_have_count(2)
+    assert headings.evaluate_all("""items => items.every(heading =>
+        Math.abs(heading.closest('.line').getBoundingClientRect().bottom -
+                 heading.getBoundingClientRect().bottom) < 1)""")
     expect(board.locator("[data-target]").first).to_contain_text("Vermutung")
     other = board.get_by_role("button", name="Alle anderen (2)")
     page.locator(".work").first.evaluate("e => e.scrollTop = e.scrollHeight")

@@ -3408,6 +3408,13 @@ body {
   display: block;
   padding: 8px;
 }
+#knx27 .line > .diagram:has(.roomSection) {
+  height: 100%;
+}
+#knx27 .diagram .roomSection {
+  align-self: end;
+  padding-bottom: 0;
+}
 #knx27 .diagram .others {
   white-space: normal;
   padding-inline: 5px;
