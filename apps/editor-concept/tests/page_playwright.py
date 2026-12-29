@@ -3605,6 +3605,59 @@ def opening_progress(
     expect(page.locator("h1")).to_have_text("Wohnzimmer")
 
 
+def search_keys(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    page.keyboard.press("Control+k")
+    q = page.locator("#query")
+    q.fill("Taster")
+    buttons = page.locator(".results button")
+    expect(buttons.nth(1)).to_be_visible()
+    second = buttons.nth(1).locator("b").inner_text()
+    q.press("ArrowDown")
+    expect(buttons.nth(1)).to_have_class(re.compile("cur"))
+    q.press("ArrowUp")
+    expect(buttons.first).to_have_class(re.compile("cur"))
+    q.press("ArrowDown")
+    q.press("Enter")
+    expect(page.locator("h1")).to_have_text(second)
+    expect(page.locator("h1")).to_be_focused()
+    page.keyboard.press("Tab")
+    expect(page.locator(".tab").first).to_be_focused()
+    with page.expect_response("**/api/tree"):
+        fixture.send("changed")
+    expect(page.locator(".tab").first).to_be_focused()
+    page.keyboard.press("Meta+k")
+    held: list[Route] = []
+    page.route("**/api/search?q=Sofa", lambda route: held.append(route), times=1)
+    with page.expect_request("**/api/search?q=Sofa"):
+        q.fill("Sofa")
+    q.fill("Taster Eingang")
+    q.press("Enter")
+    held[0].continue_()
+    expect(page.locator("h1")).to_have_text("Taster Eingang")
+    expect(page.locator("h1")).to_be_focused()
+
+
+def appearance_keys(
+    page: Page, fixture: Fixture, shots: Path | None, theme: str
+) -> None:
+    fixture.sample.state.update(project=None, file=None, language="de")
+    page.goto(fixture.url)
+    page.get_by_label("Darstellung").click()
+    buttons = page.locator("dialog .outline")
+    assert buttons.count() == 3
+    assert len(set(buttons.evaluate_all("bs=>bs.map(b=>b.offsetTop)"))) == 1
+    screen(page, shots, theme, "appearance")
+    page.keyboard.press("Escape")
+    if theme == "light":
+        page.evaluate(
+            "Object.defineProperty(navigator,'platform',{value:'MacIntel', configurable:true})"
+        )
+        page.locator("form .primary").click()
+        expect(page.locator(".side .search kbd")).to_have_text("⌘K")
+        page.evaluate("delete navigator.platform")
+
+
 def grouped_check(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> None:
     workshop(page, fixture)
     page.route(
@@ -3691,7 +3744,10 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
             ),
         )
         opening_progress(page, fixture, directory, theme)
+        appearance_keys(page, fixture, directory, theme)
         grouped_check(page, fixture, directory, theme)
+        if theme == "light":
+            search_keys(page, fixture)
         directions(page, fixture, directory, theme)
         devices(page, fixture, directory, theme)
         trial(page, fixture)

@@ -44,7 +44,7 @@ paint()
 function appearance() {
   pop(
     t("Darstellung"),
-    ...["system", "light", "dark"].map((id, i) =>
+    row(...["system", "light", "dark"].map((id, i) =>
       button(
         t(["System", "Hell", "Dunkel"][i]),
         theme === id ? "check" : null,
@@ -58,7 +58,7 @@ function appearance() {
         },
         "outline",
       ),
-    ),
+    )),
   )
 }
 const themeButton = () => tool(t("Darstellung"), "moon", appearance)
@@ -366,7 +366,7 @@ function leave(affected, action) {
     ),
   )
 }
-function go(p, route) {
+function go(p, route, heading = false) {
   leave([p], () => {
     remember()
     close()
@@ -375,13 +375,13 @@ function go(p, route) {
     if (p.history.length > 50) p.history.shift()
     p.current = { ...route }
     active = panes.indexOf(p)
-    render()
+    render(false, false, heading)
   })
 }
 // Tree, rail and search use the active pane, or the other one if it is pinned.
-function follow(route) {
+function follow(route, heading = false) {
   const p = panes[active]
-  go((p.pin && panes.find((x) => !x.pin)) || p, route)
+  go((p.pin && panes.find((x) => !x.pin)) || p, route, heading)
 }
 function activate(p) {
   if (panes[active] === p || !panes.includes(p)) return
@@ -445,30 +445,61 @@ function search() {
   const q = input("search", t("Suchen …"))
   q.id = "query"
   const results = el("div", "scroll results")
-  let timer
+  let timer,
+    request = 0,
+    hits = [],
+    at = 0,
+    enter = false
+  async function take(hit) {
+    const current = request
+    let { kind, id } = hit
+    if (kind === "point") {
+      const point = (await points()).find((x) => x.id === id)
+      if (current !== request || !q.isConnected) return
+      if (!point) return notify(t("Nicht geladen"))
+      return follow({ kind: "device", id: point.device_id, point: id }, true)
+    }
+    if (kind === "parameter") {
+      const [device, ...page] = id.split(":")
+      return follow({ kind: "parameters", id: +device, page: page.join(":") })
+    }
+    follow({ kind: kind === "group_address" ? "groups" : kind, id: +id }, kind === "device")
+  }
+  function markHit(b, i) {
+    b.classList.toggle("cur", i === at)
+    b.ariaCurrent = i === at ? "true" : null
+    return b
+  }
+  q.onkeydown = (e) => {
+    if (e.isComposing) return
+    if (e.key === "Enter") {
+      if (hits[at]) take(hits[at])
+      else enter = true
+    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      at = Math.max(0, Math.min(hits.length - 1, at + (e.key === "ArrowDown" ? 1 : -1)))
+      for (const b of results.querySelectorAll("button")) markHit(b, +b.closest(".line").dataset.index)
+      const selected = results.querySelector(".cur")
+      if (selected) selected.scrollIntoView({ block: "nearest" })
+      else results.scrollTop = at * 76
+    } else return
+    e.preventDefault()
+  }
   q.oninput = () => {
     clearTimeout(timer)
+    const current = ++request
     const term = q.value
+    at = 0
+    hits = []
+    enter = false
+    dispose(results)
+    results.replaceChildren()
     timer = setTimeout(async () => {
-      const hits = await api("search?q=" + encodeURIComponent(term))
-      if (term !== q.value || !q.isConnected) return
-      dispose(results)
+      const found = await api("search?q=" + encodeURIComponent(term))
+      if (current !== request || !q.isConnected || !dialog.open) return
+      hits = found
+      if (enter && hits[at]) return take(hits[at])
       results.replaceChildren(
-        windowed(hits, 76, (h) =>
-          item(h.title, h.context, "find", async () => {
-            let { kind, id } = h
-            if (kind === "point") {
-              const point = (await points()).find((x) => x.id === id)
-              if (!point) return notify(t("Nicht geladen"))
-              return follow({ kind: "device", id: point.device_id, point: id })
-            }
-            if (kind === "parameter") {
-              const [device, ...page] = id.split(":")
-              return follow({ kind: "parameters", id: +device, page: page.join(":") })
-            }
-            follow({ kind: kind === "group_address" ? "groups" : kind, id: +id })
-          }),
-        ),
+        windowed(hits, 76, (h, i) => markHit(item(h.title, h.context, "find", () => take(h)), i)),
       )
       results.scrollTop = 0
       mount(results)
@@ -719,7 +750,7 @@ function broken(error) {
     button(t("Erneut laden"), "undo", () => reload(), "outline"),
   ]
 }
-async function render(background = false, loadOnly = false) {
+async function render(background = false, loadOnly = false, heading = false) {
   const id = ++generation
   if (saving && !background) {
     // Splitting or pinning may invalidate a read in flight. Let the queue
@@ -844,6 +875,8 @@ async function render(background = false, loadOnly = false) {
       desktop.before(node)
       mount(node)
     }
+    const shortcut = root.querySelector(".search kbd")
+    if (shortcut && /Mac|iPhone|iPad/.test(navigator.platform)) shortcut.textContent = "⌘K"
     desktop.inert = side && narrow.matches
     previous.forEach((old, i) => {
       // Work in one pane must not make the other flicker. In the active one,
@@ -979,6 +1012,18 @@ async function render(background = false, loadOnly = false) {
         (ref == null || parameterRef(document.activeElement) !== ref)
       )
         (target || work).focus({ preventScroll: true })
+      if (heading) {
+        const title = work.querySelector("h1")
+        if (title) {
+          title.tabIndex = -1
+          title.onkeydown = (e) => {
+            if (e.key !== "Tab" || e.shiftKey) return
+            e.preventDefault()
+            panels[i].querySelector(".tab").focus()
+          }
+          title.focus({ preventScroll: true })
+        }
+      }
       if (r.find) reveal(work, r)
     }
   })
