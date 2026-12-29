@@ -1,4 +1,5 @@
 const words = {
+  Konflikt: "Conflict",
   "Parameter werden geladen …": "Loading parameters…",
   "Wird gespeichert …": "Saving…",
   "Entwurf verwerfen?": "Discard Draft?",

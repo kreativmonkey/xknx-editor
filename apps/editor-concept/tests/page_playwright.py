@@ -948,6 +948,75 @@ def same_field_queue(page: Page, fixture: Fixture) -> None:
     assert fixture.sample.data["values"]["4:0B"] == "57"
 
 
+def address_rows(page: Page, fixture: Fixture) -> None:
+    form(page, fixture)
+    page.locator(".tab").nth(2).click()
+    banks(page, 4, 6)
+    dialog = page.locator("dialog[open]")
+
+    def choose() -> None:
+        page.locator("[data-source]").first.click()
+        page.locator("[data-target]").nth(1).click()
+
+    people = [
+        dict(
+            object_id=i,
+            device=f"Teilnehmer {i}",
+            label="Licht",
+            space="Zimmer",
+            sends=False,
+        )
+        for i in range(20)
+    ]
+    rows = [
+        dict(
+            address=f"1/0/{g}",
+            group_address_id=g,
+            name="Licht",
+            dpt="",
+            added=[],
+            removed=[],
+            others=people,
+            notes=[],
+        )
+        for g in (4, 7)
+    ]
+    for width in (1600, 390):
+        page.set_viewport_size(
+            {"width": width, "height": 850 if width == 390 else 1000}
+        )
+        page.route(
+            "**/api/links/preview",
+            lambda route: route.fulfill(
+                json={
+                    "revision": fixture.sample.state["revision"],
+                    "rows": rows,
+                    "unpaired": [],
+                    "token": None,
+                    "notes": [
+                        {"severity": "error", "text": "Adresse wählen · 1/0/4, 1/0/7"}
+                    ],
+                }
+            ),
+            times=1,
+        )
+        choose()
+        reason = dialog.get_by_text("Adresse wählen", exact=False)
+        change = dialog.get_by_label("Ändern")
+        expect(reason).to_be_in_viewport(ratio=1)
+        expect(change).to_be_in_viewport(ratio=1)
+        change.click()
+        expect(dialog.locator("select").first).to_have_value("existing")
+        address = dialog.locator("select").last
+        expect(address).to_have_value("")
+        options = address.locator("option").all_text_contents()
+        assert "1/0/4" in options[1] and "1/0/7" in options[2]
+        assert "Konflikt" in options[1] and "Konflikt" in options[2]
+        expect(dialog.locator(".primary")).to_be_disabled()
+        page.keyboard.press("Escape")
+    page.set_viewport_size({"width": 1600, "height": 1000})
+
+
 def refresh(page: Page, fixture: Fixture) -> None:
     form(page, fixture)
     field = page.locator(".param input").last
@@ -1152,6 +1221,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 duplicate_save,
                 own_value,
                 same_field_queue,
+                address_rows,
                 refresh,
                 duplicate,
                 losses,

@@ -84,14 +84,18 @@ function summary(ctx, result, again, chosen = new Set()) {
     ctx.edit("links/apply", { token: result.token }, () => {
       Object.assign(ctx.r, { sources: [], targets: [], addresses: null })
     })
+  const change = again && button(t("Ändern"), "edit", again)
+  const blocked = !result.token && result.notes.some((note) => note.severity === "error")
   const actions = el(
     "div",
     "actions",
     button(t("Abbrechen"), null, close, "outline"),
-    again && button(t("Ändern"), "edit", again),
+    !blocked && change,
     button(t("Übernehmen"), "check", result.token ? apply : null, "primary"),
   )
-  pop(t("Vorschau"), ...body, ...notes(result.notes), actions)
+  if (blocked) body.unshift(...notes(result.notes), change)
+  else body.push(...notes(result.notes))
+  pop(t("Vorschau"), ...body, actions)
   dialog.revisionBound = true
 }
 export async function removal(ctx, object_id, group_address_id) {
@@ -131,22 +135,54 @@ async function preview(ctx) {
   }
   if (!result.token && !result.rows.length && result.notes.some((n) => n.severity === "error"))
     return addresses(ctx, result.notes)
-  summary(ctx, result, () => addresses(ctx), new Set([...request.sources, ...request.targets]))
+  // Conflict IDs aren't a separate contract field. The model enumerates the
+  // printed addresses after the separator. Match only existing preview rows.
+  const mentioned = new Set(
+    result.notes
+      .filter((n) => n.severity === "error")
+      .flatMap((n) =>
+        n.text
+          .split(" · ")
+          .slice(1)
+          .flatMap((part) => part.split(", ")),
+      ),
+  )
+  const conflicts = new Set(
+    result.rows
+      .filter((row) => row.group_address_id != null && mentioned.has(row.address))
+      .map((row) => row.group_address_id),
+  )
+  summary(ctx, result, () => addresses(ctx, [], conflicts), new Set([...request.sources, ...request.targets]))
 }
-async function addresses(ctx, issues = []) {
+async function addresses(ctx, issues = [], conflicts = new Set()) {
   const { r, names } = ctx
   const list = await api("group-addresses")
   const body = notes(issues)
-  const review = button(t("Vorschau"), "right", () => preview(ctx), "primary")
+  const choices = structuredClone(r.addresses)
+  const optionsById = list
+    .sort((a, b) => Number(conflicts.has(b.id)) - Number(conflicts.has(a.id)))
+    .map((g) => [
+      g.id,
+      [g.address, g.name, conflicts.has(g.id) && "· " + t("Konflikt")].filter(Boolean).join(" "),
+    ])
+  const review = button(
+    t("Vorschau"),
+    "right",
+    () => {
+      r.addresses = choices
+      return preview(ctx)
+    },
+    "primary",
+  )
   const validate = () => {
-    review.disabled = r.addresses.some((a) => !a.kind || (a.kind === "existing" && !a.group_address_id))
+    review.disabled = choices.some((a) => !a.kind || (a.kind === "existing" && !a.group_address_id))
   }
-  r.addresses.forEach((a, i) => {
+  choices.forEach((a, i) => {
     const ids = r.mode === "pairs" ? [r.sources[i], r.targets[i]] : [...r.sources, ...r.targets]
     body.push(hint(ids.map((id) => names.get(id) || id).join(" · ")))
     const fields = el("div", "")
     function change(kind) {
-      if (a.kind !== kind) a = r.addresses[i] = { kind }
+      if (a.kind !== kind) a = choices[i] = { kind }
       validate()
       fields.replaceChildren()
       if (kind === "existing") {
@@ -156,7 +192,7 @@ async function addresses(ctx, issues = []) {
             t("Gruppenadresse"),
             select(
               t("Gruppenadresse"),
-              [["", t("Adresse auswählen")], ...list.map((g) => [g.id, g.address + " " + g.name])],
+              [["", t("Adresse auswählen")], ...optionsById],
               a.group_address_id,
               (id) => {
                 a.group_address_id = +id
@@ -179,6 +215,7 @@ async function addresses(ctx, issues = []) {
       ["suggest", t("Assistiert")],
       ["new", t("Neu")],
     ]
+    if (conflicts.size >= 2 && a.kind === "suggest") a = choices[i] = { kind: "existing" }
     if (issues.length && a.kind === "suggest") {
       options.unshift(["", t("Bitte auswählen")])
       change("")
