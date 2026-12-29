@@ -341,6 +341,11 @@ def group(
                 kind = (
                     "other"
                     if o.dpt.major in {9, 10, 11, 14, 16, 27}
+                    or (
+                        o.flags.transmit
+                        and not o.flags.write
+                        and objects[i]["role"] != "command"
+                    )
                     or re.search(
                         "status|in betrieb|in operation", o.function_text, re.I
                     )

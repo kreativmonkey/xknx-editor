@@ -853,3 +853,13 @@ def test_move_input_subtype(text: str) -> None:
     assert role(obj(1, "Motor", text, "1.003", "T")) == "unknown"
     assert role(obj(1, "Motor", "Enable Up/Down", "1.003")) == "lock"
     assert role(obj(1, "Motor", text, "5.001")) == "unknown"
+
+
+@pytest.mark.parametrize(
+    ("name", "text"),
+    [("Central function", "Voltage error"), ("Zentrale Funktion", "Spannungsfehler")],
+)
+def test_central_report(name: str, text: str) -> None:
+    items = points([obj(1, name, text, "1.005", "RT"), obj(2, name, "Switch")], "")
+    assert [pt["kind"] for pt in items] == ["other", "central"]
+    assert items[0]["objects"][0]["id"] == 1
