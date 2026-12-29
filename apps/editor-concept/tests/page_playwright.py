@@ -2825,6 +2825,38 @@ def pair_next(page: Page, fixture: Fixture) -> None:
     expect(page.locator(".picked .primary")).to_have_text("Vorschau · 4 Ziele")
 
 
+def drag_detached(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    points = fixture.sample.data["devices"][4]["points"]
+    for i in range(40):
+        obj = dict(points[2]["objects"][0], id=20000 + i)
+        points.append(
+            dict(
+                points[2],
+                id=f"4:new{i}",
+                label=f"Extra {i}",
+                objects=[obj],
+                main_source_id=obj["id"],
+            )
+        )
+    links_of(page, 4, 0)
+    source = page.locator("[data-source]").first
+    old = source.element_handle()
+    lift_port(page, source)
+    expect(page.locator(".target.fits").first).to_be_visible()
+    page.locator(".work").evaluate("e => e.scrollTop = e.scrollHeight")
+    assert old
+    old.wait_for_element_state("hidden")
+    # Chromium can still notify a detached node. Simulate a lost dragend after
+    # a real drag has removed the source from the virtual window.
+    old.evaluate("""e => e.addEventListener("dragend", ev => ev.stopImmediatePropagation(),
+        {capture: true, once: true})""")
+    page.mouse.up()
+    page.locator("[data-source]").filter(has_text="Extra 38").click()
+    expect(page.locator(".picked")).to_contain_text("mögliche Ziele")
+    expect(page.locator("[data-target]").first).to_be_visible()
+
+
 def search_listener(page: Page, fixture: Fixture) -> None:
     workshop(page, fixture)
     dialog = links_of(page)
@@ -4130,6 +4162,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 partner_reload,
                 pending_reload,
                 pair_next,
+                drag_detached,
                 search_listener,
                 shared_blocks,
                 delayed_search,

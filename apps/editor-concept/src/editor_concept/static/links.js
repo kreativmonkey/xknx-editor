@@ -454,6 +454,15 @@ export async function board(ctx, hero) {
     return b.point ? { point: b.point, source: !!b.closest(".end")?.querySelector("[data-source]") } : { group: b.group }
   }
   let dragPoint
+  function endDrag() {
+    if (!dragPoint) return
+    dragPoint = null
+    document.removeEventListener("pointerdown", endDrag, true)
+    document.removeEventListener("pointermove", endDrag, true)
+    if (!area.isConnected) return
+    highlight()
+    show(pinned() ?? told)
+  }
   area.addEventListener("pointerover", (e) => {
     if (e.pointerType === "touch" || dragPoint) return
     const next = pointed(e)
@@ -665,6 +674,10 @@ export async function board(ctx, hero) {
       b.draggable = true
       b.ondragstart = (e) => {
         dragPoint = point
+        // A virtual row may be removed before its dragend. Native dragging
+        // suppresses pointer events, so the next one also ends a lost drag.
+        document.addEventListener("pointerdown", endDrag, true)
+        document.addEventListener("pointermove", endDrag, true)
         show({ point, source: true })
         e.dataTransfer.setData("text/plain", point.label)
         const id = main(point, true)
@@ -676,14 +689,10 @@ export async function board(ctx, hero) {
             }
           })
       }
-      b.ondragend = () => {
-        dragPoint = null
-        highlight()
-        show(pinned() ?? told)
-      }
+      b.ondragend = endDrag
     } else {
       b.dataset.target = ""
-      dropzone(b, () => drop(dragPoint, point))
+      dropzone(b, (from) => drop(from, point))
     }
     return b
   }
@@ -698,7 +707,9 @@ export async function board(ctx, hero) {
     b.ondrop = (e) => {
       e.preventDefault()
       b.classList.remove("hover")
-      if (dragPoint) drop()
+      const from = dragPoint
+      endDrag()
+      if (from) drop(from)
     }
   }
   // Every address of a tile below the function that uses it, what it receives apart
@@ -807,8 +818,7 @@ export async function board(ctx, hero) {
     const label = el("span", "addressName", name)
     b.append(el("b", "", g.address), label)
     if (more.length) b.append(el("small", "", more.join(" · ")))
-    dropzone(b, () => {
-      const point = dragPoint
+    dropzone(b, (point) => {
       const use = (chosen) => join(ctx, net.objects.get(chosen).object, id)
       const own = main(point, true)
       own == null ? picker(point, true, use) : use(own)
