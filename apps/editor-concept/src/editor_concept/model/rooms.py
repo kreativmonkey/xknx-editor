@@ -5,6 +5,7 @@ from collections import defaultdict
 
 from editor_concept import contract as c
 from xknxeditor.proj.core.service import SpaceInfo
+from xknxeditor.proj.core.space_rules import CABINET, DEVICE_TYPES
 
 FOLD_AFTER = 5
 
@@ -15,17 +16,7 @@ class RoomNames:
         for room, labels in rooms.items():
             for value in labels:
                 key = value.strip().casefold()
-                if len(key) < 3 or key in {
-                    "room",
-                    "raum",
-                    "zimmer",
-                    "space",
-                    "bereich",
-                    "neu",
-                    "new",
-                    "default",
-                    "standard",
-                }:
+                if len(key) < 3:
                     continue
                 self.tokens[key][room] = value
         choices = "|".join(map(re.escape, sorted(self.tokens, key=len, reverse=True)))
@@ -35,7 +26,9 @@ class RoomNames:
         result: dict[int, str] = {}
         if self.tokens:
             for match in self.pattern.finditer(text.casefold()):
-                result.update(self.tokens[match[0]])
+                candidates = self.tokens[match[0]]
+                if len(candidates) == 1:
+                    result.update(candidates)
         return result
 
 
@@ -46,7 +39,7 @@ class Rooms:
         self.functions: dict[int, set[int]] = defaultdict(set)
 
     def add(self, space: SpaceInfo) -> None:
-        if space.space_type != "Room":
+        if space.space_type not in DEVICE_TYPES or space.space_type == CABINET:
             return
         self.labels[space.id] = (space.name, space.number)
         self.devices.update((d.id, space.id) for d in space.devices)
