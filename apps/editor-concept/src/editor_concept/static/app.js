@@ -49,14 +49,22 @@ try {
   const valid = fields.filter((key) => Array.isArray(saved) && saved.includes(key))
   if (valid.length) shown = valid
 } catch {}
+function containsWords(text, part) {
+  // Unlike a regex word boundary, an umlaut also continues a word.
+  for (let at = text.indexOf(part); at !== -1; at = text.indexOf(part, at + 1)) {
+    if (!/[\p{L}\p{N}]$/u.test(text.slice(0, at)) && !/^[\p{L}\p{N}]/u.test(text.slice(at + part.length)))
+      return true
+  }
+  return false
+}
 function deviceLabel(n) {
-  const parts = shown
-    .map((key) => (n[key] ?? (key === "device_name" ? n.name : ""))?.trim())
-    .filter(Boolean)
+  const parts = shown.map((key) => (n[key] ?? (key === "device_name" ? n.name : ""))?.trim() || "")
   const lower = parts.map((part) => part.toLowerCase())
-  const unique = parts.filter(
-    (_, i) => !lower.some((other, j) => other.includes(lower[i]) && (other !== lower[i] || j < i)),
-  )
+  const unique = parts.filter((part, i) => {
+    if (!part) return false
+    if (shown[i] === "address") return true
+    return !lower.some((other, j) => (other === lower[i] ? j < i : containsWords(other, lower[i])))
+  })
   return unique.join(" ") || t("Ohne Namen")
 }
 function labelOptions() {

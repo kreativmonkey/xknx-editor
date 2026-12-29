@@ -3310,6 +3310,9 @@ def building_tree(page: Page, fixture: Fixture, shots: Path | None, theme: str) 
     living["children"][0].update(
         description="Flur links", product="Taster Eingang Plus"
     )
+    living["children"][1].update(description="EG", product="Regler REG")
+    living["children"][2].update(description="Bad", product="Badüberwachung Badlüfter")
+    living["children"][3].update(description="Bei 1.1.20", product="Schaltaktor")
     kinds = (
         "button",
         "system",
@@ -3347,6 +3350,15 @@ def building_tree(page: Page, fixture: Fixture, shots: Path | None, theme: str) 
     )
     leaf = node(page, "Flur links")
     expect(leaf).to_have_attribute("title", "1.1.12 Flur links Taster Eingang Plus")
+    expect(node(page, "Koppler")).to_have_attribute(
+        "title", "1.2.16 EG Koppler Regler REG"
+    )
+    expect(node(page, "Taster Sofa")).to_have_attribute(
+        "title", "1.1.13 Bad Taster Sofa Badüberwachung Badlüfter"
+    )
+    expect(node(page, "Schaltaktor")).to_have_attribute(
+        "title", "1.1.20 Bei 1.1.20 Schaltaktor"
+    )
     screen(page, shots, theme, "building")
     edge = page.get_by_role("separator", name="Gebäudestruktur")
     if mobile:
