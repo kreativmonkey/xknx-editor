@@ -396,20 +396,29 @@ def group(
         for part, members in parts.items():
             label = part or base
             if key in from_name and not part:
-                rendered = {
-                    originals[i].name.strip()
-                    for i in members
-                    if not originals[i].text_override
-                }
+                rendered: set[str] = set()
+                for i in members:
+                    obj = originals[i]
+                    title = (
+                        pages.rendered.get(obj.id, ("", ""))[0]
+                        if obj.text_override
+                        else obj.name
+                    )
+                    if not title:
+                        continue
+                    if key == identities.get(i):
+                        # Strip only a manufacturer suffix. A user label can itself
+                        # include words like "Input" or "Status".
+                        direction = re.search(
+                            r" - (?:input|output|eingang|ausgang|status)\b[^:]*$",
+                            fixed[i].name,
+                            re.I,
+                        )
+                        if direction:
+                            title = title.removesuffix(direction.group())
+                    rendered.add(title.strip())
                 if len(rendered) == 1:
                     label = next(iter(rendered)) or label
-                if key in identities.values():
-                    label = re.sub(
-                        r"\s+- (?:input|output|eingang|ausgang|status)\b.*$",
-                        "",
-                        label,
-                        flags=re.I,
-                    )
             label = re.sub(r"\s*\(\s*\)", "", label).strip().rstrip(":").strip() or base
             reason = tr("Object prefix", "Objektpräfix") if part else why
             if (

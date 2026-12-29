@@ -777,3 +777,15 @@ def test_translation_pairs(
         == role(obj(1, "A", en, dpt, flags))
         == expected
     )
+
+
+def test_common_rendered_label_across_directions() -> None:
+    for name in ("Light channel 1 (Desk)", "Lichtkanal 1: Tisch"):
+        (pt,) = points(
+            [
+                obj(1, name + " - Input", "Block", "1.003"),
+                obj(2, name + " - Output 1", "Switch", flags="T"),
+            ],
+            "",
+        )
+        assert pt["label"] == name
