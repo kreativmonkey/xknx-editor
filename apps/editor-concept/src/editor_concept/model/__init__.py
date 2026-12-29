@@ -14,13 +14,28 @@ from xknxeditor.app import __version__
 from xknxeditor.app.concurrency import raise_on_refusal
 from xknxeditor.app.device import Device
 from xknxeditor.app.i18n import get_locale
+from xknxeditor.app.plugins.project.device_names import NumberedNameTooLongError
+from xknxeditor.app.plugins.project.medium_text import medium_error_text
+from xknxeditor.app.plugins.project.service_mixins.topology import (
+    additional_address_error_text,
+)
 from xknxeditor.app.plugins.project.service_mixins.views import RemovesLinks
+from xknxeditor.app.plugins.project.space_text import space_error_text
 from xknxeditor.app.runtime import Runtime
 from xknxeditor.app.word_search import has_words, search_text, search_words
 from xknxeditor.prod.baggage import Baggages
+from xknxeditor.prod.errors import ParseError
 from xknxeditor.proj import ProjectWriteError
+from xknxeditor.proj.core.medium import MediumError
+from xknxeditor.proj.core.project_secrets import ProjectPasswordRequired
+from xknxeditor.proj.core.service import (
+    AdditionalAddressError,
+    IndividualAddressInUseError,
+)
+from xknxeditor.proj.core.space_rules import SpaceRuleError
 
-from .common import busy, missing, reason, refused, stale, tr
+from . import building
+from .common import busy, missing, page_locale, reason, refused, stale, tr
 from .details import apply_details, described
 from .links import (
     Plan,
@@ -140,6 +155,8 @@ class Model:
         if not node:
             missing()
         return c.SpaceView(
+            holds_devices=node["holds_devices"],
+            child_types=building.choices(node["type"]),
             id=id,
             name=node["name"],
             type=node["type"],
@@ -386,7 +403,7 @@ class Model:
 
     @contextmanager
     def _edit(self, revision: int) -> Generator[Views]:
-        with self.p.reading() as ready:
+        with self.p.reading() as ready, page_locale():
             if not ready:
                 busy()
             v = self._view(revision)
@@ -410,7 +427,43 @@ class Model:
                     + "\n"
                     + names,
                 ) from e
-            except (ValueError, KeyError, ProjectWriteError) as e:
+            except MediumError as e:
+                refused(medium_error_text(e))
+            except SpaceRuleError as e:
+                refused(space_error_text(e))
+            except AdditionalAddressError as e:
+                refused(additional_address_error_text(e))
+            except IndividualAddressInUseError:
+                refused(
+                    tr(
+                        "This individual address is already in use.",
+                        "Diese physikalische Adresse ist bereits vergeben.",
+                    )
+                )
+            except NumberedNameTooLongError:
+                refused(
+                    tr(
+                        "The numbered name is too long.",
+                        "Der Name ist mit Nummer zu lang.",
+                    )
+                )
+            except ProjectPasswordRequired:
+                refused(
+                    tr(
+                        "The project password is required.",
+                        "Das Projektpasswort ist erforderlich.",
+                    )
+                )
+            except ParseError:
+                refused(
+                    tr(
+                        "Could not read the product data.",
+                        "Die Produktdaten konnten nicht gelesen werden.",
+                    )
+                )
+            except KeyError:
+                missing()
+            except (ValueError, ProjectWriteError) as e:
                 refused(reason(str(e)))
             finally:
                 raise_on_refusal.reset(token)
@@ -435,6 +488,29 @@ class Model:
             }
             view.link_edit = self.p.revision, changed | plan.senders
         return self._result()
+
+    def create_space(self, edit: c.SpaceCreation) -> c.SpaceCreated:
+        with self._edit(edit["revision"]) as v:
+            space = building.create_space(v, edit)
+        return c.SpaceCreated(**self._result(), space_id=space)
+
+    def remove_device(self, id: int, edit: c.DeviceRemoval) -> c.EditResult:
+        with self._edit(edit["revision"]) as v:
+            building.remove_device(v, id, edit)
+        return self._result()
+
+    def copy_device(self, id: int, edit: c.DeviceCopy) -> c.AddedResult:
+        with self._edit(edit["revision"]) as v:
+            try:
+                ids, notes = building.copy_device(v, id, edit)
+            except ApiError:
+                # Atomic rollback restores the project and history, but its undo
+                # advances the service counter. The form can retry this revision.
+                self._stamp = self.p.project_revision
+                raise
+        result = self._result()
+        result["notes"] = notes
+        return c.AddedResult(**result, device_ids=ids)
 
     def details(self, edit: c.Details) -> c.EditResult:
         with self._edit(edit["revision"]) as v:

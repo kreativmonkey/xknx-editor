@@ -1,0 +1,246 @@
+"""Building edits against a real project and its undo log."""
+
+from pathlib import Path
+from unittest.mock import patch
+
+import pytest
+
+from editor_concept import contract as c
+from editor_concept.errors import ApiError
+from editor_concept.model import Model
+from editor_concept.model.tests.model_support import (
+    APP,
+    PRODUCT,
+    add_room,
+    loaded,
+    single,
+    token,
+)
+from xknxeditor.app.plugins.project.device_names import NumberedNameTooLongError
+from xknxeditor.prod.errors import ParseError
+from xknxeditor.proj.core.medium import MediumError
+from xknxeditor.proj.core.project_secrets import ProjectPasswordRequired
+from xknxeditor.proj.core.service import (
+    AdditionalAddressError,
+    IndividualAddressInUseError,
+)
+
+
+def create(m: Model, parent: int | None, kind: c.SpaceType, name: str = "") -> int:
+    return m.create_space(
+        c.SpaceCreation(revision=m.revision, parent_id=parent, type=kind, name=name)
+    )["space_id"]
+
+
+def test_spaces(model: Model) -> None:
+    m = model
+    building = create(m, None, "Building", "  West  ")
+    assert m.space(building)["name"] == "West"
+    floor = create(m, building, "Floor")
+    assert not m.space(floor)["holds_devices"]
+    room = create(m, floor, "Room", "  ")
+    assert m.space(room)["name"] == "New room"
+    assert m.space(room)["holds_devices"]
+    before = m.tree()["spaces"]
+    board = create(m, room, "DistributionBoard")
+    assert m.space(board)["child_types"] == []
+    m.undo(m.revision)
+    assert m.tree()["spaces"] == before
+    m.redo(m.revision)
+    assert m.space(board)["holds_devices"]
+
+
+@pytest.mark.parametrize(
+    ("locale", "label", "text"),
+    [
+        ("de", "Raum", "Ein Gebäudeteil dieses Typs"),
+        ("fr", "Room", "A building part of this type"),
+    ],
+)
+def test_space_refusals(
+    model: Model, monkeypatch: pytest.MonkeyPatch, locale: str, label: str, text: str
+) -> None:
+    monkeypatch.setattr("xknxeditor.app.i18n._current_locale", locale)
+    m = model
+    root = m.tree()["spaces"][0]["id"]
+    assert c.Choice(value="Room", label=label) in m.space(root)["child_types"]
+    before = m.p.history()
+    with pytest.raises(ApiError, match=text):
+        create(m, root, "Building")
+    with pytest.raises(ApiError) as err:
+        create(m, -1, "Room")
+    assert err.value.status == 404
+    with pytest.raises(ApiError, match="255"):
+        create(m, root, "Room", "x" * 256)
+    assert m.p.history() == before
+
+
+def linked(m: Model) -> int:
+    node = loaded(m)[0]["device_id"]
+    assert not m.p.set_device_space(node, add_room(m))
+    m.apply(token(m.preview(single(m))))
+    return node
+
+
+def test_remove(model: Model) -> None:
+    m = model
+    node = linked(m)
+    before = m.tree()["spaces"], m.group_addresses()
+    history = m.p.history()
+    edit = c.DeviceRemoval(revision=m.revision, confirm_lost_key=False)
+    with pytest.raises(ApiError) as err:
+        m.remove_device(-1, edit)
+    assert err.value.status == 404
+    with patch.object(m.p, "loaded_key_ids", return_value={node}):
+        with pytest.raises(ApiError) as err:
+            m.remove_device(node, edit)
+        assert err.value.code == "loses_key"
+        assert m.p.history() == history
+        edit["confirm_lost_key"] = True
+        m.remove_device(node, edit)
+    assert node not in m.p.get_device_infos()
+    assert m.group_addresses() != before[1]
+    m.undo(m.revision)
+    loaded(m)
+    assert (m.tree()["spaces"], m.group_addresses()) == before
+
+
+def copy_device(m: Model, node: int, count: int = 1, links: bool = False) -> list[int]:
+    return m.copy_device(
+        node, c.DeviceCopy(revision=m.revision, count=count, include_links=links)
+    )["device_ids"]
+
+
+@pytest.mark.parametrize("links", [True, False])
+def test_copy(model: Model, links: bool) -> None:
+    m = model
+    node = linked(m)
+    room = m.device(node)["space_id"]
+    line = m.p.device_segments()[node]
+    ids = copy_device(m, node, 3, links)
+    assert len(ids) == 3
+    address = m.group_address(m.group_addresses()[0]["id"])
+    linked_ids = {p["device_id"] for p in address["participants"]}
+    for i in ids:
+        assert m.device(i)["space_id"] == room
+        assert m.p.device_segments()[i] == line
+        assert (i in linked_ids) == links
+    m.undo(m.revision)
+    assert len(m.p.device_segments()) == 2
+    m.redo(m.revision)
+    assert m.device(ids[0])["space_id"] == room
+
+
+def test_without_line(model: Model) -> None:
+    m = model
+    node = loaded(m)[0]["device_id"]
+    ref = f"{APP}_MD-1_M-100_MI-1_UP-3_R-6"
+    m.edit_parameter(
+        node,
+        c.ParameterEdit(
+            revision=m.revision, ref_id=ref, value="2", confirm_lost_links=False
+        ),
+    )
+    m.p.unlink_device(node)
+    (new,) = copy_device(m, node)
+    assert new not in m.p.device_segments()
+    device = m.p.find_device_by_node_id(new)
+    assert device and device.get_param_value(ref) == "2"
+
+
+def test_full_line(model: Model) -> None:
+    m = model
+    node = loaded(m)[0]["device_id"]
+    before = m.tree(), m.p.history()
+    with (
+        patch.object(
+            m.p._svc,
+            "next_free_individual_address_for_segment",
+            side_effect=[23, ValueError()],
+        ),
+        pytest.raises(ApiError, match="line"),
+    ):
+        copy_device(m, node, 2)
+    assert m.p.history() == before[1]
+    assert m.tree() == before[0]
+
+
+def test_missing_product(
+    model: Model, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import sqlite3
+    from contextlib import closing
+    from zipfile import ZipFile
+
+    from xknxeditor.app import master_data
+    from xknxeditor.app.runtime import RuntimeHooks, build_runtime
+    from xknxeditor.prod import MasterData
+
+    node = loaded(model)[0]["device_id"]
+    path = tmp_path / "house.xknx"
+    model.p.close()
+    with ZipFile(PRODUCT) as archive:
+        master = archive.read("knx_master.xml")
+    monkeypatch.setattr(master_data, "master_xml_bytes", lambda: master)
+    with closing(sqlite3.connect(path)) as db:
+        db.execute("DELETE FROM product_data")
+        db.commit()
+    runtime = build_runtime(
+        tmp_path / "empty.xknxcatalog", RuntimeHooks(), master=MasterData(None)
+    )
+    try:
+        runtime.project.open(path)
+        m = Model(runtime)
+        assert not m.device(node)["card"]["loaded"]
+        history = m.p.history()
+        with pytest.raises(ApiError) as err:
+            copy_device(m, node)
+        assert err.value.status == 422
+        assert m.p.history() == history
+        m.remove_device(
+            node, c.DeviceRemoval(revision=m.revision, confirm_lost_key=False)
+        )
+        assert node not in m.p.get_device_infos()
+    finally:
+        runtime.close()
+
+
+@pytest.mark.parametrize(
+    ("exc", "text"),
+    [
+        (MediumError("main_line_rf"), "main line"),
+        (AdditionalAddressError("no_line", "error"), "on no line"),
+        (IndividualAddressInUseError(), "already in use"),
+        (NumberedNameTooLongError("x"), "too long"),
+        (ProjectPasswordRequired(), "required"),
+        (ParseError(), "product data"),
+        (KeyError("gone"), "Item not found"),
+    ],
+)
+def test_refusals(model: Model, exc: Exception, text: str) -> None:
+    with (
+        patch.object(model.p, "create_space", side_effect=exc),
+        pytest.raises(ApiError, match=text) as error,
+    ):
+        create(model, None, "Building")
+    assert error.value.status == (404 if isinstance(exc, KeyError) else 422)
+
+
+@pytest.mark.parametrize("short", [True, False])
+def test_incomplete_copy_rolls_back(model: Model, short: bool) -> None:
+    m = model
+    node = linked(m)
+    m.p.set_project_name("Renamed")
+    m.undo(m.revision)
+    before = m.tree(), m.p.history()
+    with (
+        patch.object(m.p, "set_device_space", return_value="Room refused"),
+        patch.object(m.p, "clone_device", wraps=m.p.clone_device) as clone,
+    ):
+        if short:
+            clone.return_value = []
+        with pytest.raises(ApiError, match="all copies" if short else "Room refused"):
+            copy_device(m, node, 2)
+    assert (m.tree(), m.p.history()) == before
+    m.redo(m.revision)
+    assert m.state()["project"] == "Renamed"

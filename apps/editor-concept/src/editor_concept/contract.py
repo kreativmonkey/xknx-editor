@@ -13,6 +13,9 @@ POST     api/files                   multipart ``file`` (.xknx, .knxproj)   Proj
 POST     api/project/open            OpenRequest                            State
 POST     api/project/new             ``{"name"}``                           State
 GET      api/tree                                                           Tree
+POST     api/spaces                  SpaceCreation                          SpaceCreated
+POST     api/devices/{id}/remove     DeviceRemoval                          EditResult
+POST     api/devices/{id}/copy       DeviceCopy                             AddedResult
 GET      api/spaces/{id}                                                    SpaceView
 GET      api/devices/{id}                                                   DeviceView
 GET      api/devices/{id}/parameters ``?page=``                             ParameterView
@@ -139,6 +142,8 @@ class Described(TypedDict):
 
 
 class SpaceView(Described):
+    holds_devices: bool
+    child_types: list["Choice"]
     revision: int
     id: int
     name: str
@@ -514,3 +519,40 @@ class Event(TypedDict):
     kind: Literal["changed", "busy", "message", "closed"]
     revision: int
     text: NotRequired[str]
+
+
+type SpaceType = Literal[
+    "Building",
+    "BuildingPart",
+    "Floor",
+    "Stairway",
+    "Room",
+    "Corridor",
+    "DistributionBoard",
+]
+
+
+class SpaceCreation(TypedDict):
+    revision: int
+    parent_id: int | None
+    type: SpaceType
+    name: str  # Empty for the default name.
+
+
+class SpaceCreated(EditResult):
+    space_id: int
+
+
+class DeviceRemoval(TypedDict):
+    revision: int
+    confirm_lost_key: bool  # False: 422 "loses_key" if a loaded key would go.
+
+
+class DeviceCopy(TypedDict):
+    revision: int
+    count: int  # 1 to 20
+    include_links: bool
+
+
+class AddedResult(EditResult):
+    device_ids: list[int]  # In the order they were added.

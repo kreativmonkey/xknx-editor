@@ -382,6 +382,20 @@ class Server(WebAccess):
                     return self.files.list_files()
             case "GET", ["tree"]:
                 return m.tree()
+            case "POST", ["spaces"]:
+                return m.create_space(
+                    TypeAdapter(api.SpaceCreation).validate_python(data, strict=True)
+                )
+            case "POST", ["devices", i, "remove"]:
+                return m.remove_device(
+                    number(i),
+                    TypeAdapter(api.DeviceRemoval).validate_python(data, strict=True),
+                )
+            case "POST", ["devices", i, "copy"]:
+                return m.copy_device(
+                    number(i),
+                    TypeAdapter(api.DeviceCopy).validate_python(data, strict=True),
+                )
             case "GET", ["spaces", i]:
                 return m.space(number(i))
             case "GET", ["devices", i]:

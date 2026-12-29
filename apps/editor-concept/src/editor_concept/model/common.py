@@ -1,8 +1,9 @@
 import re
+from contextlib import AbstractContextManager
 from typing import Never
 
 from editor_concept.errors import ApiError
-from xknxeditor.app.i18n import get_locale
+from xknxeditor.app.i18n import get_locale, in_locale
 
 
 def tr(en: str, de: str) -> str:
@@ -76,3 +77,8 @@ def stale() -> Never:
             "Bitte den aktuellen Projektstand erneut prüfen.",
         ),
     )
+
+
+def page_locale() -> AbstractContextManager[None]:
+    """Use the page language for service messages, including translated refusals."""
+    return in_locale(tr("en", "de"))

@@ -20,7 +20,7 @@ from xknxeditor.home_assistant.host_link import HostLink
 from xknxeditor.prod import MasterData
 
 GET = "state files tree spaces/1 devices/1 devices/1/parameters devices/1/find devices/1/help points group-addresses group-addresses/1 group-ranges search check"
-POST = "files project/open project/new devices/1/parameters links/candidates links/addresses links/preview links/preview-removal links/apply details undo redo interface/classic"
+POST = "spaces devices/1/remove devices/1/copy files project/open project/new devices/1/parameters links/candidates links/addresses links/preview links/preview-removal links/apply details undo redo interface/classic"
 ROOT = Path(__file__).resolve().parents[3]
 
 
@@ -955,3 +955,25 @@ def test_unreadable_project(client, tmp_path, monkeypatch, suffix, copy):
         assert response.json()["error"] == {"code": "refused", "text": text}
         assert list(root.iterdir()) == [path]
         assert path.read_bytes() == data
+
+
+@pytest.mark.parametrize(
+    ("path", "body"),
+    [
+        ("spaces", dict(parent_id=None, type="Building", name="A")),
+        ("devices/1/remove", dict(confirm_lost_key=False)),
+        ("devices/1/copy", dict(count=1, include_links=False)),
+    ],
+)
+def test_building_requests(client, path, body):
+    client.post("api/project/new", json={"name": "Test"}).raise_for_status()
+    rev = client.get("api/tree").json()["revision"]
+    url = "api/" + path
+    assert client.post(url, json={"revision": rev}).status_code == 422
+    assert client.post(url, json=dict(body, revision=rev - 1)).status_code == 409
+    if path.endswith("copy"):
+        for bad in (0, 21, True):
+            assert (
+                client.post(url, json=dict(body, revision=rev, count=bad)).status_code
+                == 422
+            )
