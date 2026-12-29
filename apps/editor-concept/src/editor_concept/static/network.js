@@ -1,4 +1,4 @@
-import { addresses, centralLast, speaks, unfit } from "./objects.js"
+import { addresses, centralLast, preference, speaks, unfit } from "./objects.js"
 import { api } from "./ui.js"
 import { t } from "./words.js"
 
@@ -61,13 +61,15 @@ export const groups = (point, source) => [
 export const shortened = (texts) =>
   texts[0] + (texts.length > 1 ? " · " + (texts.length - 1) + " " + t("weitere") : "")
 
+const foldAfter = 5
+
 // Rows of the diagram: every address once, its sources to the left and its
 // targets to the right. A tile stays at the address that few others share, so
 // a central function doesn't pull everything together. Wires lead to the rest.
 // With "chosen" targets only their addresses count, or the sources of the whole
 // project would stand above the free tiles of one device.
 // Once one side is picked, "order" sorts the free part of the other one.
-export function arrange(left, right, chosen = false, order = null) {
+export function arrange(left, right, chosen = false, order = null, expanded = [], showTargets = true) {
   const wanted = new Set(chosen ? right.flatMap((p) => groups(p, false)) : [])
   const out = new Map(
     left.map((p) => {
@@ -83,13 +85,18 @@ export function arrange(left, right, chosen = false, order = null) {
   )
   const size = new Map([...senders].map(([id, list]) => [id, list.length]))
   for (const ids of into.values()) for (const id of ids) size.set(id, size.get(id) + 1)
+  const listeners = (id) => size.get(id) - senders.get(id).length
+  const folded = new Set([...senders.keys()].filter((id) => listeners(id) > foldAfter && !expanded.includes(id)))
   const blocks = new Map([...senders.keys()].map((id) => [id, { id, sources: [], targets: [] }]))
   const home = (ids) => ids.reduce((a, b) => (size.get(b) < size.get(a) ? b : a))
   const heard = new Set([...into.values()].flat())
   // A source stays where somebody listens, if anybody does.
   const base = (ids) => home(ids.some((id) => heard.has(id)) ? ids.filter((id) => heard.has(id)) : ids)
   for (const [p, ids] of out) if (ids.length) blocks.get(base(ids)).sources.push(p)
-  for (const [p, ids] of into) if (ids.length) blocks.get(home(ids)).targets.push(p)
+  for (const [p, ids] of into) {
+    const visible = ids.filter((id) => !folded.has(id))
+    if (visible.length) blocks.get(home(visible)).targets.push(p)
+  }
 
   const rows = []
   const at = { source: new Map(), target: new Map(), group: new Map() }
@@ -99,34 +106,50 @@ export function arrange(left, right, chosen = false, order = null) {
     if (row.group != null) at.group.set(row.group, rows.length)
     rows.push(row)
   }
-  function emit(id) {
+  const central = new Set()
+  function emit(id, last = false) {
     const block = blocks.get(id)
     if (!block) return
+    const many = listeners(id) > foldAfter
+    if (!last && (many || senders.get(id).every((p) => p.kind === "central"))) {
+      central.add(id)
+      return
+    }
     blocks.delete(id)
+    if (many) {
+      block.targets.unshift({ toggle: id, count: listeners(id), open: !folded.has(id) })
+    }
     for (let i = 0; i < Math.max(1, block.sources.length, block.targets.length); i++)
       put({ source: block.sources[i], group: i ? null : id, target: block.targets[i] })
   }
   // Addresses nobody in view listens to come after the real connections.
   const ordered = [...out].filter(([, ids]) => ids.length)
   const listened = ([, ids]) => Number(!ids.some((id) => heard.has(id)))
-  for (const [, ids] of ordered.sort((a, b) => listened(a) - listened(b))) {
+  for (const [point, ids] of ordered.sort((a, b) => listened(a) - listened(b))) {
     const first = base(ids)
     // Everybody at this address first, then what else they send on.
-    const together = blocks.get(first)?.sources ?? []
+    const together = blocks.get(first)?.sources ?? [point]
     emit(first)
     for (const x of together) out.get(x).forEach((id) => emit(id))
+  }
+  if (central.size) {
+    put({ central: true })
+    for (const id of central) emit(id, true)
   }
   // Free ones first: they are what still has to be connected.
   const taken = (p) => Number(p.objects.some((o) => o.links.length))
   const byFree = (a, b) => centralLast(a, b) || taken(a) - taken(b)
   const sources = left.filter((p) => !out.get(p).length).sort(byFree)
-  const targets = right.filter((p) => !into.get(p).length).sort(byFree)
+  const targets = showTargets ? right.filter((p) => !into.get(p).length &&
+    !p.objects.some((o) => order?.side === "targets" && order.ids.includes(o.id))).sort(byFree) : []
   const rest = sources.length || targets.length ? rows.length : null
   const count = (list) => list.filter((p) => !taken(p)).length
   const free = { sources: count(sources), targets: count(targets) }
   if (order) {
     const [list, other] = order.side === "sources" ? [sources, targets] : [targets, sources]
-    list.sort((a, b) => order.rank.get(a) - order.rank.get(b) || byFree(a, b))
+    const src = order.side === "sources"
+    list.sort((a, b) => order.rank.get(a) - order.rank.get(b) ||
+      preference(a, src) - preference(b, src) || byFree(a, b))
     const from = list.findIndex((p) => order.rank.get(p) === unfit)
     if (from >= 0) {
       const hidden = list.splice(from)
@@ -150,6 +173,10 @@ export function arrange(left, right, chosen = false, order = null) {
   for (const [p, ids] of out)
     for (const id of ids) wire(at.source.get(p), at.group.get(id), id, "source")
   for (const [p, ids] of into)
-    for (const id of ids) wire(at.group.get(id), at.target.get(p), id, "target")
+    for (const id of ids) {
+      if (!folded.has(id)) wire(at.group.get(id), at.target.get(p), id, "target")
+    }
+  for (const [toggle, i] of at.target)
+    if (toggle.toggle != null) wire(at.group.get(toggle.toggle), i, toggle.toggle, "target")
   return { rows, wires, far, rest, ...free }
 }

@@ -73,6 +73,13 @@ def command_kind(obj: c.ObjectView) -> str:
     return "switch"
 
 
+def missing_subtype() -> tuple[c.Fit, str]:
+    return "check", tr(
+        "Exact DPT missing. Check the function.",
+        "Genauer DPT fehlt. Funktion prüfen.",
+    )
+
+
 def conflict(a: c.ObjectView, b: c.ObjectView) -> tuple[c.Fit, str]:
     if a["id"] == b["id"] or not a["can_send"] or not b["can_receive"]:
         return "no", tr(
@@ -89,19 +96,16 @@ def conflict(a: c.ObjectView, b: c.ObjectView) -> tuple[c.Fit, str]:
         return "check", tr(
             "Check whether this input sends.", "Prüfen, ob dieser Eingang sendet."
         )
-    if (
-        not x
-        or not y
-        or "." not in x
-        or "." not in y
-        or a["dpt_from_text"]
-        or b["dpt_from_text"]
-        or "unknown" in (a["role"], b["role"])
-        or a["role"] != b["role"]
-    ):
+    if not x or not y or "." not in x or "." not in y:
+        return missing_subtype()
+    if a["dpt_from_text"] or b["dpt_from_text"]:
         return "check", tr(
-            "Check the function and DPT manually.", "Funktion und DPT manuell prüfen."
+            "DPT inferred from manufacturer text.", "DPT nur aus Herstellertext."
         )
+    if "unknown" in (a["role"], b["role"]):
+        return "check", tr("Function unclear.", "Funktion nicht eindeutig.")
+    if a["role"] != b["role"]:
+        return "check", tr("Different functions.", "Unterschiedliche Funktionen.")
     if x == "18.001" and y == "17.001" and a["role"] == "other":
         return "possible", tr(
             "Saving a scene may not work.",
@@ -183,81 +187,160 @@ def known_sizes(
     return sizes - UNKNOWN_SIZES
 
 
-def address_fit(v: Views, id: int, ga: int) -> tuple[c.Fit, str]:
-    """How one object suits an address: its data type and those it would talk to."""
-    point, obj = v.objects[id]
-    row, raw = v.addresses.by_id[ga], v.addresses.raw[ga]
-    members = v.addresses.members.get(ga, [])
-    if any(link["group_address_id"] == ga for link in obj["links"]):
-        return "no", tr("Already linked.", "Bereits verbunden.")
-    if not obj["can_send"] and not obj["can_receive"]:
-        return "no", tr(
-            "Check transmit and write flags.", "Sende- und Schreibflag prüfen."
+def different_dpt(a: str | None, b: str | None) -> bool:
+    if not a or not b:
+        return False
+    return a != b and (("." in a and "." in b) or a.split(".")[0] != b.split(".")[0])
+
+
+class AddressRating:
+    """Prepare the members once when rating every object against one address."""
+
+    def __init__(self, v: Views, ga: int) -> None:
+        self.v = v
+        self.ga = ga
+        row, raw = v.addresses.by_id[ga], v.addresses.raw[ga]
+        members = v.addresses.members.get(ga, [])
+        self.sizes = known_sizes(
+            v, row["dpt"], ((device, i) for device, i, _ in members)
         )
-    sizes = known_sizes(v, row["dpt"], ((device, obj) for device, obj, _ in members))
-    if len(sizes | ({obj["size"]} - UNKNOWN_SIZES)) > 1:
-        return "no", tr("Different object sizes.", "Unterschiedliche Objektgrößen.")
-    if point["device_id"] not in v.p.secure_device_ids():
-        if (raw.forced_by.mode if raw.forced_by else raw.security_mode) == "On":
+        self.mode = raw.forced_by.mode if raw.forced_by else raw.security_mode
+        self.secure = v.p.secure_device_ids()
+        self.required = any(v.p.com_object_requires_security(i) for _, i, _ in members)
+        self.clear = any(device not in self.secure for device, _, _ in members)
+        self.wanted = row["dpt"]
+        self.unknown = False
+        # Identical channels have the same verdict. Keep every input to conflict().
+        unique: dict[tuple[object, ...], tuple[c.ObjectView, bool]] = {}
+        for _, i, sends in members:
+            if i not in v.objects:
+                self.unknown = True
+                continue
+            o = v.objects[i][1]
+            self.wanted = self.wanted or o["dpt"]
+            key = (
+                sends,
+                o["role"],
+                o["dpt"],
+                o["dpt_from_text"],
+                o["size"],
+                o["can_send"],
+                o["can_receive"],
+                o["function"],
+                o["name"],
+            )
+            unique[key] = (o, sends)
+        self.linked = list(unique.values())
+        if not self.wanted and not members:
+            self.unknown = bool(v.users(ga))
+
+    def fit(self, id: int, sending: bool | None = None) -> tuple[c.Fit, str]:
+        v, ga = self.v, self.ga
+        point, obj = v.objects[id]
+        for link in obj["links"]:
+            if link["group_address_id"] == ga:
+                if not link["sending"] and obj["can_send"] and sending:
+                    return "check", tr(
+                        "Already linked. Change sending address?",
+                        "Bereits verbunden. Sendeadresse ändern?",
+                    )
+                return "no", tr("Already linked.", "Bereits verbunden.")
+        if not obj["can_send"] and not obj["can_receive"]:
+            return "no", tr(
+                "Check transmit and write flags.", "Sende- und Schreibflag prüfen."
+            )
+        if len(self.sizes | ({obj["size"]} - UNKNOWN_SIZES)) > 1:
+            return "no", tr("Different object sizes.", "Unterschiedliche Objektgrößen.")
+        clear = point["device_id"] not in self.secure
+        if self.mode == "On" and clear:
             return "no", S.GA_SECURE_LINK_REFUSED
-        if raw.data_secure:
+        if (self.required or v.p.com_object_requires_security(id)) and (
+            clear or self.clear or self.mode == "Off"
+        ):
+            return "no", S.GA_SECURE_REQUIRED
+        if clear and v.addresses.raw[ga].data_secure:
             return "check", tr(
                 "KNX Data Secure may be lost.", "KNX Data Secure kann verloren gehen."
             )
-    linked = [(v.objects[i][1], sends) for _, i, sends in members if i in v.objects]
-    ways = [
-        [conflict(obj, other) for other, sends in linked if not sends]
-        if obj["can_send"]
-        else None,
-        [conflict(other, obj) for other, sends in linked if sends]
-        if obj["can_receive"]
-        else None,
-    ]
-    found = [worst(way) for way in ways if way]
-    fit: tuple[c.Fit, str] = min(
-        found, key=lambda pair: ORDER.index(pair[0]), default=("fits", "")
-    )
-    if fit[0] == "no":
-        fit = "check", fit[1]
-    wanted = row["dpt"] or next((o["dpt"] for o, _ in linked if o["dpt"]), None)
-    if not wanted and not linked:
-        return "possible", tr(
-            "No data type and no participants yet.",
-            "Noch ohne Datentyp und Teilnehmer.",
+        linked = self.linked
+        ways = [
+            [conflict(obj, other) for other, _ in linked if other["can_receive"]]
+            if obj["can_send"] and sending is not False
+            else None,
+            [conflict(other, obj) for other, sends in linked if sends]
+            if obj["can_receive"] and sending is not True
+            else None,
+        ]
+        found = [worst(way) for way in ways if way]
+        fit: tuple[c.Fit, str] = min(
+            found, key=lambda pair: ORDER.index(pair[0]), default=("fits", "")
         )
-    if not found or fit[0] == "fits":
-        if not obj["dpt"] or obj["dpt_from_text"] or obj["role"] == "unknown":
+        if fit[0] == "no":
+            fit = "check", fit[1]
+        wanted = self.wanted
+        if self.unknown:
             return "check", tr(
-                "Check the function and DPT manually.",
-                "Funktion und DPT manuell prüfen.",
+                "Some participants cannot be assessed.",
+                "Nicht alle Teilnehmer können geprüft werden.",
             )
-        if wanted != obj["dpt"] and not found:
-            return "possible", f"DPT {obj['dpt']} ≠ {wanted}"
-    return fit
+        if not wanted and not linked:
+            return "possible", tr(
+                "No data type and no participants yet.",
+                "Noch ohne Datentyp und Teilnehmer.",
+            )
+        if not found or fit[0] == "fits":
+            if not obj["dpt"] or "." not in obj["dpt"]:
+                return missing_subtype()
+            if not wanted or obj["dpt_from_text"] or obj["role"] == "unknown":
+                return "check", tr(
+                    "Function or exact DPT unclear.",
+                    "Funktion oder genauer DPT unklar.",
+                )
+            if different_dpt(obj["dpt"], wanted) and not found:
+                return "possible", f"DPT {obj['dpt']} ≠ {wanted}"
+        return fit
 
 
 def object_candidates(v: Views, ga: int) -> list[c.Candidate]:
     if ga not in v.addresses.by_id:
         missing()
+    rating = AddressRating(v, ga)
     return [
         c.Candidate(object_id=id, fit=fit, reason=reason)
         for id in v.objects
-        for fit, reason in [address_fit(v, id, ga)]
+        for fit, reason in [rating.fit(id)]
     ]
 
 
-def address_candidates(v: Views, ids: list[int]) -> list[c.AddressCandidate]:
+def address_candidates(
+    v: Views, ids: list[int], sources: list[int] | None = None
+) -> list[c.AddressCandidate]:
     if not ids:
         refused()
+    objects = {i: require(v, i) for i in ids}
+    sending = (
+        {i for i, o in objects.items() if o["can_send"] and not o["can_receive"]}
+        if sources is None
+        else set(sources)
+    )
     linked = {
-        id: {link["group_address_id"] for link in require(v, id)["links"]} for id in ids
+        i: {
+            link["group_address_id"]
+            for link in o["links"]
+            if i not in sending or link["sending"]
+        }
+        for i, o in objects.items()
     }
-    return [
-        c.AddressCandidate(group_address_id=ga, fit=fit, reason=reason)
-        for ga in v.addresses.by_id
-        for joining in [[id for id in ids if ga not in linked[id]] or ids]
-        for fit, reason in [worst(address_fit(v, id, ga) for id in joining)]
-    ]
+    result: list[c.AddressCandidate] = []
+    for ga in v.addresses.by_id:
+        rating = AddressRating(v, ga)
+        joining = [i for i in ids if ga not in linked[i]] or ids
+        fit, reason = worst(
+            rating.fit(i, i in sending if sources is not None or i in sending else None)
+            for i in joining
+        )
+        result.append(c.AddressCandidate(group_address_id=ga, fit=fit, reason=reason))
+    return result
 
 
 @dataclass
@@ -510,7 +593,9 @@ def undecided(v: Views, sources: list[int], targets: list[int]) -> str:
             "They already share an address, but not every source sends on it.",
             "Sie haben schon eine gemeinsame Adresse, aber nicht jede Quelle sendet darauf.",
         )
-    elif not any(on(id, False) for id in targets):
+    elif not any(
+        not v.addresses.raw[ga].central for id in targets for ga in on(id, False)
+    ):
         why = tr(
             "The sources already send on different addresses.",
             "Die Quellen senden schon auf verschiedenen Adressen.",
@@ -861,7 +946,7 @@ def build(v: Views, request: c.LinkRequest) -> Plan:
             continue
         if alone and ga is not None:
             for id in ids:
-                fit, reason = address_fit(v, id, ga)
+                fit, reason = AddressRating(v, ga).fit(id, id in send)
                 if fit in ("possible", "check"):
                     pt = v.objects[id][0]
                     tell(notes, f"{pt['device_name']} · {pt['label']}", reason)
@@ -870,6 +955,15 @@ def build(v: Views, request: c.LinkRequest) -> Plan:
             for s in send
             for t in receive
         )
+        if not row["dpt"]:
+            row["dpt"] = next(
+                (
+                    o["dpt"]
+                    for i in ids
+                    if (o := v.objects[i][1])["dpt"] and not o["dpt_from_text"]
+                ),
+                None,
+            )
         for id in ids:
             pt, obj = v.objects[id]
             label = f"{pt['device_name']} · {pt['label']} #{obj['number']}"
@@ -883,9 +977,7 @@ def build(v: Views, request: c.LinkRequest) -> Plan:
                     tr("Incompatible flags.", "Unpassende Flags."),
                     "error",
                 )
-            if not row["dpt"] and not obj["dpt_from_text"]:
-                row["dpt"] = obj["dpt"]
-            if obj["dpt"] and row["dpt"] != obj["dpt"]:
+            if different_dpt(obj["dpt"], row["dpt"]):
                 tell(
                     notes,
                     label,

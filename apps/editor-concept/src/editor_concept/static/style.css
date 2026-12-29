@@ -2927,6 +2927,9 @@ body {
   color: var(--dim);
   max-width: 95ch;
 }
+#knx27 .partners.folded > :not(.row) {
+  display: none;
+}
 #knx27 .partners.folded {
   height: 64px;
   overflow: hidden;
@@ -3310,4 +3313,82 @@ body {
 }
 #knx27 .condensed .face .hardware {
   padding: 9px;
+}
+
+/* The virtual list and the wire layer share one row height per view. */
+#knx27 .inner:has(.board) {
+  max-width: none;
+  padding-top: 12px;
+}
+#knx27 .inner:has(.board) .hero {
+  padding-block: 6px;
+}
+#knx27 .inner:has(.board) .hero h1 {
+  margin-block: 2px;
+  font-size: 22px;
+}
+#knx27 .inner:has(.board) .heading {
+  margin-top: 6px;
+}
+#knx27 .board .addressName {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.15;
+  max-height: 2.3em;
+  overflow: hidden;
+}
+#knx27 .board.full .addressName {
+  max-height: 84px;
+  overflow: auto;
+}
+@container (min-width: 850px) {
+  #knx27 .inner:has(.board) {
+    padding-inline: 24px;
+  }
+  #knx27 .diagram, #knx27 .banks {
+    grid-template-columns: 33% 34% 33%;
+  }
+  #knx27 .wires {
+    left: 33%;
+    width: 34% !important;
+  }
+  #knx27 .board .port {
+    min-height: 54px;
+    padding: 4px 10px;
+    gap: 8px;
+  }
+  #knx27 .board .port b.clamp {
+    -webkit-line-clamp: 2;
+    font-size: 14px;
+  }
+  #knx27 .board .gridrow .port b.clamp {
+    -webkit-line-clamp: 1;
+  }
+  #knx27 .board .port small {
+    font-size: 11px;
+  }
+  #knx27 .board .ga {
+    padding-block: 3px;
+  }
+  #knx27 .board .ga .addressName {
+    font-size: 13px;
+  }
+}
+@container (max-width: 849px) {
+  #knx27 .board .addressName {
+    font-size: 11px;
+  }
+  #knx27 .board.full .addressName {
+    max-height: 200px;
+  }
+  #knx27 .partners.folded .title {
+    display: none;
+  }
+  #knx27 .partners.folded > .row {
+    justify-content: space-between;
+  }
+  #knx27 .partners.folded .outline {
+    order: 0;
+  }
 }

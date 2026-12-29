@@ -1473,8 +1473,8 @@ def preview_device_identity(page: Page, fixture: Fixture) -> None:
     dialog = links_of(page, 4, 0)
     page.locator("[data-source]").filter(has_text="Wippe 3").click()
     for address in ["1.1.20", "1.1.21"]:
-        page.locator("[data-target]").filter(has_text="Licht").filter(
-            has_text=address
+        page.get_by_role(
+            "button", name=f"Licht · Aktor · {address}", exact=True
         ).click()
     page.locator(".picked .primary").click()
     target = dialog.locator(".party").last
@@ -2631,6 +2631,8 @@ def partners(page: Page, fixture: Fixture) -> None:
     # The target of the first source is hidden by the filter.
     banks(page, 4, 14)
     panel = page.locator(".partners")
+    if panel.get_by_label("Aufklappen").is_visible():
+        panel.get_by_label("Aufklappen").click()
     expect(panel).to_contain_text("gemeinsame Leitung")
     expect(page.locator(".ga").first).to_contain_text("+2 ausgeblendet")
     requests: list[str] = []
@@ -2707,7 +2709,7 @@ def rows_belong_together(page: Page, fixture: Fixture) -> None:
         expect(line.nth(i).locator("[data-target]")).to_contain_text(name)
     banks(page, 4, 6)
     apart = page.locator(".apart")
-    expect(apart).to_contain_text("nicht miteinander verbunden")
+    expect(apart).to_contain_text("Quellen und Ziele zum Verbinden")
     loose = page.locator(".line:has(.apart) ~ .line")
     expect(loose.locator("[data-source]")).to_have_count(2)
     expect(loose.locator("[data-source]").first).to_contain_text("Frei")
@@ -2720,6 +2722,488 @@ def rows_belong_together(page: Page, fixture: Fixture) -> None:
     banks(page, 0, 9)
     expect(page.locator(".ga")).to_have_count(4)
     expect(line.first.locator("[data-target]")).to_contain_text("Küchenaktor")
+
+
+def reload_board(page: Page, fixture: Fixture) -> None:
+    old = page.locator(".board").element_handle()
+    fixture.send("changed")
+    assert old
+    old.wait_for_element_state("hidden")
+    expect(page.locator(".board")).to_be_visible()
+
+
+def picker_reload(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    dialog = links_of(page, 10, 11)
+    page.locator("[data-source]").first.click()
+    target = page.locator("[data-target]").first
+    target.click()
+    choice = dialog.locator(".choice").first
+    expect(choice).to_contain_text("Slave")
+    reload_board(page, fixture)
+    choice.click()
+    expect(target).to_have_attribute("aria-pressed", "true")
+    expect(page.locator(".picked .primary")).to_be_enabled()
+
+
+def details_reload(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    dialog = links_of(page)
+    page.locator(".end:has([data-source]) .sq").first.click()
+    other = dialog.get_by_text("Anderes Objekt wählen").first
+    expect(other).to_be_visible()
+    reload_board(page, fixture)
+    other.click()
+    choice = dialog.locator(".choice").first
+    expect(choice).to_contain_text("Schalten")
+    reload_board(page, fixture)
+    choice.click()
+    expect(page.locator("[data-source]").first).to_have_attribute(
+        "aria-pressed", "true"
+    )
+
+
+def picker_missing(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    dialog = links_of(page)
+    page.locator(".end:has([data-source]) .sq").first.click()
+    dialog.get_by_text("Anderes Objekt wählen").first.click()
+    choice = dialog.locator(".choice").first
+    expect(choice).to_be_visible()
+    fixture.sample.data["devices"][4]["points"].pop(0)
+    reload_board(page, fixture)
+    choice.click()
+    expect(page.locator(".message")).to_contain_text("Auswahl wurde nicht übernommen")
+    expect(page.locator(".picked")).to_be_hidden()
+
+
+def partner_reload(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    dialog = links_of(page)
+    page.locator("[data-source]").first.click()
+    page.keyboard.press("Control+k")
+    query = dialog.locator("#query")
+    query.fill("1.1.20 Leselicht")
+    query.press("ArrowLeft")
+    query.press("Shift+ArrowLeft")
+    caret = query.evaluate(
+        "e => [e.selectionStart, e.selectionEnd, e.selectionDirection]"
+    )
+    reload_board(page, fixture)
+    expect(query).to_be_focused()
+    expect(query).to_have_value("1.1.20 Leselicht")
+    assert (
+        query.evaluate("e => [e.selectionStart, e.selectionEnd, e.selectionDirection]")
+        == caret
+    )
+    query.press("Enter")
+    expect(page.locator(".picked .primary")).to_be_enabled()
+    expect(page.locator("[data-target][aria-pressed=true]")).to_contain_text(
+        "Leselicht"
+    )
+
+
+def pending_reload(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    dialog = links_of(page)
+    pending: list[Route] = []
+    page.route("**/api/links/candidates", lambda route: pending.append(route), times=1)
+    page.locator("[data-source]").first.click()
+    page.keyboard.type("wand licht")
+    reload_board(page, fixture)
+    pending.pop().continue_()
+    query = dialog.locator("#query")
+    expect(query).to_be_focused()
+    expect(query).to_have_value("wand licht")
+    query.press("End")
+    page.keyboard.type("a")
+    expect(query).to_have_value("wand lichta")
+
+
+def pair_next(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    objects = fixture.sample.objects()
+    for i in (42, 62):
+        objects[i][1]["size"] = "1 byte"
+    dialog = links_of(page)
+    for i in range(2):
+        page.locator("[data-source]").nth(i).click()
+        page.locator("[data-target]").nth(i).click()
+    page.get_by_label("Paarweise", exact=True).click()
+    for i in (2, 3):
+        page.locator("[data-source]").nth(i).click()
+    page.keyboard.press("Control+k")
+    query = dialog.locator("#query")
+    query.fill("1.1.20 Leselicht")
+    expect(dialog.locator(".option").first).to_be_enabled()
+    query.press("Control+Enter")
+    expect(dialog.locator(".hint").first).to_contain_text("Wippe 4")
+    expect(dialog.locator(".option").first).to_be_disabled()
+    query.fill("1.1.20 Wandleuchte")
+    expect(dialog.locator(".option").first).to_be_enabled()
+    query.press("Enter")
+    expect(page.locator(".picked .primary")).to_have_text("Vorschau · 4 Ziele")
+
+
+def drag_detached(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    points = fixture.sample.data["devices"][4]["points"]
+    for i in range(40):
+        obj = dict(points[2]["objects"][0], id=20000 + i)
+        points.append(
+            dict(
+                points[2],
+                id=f"4:new{i}",
+                label=f"Extra {i}",
+                objects=[obj],
+                main_source_id=obj["id"],
+            )
+        )
+    links_of(page, 4, 0)
+    source = page.locator("[data-source]").first
+    old = source.element_handle()
+    lift_port(page, source)
+    expect(page.locator(".target.fits").first).to_be_visible()
+    page.locator(".work").evaluate("e => e.scrollTop = e.scrollHeight")
+    assert old
+    old.wait_for_element_state("hidden")
+    # Chromium can still notify a detached node. Simulate a lost dragend after
+    # a real drag has removed the source from the virtual window.
+    old.evaluate("""e => e.addEventListener("dragend", ev => ev.stopImmediatePropagation(),
+        {capture: true, once: true})""")
+    page.mouse.up()
+    page.locator("[data-source]").filter(has_text="Extra 38").click()
+    expect(page.locator(".picked")).to_contain_text("mögliche Ziele")
+    expect(page.locator("[data-target]").first).to_be_visible()
+
+
+def search_listener(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    dialog = links_of(page)
+    session = page.context.new_cdp_session(page)
+    identity = session.send(
+        "Runtime.evaluate", {"expression": "document.querySelector('dialog')"}
+    )["result"]["objectId"]
+
+    def listeners() -> int:
+        found = session.send("DOMDebugger.getEventListeners", {"objectId": identity})
+        return sum(event["type"] == "close" for event in found["listeners"])
+
+    before = listeners()
+    page.locator("[data-source]").first.click()
+    page.locator(".picked").get_by_label("Ziel suchen").press("Enter")
+    expect(dialog.locator("#query")).to_be_focused()
+    page.keyboard.press("Control+k")
+    expect(dialog.locator("h2")).to_have_text("Suche")
+    assert listeners() == before
+    session.detach()
+    page.keyboard.press("Escape")
+
+
+def shared_blocks(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    objects = fixture.sample.objects()
+    for i, g in [(40, 2), (41, 3)]:
+        objects[i][0]["objects"].append(
+            dict(objects[i][1], id=9000 + i, links=[fixture.sample.link(g, True)])
+        )
+    for i in [63, 90]:
+        objects[i][1]["links"] = [fixture.sample.link(3, False)]
+    links_of(page, 4, 0)
+    expect(page.locator(".ga")).to_have_count(3)
+    expect(page.locator("[data-target]")).to_have_count(5)
+
+
+def delayed_search(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    links_of(page)
+    pending: list[Route] = []
+    page.route("**/api/links/candidates", lambda route: pending.append(route), times=1)
+    source = page.locator("[data-source]").first
+    source.click()
+    page.keyboard.type("wand licht")
+    pending.pop().continue_()
+    expect(page.locator("#query")).to_have_value("wand licht")
+    expect(source).to_have_attribute("aria-pressed", "true")
+
+
+def stale_search(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    dialog = links_of(page)
+    pending: list[Route] = []
+    page.route("**/api/links/candidates", lambda route: pending.append(route), times=1)
+    source = page.locator("[data-source]").first
+    source.click()
+    page.keyboard.press("Control+k")
+    source.click()
+    pending.pop().continue_()
+    page.wait_for_timeout(250)
+    expect(dialog).to_have_count(0)
+
+
+def retry_search(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    dialog = links_of(page)
+
+    def offline(route: Route) -> None:
+        route.fulfill(status=502)
+
+    page.route("**/api/links/candidates", offline)
+    page.locator("[data-source]").first.click()
+    page.keyboard.press("Control+k")
+    page.wait_for_timeout(300)
+    expect(dialog.locator(".fits")).to_have_count(0)
+    page.unroute("**/api/links/candidates", offline)
+    page.keyboard.press("Escape")
+    page.keyboard.press("Control+k")
+    expect(dialog.locator(".option").first).to_be_enabled()
+    page.keyboard.press("Enter")
+    expect(page.locator(".picked .primary")).to_be_enabled()
+
+
+def search_focus(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    dialog = links_of(page)
+    page.locator("[data-source]").first.click()
+    opener = page.locator(".picked").get_by_label("Ziel suchen")
+    opener.press("Enter")
+    dialog.locator(".option").nth(2).click(modifiers=["Control"])
+    expect(dialog.locator("#query")).to_be_focused()
+    expect(dialog.locator(".option").nth(2)).to_have_class(re.compile("cur"))
+    page.keyboard.press("Escape")
+    expect(opener).to_be_focused()
+
+
+def search_return(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    links_of(page)
+    page.locator("[data-source]").first.click()
+    opener = page.locator(".picked").get_by_label("Ziel suchen")
+    opener.press("Enter")
+    page.locator("#query").press("Control+Enter")
+    expect(page.locator(".picked .primary")).to_be_enabled()
+    page.keyboard.press("Escape")
+    expect(opener).to_be_focused()
+
+
+def source_multi(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    dialog = links_of(page)
+    page.locator("[data-target]").first.click()
+    page.keyboard.press("Control+k")
+    query = dialog.locator("#query")
+    query.fill("1.1.12 Wippe 1")
+    pending: list[Route] = []
+    page.route("**/api/links/candidates", lambda route: pending.append(route), times=1)
+    query.press("Control+Enter")
+    page.keyboard.press("Escape")
+    if pending:
+        pending.pop().continue_()
+    expect(page.locator(".picked .primary")).to_be_enabled()
+
+
+def pair_search(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    objects = fixture.sample.objects()
+    for i in (42, 62):
+        objects[i][1]["size"] = "1 byte"
+    dialog = links_of(page)
+    for i in range(2):
+        page.locator("[data-source]").nth(i).click()
+        page.locator("[data-target]").nth(i).click()
+    page.get_by_label("Paarweise", exact=True).click()
+    page.locator("[data-source]").nth(2).click()
+    page.keyboard.press("Control+k")
+    dialog.locator("#query").fill("1.1.20 Leselicht")
+    expect(dialog.locator(".option").first).to_be_enabled()
+
+
+def panel_side(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    point, obj = fixture.sample.objects()[60]
+    point["objects"].append(
+        dict(
+            obj, id=99060, can_receive=False, can_send=True, function="Status", links=[]
+        )
+    )
+    point["main_source_id"] = 99060
+    dialog = links_of(page)
+    page.locator("[data-target]").first.click()
+    banks(page, 0, 6)
+    page.locator(".partners").get_by_label("Mit Gruppenadresse verbinden …").click()
+    expect(dialog.locator(".hint").first).to_contain_text("Schalten")
+
+
+def lift_port(page: Page, port: Locator) -> None:
+    x, y = centre(port)
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + 24, y, steps=6)
+
+
+def drag_restore(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    links_of(page)
+    first = page.locator("[data-source]").first
+    lift_port(page, first)
+    expect(page.locator(".target.fits").first).to_be_visible()
+    page.mouse.up()
+    expect(page.locator(".target.fits")).to_have_count(0)
+
+
+def drag_sort(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    links_of(page)
+    pending: list[Route] = []
+    page.route("**/api/links/candidates", lambda route: pending.append(route), times=1)
+    page.locator("[data-source]").first.click()
+    second = page.locator("[data-source]").nth(1)
+    old = second.element_handle()
+    lift_port(page, second)
+    pending.pop().continue_()
+    page.wait_for_timeout(250)
+    assert old and old.evaluate("e => e.isConnected")
+    page.mouse.up()
+
+
+def filtered_start(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    points = fixture.sample.data["devices"][4]["points"]
+    for i in range(50):
+        obj = dict(points[2]["objects"][0], id=20000 + i)
+        points.append(
+            dict(
+                points[2],
+                id=f"4:new{i}",
+                label=f"Extra {i}",
+                objects=[obj],
+                main_source_id=obj["id"],
+            )
+        )
+    links_of(page, 4, 6)
+    page.locator(".work").evaluate("e => e.scrollTop = e.scrollHeight")
+    page.locator("[data-source]").filter(has_text="Extra 48").click()
+    expect(page.locator(".picked")).to_contain_text("mögliche")
+    banks(page, 4, 9)
+    page.locator(".jump").click()
+    expect(page.locator("[data-target]").first).to_be_in_viewport()
+
+
+def focus_sort(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    links_of(page)
+    pending: list[Route] = []
+    page.route("**/api/links/candidates", lambda route: pending.append(route), times=1)
+    page.locator("[data-source]").first.click()
+    details = page.locator(".end .sq").first
+    details.focus()
+    pending.pop().continue_()
+    page.wait_for_timeout(250)
+    expect(details).to_be_focused()
+
+
+def command_first(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    devices = fixture.sample.data["devices"]
+    for device in devices.values():
+        for point in device["points"]:
+            for o in point["objects"]:
+                if o["can_receive"]:
+                    o.update(role="unknown", dpt=None)
+    source = devices[4]["points"][2]
+    devices[5]["points"][0]["objects"][0].update(can_receive=True, role="unknown")
+    source["objects"][0]["can_receive"] = True
+    blind = devices[6]["points"][2]
+    blind.update(label="Ausgang A", side="unknown", main_target_id=None)
+    move = blind["objects"][0]
+    move.update(function="Behang Auf-Ab fahren", links=[])
+    blind["objects"].insert(0, dict(move, id=99001, function="Windalarm Nr. 1"))
+    page.locator('[data-tab="links"]').click()
+    banks(page, 4, 0)
+    page.locator("[data-source]").filter(has_text="Wippe 3").click()
+    page.keyboard.press("Control+k")
+    options = page.locator("dialog .option")
+    expect(options.first).to_be_visible()
+    expect(options.filter(has_text="Wippe 3")).to_have_count(0)
+    expect(options.first).to_contain_text("Prüfen")
+    expect(options.first).to_contain_text("Ausgang A")
+    page.keyboard.press("Enter")
+    expect(page.locator("dialog .choice").first).to_contain_text("fahren")
+    expect(page.locator("dialog h4 + p ~ .choice")).to_contain_text(["Windalarm"])
+
+
+def central_targets(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    devices = fixture.sample.data["devices"]
+    for i in [6, 9]:
+        for point in devices[i]["points"]:
+            point["objects"][0]["links"] = [fixture.sample.link(1, False)]
+    devices[4]["points"][0]["kind"] = "central"
+    for point in devices[6]["points"]:
+        point["objects"][0]["links"].append(fixture.sample.link(2, False))
+    fixture.sample.data["groups"][1]["name"] = "Wohnzimmer " * 8 + "Auf-Ab fahren"
+    page.locator('[data-tab="links"]').click()
+    banks(page, 4, 0)
+    toggle = page.get_by_role("button", name="8 Ziele", exact=True)
+    expect(toggle).to_have_attribute("aria-expanded", "false")
+    expect(page.locator(".ga").first).to_contain_text("1/0/2")
+    expect(page.locator(".board")).to_contain_text("Zentral")
+    central = page.locator(".ga").filter(has_text="Auf-Ab fahren")
+    expect(central).to_be_visible()
+    page.locator("[data-source]").filter(has_text="Wippe 3").drag_to(central)
+    expect(page.locator("dialog .affected .row b")).to_have_count(9)
+    page.keyboard.press("Escape")
+    toggle.press("Enter")
+    expect(toggle).to_have_attribute("aria-expanded", "true")
+    expect(page.locator("[data-target]").first).to_be_visible()
+    toggle.click()
+    expect(toggle).to_have_attribute("aria-expanded", "false")
+    page.get_by_label("Ganzer Text", exact=True).click()
+    page.reload()
+    page.locator('[data-tab="links"]').click()
+    expect(page.get_by_label("Kompakt", exact=True)).to_be_visible()
+    name = page.locator(".ga").filter(has_text="Auf-Ab fahren").locator("span").first
+    expect(name).to_be_visible()
+    assert name.evaluate("e => e.scrollHeight <= e.clientHeight")
+    page.get_by_label("Kompakt", exact=True).click()
+
+
+def free_targets(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    page.locator('[data-tab="links"]').click()
+    banks(page, 4, 0)
+    loose = page.locator(".line:has(.apart) ~ .line")
+    expect(loose.locator("[data-target]")).to_have_count(0)
+    page.get_by_label("Neue Verbindung …", exact=True).press("Enter")
+    expect(page.locator("dialog h2")).to_have_text("Quelle suchen")
+    page.keyboard.press("Escape")
+    page.set_viewport_size({"width": 400, "height": 850})
+    loose.locator("[data-source]").first.click()
+    expect(page.locator(".partners.folded")).to_be_visible()
+    target = loose.locator("[data-target]").first
+    expect(target).to_be_in_viewport(ratio=1)
+    assert target.evaluate("""e => e.getBoundingClientRect().bottom <=
+        document.querySelector(".dock").getBoundingClientRect().top""")
+    page.set_viewport_size({"width": 1600, "height": 1000})
+
+
+def compact_board(page: Page, fixture: Fixture) -> None:
+    page.set_viewport_size({"width": 1600, "height": 900})
+    workshop(page, fixture)
+    page.evaluate("try {localStorage.removeItem('concept-connect-folded')} catch {}")
+    page.locator('[data-tab="links"]').click()
+    expect(page.locator(".partners:not(.folded)")).to_be_visible()
+    page.reload()
+    page.locator('[data-tab="links"]').click()
+    expect(page.locator(".partners.folded")).to_be_visible()
+    banks(page, 0, 6)
+    fourth = page.locator("[data-target]").nth(3)
+    expect(fourth).to_be_in_viewport(ratio=1)
+    assert fourth.evaluate("""e => e.getBoundingClientRect().bottom <=
+        document.querySelector(".dock").getBoundingClientRect().top""")
+    page.get_by_label("Tabelle", exact=True).click()
+    expect(page.locator(".table .line").nth(4)).to_be_in_viewport(ratio=1)
+    page.set_viewport_size({"width": 1600, "height": 1000})
 
 
 def suitable_first(page: Page, fixture: Fixture) -> None:
@@ -2758,11 +3242,11 @@ def suitable_first(page: Page, fixture: Fixture) -> None:
     assert place and now and abs(place["y"] - now["y"]) < 1, (place, now)
     expect(source).to_be_focused()
     fitting = targets.all_text_contents()
-    assert len(fitting) < len(before)
+    assert fitting and not before
     fold.click()
     expect(fold).to_have_attribute("aria-expanded", "true")
     expect(fold).to_be_focused()
-    assert sorted(targets.all_text_contents()) == sorted(before)
+    assert len(targets.all_text_contents()) > len(fitting)
     fold.click()
     # The order stays while targets are collected, and ends with the selection.
     lamp = targets.filter(has_text="Leselicht")
@@ -2773,11 +3257,13 @@ def suitable_first(page: Page, fixture: Fixture) -> None:
     expect(fold).to_have_count(0)
     assert targets.all_text_contents() == before
     # The other way round the sources are sorted.
+    banks(page, 4, 6)
     lamp.click()
     expect(page.locator(".picked")).to_contain_text(re.compile("mögliche Quelle"))
     expect(loose.locator("[data-source]").first).to_be_visible()
     clear(page)
     # The shortcut searches for a partner of what is picked, suitable ones first.
+    banks(page, 4, 0)
     source.click()
     dialog = page.locator("dialog[open]")
     page.keyboard.press("Control+k")
@@ -4368,6 +4854,31 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 table_text,
                 partners,
                 rows_belong_together,
+                picker_reload,
+                details_reload,
+                picker_missing,
+                partner_reload,
+                pending_reload,
+                pair_next,
+                drag_detached,
+                search_listener,
+                shared_blocks,
+                delayed_search,
+                stale_search,
+                retry_search,
+                search_focus,
+                search_return,
+                source_multi,
+                pair_search,
+                panel_side,
+                drag_restore,
+                drag_sort,
+                filtered_start,
+                focus_sort,
+                command_first,
+                compact_board,
+                central_targets,
+                free_targets,
                 suitable_first,
                 one_object,
                 edit_new_address,

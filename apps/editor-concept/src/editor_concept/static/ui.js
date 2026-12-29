@@ -88,6 +88,7 @@ dialog.addEventListener("cancel", (e) => {
 export function pop(text, ...body) {
   dialog.revisionBound = dialog.entered = false
   dialog.back = null
+  dialog.restoreFocus = null
   dispose(dialog)
   dialog.replaceChildren(title(text, tool(t("Schließen"), "close", dismiss)), ...body.filter(Boolean))
   dialog.querySelector("h2").id = "popTitle"
@@ -140,6 +141,8 @@ dialog.addEventListener("close", () => {
     const message = dialog.querySelector(".message")
     if (message) document.body.append(message)
     dialog.replaceChildren()
+    dialog.restoreFocus?.()
+    dialog.restoreFocus = null
   }
 })
 
@@ -260,7 +263,7 @@ export function windowed(items, rowHeight, render, cls = "", columns = () => 1, 
   return box
 }
 export function mount(root) {
-  root.querySelectorAll(".window, .pages").forEach((box) => box.mount())
+  root.querySelectorAll(".window, .pages, .board").forEach((box) => box.mount())
 }
 export function dispose(root) {
   root.querySelectorAll(".window").forEach((box) => box.dispose?.())

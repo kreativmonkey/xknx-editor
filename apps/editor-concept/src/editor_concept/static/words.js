@@ -10,6 +10,14 @@ const words = {
   "Gerätetext im Baum": "Device text in tree",
   Produkt: "Product",
   "Spaltenbreite ändern": "Resize column",
+  "Die Auswahl wurde nicht übernommen. Bitte wähle das Objekt erneut.":
+    "The selection was not applied. Please select the object again.",
+  Kompakt: "Compact",
+  "Ganzer Text": "Full Text",
+  "Neue Verbindung …": "New Connection…",
+  "Quellen und Ziele zum Verbinden": "Sources and Targets to Connect",
+  "Weitere Quellen": "More Sources",
+  Zentral: "Central",
   Standard: "Default",
   leer: "empty",
   "Weicht vom Standard ab": "Differs from the default",
@@ -44,7 +52,6 @@ const words = {
   "Verbindungen der Auswahl": "Connections of the Selection",
   "Zeige auf eine Kachel oder wähle sie, um alle ihre Verbindungen zu sehen.":
     "Point at a tile or select it to see all its connections.",
-  "Hier nicht miteinander verbunden": "Not Connected to Each Other Here",
   "Was unten nebeneinander steht, gehört nicht zusammen.":
     "Tiles side by side below do not belong together.",
   "Zum Verbinden": "To Connect",
