@@ -1240,3 +1240,48 @@ def test_catalog_versions(client, server, monkeypatch):
         assert client.get(url + "?q=V2.1").json()["products"] == [rows[1]]
     source = [other]
     assert client.get(url).json()["products"] == [rows[0]]
+
+
+def test_catalog_refresh_blocked(client, server, monkeypatch):
+    catalog = server.runtime.api.catalog
+    store = catalog.import_product_source_contents
+
+    def blocked(*args, **kwargs):
+        result = store(*args, **kwargs)
+        server.runtime.executor.submit(lambda: time.sleep(1.5))
+        return result
+
+    monkeypatch.setattr(catalog, "import_product_source_contents", blocked)
+    import_product(client).raise_for_status()
+    assert finished(client)["result"]["refreshed"]
+
+
+@pytest.mark.parametrize("shutdown", [False, True])
+def test_catalog_refresh_after_store(client, server, monkeypatch, shutdown):
+    catalog = server.runtime.api.catalog
+    store = catalog.import_product_source_contents
+    stored = threading.Event()
+    release = threading.Event()
+
+    def paused(*args, **kwargs):
+        result = store(*args, **kwargs)
+        stored.set()
+        assert release.wait(5)
+        return result
+
+    monkeypatch.setattr(catalog, "import_product_source_contents", paused)
+    with server.runtime.project.io_lock:
+        job = import_product(client).raise_for_status().json()
+        assert stored.wait(5)
+        client.post("api/catalog/job/cancel", json={"id": job["id"]}).raise_for_status()
+        release.set()
+        for _ in range(100):
+            if client.get("api/catalog/job").json()["done"] == 100:
+                break
+            time.sleep(0.01)
+        if shutdown:
+            server.catalog.stop()
+            assert not finished(client)["result"]["refreshed"]
+            return
+        time.sleep(0.25)
+    assert finished(client)["result"]["refreshed"]

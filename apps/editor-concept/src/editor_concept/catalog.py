@@ -124,7 +124,7 @@ class Catalog:
         self._lock = threading.Lock()
         self._job: api.CatalogJob | None = None
         self._cancel = threading.Event()
-        self._stopping = False
+        self._stopping = threading.Event()
 
     def handle(self, request: Request, data: dict[str, Any]) -> object:
         q = request.query_params
@@ -163,11 +163,11 @@ class Catalog:
 
     def stop(self) -> None:
         with self._lock:
-            self._stopping = True
+            self._stopping.set()
             self._cancel.set()
 
     def _available(self) -> None:
-        if self._stopping or (self._job and self._job["state"] == "running"):
+        if self._stopping.is_set() or (self._job and self._job["state"] == "running"):
             busy()
 
     def before_upload(self) -> None:
@@ -199,13 +199,15 @@ class Catalog:
             self._job = job
             return job
 
-    def _refresh(self, cancel: threading.Event) -> bool:
+    def _refresh(self) -> bool:
         def refresh() -> None:
             project = self.runtime.project
             if project.is_open:
                 project.refresh_catalog_resolution()
             self.changed()
 
+        # A late import cancellation cannot undo a successful store. Only
+        # shutdown should interrupt retries while the project is busy.
         deadline = time.monotonic() + REFRESH_SECONDS
         while True:
             try:
@@ -215,8 +217,8 @@ class Catalog:
                 if exc.status != 423:
                     raise
             except TimeoutError:
-                return False
-            if cancel.wait(0.1) or time.monotonic() >= deadline:
+                pass
+            if time.monotonic() >= deadline or self._stopping.wait(0.1):
                 return False
 
     def _import(
@@ -238,7 +240,7 @@ class Catalog:
                 )
             except Exception:
                 if generation != catalog.generation:
-                    self._refresh(cancel)
+                    self._refresh()
                 raise
             with self._lock:
                 self._job = {
@@ -254,7 +256,7 @@ class Catalog:
                     products=[product(p) for p in imported.products],
                     new=len(imported.new),
                     failed_manufacturers=0,
-                    refreshed=self._refresh(cancel),
+                    refreshed=self._refresh(),
                 ),
             )
         except ImportCancelled:
