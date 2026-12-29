@@ -5482,6 +5482,36 @@ def dock_position(page: Page, fixture: Fixture, shots: Path | None, theme: str) 
             ).click()
 
 
+def channel_jump(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> None:
+    workshop(page, fixture)
+    room = fixture.sample.room_of(4)
+    assert room
+    fixture.sample.device(room, 401, "Viele Tasten", "1.1.40", [0] * 80)
+    page.reload()
+    expect(page.locator("h1")).to_have_text("Wohnzimmer")
+    open_device(page, "Viele Tasten")
+    if theme == "light":
+        split(page)
+    pane = page.locator(".pane:visible").last
+    work = pane.locator(".work")
+    work.evaluate("e => e.scrollTop = 4700")
+    action = pane.get_by_label("Verbinden · Wippe 55", exact=True)
+    action.click()
+    tile = pane.locator("[data-source].ison")
+    expect(tile).to_contain_text("Wippe 55")
+    expect(tile).to_be_focused()
+    expect(tile).to_be_in_viewport()
+    screen(page, shots, theme, "chosen-channel")
+    with page.expect_response("**/api/tree"):
+        fixture.send("changed")
+    expect(tile).to_be_in_viewport()
+    pane.locator(".picked").get_by_label("Partner suchen").press("Enter")
+    expect(page.locator("dialog #query")).to_be_focused()
+    page.keyboard.press("Escape")
+    pane.get_by_label("Zurück", exact=True).click()
+    expect(action).to_be_in_viewport()
+
+
 def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
     from page_parameters import CHECKS  # It uses the helpers above.
 
@@ -5508,6 +5538,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
         )
         for view in (
             found_rows,
+            channel_jump,
             dock_position,
             building_changes,
             local_catalog,

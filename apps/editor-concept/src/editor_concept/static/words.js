@@ -288,6 +288,7 @@ const words = {
   "Was dieses Gerät steuert": "What This Device Controls",
   Verbindungen: "Connections",
   Verbinden: "Connect",
+  "Partner suchen": "Find Partner",
   Trennen: "Disconnect",
   von: "of",
   belegt: "linked",

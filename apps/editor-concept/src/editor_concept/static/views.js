@@ -201,7 +201,7 @@ export function hero(ctx, n, meta, path, kind, view) {
   )
 }
 function card(ctx, d) {
-  const open = (kind) => () => ctx.go({ kind, id: d.id })
+  const open = (kind) => () => ctx.go({ kind, id: d.id, firstFree: kind === "links" })
   const face = button(
     d.name || d.address || t("Ohne Namen"),
     null,
@@ -426,7 +426,7 @@ async function device(ctx) {
     const rows = await parameters(ctx, d)
     return rows && [head, ...rows]
   }
-  const action = (kind) => () => go({ kind, id: r.id })
+  const action = (kind) => () => go({ kind, id: r.id, firstFree: kind === "links" })
   const contents = [
     head,
     title(
@@ -453,6 +453,9 @@ async function device(ctx) {
         const label = t("Mit Gruppenadresse verbinden …") + " · " + point.label
         return row(
           b,
+          tool(t("Verbinden") + " · " + point.label, "wire", () =>
+            go({ kind: "links", id: r.id, point: point.id }),
+          ),
           tool(label, "link", () => connect(ctx, point)),
         )
       }),

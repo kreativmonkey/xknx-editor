@@ -183,6 +183,7 @@ export async function board(ctx, hero) {
   const owner = (id) => net.objects.get(id)?.point
   const source = all.filter((p) => usable(p, true).length).sort(centralLast)
   const target = all.filter((p) => usable(p, false).length).sort(centralLast)
+  let destination
   if (!r.sources) {
     r.sources = []
     r.targets = []
@@ -195,10 +196,26 @@ export async function board(ctx, hero) {
       r[r.chosen.source ? "sources" : "targets"] = [r.chosen.id]
       r.shown = owner(r.chosen.id)?.id
     }
-    const point = source.find((p) => p.id === r.point)
+    const point = r.point
+      ? all.find((p) => p.id === r.point)
+      : r.firstFree && (r.left || r.right)
+        ? (r.left ? source : target).find((p) => p.device_id === r.id && !groups(p).length)
+        : null
     if (point) {
-      r.shown = point.id
-      if (main(point, true) != null) r.sources.push(main(point, true))
+      const sends = source.includes(point) && (!target.includes(point) || point.side !== "load")
+      r.left = sends ? r.id : 0
+      r.right = sends ? 0 : r.id
+      destination = { point, sends }
+      if (!sends) {
+        r.expanded = groups(point, false)
+        r.others = true
+      }
+      if (r.point) {
+        r.shown = point.id
+        r.shownSource = sends
+        const id = main(point, sends)
+        if (id != null) r[sends ? "sources" : "targets"].push(id)
+      }
     }
   }
   // What was picked may be gone: an edit in the other pane, an undo or somebody else.
@@ -538,7 +555,8 @@ export async function board(ctx, hero) {
     review.replaceChildren(pic("check"), label)
     review.title = review.ariaLabel = label
     review.disabled = !(sources.length && targets.length)
-    const opposite = sources.length ? "Ziel suchen" : "Quelle suchen"
+    const opposite = r.point && (sources.length + targets.length === 1)
+      ? "Partner suchen" : sources.length ? "Ziel suchen" : "Quelle suchen"
     const partner = button(t(opposite), "find", () => findPartner(), "outline")
     partner.append(el("kbd", "", "Ctrl K"))
     const focused = picked.contains(document.activeElement) && document.activeElement.ariaLabel
@@ -852,6 +870,27 @@ export async function board(ctx, hero) {
     const { rows, wires, far, sources, targets, ...at } =
       arrange(left, right, !!r.right && !r.left, order, r.expanded, showTargets, ctx.tree.fold_after, sourceRoom(pendingSources()), r.others)
     rest = at.rest
+    if (destination) {
+      const { point, sends } = destination
+      const index = rows.findIndex((x) => (sends ? x.source : x.target) === point)
+      if (index >= 0) {
+        // Start the compatible list alongside a distant free channel.
+        if (order && rows[index].loose && !order.start && index > rest + 1) {
+          r.order.start = index - rest - 1
+          return diagram()
+        }
+        area.reveal = () => {
+          const work = area.closest(".work")
+          work.scrollTop += listTop() + (index + 0.5) * lineHeight() - work.clientHeight / 2
+          // windowed mounts the destination only after the scroll position changes.
+          work.dispatchEvent(new Event("scroll"))
+          const tile = [...ports()].find((b) => b.point === point && b.hasAttribute(sends ? "data-source" : "data-target"))
+          tile?.focus({ preventScroll: true })
+          if (tile && r.point && main(point, sends) == null)
+            choose(point, sends ? "sources" : "targets")
+        }
+      }
+    }
     const render = (x) =>
       x.central ? el("b", "apart", t("Zentral")) : x.heading
         ? el(

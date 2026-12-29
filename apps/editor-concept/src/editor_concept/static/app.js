@@ -1325,6 +1325,7 @@ async function render(background = false, loadOnly = false, heading = false) {
         }
       }
       if (r.find) reveal(work, r)
+      work.querySelector(".board")?.reveal?.()
     }
   })
 }

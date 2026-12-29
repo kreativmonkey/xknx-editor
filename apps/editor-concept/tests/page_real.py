@@ -13,12 +13,14 @@ from tempfile import TemporaryDirectory
 import uvicorn
 from editor_concept.contract import DeviceView, ParameterView
 from editor_concept.model.tests.model_support import APP, PRODUCT, loaded
+from editor_concept.model.tests.test_roles import obj
 from editor_concept.server import Server
 from playwright.sync_api import Page, expect, sync_playwright
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
+from xknxeditor.app.device_channels import ComObjectModule
 from xknxeditor.app.runtime import RuntimeHooks, build_runtime
 from xknxeditor.home_assistant.host_link import HostLink
 from xknxeditor.prod import MasterData
@@ -49,11 +51,25 @@ class SlowParameters(BaseHTTPMiddleware):
         return await call_next(request)
 
 
+def real_channel_jump(page: Page) -> None:
+    page.locator(".side .node").filter(has_text="Bedroom switch").click()
+    expect(page.locator(".work .option").first).to_be_visible()
+    page.locator(".work").evaluate("e => e.scrollTop = 4700")
+    action = page.get_by_label(re.compile(r"^(Verbinden|Connect) · Channel 55$"))
+    action.click()
+    tile = page.locator("[data-target].ison")
+    expect(tile).to_contain_text("Channel 55")
+    expect(tile).to_be_in_viewport()
+    expect(tile).to_be_focused()
+
+
 def real_parameters(url: str, device: int, shots: Path | None) -> None:
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
         page = browser.new_page(viewport={"width": 1600, "height": 1000})
         page.set_default_timeout(6000)
+        page.goto(url)
+        real_channel_jump(page)
         page.goto(url)
         expect(page.locator(".tab").first).to_be_visible()
         page.keyboard.press("Control+k")
@@ -308,6 +324,14 @@ def run(root: Path, shots: Path | None) -> None:
             )
         building = runtime.project.buildings_view().spaces[0].id
         assert runtime.project.create_space(building, "Room", "Hall")
+        actuator = runtime.project.devices[1]
+        actuator.native_objects = [
+            obj(1000 + i, f"Channel {i}", "Switch") for i in range(1, 81)
+        ]
+        actuator.native_modules = [
+            ComObjectModule(o.id, o.name, None, frozenset([o.id]))
+            for o in actuator.native_objects
+        ]
         service = Server(runtime, root, HostLink(wake.set))
         device = loaded(service.model)[0]["device_id"]
         with socket.socket() as sock, ThreadPoolExecutor(max_workers=2) as pool:
