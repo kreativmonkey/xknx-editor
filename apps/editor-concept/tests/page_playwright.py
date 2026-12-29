@@ -603,6 +603,71 @@ def queued(page: Page, fixture: Fixture) -> None:
     assert fixture.sample.data["values"] == {"4:0A": "23", "4:0B": "43"}
 
 
+def address_required(page: Page, fixture: Fixture) -> None:
+    form(page, fixture)
+    page.locator(".tab").nth(2).click()
+    banks(page, 4, 6)
+    dialog = page.locator("dialog[open]")
+
+    def choose() -> None:
+        page.locator("[data-source]").first.click()
+        page.locator("[data-target]").nth(1).click()
+
+    page.route(
+        "**/api/links/preview",
+        lambda route: route.fulfill(
+            json={
+                "revision": fixture.sample.state["revision"],
+                "rows": [],
+                "unpaired": [],
+                "token": None,
+                "notes": [
+                    {"severity": "error", "text": "Choose an address · 1/0/1, 1/0/2"}
+                ],
+            }
+        ),
+        times=1,
+    )
+    choose()
+    expect(dialog).to_contain_text("1/0/1, 1/0/2")
+    expect(dialog.locator("select").first).to_have_value("")
+    button = dialog.locator(".primary")
+    expect(button).to_be_disabled()
+    dialog.locator("select").first.select_option("existing")
+    expect(dialog.locator("select").last).to_have_value("")
+    expect(button).to_be_disabled()
+    dialog.locator("select").last.select_option("2")
+    button.click()
+    expect(dialog).to_contain_text("Übernehmen")
+
+
+def preview_refused(page: Page, fixture: Fixture) -> None:
+    form(page, fixture)
+    page.locator(".tab").nth(2).click()
+    banks(page, 4, 6)
+    dialog = page.locator("dialog[open]")
+
+    def choose() -> None:
+        page.locator("[data-source]").first.click()
+        page.locator("[data-target]").nth(1).click()
+
+    page.route(
+        "**/api/links/preview",
+        lambda route: route.fulfill(
+            status=422, json={"error": {"code": "refused", "text": "Adresse gesperrt"}}
+        ),
+        times=1,
+    )
+    choose()
+    expect(dialog).to_contain_text("Adresse gesperrt")
+    expect(dialog.locator("select").first).to_have_value("")
+    dialog.locator("select").first.select_option("new")
+    dialog.locator("input").first.fill("1/1/1")
+    dialog.locator("input").last.fill("Lampe")
+    dialog.locator(".primary").click()
+    expect(dialog).to_contain_text("Übernehmen")
+
+
 def refresh(page: Page, fixture: Fixture) -> None:
     form(page, fixture)
     field = page.locator(".param input").last
@@ -791,6 +856,8 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 value_conflict,
                 tab_order,
                 queued,
+                address_required,
+                preview_refused,
                 refresh,
                 duplicate,
                 losses,

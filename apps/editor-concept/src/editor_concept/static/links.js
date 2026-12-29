@@ -106,7 +106,9 @@ async function preview(ctx) {
   if (!r.sources.length || !r.targets.length) return notify(t("Wähle Quelle und Ziel."))
   const mode = r.mode === "pairs" ? "pairs" : "shared"
   const size = mode === "pairs" ? Math.min(r.sources.length, r.targets.length) : 1
-  r.addresses = Array.from({ length: size }, (_, i) => r.addresses?.[i] || { kind: "suggest" })
+  r.addresses = Array.from({ length: size }, (_, i) =>
+    r.addresses?.[i]?.kind ? r.addresses[i] : { kind: "suggest" },
+  )
   const request = {
     revision: state.revision,
     mode,
@@ -114,30 +116,50 @@ async function preview(ctx) {
     targets: r.targets,
     addresses: r.addresses,
   }
-  const result = await api("links/preview", request)
+  let result
+  try {
+    result = await api("links/preview", request)
+  } catch (error) {
+    if (!error.code) throw error
+    if (error.code === "stale" || error.code === "no_project") {
+      pop(t("Vorschau"), el("p", "error", error.text))
+      throw error
+    }
+    return addresses(ctx, [{ severity: "error", text: error.text }])
+  }
+  if (!result.token && !result.rows.length && result.notes.some((n) => n.severity === "error"))
+    return addresses(ctx, result.notes)
   summary(ctx, result, () => addresses(ctx), new Set([...request.sources, ...request.targets]))
 }
-async function addresses(ctx) {
+async function addresses(ctx, issues = []) {
   const { r, names } = ctx
   const list = await api("group-addresses")
-  const body = []
+  const body = notes(issues)
+  const review = button(t("Vorschau"), "right", () => preview(ctx), "primary")
+  const validate = () => {
+    review.disabled = r.addresses.some((a) => !a.kind || (a.kind === "existing" && !a.group_address_id))
+  }
   r.addresses.forEach((a, i) => {
     const ids = r.mode === "pairs" ? [r.sources[i], r.targets[i]] : [...r.sources, ...r.targets]
     body.push(hint(ids.map((id) => names.get(id) || id).join(" · ")))
     const fields = el("div", "")
     function change(kind) {
       if (a.kind !== kind) a = r.addresses[i] = { kind }
+      validate()
       fields.replaceChildren()
       if (kind === "existing") {
-        a.group_address_id ??= list[0]?.id
+        a.group_address_id ??= ""
         fields.append(
           field(
             t("Gruppenadresse"),
             select(
               t("Gruppenadresse"),
-              list.map((g) => [g.id, g.address + " " + g.name]),
+              [["", t("Adresse auswählen")], ...list.map((g) => [g.id, g.address + " " + g.name])],
               a.group_address_id,
-              (id) => (a.group_address_id = +id),
+              (id) => {
+                a.group_address_id = +id
+                validate()
+              },
             ),
           ),
         )
@@ -155,15 +177,16 @@ async function addresses(ctx) {
       ["suggest", t("Assistiert")],
       ["new", t("Neu")],
     ]
+    if (issues.length && a.kind === "suggest") {
+      options.unshift(["", t("Bitte auswählen")])
+      change("")
+    }
     if (list.length) options.push(["existing", t("Vorhanden")])
     body.push(field(t("Adressvergabe"), select(t("Adressvergabe"), options, a.kind, change)), fields)
     change(a.kind)
   })
-  pop(
-    t("Gruppenadressen"),
-    ...body,
-    button(t("Vorschau"), "right", () => preview(ctx), "primary"),
-  )
+  pop(t("Gruppenadressen"), ...body, review)
+  dialog.revisionBound = true
 }
 const groups = (point, source) => new Set(pointAddresses(point, source).map((l) => l.group_address_id))
 function draw(rows, low, high) {

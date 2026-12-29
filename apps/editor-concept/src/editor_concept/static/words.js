@@ -1,4 +1,7 @@
 const words = {
+  "Adresse auswählen": "Choose an address",
+  "Bitte auswählen": "Please select",
+  "Vorschau abgelehnt": "Preview refused",
   "Bitte warten …": "Please wait…",
   "Projektwert ersetzen?": "Replace Project Value?",
   "Im Projekt": "Project value",
