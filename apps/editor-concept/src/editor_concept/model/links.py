@@ -2,6 +2,7 @@
 
 import re
 from collections import Counter, defaultdict
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 
 from editor_concept import contract as c
@@ -145,6 +146,100 @@ def candidates(v: Views, sources: list[int]) -> list[c.Candidate]:
     return result
 
 
+def known_sizes(
+    v: Views, dpt: str | None, members: Iterable[tuple[int | None, int | None]]
+) -> set[str]:
+    """The object sizes on an address, by the device and object ids of its members."""
+    sizes: set[str] = set()
+    if dpt and (size := datapoint_type_size(dpt_from_token(dpt).major)):
+        sizes.add(size)
+    for owner, id in members:
+        if id is not None and id in v.objects:
+            sizes.add(v.objects[id][1]["size"])
+        elif owner is not None and owner in v.devices:
+            sizes.update(
+                o.object_size for o in v.devices[owner].com_objects if o.db_id == id
+            )
+    return sizes - {"", "Variable", "LegacyVarData"}
+
+
+def address_fit(v: Views, id: int, ga: int) -> tuple[c.Fit, str]:
+    """How one object suits an address: its data type and those it would talk to."""
+    point, obj = v.objects[id]
+    row, raw = v.addresses.by_id[ga], v.addresses.raw[ga]
+    members = v.addresses.members.get(ga, [])
+    if any(link["group_address_id"] == ga for link in obj["links"]):
+        return "no", tr("Already linked.", "Bereits verbunden.")
+    if not obj["can_send"] and not obj["can_receive"]:
+        return "no", tr(
+            "Check transmit and write flags.", "Sende- und Schreibflag prüfen."
+        )
+    sizes = known_sizes(v, row["dpt"], ((device, obj) for device, obj, _ in members))
+    if len(sizes | ({obj["size"]} - {"", "Variable", "LegacyVarData"})) > 1:
+        return "no", tr("Different object sizes.", "Unterschiedliche Objektgrößen.")
+    if point["device_id"] not in v.p.secure_device_ids():
+        if (raw.forced_by.mode if raw.forced_by else raw.security_mode) == "On":
+            return "no", S.GA_SECURE_LINK_REFUSED
+        if raw.data_secure:
+            return "check", tr(
+                "KNX Data Secure may be lost.", "KNX Data Secure kann verloren gehen."
+            )
+    linked = [(v.objects[i][1], sends) for _, i, sends in members if i in v.objects]
+    ways = [
+        [conflict(obj, other) for other, sends in linked if not sends]
+        if obj["can_send"]
+        else None,
+        [conflict(other, obj) for other, sends in linked if sends]
+        if obj["can_receive"]
+        else None,
+    ]
+    order: tuple[c.Fit, ...] = ("fits", "possible", "check", "no")
+    found = [
+        max(way, key=lambda pair: (order.index(pair[0]), bool(pair[1])))
+        for way in ways
+        if way
+    ]
+    fit: tuple[c.Fit, str] = min(
+        found, key=lambda pair: order.index(pair[0]), default=("fits", "")
+    )
+    if fit[0] == "no":
+        fit = "check", fit[1]
+    wanted = row["dpt"] or next((o["dpt"] for o, _ in linked if o["dpt"]), None)
+    if not wanted and not linked:
+        return "possible", tr(
+            "No data type and no participants yet.",
+            "Noch ohne Datentyp und Teilnehmer.",
+        )
+    if not found or fit[0] == "fits":
+        if not obj["dpt"] or obj["dpt_from_text"] or obj["role"] == "unknown":
+            return "check", tr(
+                "Check the function and DPT manually.",
+                "Funktion und DPT manuell prüfen.",
+            )
+        if wanted != obj["dpt"] and not found:
+            return "possible", f"DPT {obj['dpt']} ≠ {wanted}"
+    return fit
+
+
+def object_candidates(v: Views, ga: int) -> list[c.Candidate]:
+    if ga not in v.addresses.by_id:
+        missing()
+    return [
+        c.Candidate(object_id=id, fit=fit, reason=reason)
+        for id in v.objects
+        for fit, reason in [address_fit(v, id, ga)]
+    ]
+
+
+def address_candidates(v: Views, id: int) -> list[c.AddressCandidate]:
+    require(v, id)
+    return [
+        c.AddressCandidate(group_address_id=ga, fit=fit, reason=reason)
+        for ga in v.addresses.by_id
+        for fit, reason in [address_fit(v, id, ga)]
+    ]
+
+
 @dataclass
 class Plan:
     preview: c.LinkPreview
@@ -201,7 +296,7 @@ def empty(v: Views) -> Plan:
     )
 
 
-def existing(v: Views, id: int) -> c.PreviewRow:
+def existing(v: Views, id: int, reason: str = "") -> c.PreviewRow:
     ga = v.addresses.by_id.get(id)
     if not ga:
         missing()
@@ -209,6 +304,9 @@ def existing(v: Views, id: int) -> c.PreviewRow:
         group_address_id=id,
         name=ga["name"],
         address=ga["address"],
+        reason=reason,
+        request=None,
+        range_id=None,
         dpt=ga["dpt"],
         added=[],
         removed=[],
@@ -227,7 +325,19 @@ def existing(v: Views, id: int) -> c.PreviewRow:
     return row
 
 
-def suggest(v: Views, target: int, used: set[int]) -> str:
+def range_label(path: list[GroupRangeInfo]) -> str:
+    return f"{path[-1].address} {' / '.join(r.name for r in path)}".strip()
+
+
+def first_free(v: Views, start: int, end: int, used: set[int]) -> str | None:
+    raw = next(
+        (n for n in range(max(start, 1), min(end, 65535) + 1) if n not in used), None
+    )
+    return None if raw is None else format_ga(raw, v.p.group_address_style)
+
+
+def suggest(v: Views, target: int, used: set[int]) -> tuple[str, str]:
+    """A new address and why: beside those of similar objects, else the next free one."""
     point, wanted = v.objects[target]
     neighbours = Counter(
         (r.range_start, r.range_end)
@@ -240,18 +350,57 @@ def suggest(v: Views, target: int, used: set[int]) -> str:
         for link in obj["links"]
         if (r := v.addresses.ranges.get(link["group_address_id"]))
     )
-    if not neighbours:
-        try:
-            free = v.p.next_free_group_address()
-        except ValueError as exc:
-            refused(str(exc))
-        if free and parse_ga(free, v.p.group_address_style) not in used:
-            return free
-    for start, end in [*(k for k, _ in neighbours.most_common()), (1, 65535)]:
-        for raw in range(max(start, 1), min(end, 65535) + 1):
-            if raw not in used:
-                return format_ga(raw, v.p.group_address_style)
+    name = point["device_name"]
+    for (start, end), _ in neighbours.most_common():
+        if address := first_free(v, start, end, used):
+            label = range_label(folder_path(v.p.get_group_range_tree(), start))
+            return address, tr(
+                f"New in {label}, because similar objects of “{name}” are there.",
+                f"Neu in {label}, weil ähnliche Objekte von „{name}“ dort liegen.",
+            )
+    if address := first_free(v, 1, 65535, used):
+        if neighbours:
+            return address, tr(
+                "Next free address of the project, because the ranges of similar objects are full.",
+                "Nächste freie Adresse im Projekt, weil die Bereiche ähnlicher Objekte voll sind.",
+            )
+        return address, tr(
+            f"Next free address of the project, because “{name}” has no similar objects with an address yet.",
+            f"Nächste freie Adresse im Projekt, weil „{name}“ noch keine ähnlichen Objekte mit Adresse hat.",
+        )
     refused(tr("No free address.", "Keine freie Adresse."))
+
+
+def reused(v: Views, ga: int, sources: list[int], targets: list[int]) -> str:
+    """Why an address that is there already is proposed."""
+
+    def on(id: int, sending: bool) -> bool:
+        return any(
+            link["group_address_id"] == ga and (link["sending"] or not sending)
+            for link in v.objects[id][1]["links"]
+        )
+
+    if any(on(id, True) for id in sources):
+        if len(sources) == 1:
+            return tr(
+                "Reused, because the source already sends on it.",
+                "Wiederverwendet, weil die Quelle bereits darauf sendet.",
+            )
+        return tr(
+            "Reused, because one of the sources already sends on it.",
+            "Wiederverwendet, weil eine der Quellen bereits darauf sendet.",
+        )
+    if any(on(id, False) for id in targets):
+        if len(targets) == 1:
+            return tr(
+                "Reused, because the target already listens to it.",
+                "Wiederverwendet, weil das Ziel bereits darauf hört.",
+            )
+        return tr(
+            "Reused, because one of the targets already listens to it.",
+            "Wiederverwendet, weil eines der Ziele bereits darauf hört.",
+        )
+    return tr("Reused, already linked.", "Wiederverwendet, bereits verbunden.")
 
 
 def reuse(v: Views, sources: list[int], targets: list[int]) -> int | list[int] | None:
@@ -300,20 +449,24 @@ def folder_path(folders: list[GroupRangeInfo], raw: int) -> list[GroupRangeInfo]
     return []
 
 
+def leaves(
+    folders: list[GroupRangeInfo], above: tuple[GroupRangeInfo, ...] = ()
+) -> Iterator[tuple[GroupRangeInfo, ...]]:
+    """The path to every group range that has no ranges below it."""
+    for folder in folders:
+        path = (*above, folder)
+        if folder.children:
+            yield from leaves(folder.children, path)
+        else:
+            yield path
+
+
 def check_sizes(v: Views, row: c.PreviewRow) -> None:
-    sizes: set[str] = set()
-    if row["dpt"] and (size := datapoint_type_size(dpt_from_token(row["dpt"]).major)):
-        sizes.add(size)
-    for participant in row["others"] + row["added"]:
-        owner = participant["device_id"]
-        id = participant["object_id"]
-        if id is not None and id in v.objects:
-            sizes.add(v.objects[id][1]["size"])
-        elif owner is not None and owner in v.devices:
-            sizes.update(
-                o.object_size for o in v.devices[owner].com_objects if o.db_id == id
-            )
-    known = sizes - {"", "Variable", "LegacyVarData"}
+    known = known_sizes(
+        v,
+        row["dpt"],
+        ((x["device_id"], x["object_id"]) for x in row["others"] + row["added"]),
+    )
     if len(known) > 1:
         row["notes"].append(
             note(
@@ -329,15 +482,42 @@ def resolve(
     v: Views, spec: c.LinkTarget, sources: list[int], targets: list[int], used: set[int]
 ) -> c.PreviewRow | list[int]:
     if spec["kind"] == "existing":
-        return existing(v, spec.get("group_address_id", -1))
-    first = targets[0]
+        return existing(
+            v,
+            spec.get("group_address_id", -1),
+            tr("You chose this address.", "Diese Adresse hast du gewählt."),
+        )
+    first = (targets or sources)[0]
     pt, obj = v.objects[first]
-    if spec["kind"] == "suggest":
-        if (ga := reuse(v, sources, targets)) is not None:
-            return ga if isinstance(ga, list) else existing(v, ga)
-        address = suggest(v, first, used)
-    else:
+    folders = v.p.get_group_range_tree()
+    if spec["kind"] == "new":
         address = spec.get("address", "").strip()
+        reason = tr(
+            "New, with the address you entered.",
+            "Neu, mit der Adresse, die du eingetragen hast.",
+        )
+    elif (range_id := spec.get("range_id")) is not None:
+        path = next((p for p in leaves(folders) if p[-1].id == range_id), None)
+        if path is None:
+            missing()
+        folder = path[-1]
+        free = first_free(v, folder.range_start, folder.range_end, used)
+        if free is None:
+            refused(tr("This group range is full.", "Dieser Gruppenbereich ist voll."))
+        address = free
+        label = range_label([*path])
+        reason = tr(
+            f"Next free address in {label}, which you chose.",
+            f"Nächste freie Adresse in {label}, wie von dir gewählt.",
+        )
+    else:
+        # An object by itself has nothing to share an address with.
+        ga = reuse(v, sources, targets) if sources and targets else None
+        if isinstance(ga, list):
+            return ga
+        if ga is not None:
+            return existing(v, ga, reused(v, ga, sources, targets))
+        address, reason = suggest(v, first, used)
     name = spec.get("name", "").strip()
     if not name and len(set(targets)) > 1:
         pt, obj = v.objects[sources[0]]
@@ -346,6 +526,9 @@ def resolve(
     row = c.PreviewRow(
         group_address_id=None,
         address=address,
+        reason=reason,
+        request=None,
+        range_id=None,
         name=name,
         dpt=None,
         added=[],
@@ -360,18 +543,8 @@ def resolve(
                 note(tr("Address already used.", "Adresse bereits vergeben."), "error")
             )
         used.add(raw)
-        if path := folder_path(v.p.get_group_range_tree(), raw):
-            folder = path[-1]
-            row["notes"].append(
-                note(
-                    tr("Group range", "Gruppenbereich")
-                    + " · "
-                    + folder.address
-                    + " "
-                    + " / ".join(r.name for r in path),
-                    "info",
-                )
-            )
+        if path := folder_path(folders, raw):
+            row["range_id"] = path[-1].id
     except ValueError as e:
         row["notes"].append(note(str(e), "error"))
     return row
@@ -462,9 +635,10 @@ def build(v: Views, request: c.LinkRequest) -> Plan:
     plan = empty(v)
     preview = plan.preview
     sources, targets = request["sources"], request["targets"]
+    alone = not sources or not targets
     if (
-        not sources
-        or not targets
+        not (sources or targets)
+        or (alone and request["mode"] == "pairs")
         or set(sources) & set(targets)
         or len(set(sources)) != len(sources)
     ):
@@ -481,7 +655,9 @@ def build(v: Views, request: c.LinkRequest) -> Plan:
     stopped: dict[int, list[int]] = defaultdict(list)
     choices: set[int] = set()
     new_senders: set[int] = set()
-    for (send, receive), spec in zip(pairs, request["addresses"], strict=True):
+    for index, ((send, receive), spec) in enumerate(
+        zip(pairs, request["addresses"], strict=True)
+    ):
         ids = list(dict.fromkeys(send + receive))
         for id in ids:
             require(v, id)
@@ -491,7 +667,10 @@ def build(v: Views, request: c.LinkRequest) -> Plan:
             for candidate in proposal:
                 address = v.addresses.by_id[candidate]["address"]
                 if address not in rows:
-                    rows[address] = existing(v, candidate)
+                    rows[address] = existing(
+                        v, candidate, reused(v, candidate, send, receive)
+                    )
+                    rows[address]["request"] = index
                 if any(
                     link["group_address_id"] == candidate and not link["sending"]
                     for id in send
@@ -508,6 +687,8 @@ def build(v: Views, request: c.LinkRequest) -> Plan:
                     )
             continue
         row = rows.setdefault(proposal["address"], proposal)
+        if row["request"] is None:
+            row["request"] = index
         if row is not proposal and proposal["group_address_id"] is None:
             row["notes"].extend(proposal["notes"])
         ga = row["group_address_id"]
@@ -526,7 +707,15 @@ def build(v: Views, request: c.LinkRequest) -> Plan:
         ):
             notes.append(note(tr("Already linked.", "Bereits verbunden."), "info"))
             continue
-        compatible = all(
+        if alone and ga is not None:
+            for id in ids:
+                fit, reason = address_fit(v, id, ga)
+                if fit in ("possible", "check"):
+                    pt = v.objects[id][0]
+                    notes.append(
+                        note(f"{pt['device_name']} · {pt['label']} · {reason}")
+                    )
+        compatible = not alone and all(
             switching_status(v.objects[s][1], v.objects[t][1])
             for s in send
             for t in receive
@@ -628,7 +817,14 @@ def build(v: Views, request: c.LinkRequest) -> Plan:
     for old_id, objects in stopped.items():
         address = v.addresses.by_id[old_id]["address"]
         if address not in rows:
-            rows[address] = existing(v, old_id)
+            rows[address] = existing(
+                v,
+                old_id,
+                tr(
+                    "Affected, because a source stops sending here.",
+                    "Betroffen, weil eine Quelle hier nicht mehr sendet.",
+                ),
+            )
         for participant in rows[address]["others"]:
             if participant["object_id"] in objects:
                 participant["sends"] = False

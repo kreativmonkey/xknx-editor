@@ -393,9 +393,22 @@ class Views:
 
     def participants(self, id: int) -> list[c.Participant]:
         members = self.addresses.members.get(id, [])
-        result = [
+        return [
             self.participant(obj, sends, device) for device, obj, sends in members
-        ]
+        ] + self.users(id)
+
+    def unlisted(self, id: int) -> list[c.Participant]:
+        """The participants no point stands for, now or after its product is read."""
+        members = self.addresses.members.get(id, [])
+        return [
+            self.participant(obj, sends, device)
+            for device, obj, sends in members
+            if device not in self.devices or device in self.problems
+        ] + self.users(id)
+
+    def users(self, id: int) -> list[c.Participant]:
+        """What uses the address without a group object."""
+        result: list[c.Participant] = []
         for use in self.p.group_address_uses().get(id, ()):
             label = {
                 "tunnel": tr("Bus interface", "Busschnittstelle"),

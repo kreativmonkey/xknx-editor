@@ -22,7 +22,15 @@ from xknxeditor.proj import ProjectWriteError
 
 from .common import busy, missing, refused, stale, tr
 from .details import apply_details, described
-from .links import Plan, build, candidates, remove
+from .links import (
+    Plan,
+    address_candidates,
+    build,
+    candidates,
+    leaves,
+    object_candidates,
+    remove,
+)
 from .pages import TEXTS, Pages
 from .views import Views
 
@@ -277,8 +285,22 @@ class Model:
             or (side in ("control", "load") and pt["side"] == "both")
         ]
 
-    def group_addresses(self) -> list[c.GroupAddress]:
-        return list(self._view().addresses.by_id.values())
+    def group_addresses(self) -> list[c.ListedAddress]:
+        v = self._view()
+        return [
+            c.ListedAddress(**ga, unlisted=v.unlisted(id))
+            for id, ga in v.addresses.by_id.items()
+        ]
+
+    def group_ranges(self) -> list[c.GroupRange]:
+        return [
+            c.GroupRange(
+                id=path[-1].id,
+                address=path[-1].address,
+                name=" / ".join(folder.name for folder in path),
+            )
+            for path in leaves(self._view().p.get_group_range_tree())
+        ]
 
     def group_address(self, id: int) -> c.GroupAddressView:
         v = self._view()
@@ -315,6 +337,16 @@ class Model:
         v = self._view()
         self._load(v, list(v.devices))
         return candidates(v, sources)
+
+    def object_candidates(self, group_address_id: int) -> list[c.Candidate]:
+        v = self._view()
+        self._load(v, list(v.devices))
+        return object_candidates(v, group_address_id)
+
+    def address_candidates(self, object_id: int) -> list[c.AddressCandidate]:
+        v = self._view()
+        self._load(v, list(v.devices))
+        return address_candidates(v, object_id)
 
     def _remember(self, plan: Plan) -> c.LinkPreview:
         preview = plan.preview

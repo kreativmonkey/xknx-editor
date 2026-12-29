@@ -20,10 +20,12 @@ POST     api/devices/{id}/parameters ParameterEdit                          Edit
 GET      api/devices/{id}/find       ``?q=``                                list[FoundParameter]
 GET      api/devices/{id}/help       ``?page=`` (a ``help`` key)            HelpText
 GET      api/points                  ``?side=&device=&space=`` (optional)   list[Point]
-GET      api/group-addresses                                                list[GroupAddress]
+GET      api/group-addresses                                                list[ListedAddress]
 GET      api/group-addresses/{id}                                           GroupAddressView
+GET      api/group-ranges                                                   list[GroupRange]
 GET      api/search                  ``?q=``                                list[Hit]
-POST     api/links/candidates        ``{"sources": [object id]}``           list[Candidate]
+POST     api/links/candidates        CandidateRequest                       list[Candidate]
+POST     api/links/addresses         ``{"object_id"}``                      list[AddressCandidate]
 POST     api/links/preview           LinkRequest                            LinkPreview
 POST     api/links/preview-removal   RemovalRequest                         LinkPreview
 POST     api/links/apply             ``{"token"}``                          EditResult
@@ -306,6 +308,20 @@ class Participant(TypedDict):
     sends: bool
 
 
+class ListedAddress(GroupAddress):
+    # Participants api/points does not have: other programs, functions of the building and
+    # devices whose product data is missing.
+    unlisted: list[Participant]
+
+
+class GroupRange(TypedDict):
+    """A group that addresses can be created in, the lowest level only."""
+
+    id: int
+    address: str  # "1/0"
+    name: str  # With the groups above it, "Lights / Ground floor".
+
+
 class GroupAddressView(Described):
     revision: int
     address: GroupAddress
@@ -326,8 +342,23 @@ class Candidate(TypedDict):
     reason: str  # Why it does not simply fit, ready to show.
 
 
+class CandidateRequest(TypedDict):
+    """Either what fits all of these sources, or what fits a group address."""
+
+    sources: NotRequired[list[int]]
+    group_address_id: NotRequired[int]
+
+
+class AddressCandidate(TypedDict):
+    group_address_id: int
+    fit: Fit
+    reason: str
+
+
 class LinkTarget(TypedDict):
     kind: Literal["suggest", "existing", "new"]
+    # "suggest": a new address in this group range instead of the automatic choice.
+    range_id: NotRequired[int]
     group_address_id: NotRequired[int]
     address: NotRequired[str]
     name: NotRequired[str]
@@ -337,7 +368,9 @@ class LinkRequest(TypedDict):
     revision: int
     # "pairs": sources[i] with targets[i], one address each. "shared": all on one address.
     mode: Literal["pairs", "shared"]
-    sources: list[int]  # Object ids.
+    # Object ids. One side may be empty with "shared": these objects then join the address by
+    # themselves, and "suggest" makes a new one.
+    sources: list[int]
     targets: list[int]
     # One per pair, or a single one for "shared".
     addresses: list[LinkTarget]
@@ -361,6 +394,9 @@ class Note(TypedDict):
 class PreviewRow(TypedDict):
     group_address_id: int | None  # None: made by this change.
     address: str
+    reason: str  # Why this address, one sentence ready to show.
+    request: int | None  # Index in LinkRequest.addresses; None: only affected.
+    range_id: int | None  # The group range a new address is in, None without one.
     name: str
     dpt: str | None
     added: list[Participant]

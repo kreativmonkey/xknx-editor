@@ -4,7 +4,7 @@ import logging
 import threading
 from collections.abc import AsyncGenerator, Callable
 from pathlib import Path
-from typing import Any, BinaryIO, TypedDict
+from typing import Any, BinaryIO
 
 from editor_gui.web.access import FRAMING, MAX_UPLOAD, WebAccess, login_page
 from pydantic import TypeAdapter, ValidationError
@@ -37,10 +37,6 @@ _HEADERS = {
     "X-Content-Type-Options": "nosniff",
 }
 _LOG = logging.getLogger(__name__)
-
-
-class Sources(TypedDict):
-    sources: list[int]
 
 
 class TooLarge(MultiPartException):
@@ -399,11 +395,20 @@ class Server(WebAccess):
                 return m.group_addresses()
             case "GET", ["group-addresses", i]:
                 return m.group_address(number(i))
+            case "GET", ["group-ranges"]:
+                return m.group_ranges()
             case "GET", ["search"]:
                 return m.search(q.get("q", ""))
             case "POST", ["links", "candidates"]:
-                return m.candidates(
-                    TypeAdapter(Sources).validate_python(data, strict=True)["sources"]
+                wanted = TypeAdapter(api.CandidateRequest).validate_python(
+                    data, strict=True
+                )
+                if "group_address_id" in wanted:
+                    return m.object_candidates(wanted["group_address_id"])
+                return m.candidates(wanted.get("sources", []))
+            case "POST", ["links", "addresses"]:
+                return m.address_candidates(
+                    TypeAdapter(int).validate_python(data["object_id"], strict=True)
                 )
             case "POST", ["links", "preview"]:
                 return m.preview(

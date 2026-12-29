@@ -19,8 +19,8 @@ from xknxeditor.app.integrations.home_assistant.host_link import HostLink
 from xknxeditor.app.runtime import RuntimeHooks, build_runtime
 from xknxeditor.prod import MasterData
 
-GET = "state files tree spaces/1 devices/1 devices/1/parameters devices/1/find devices/1/help points group-addresses group-addresses/1 search check"
-POST = "files project/open project/new devices/1/parameters links/candidates links/preview links/preview-removal links/apply details undo redo interface/classic"
+GET = "state files tree spaces/1 devices/1 devices/1/parameters devices/1/find devices/1/help points group-addresses group-addresses/1 group-ranges search check"
+POST = "files project/open project/new devices/1/parameters links/candidates links/addresses links/preview links/preview-removal links/apply details undo redo interface/classic"
 ROOT = Path(__file__).resolve().parents[3]
 
 

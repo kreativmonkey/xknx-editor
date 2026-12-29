@@ -352,8 +352,9 @@ def test_secure_range_and_address(model: Model) -> None:
     req["addresses"] = [c.LinkTarget(kind="new", address="3/1/2")]
     view = m.preview(req)
     assert view["token"] is None
-    assert any("Desk" in n["text"] for n in view["rows"][0]["notes"])
-    assert any("Lights" in n["text"] for n in view["rows"][0]["notes"])
+    (chosen,) = [r for r in m.group_ranges() if r["id"] == middle]
+    assert chosen["name"] == "Lights / Desk" and chosen["address"] == "3/1"
+    assert view["rows"][0]["range_id"] == middle
 
 
 def test_status_and_duplicate_target(model: Model) -> None:
@@ -509,9 +510,8 @@ def test_range_uses_only_peers(model: Model) -> None:
         assert ga and m.p.link_com_object_to_ga(o["id"], ga)
     req["revision"] = m.revision
     row = m.preview(req)["rows"][0]
-    assert row["address"].startswith("1/1/") and any(
-        "Light" in note["text"] for note in row["notes"]
-    )
+    assert row["address"].startswith("1/1/")
+    assert row["reason"].startswith("New in 1/1 Light / Light, because similar objects")
 
 
 def test_revision_releases_address_and_building_indexes(model: Model) -> None:
