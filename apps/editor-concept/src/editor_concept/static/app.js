@@ -414,9 +414,22 @@ function go(p, route, heading = false) {
   })
 }
 // Tree, rail and search use the active pane, or the other one if it is pinned.
-function follow(route, heading = false) {
+function followPane() {
   const p = panes[active]
-  go((p.pin && panes.find((x) => !x.pin)) || p, route, heading)
+  return (p.pin && panes.find((x) => !x.pin)) || p
+}
+function follow(route, heading = false) {
+  go(followPane(), route, heading)
+}
+// Dialogs outlive their view. A reload can redraw the same route, or the
+// person may have navigated elsewhere before the result arrives.
+function editContext(p) {
+  const origin = p.current
+  return {
+    edit,
+    go: (route) => go(p, route),
+    onRoute: () => panes.includes(p) && p.current === origin,
+  }
 }
 function activate(p) {
   if (panes[active] === p || !panes.includes(p)) return
@@ -928,7 +941,7 @@ function navigation() {
     ...mountingFilter(),
     list,
     unplaced("dropzone"),
-    button(t("Gebäude hinzufügen …"), "plus", () => addSpace({ state, edit, go: follow }), "outline"),
+    button(t("Gebäude hinzufügen …"), "plus", () => addSpace({ state, ...editContext(followPane()) }), "outline"),
     el("div", "divider"),
     el(
       "div",
@@ -1182,12 +1195,10 @@ async function render(background = false, loadOnly = false, heading = false) {
         points,
         r: p.current,
         tree,
-        // Dialogs outlive the state they were opened with.
         get state() {
           return state
         },
-        go: (route) => go(p, route),
-        edit,
+        ...editContext(p),
         leaving: (id, action) =>
           leave(panes.filter(({ current }) => deviceRoute(current) && current.id === id), action),
         draggable,
@@ -1654,7 +1665,7 @@ function restoreDraft() {
     const pane = panes[active]
     const before = generation
     restoreBuilding(
-      { state, edit, go: (route) => go(pane, route), current: () => before === generation },
+      { state, ...editContext(pane), current: () => before === generation },
       draft.building,
     )
   } else if (draft.details) {

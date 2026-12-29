@@ -41,13 +41,12 @@ function editor(ctx, title, action, fields, path, values, show, after) {
     if (submit.disabled || form.inert) return
     let focused = document.activeElement
     form.inert = true
-    const waiting = ctx.waiting?.()
     let current = false
     try {
       const result = await ctx.edit(path, { revision, ...values(confirmed) }, () => {
-        current = dialog.open && form.isConnected && (!waiting || waiting())
+        current = dialog.open && form.isConnected
       })
-      if (current && result && !dialog.open) after?.(result)
+      if (current && result && !dialog.open && ctx.onRoute()) after?.(result)
     } catch (e) {
       if (!["refused", "loses_key"].includes(e.code)) throw e
       if (!form.isConnected || !dialog.open) return

@@ -5226,6 +5226,26 @@ def unplaced_copies(page: Page, fixture: Fixture) -> None:
     expect(page.locator("h1")).to_have_text("Kopie 101")
 
 
+def navigate_during_edit(page: Page, fixture: Fixture, side: bool = False) -> None:
+    fixture.sample.open("Haus.xknx", False)
+    page.goto(fixture.url)
+    if side:
+        page.locator(".side").get_by_label("Gebäude hinzufügen …").click()
+    else:
+        page.locator(".face").first.click()
+        page.get_by_label("Kopieren …").click()
+    held: list[Route] = []
+    page.route("**/api/state", lambda route: held.append(route), times=1)
+    with page.expect_request("**/api/state"):
+        page.locator("dialog .primary").click()
+    groups = page.locator('[data-tab="groups"]')
+    groups.click()
+    expect(groups).to_have_attribute("aria-pressed", "true")
+    held[0].continue_()
+    expect(page.locator(".message")).to_contain_text("Gespeichert")
+    expect(groups).to_have_attribute("aria-pressed", "true")
+
+
 def local_catalog(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> None:
     sample = fixture.sample
     sample.job = None
@@ -5515,6 +5535,8 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 key_repeat,
                 lambda p, f: key_repeat(p, f, True),
                 unplaced_copies,
+                navigate_during_edit,
+                lambda p, f: navigate_during_edit(p, f, True),
                 removal_panes,
                 same_page_twice,
                 slow_other_pane,
