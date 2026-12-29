@@ -14,7 +14,15 @@ from pathlib import Path
 
 import uvicorn
 from fake_server import MARKUP, PREFIX, TRIAL, Sample, app
-from playwright.sync_api import Browser, Locator, Page, Route, expect, sync_playwright
+from playwright.sync_api import (
+    Browser,
+    Locator,
+    Page,
+    Request,
+    Route,
+    expect,
+    sync_playwright,
+)
 
 
 class Fixture:
@@ -5272,6 +5280,100 @@ def navigate_during_edit(page: Page, fixture: Fixture, side: bool = False) -> No
     expect(groups).to_have_attribute("aria-pressed", "true")
 
 
+def online_catalog(
+    page: Page, fixture: Fixture, shots: Path | None, theme: str
+) -> None:
+    sample = fixture.sample
+    sample.job = None
+    sample.catalog_size = 501
+    sample.online_loaded = sample.online_local = False
+    sample.online_resume = sample.online_failure = False
+    requests: list[tuple[str, str]] = []
+
+    def record(request: Request) -> None:
+        requests.append((request.method, request.url))
+
+    def transfers() -> list[str]:
+        return [
+            url.split("/")[-1]
+            for method, url in requests
+            if method == "POST" and "/catalog/online/" in url
+        ]
+
+    page.on("request", record)
+    workshop(page, fixture)
+    if theme.startswith("mobile"):
+        page.get_by_label("Gebäude", exact=True).last.click()
+    page.get_by_role("button", name="Produktkatalog").last.press("Enter")
+    tab = page.locator(".catalog").get_by_label("Online", exact=True)
+    tab.press("Enter")
+    expect(tab).to_have_attribute("aria-pressed", "true")
+    expect(page.locator(".catalog")).to_contain_text("onlinecatalog.knx.org")
+    expect(page.locator(".catalog")).to_contain_text("update.knx.org")
+    screen(page, None, theme, "online-empty")
+    if shots:
+        # Hiding the caret would leave an inline style on the search field.
+        page.screenshot(path=shots / f"online-empty-{theme}.png", caret="initial")
+    assert not transfers()
+    page.get_by_label("Produktliste laden").press("Enter")
+    search = page.locator(".catalogSearch")
+    expect(search).to_be_visible()
+    if theme == "light":
+        held: list[Route] = []
+        path = "**/api/catalog/online/products?q=old&*"
+        page.route(path, lambda route: held.append(route), times=1)
+        with page.expect_request(path):
+            search.fill("old")
+        search.press("Control+a")
+    else:
+        search.press("End")
+    page.keyboard.type("Schalter")
+    expect(page.get_by_text("1 weiterer ausgeblendet")).to_be_visible()
+    if theme == "light":
+        with page.expect_response(path):
+            held[0].continue_()
+        page.wait_for_timeout(100)
+        expect(search).to_have_value("Schalter")
+    expect(page.get_by_text("Externe Software erforderlich")).to_be_visible()
+    page.get_by_label("Alle anzeigen", exact=True).press("Enter")
+    expect(page.get_by_text("Schalter 3", exact=True)).to_be_visible()
+    assert transfers() == ["refresh"]
+    screen(page, shots, theme, "online")
+    page.get_by_label("Herunterladen", exact=True).first.press("Enter")
+    expect(page.get_by_text("Im Katalog", exact=True)).to_be_visible()
+    assert transfers() == ["refresh", "download"]
+    if theme == "light":
+        page.locator('[data-tab="groups"]').click()
+        page.get_by_label("Zurück", exact=True).click()
+        expect(search).to_have_value("Schalter")
+        expect(tab).to_have_attribute("aria-pressed", "true")
+        expect(page.get_by_text("Schalter 3", exact=True)).to_be_visible()
+        page.get_by_label("Aktualisieren", exact=True).click()
+        page.get_by_label("Abbrechen").click()
+        bar = page.locator(".catalogJob")
+        expect(bar).to_contain_text("Wird abgebrochen")
+        expect(bar).to_contain_text("Abgebrochen")
+        sample.online_failure = True
+        page.get_by_label("Fortsetzen").click()
+        expect(bar).to_contain_text("Dienst nicht erreichbar")
+        split(page)
+        expect(search).to_have_count(2)
+        expect(search.last).to_have_value("Schalter")
+        page.locator(".pane").last.get_by_label("Mein Katalog").click()
+        expect(search.first).to_have_value("Schalter")
+        expect(search.last).to_have_value("")
+        sample.state.update(language="en")
+        sample.job = None
+        page.reload()
+        page.locator(".rail").get_by_label("Product Catalog").click()
+        tab.click()
+        expect(tab).to_have_attribute("aria-pressed", "true")
+        expect(page.get_by_label("My Catalog")).to_be_visible()
+        search.fill("Schalter 3")
+        expect(page.get_by_label("Download", exact=True)).to_be_visible()
+    page.remove_listener("request", record)
+
+
 def local_catalog(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> None:
     sample = fixture.sample
     sample.job = None
@@ -5395,6 +5497,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
         for view in (
             building_changes,
             local_catalog,
+            online_catalog,
             opening_progress,
             appearance_keys,
             grouped_check,

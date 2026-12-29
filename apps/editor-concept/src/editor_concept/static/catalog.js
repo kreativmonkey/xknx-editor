@@ -27,14 +27,12 @@ async function poll() {
   }
   if (id === request) publish(job)
 }
-async function upload(file) {
-  if (!file || transferring) return
-  const body = new FormData()
-  body.append("file", file)
+async function start(path, body) {
+  if (transferring || current?.state === "running") return
   transferring = true
   for (const show of listeners) show(current)
   try {
-    publish(await api("catalog/import", body))
+    publish(await api("catalog/" + path, body))
   } finally {
     transferring = false
     for (const show of listeners) show(current)
@@ -69,14 +67,18 @@ function jobBar(bar, job) {
     line.append(number, cancel)
     bar.append(progress)
     bar.advance = (next) => {
-      if (phase.textContent !== next.phase) phase.textContent = next.phase
-      progress.ariaLabel = next.phase
+      const stopping = next.kind === "index" && !next.can_cancel
+      const text = stopping ? t("Wird abgebrochen …") : next.phase
+      if (phase.textContent !== text) phase.textContent = text
+      progress.ariaLabel = text
       cancel.hidden = !next.can_cancel
       number.hidden = !next.total
       if (next.total) {
         progress.max = next.total
         progress.value = next.done
-        number.textContent = Math.round(100 * next.done / next.total) + " %"
+        number.textContent = next.kind === "index"
+          ? next.done + " / " + next.total
+          : Math.round(100 * next.done / next.total) + " %"
       } else progress.removeAttribute("value")
     }
     bar.advance(job)
@@ -84,6 +86,11 @@ function jobBar(bar, job) {
   if (job.error) bar.append(hint(job.error))
   if (job.result) {
     const result = job.result
+    if (job.kind === "index") {
+      const n = result.failed_manufacturers
+      if (n) bar.append(hint(count(n, "Hersteller konnte nicht geladen werden", "Hersteller konnten nicht geladen werden")))
+      return
+    }
     bar.append(
       hint(
         count(result.new, "neues Produkt", "neue Produkte") + ", " +
@@ -99,12 +106,33 @@ function actions(ctx, product) {
 }
 
 export async function catalog(ctx) {
-  const state = (ctx.r.catalog ??= { query: "", manufacturer: "", limit: 200 })
-  const path = () =>
-    "catalog/products?" +
-    new URLSearchParams({ q: state.query, manufacturer: state.manufacturer, limit: state.limit })
+  const settings = (ctx.r.catalog ??= { query: "", manufacturer: "", limit: 200 })
+  const online = settings.online ?? false
+  const state = online ? (settings.search ??= { query: "", hidden: false, limit: 200 }) : settings
+  function path() {
+    const params = new URLSearchParams({ q: state.query, limit: state.limit })
+    if (online) {
+      params.set("hidden", +state.hidden)
+      return "catalog/online/products?" + params
+    }
+    params.set("manufacturer", state.manufacturer)
+    return "catalog/products?" + params
+  }
   const initial = path()
-  const page = await api(initial)
+  const status = online ? await api("catalog/online") : null
+  const fetchPage = () => online && !state.query.trim() ? { products: [], total: 0 } : api(path())
+  const page = await fetchPage()
+  function tab(label, value) {
+    const active = online === value
+    const b = button(label, null, () => {
+      if (active) return
+      settings.online = value
+      ctx.redraw()
+    }, active ? "primary" : "outline")
+    b.ariaPressed = String(active)
+    return b
+  }
+  const tabs = el("div", "row catalogFilters catalogTabs", tab(t("Mein Katalog"), false), tab(t("Online"), true))
   const box = el("div", "window catalog")
   const bar = el("div", "catalogJob")
   bar.role = "status"
@@ -116,7 +144,10 @@ export async function catalog(ctx) {
   file.onchange = () => {
     const chosen = file.files[0]
     file.value = ""
-    upload(chosen)
+    if (!chosen) return
+    const body = new FormData()
+    body.append("file", chosen)
+    start("import", body)
   }
   const choose = button(t("Produktdatei hochladen …"), "plus", () => file.click(), "primary")
   const note = hint(t("Die Produkte kommen in den normalen Katalog und werden durch Rückgängig nicht entfernt."))
@@ -129,7 +160,27 @@ export async function catalog(ctx) {
     state.limit = 200
     load()
   })
-  const filters = el("div", "row catalogFilters", query, maker)
+  const filters = el("div", "row catalogFilters", query)
+  if (!online) filters.append(maker)
+  const refresh = button("", null, () => start("online/refresh", {}), "primary")
+  const source = hint("")
+  const hiddenCount = el("span", "muted")
+  const showAll = button(t("Alle anzeigen"), null, () => {
+    state.hidden = true
+    state.limit = 200
+    load()
+  }, "outline")
+  const hidden = el("div", "row catalogFilters", hiddenCount, showAll)
+  function showStatus(info) {
+    const loaded = info.products > 0
+    const label = info.remaining ? t("Fortsetzen") : loaded ? t("Aktualisieren") : t("Produktliste laden")
+    refresh.textContent = refresh.ariaLabel = refresh.title = label
+    const date = info.fetched_at && new Date(info.fetched_at).toLocaleDateString(document.documentElement.lang)
+    source.textContent = loaded
+      ? [count(info.products, "Produkt", "Produkte"), date].filter(Boolean).join(" · ")
+      : t("Die Produktliste wird aus dem Internet geladen (etwa 62 MB).") + " onlinecatalog.knx.org · update.knx.org"
+    filters.hidden = !loaded
+  }
   const results = el("div", "")
   const empty = hint(t("Der Katalog ist leer."))
   const more = button(
@@ -141,37 +192,63 @@ export async function catalog(ctx) {
     },
     "outline",
   )
-  box.append(
-    title(t("Produktkatalog"), summary),
-    empty,
-    el("div", "row catalogUpload", choose, note, file),
-    bar,
-    filters,
-    results,
-    more,
-  )
+  box.append(title(t("Produktkatalog"), summary), tabs)
+  if (online) {
+    showStatus(status)
+    box.append(el("div", "row catalogUpload", refresh, source), bar, filters, hidden)
+  } else box.append(empty, el("div", "row catalogUpload", choose, note, file), bar, filters)
+  box.append(results, more)
 
+  let busy = false
   function entry(product) {
     const name = el("b", "clip", product.name)
     name.title = product.name
-    const details = [product.manufacturer, product.order_number, product.version].filter(Boolean).join(" · ")
+    const details = [product.manufacturer, product.order_number, product.version, product.application]
+      .filter(Boolean)
+      .join(" · ")
     const sub = el("small", "clip", details)
     sub.title = details
-    return el("div", "row catalogProduct", el("div", "grow", name, sub), ...actions(ctx, product))
+    const info = el("div", "grow", name, sub)
+    if (!online) return el("div", "row catalogProduct", info, ...actions(ctx, product))
+    const entry = el("div", "row catalogProduct onlineProduct", info)
+    if (product.local) {
+      info.append(el("small", "", t("Im Katalog")))
+      entry.append(...actions(ctx, product.local))
+    } else if (product.blocked) info.append(el("small", "", product.blocked))
+    else {
+      const download = button(
+        t("Herunterladen"),
+        null,
+        () => start("online/download", { id: product.id }),
+        "outline download",
+      )
+      download.disabled = busy
+      entry.append(download)
+    }
+    return entry
   }
   function show(data) {
     const work = box.closest(".work")
     const top = work.scrollTop
-    empty.hidden = !!data.catalog_size
-    filters.hidden = !data.catalog_size
-    summary.textContent = data.catalog_size ? count(data.total, "Produkt", "Produkte") : ""
-    maker.replaceChildren(new Option(t("Alle Hersteller"), ""))
-    for (const m of data.manufacturers) maker.add(new Option(m.label, m.value))
-    maker.value = state.manufacturer
+    if (online) {
+      hidden.hidden = !data.hidden
+      if (data.hidden) hiddenCount.textContent = count(data.hidden, "weiterer ausgeblendet", "weitere ausgeblendet")
+    } else {
+      empty.hidden = !!data.catalog_size
+      filters.hidden = !data.catalog_size
+      maker.replaceChildren(new Option(t("Alle Hersteller"), ""))
+      for (const m of data.manufacturers) maker.add(new Option(m.label, m.value))
+      maker.value = state.manufacturer
+    }
+    const searching = online ? !!state.query.trim() : !!data.catalog_size
+    summary.textContent = searching ? count(data.total, "Produkt", "Produkte") : ""
     more.hidden = data.products.length >= data.total
     dispose(results)
     results.replaceChildren()
-    if (data.catalog_size) results.append(windowed(data.products, 76, entry))
+    if (searching) {
+      const height = online ? (width) => (width < 500 ? 132 : 100) : 76
+      results.append(windowed(data.products, height, entry))
+    }
     mount(results)
     work.scrollTop = top
     work.dispatchEvent(new Event("scroll"))
@@ -183,19 +260,24 @@ export async function catalog(ctx) {
     clearTimeout(delay)
     const id = ++sequence
     delay = setTimeout(async () => {
-      const data = await api(path())
+      const data = await fetchPage()
       if (id === sequence && box.isConnected) show(data)
     }, wait)
   }
   query.oninput = () => {
     state.query = query.value
     state.limit = 200
-    load(140)
+    load(online ? 300 : 140)
   }
   function update(job, finished) {
-    choose.disabled = transferring || job?.state === "running"
+    busy = transferring || job?.state === "running"
+    choose.disabled = refresh.disabled = busy
+    for (const b of results.querySelectorAll(".download")) b.disabled = busy
     jobBar(bar, job)
-    if (finished) load()
+    if (finished && job) {
+      if (online && job.kind === "index") api("catalog/online").then(showStatus)
+      load()
+    }
   }
   box.mount = () => {
     query.value = state.query

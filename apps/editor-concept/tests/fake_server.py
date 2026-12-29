@@ -90,6 +90,10 @@ class Sample:
         self.future: list[Data] = []
         self.data: Data = {}
         self.serial = 0
+        self.online_loaded = False
+        self.online_local = False
+        self.online_resume = False
+        self.online_failure = False
         self.catalog_size = 501
         self.job: Data | None = None
 
@@ -1080,6 +1084,96 @@ class Sample:
                     ],
                 )
             )
+        if path == "catalog/online":
+            return JSONResponse(
+                dict(
+                    products=3 if self.online_loaded else 0,
+                    manufacturers=1,
+                    remaining=int(self.online_resume),
+                    fetched_at="2026-09-10T12:00:00Z" if self.online_loaded else None,
+                )
+            )
+        if path == "catalog/online/products":
+            q = request.query_params
+            hits = [
+                dict(
+                    id=str(i),
+                    name=f"Schalter {i}",
+                    manufacturer="Nord",
+                    version="V2.1",
+                    order_number=f"AB-{i}",
+                    application="Schalten",
+                    blocked="Externe Software erforderlich" if i == 2 else "",
+                    local=product(i) if self.online_local and i == 1 else None,
+                )
+                for i in range(1, 4)
+                if q.get("q") and q["q"].lower() in f"schalter {i}"
+            ]
+            hidden = int(len(hits) == 3 and q["hidden"] != "1")
+            return JSONResponse(
+                dict(
+                    products=hits[: len(hits) - hidden],
+                    total=len(hits) - hidden,
+                    hidden=hidden,
+                )
+            )
+        if path in ("catalog/online/refresh", "catalog/online/download"):
+            index = path.endswith("refresh")
+            if not index:
+                assert (await request.json())["id"] == "1"
+            self.serial += 1
+            self.job = dict(
+                id=self.serial,
+                kind="index" if index else "download",
+                label="Produktliste" if index else "Schalter 1",
+                phase="Laden",
+                state="running",
+                done=0,
+                total=10,
+                can_cancel=index,
+                error="",
+                result=None,
+            )
+            return JSONResponse(self.job)
+        if self.job and self.job["kind"] != "import":
+            job = self.job
+            if job["state"] == "running":
+                if path == "catalog/job/cancel":
+                    job.update(can_cancel=False)
+                elif job["kind"] == "index" and not job["can_cancel"]:
+                    self.online_resume = True
+                    job.update(state="cancelled", phase="Abgebrochen")
+                elif self.online_failure:
+                    job.update(
+                        state="failed",
+                        phase="Fehler",
+                        error="Dienst nicht erreichbar",
+                        can_cancel=False,
+                    )
+                elif (
+                    job["kind"] == "index"
+                    and self.online_loaded
+                    and not self.online_resume
+                ):
+                    job.update(done=4)
+                else:
+                    index = job["kind"] == "index"
+                    self.online_loaded = True
+                    self.online_resume = False
+                    self.online_local |= not index
+                    job.update(
+                        state="done",
+                        phase="Fertig",
+                        can_cancel=False,
+                        result=dict(
+                            products=[] if index else [product(1)],
+                            new=int(not index),
+                            failed_manufacturers=0,
+                            refreshed=True,
+                        ),
+                    )
+            if path != "catalog/import":
+                return JSONResponse(job)
         if path == "catalog/import":
             async with request.form() as form:
                 file = form["file"]
