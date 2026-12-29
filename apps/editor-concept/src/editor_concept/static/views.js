@@ -251,9 +251,37 @@ function parameter(ctx, x) {
         control.base = saved
         const status = el("span", "grow")
         const current = () => t("Im Projekt") + " · " + saved
-        function save() {
+        let waiting = null
+        async function advance(step) {
+          const work = control.closest(".work")
+          const controls = () => [...work.querySelectorAll("[data-ref-id]")]
+          const before = controls().indexOf(control)
+          waiting = ""
+          try {
+            if (!(await update(control.value)) || !work.isConnected) return
+            const active = document.activeElement
+            if (active !== work && (active.closest(".work") !== work || active.dataset.refId !== x.ref_id))
+              return
+            const after = controls()
+            const index = after.findIndex((field) => field.dataset.refId === x.ref_id)
+            const next = after[index < 0 ? before + (step < 0 ? -1 : 0) : index + step]
+            if (!next) return work.focus()
+            next.focus()
+            if (next.type === "number" || next.type === "text") {
+              next.select()
+              if (waiting) {
+                next.value = waiting
+                next.dispatchEvent(new Event("input"))
+              }
+            }
+          } finally {
+            waiting = null
+          }
+        }
+        function save(step = 0) {
           if (draft.hidden || !control.reportValidity()) return
-          if (control.base === saved) return update(control.value)
+          const commit = () => (step ? advance(step) : update(control.value))
+          if (control.base === saved) return commit()
           pop(
             t("Projektwert ersetzen?"),
             hint(x.label),
@@ -261,7 +289,7 @@ function parameter(ctx, x) {
             hint(t("Entwurf") + " · " + control.value),
             row(
               button(t("Abbrechen"), null, close, "outline"),
-              button(t("Ersetzen"), "check", () => update(control.value), "primary"),
+              button(t("Ersetzen"), "check", commit, "primary"),
             ),
           )
           dialog.revisionBound = true
@@ -273,7 +301,7 @@ function parameter(ctx, x) {
         }
         draft.append(
           status,
-          button(t("Übernehmen"), "check", save, "outline"),
+          button(t("Übernehmen"), "check", () => save(), "outline"),
           tool(t("Verwerfen"), "undo", undo),
         )
         control.oninput = () => {
@@ -285,8 +313,15 @@ function parameter(ctx, x) {
         // unsolicited refresh. Commit only from a deliberate user action.
         control.onkeydown = (e) => {
           if (e.isComposing || e.repeat) return
-          if (e.key === "Enter") e.preventDefault()
-          if (e.key === "Enter" || e.key === "Tab") save()
+          if (waiting !== null) {
+            if (/^[0-9]$/.test(e.key)) waiting += e.key
+            e.preventDefault()
+            return
+          }
+          if (e.key === "Enter" || (e.key === "Tab" && !draft.hidden)) {
+            e.preventDefault()
+            save(e.key === "Tab" ? (e.shiftKey ? -1 : 1) : 0)
+          }
           if (e.key === "Escape") undo()
         }
       }

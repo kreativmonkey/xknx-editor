@@ -551,6 +551,23 @@ def value_conflict(page: Page, fixture: Fixture) -> None:
     assert fixture.sample.data["values"]["4:0B"] == "66"
 
 
+def tab_order(page: Page, fixture: Fixture) -> None:
+    form(page, fixture)
+    first = page.locator('[data-ref-id="4:0A"]')
+    last = page.locator('[data-ref-id="4:0C"]')
+    first.fill("1")
+    first.press("Tab")
+    expect(last).to_be_focused()
+    page.keyboard.type("34")
+    last.press("Shift+Tab")
+    expect(first).to_be_focused()
+    assert fixture.sample.data["values"]["4:0C"] == "34"
+    page.keyboard.type("2")
+    first.press("Tab")
+    expect(page.locator('[data-ref-id="4:0B"]')).to_be_focused()
+    assert fixture.sample.data["values"]["4:0A"] == "2"
+
+
 def refresh(page: Page, fixture: Fixture) -> None:
     form(page, fixture)
     field = page.locator(".param input").last
@@ -737,6 +754,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
             for check in [
                 dependent,
                 value_conflict,
+                tab_order,
                 refresh,
                 duplicate,
                 losses,

@@ -742,6 +742,7 @@ async function edit(path, data, done, onLoss) {
     close()
     await reload()
     notify([result.step, ...result.notes.map((n) => n.text)].join(" · "))
+    return true
   } catch (e) {
     if (e.code !== "loses_links") throw e
     onLoss?.()
