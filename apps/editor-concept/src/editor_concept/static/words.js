@@ -43,8 +43,8 @@ const words = {
   "freie Ziele": "free targets",
   "Eine Gruppenadresse ist die gemeinsame Leitung: Was eine Quelle links darauf sendet, kommt bei allen Zielen rechts an.":
     "A group address is a shared line: what a source on the left sends on it reaches all targets on the right.",
-  "Wähle eine Quelle und dann ein Ziel, oder ziehe die Quelle auf ein Ziel oder eine Gruppenadresse.":
-    "Select a source and then a target, or drag the source onto a target or a group address.",
+  "Wähle eine Quelle und dann ein oder mehrere Ziele, oder ziehe die Quelle auf ein Ziel oder eine Gruppenadresse.":
+    "Select a source and then one or more targets, or drag the source onto a target or a group address.",
   "Vor dem Übernehmen siehst du immer, welche Adresse benutzt wird und wen das betrifft.":
     "Before you apply, you always see which address is used and who is affected.",
   "Eingabe unvollständig": "Entry incomplete",
@@ -59,6 +59,13 @@ const words = {
   "Vorschau wird erstellt …": "Preparing preview…",
   Kanal: "channel",
   Kanäle: "channels",
+  "Alle auf eine Adresse": "All on One Address",
+  "Auswahl aufheben": "Clear Selection",
+  "Wähle ein oder mehrere Ziele.": "Select one or more targets.",
+  "Wähle die Quelle.": "Select the source.",
+  "weitere Gruppenadresse": "more group address",
+  "weitere Gruppenadressen": "more group addresses",
+  "Weitere Gruppenadressen": "Further Group Addresses",
   Nebenfunktion: "Side function",
   Nebenfunktionen: "Side Functions",
   "Sperren, Referenzfahrt und Ähnliches. Kein normaler Schalt- oder Fahrbefehl.":
@@ -193,8 +200,6 @@ const words = {
   Frei: "Free",
   Diagramm: "Diagram",
   Tabelle: "Table",
-  Einzeln: "Single",
-  Gemeinsam: "Shared",
   Paarweise: "Pairs",
   Quellen: "Sources",
   Ziele: "Targets",

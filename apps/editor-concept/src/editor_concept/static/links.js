@@ -31,6 +31,7 @@ import {
   usable,
   what,
   alike,
+  speaks,
 } from "./objects.js"
 export { addObject, connect, removal }
 export function details(ctx, point, choose) {
@@ -90,7 +91,7 @@ const explanation = () =>
     "how",
     [
       "Eine Gruppenadresse ist die gemeinsame Leitung: Was eine Quelle links darauf sendet, kommt bei allen Zielen rechts an.",
-      "Wähle eine Quelle und dann ein Ziel, oder ziehe die Quelle auf ein Ziel oder eine Gruppenadresse.",
+      "Wähle eine Quelle und dann ein oder mehrere Ziele, oder ziehe die Quelle auf ein Ziel oder eine Gruppenadresse.",
       "Vor dem Übernehmen siehst du immer, welche Adresse benutzt wird und wen das betrifft.",
     ]
       .map((x) => t(x))
@@ -157,7 +158,7 @@ export async function board(ctx, hero) {
   if (!r.sources) {
     r.sources = []
     r.targets = []
-    r.mode = "single"
+    r.mode = "shared"
     r.left = device?.card.side === "control" ? r.id : 0
     r.right = device?.card.side === "load" ? r.id : 0
     if (r.chosen) {
@@ -172,6 +173,8 @@ export async function board(ctx, hero) {
       if (main(point, true) != null) r.sources.push(main(point, true))
     }
   }
+  // Somebody else may have removed what was picked.
+  for (const key of ["sources", "targets"]) r[key] = r[key].filter((id) => net.objects.has(id))
   function bank(list, key, label) {
     const choices = new Map([[0, t("Alle")]])
     for (const x of list)
@@ -316,9 +319,9 @@ export async function board(ctx, hero) {
     timer = setTimeout(() => area.isConnected && show(next), delay)
   }
   const pointed = (e) => {
-    const b = e.target.closest(".port,.ga")
+    const b = e.target.closest(".port,.ga,.more")
     if (!b) return null
-    return b.point ? { point: b.point, source: "source" in b.dataset } : { group: b.group }
+    return b.point ? { point: b.point, source: !!b.closest(".end").querySelector("[data-source]") } : { group: b.group }
   }
   let dragPoint
   area.addEventListener("pointerover", (e) => {
@@ -336,76 +339,70 @@ export async function board(ctx, hero) {
     if (next && e.target.matches(":focus-visible")) show(next)
   })
 
-  const marks = el("span", "")
+  // What is picked so far and the way on, always in view above the panel.
+  const review = button("", "check", () => preview(ctx, r), "primary")
+  const picked = el("div", "row picked")
+  const both = () => r.sources.length > 1 && r.targets.length > 1
+  function clear() {
+    Object.assign(r, { mode: "shared", sources: [], targets: [], addresses: null, shown: null })
+    show(null)
+    refresh()
+  }
+  const way = (mode, label) => {
+    const b = button(
+      t(label),
+      null,
+      () => {
+        Object.assign(r, { mode, addresses: null })
+        refresh()
+      },
+      r.mode === mode ? "sel" : "",
+    )
+    b.ariaPressed = String(r.mode === mode)
+    return b
+  }
   // Selecting only changes tiles that are there; the page isn't built again.
   function refresh() {
+    const { sources, targets } = r
+    if (!both()) r.mode = "shared"
     ports().forEach((b) => b.update())
-    review.disabled = !(r.sources.length && r.targets.length)
-    review.onclick = () => preview(ctx, r)
     // Which object of the targets is meant: it may have been taken over from the first one.
-    const names = [...new Set(r.targets.map((id) => what(net.objects.get(id).object)))]
-    marks.textContent = [t("Auswahl"), r.sources.length + " → " + r.targets.length, names.length && shortened(names)]
-      .filter(Boolean)
-      .join(" · ")
-    if (pickTarget) pickTarget.disabled = !r.sources.length
+    const names = [...new Set(targets.map((id) => what(net.objects.get(id).object)))]
+    const text = [
+      count(sources.length, "Quelle", "Quellen") + " → " + count(targets.length, "Ziel", "Ziele"),
+      names.length && shortened(names),
+      !targets.length && t("Wähle ein oder mehrere Ziele."),
+      !sources.length && t("Wähle die Quelle."),
+    ]
+    const label = [t("Vorschau"), targets.length && count(targets.length, "Ziel", "Ziele")].filter(Boolean).join(" · ")
+    review.replaceChildren(pic("check"), label)
+    review.title = review.ariaLabel = label
+    review.disabled = !(sources.length && targets.length)
+    const focused = picked.contains(document.activeElement) && document.activeElement.ariaLabel
+    picked.hidden = !sources.length && !targets.length
+    picked.replaceChildren(
+      el("span", "grow", text.filter(Boolean).join(" · ")),
+      ...(both() ? [way("shared", "Alle auf eine Adresse"), way("pairs", "Paarweise")] : []),
+      tool(t("Auswahl aufheben"), "close", clear),
+      review,
+    )
+    if (focused) [...picked.querySelectorAll("button")].find((b) => b.ariaLabel === focused)?.focus()
+    if (pickTarget) pickTarget.disabled = !sources.length
     highlight()
   }
   let pickTarget
-  async function choose(point, key, force = false, drop = null) {
-    const source = key === "sources"
-    const complete = r.sources.length && r.targets.length
-    if (r.mode === "single" && !force && !drop && !complete && r[key].some((id) => owner(id) === point)) {
-      r[key] = []
-      r.addresses = null
-      r.shown = null
-      show(null)
-      return refresh()
-    }
-    r.shown = point.id
-    show({ point, source })
-    mark()
-    const several = r.mode !== "single"
-    const own = several ? r[key].find((id) => owner(id) === point) : null
-    if (own != null && !force) {
-      r[key] = r[key].filter((id) => id !== own)
-      r.addresses = null
-      return refresh()
-    }
-    review.disabled = true
-    const opposite = source && r.mode === "single" && r.sources.length ? [] : source ? r.targets : r.sources
+  // Finds the object of a tile that suits those opposite, or lets the person choose.
+  async function objectOf(point, source, opposite, accept, force = false, first = null) {
     const matches = new Map()
-    if (!source && opposite.length) {
-      const ids = r.mode === "pairs" ? opposite.slice(r.targets.length, r.targets.length + 1) : opposite
-      if (ids.length) for (const [id, c] of await fits(ids)) matches.set(id, c)
-    } else if (source && opposite.length && !drop) {
-      const ids = r.mode === "pairs" ? opposite.slice(r.sources.length, r.sources.length + 1) : opposite
+    if (!source && opposite.length) for (const [id, c] of await fits(opposite)) matches.set(id, c)
+    else if (opposite.length)
       // The endpoint is indexed by sources. Only query objects of the selected point.
-      if (ids.length)
-        for (const o of usable(point, true)) {
-          const map = await fits([o.id])
-          matches.set(o.id, ids.map((id) => map.get(id)).sort((a, b) => score(b) - score(a))[0])
-        }
-    }
-    const accept = (id) => {
-      const current = r[key]
-      if (source && current.length && r.mode === "single") r.targets = []
-      if (r.mode === "single") r[key] = [id]
-      else if (own != null) r[key] = current.map((x) => (x === own ? id : x))
-      else r[key] = [...current, id]
-      r.addresses = null
-      refresh()
-      if (drop) return choose(drop, "targets")
-      if (r.targets.length && r.sources.length && r.mode === "single") return preview(ctx, r)
-    }
-    review.disabled = !(r.sources.length && r.targets.length)
+      for (const o of usable(point, true)) {
+        const map = await fits([o.id])
+        matches.set(o.id, opposite.map((id) => map.get(id)).sort((a, b) => score(b) - score(a))[0])
+      }
     const id = main(point, source)
     // The next channel of the same product means the same object as the first one.
-    const first =
-      several &&
-      !force &&
-      r[key]
-        .map((x) => net.objects.get(x))
-        .find((x) => x.point.product === point.product && x.point.kind === point.kind)?.object
     const same = first ? alike(point, source, first) : null
     if (same != null && matches.get(same)?.fit !== "no") {
       if (same !== id || (matches.size && matches.get(id)?.fit !== "fits"))
@@ -416,6 +413,44 @@ export async function board(ctx, hero) {
       picker(point, source, accept, matches)
     else accept(id)
   }
+  // Tiles are collected on both sides, a second time takes one out again.
+  function choose(point, key, force = false) {
+    const source = key === "sources"
+    const at = r[key].findIndex((id) => owner(id) === point)
+    if (at >= 0 && !force) {
+      r[key] = r[key].filter((_, i) => i !== at)
+      r.addresses = null
+      r.shown = null
+      show(null)
+      return refresh()
+    }
+    r.shown = point.id
+    show({ point, source })
+    mark()
+    const other = source ? r.targets : r.sources
+    const place = at >= 0 ? at : r[key].length
+    const opposite = r.mode === "pairs" ? other.slice(place, place + 1) : other
+    const first = r[key]
+      .map((x) => net.objects.get(x))
+      .find((x) => x.point.product === point.product && x.point.kind === point.kind)?.object
+    const accept = (id) => {
+      const now = r[key].findIndex((x) => owner(x) === point)
+      r[key] = now >= 0 ? r[key].map((x, i) => (i === now ? id : x)) : [...r[key], id]
+      r.addresses = null
+      refresh()
+    }
+    return objectOf(point, source, opposite, accept, force, force ? null : first)
+  }
+  // One source dropped on one target says it all: the preview opens at once and
+  // what was collected stays as it is.
+  function drop(from, to) {
+    const link = (source) =>
+      objectOf(to, false, [source], (target) =>
+        preview(ctx, { mode: "shared", sources: [source], targets: [target], addresses: null }),
+      )
+    const own = r.sources.find((id) => owner(id) === from)
+    return own == null ? objectOf(from, true, [], link) : link(own)
+  }
   // Reserve space for stacked cards without measuring individual points.
   const rowHeight = (width) => (width < 850 ? 132 : 100)
   function port(point, isSource, loose) {
@@ -424,7 +459,7 @@ export async function board(ctx, hero) {
     const b = button(label, null, () => choose(point, key), "port" + (isSource ? "" : " target"), true)
     b.point = point
     const links = loose ? point.objects.flatMap((o) => o.links) : pointAddresses(point, isSource)
-    const linked = [...new Set(links.map((l) => l.address))]
+    const linked = [...new Set(links.map((l) => l.group_address_id))]
     const tile = el("span", "tile" + (isSource ? "" : " lamp"))
     b.append(
       tile,
@@ -436,7 +471,7 @@ export async function board(ctx, hero) {
         el("small", "clip", point.device_name + " · " + (point.device_address || point.space)),
         // Where the middle column doesn't tell it, the tile itself does.
         (loose || linked.length > 1) &&
-          el("small", "clip at" + (linked.length ? "" : " free"), linked.length ? shortened(linked) : t("Frei")),
+          el("small", "clip at" + (linked.length ? "" : " free"), linked.length ? net.groups.get(linked[0]).address : t("Frei")),
       ),
       ...(!r.table ? [el("span", "socket" + (linked.length ? " used" : ""))] : []),
     )
@@ -461,6 +496,8 @@ export async function board(ctx, hero) {
       b.title = label + (c?.reason ? " · " + c.reason : "")
     }
     b.update()
+    // A button of its own beside the tile, so it neither selects nor drags it.
+    b.more = (loose || linked.length > 1) && more(point, linked)
     if (isSource) {
       b.dataset.source = ""
       b.draggable = true
@@ -483,10 +520,7 @@ export async function board(ctx, hero) {
       }
     } else {
       b.dataset.target = ""
-      dropzone(b, () => {
-        if (r.sources.some((id) => owner(id) === dragPoint)) choose(point, "targets")
-        else choose(dragPoint, "sources", false, point)
-      })
+      dropzone(b, () => drop(dragPoint, point))
     }
     return b
   }
@@ -504,17 +538,47 @@ export async function board(ctx, hero) {
       if (dragPoint) drop()
     }
   }
+  function more(point, ids) {
+    const rest = ids.slice(1)
+    if (!rest.length) return null
+    const name = [point.label, point.device_name].join(" · ")
+    const label = count(rest.length, "weitere Gruppenadresse", "weitere Gruppenadressen") + " · " + name
+    const uses = (id) =>
+      point.objects.flatMap((o) =>
+        o.links
+          .filter((l) => l.group_address_id === id)
+          .map((l) => t(speaks(o, l) ? "Sendet" : "Empfängt") + " · " + what(o)),
+      )
+    const open = () =>
+      pop(
+        t("Weitere Gruppenadressen"),
+        hint(name),
+        ...rest.map((id) => {
+          const g = net.groups.get(id)
+          return item(
+            g.address + " · " + (g.name || t("Ohne Namen")),
+            [...new Set(uses(id))].join("; "),
+            "layers",
+            () => go({ kind: "groups", id }),
+          )
+        }),
+      )
+    const b = button(label, null, open, "more", true)
+    b.point = point
+    b.append(el("span", "", "+" + rest.length))
+    return b
+  }
   function side(point, src, loose = false) {
-    return point
-      ? el(
+    if (!point) return el("span", "")
+    const b = port(point, src, loose)
+    return el(
           "div",
           "end",
-          port(point, src, loose),
+          el("div", "holder", b, b.more),
           tool(t("Details") + " · " + point.label, "info", () =>
             details(ctx, point, (source) => choose(point, source ? "sources" : "targets", true)),
           ),
         )
-      : el("span", "")
   }
   function address(id, far = 0) {
     const g = net.groups.get(id)
@@ -605,11 +669,11 @@ export async function board(ctx, hero) {
         .filter((p) => p !== point)
         .map((p) => p.device_name + " · " + p.label)
       const address = links.length
-        ? button(
-            shortened(links.map((g) => g.address)),
-            null,
-            () => (links.length > 1 ? details(ctx, point) : go({ kind: "groups", id: ids[0] })),
-            "link",
+        ? el(
+            "span",
+            "row",
+            button(links[0].address, null, () => go({ kind: "groups", id: ids[0] }), "link"),
+            more(point, ids),
           )
         : "—"
       return columns(false, side(point, true), address, el("span", "clamp", [...new Set(names)].join(", ") || "—"))
@@ -646,16 +710,6 @@ export async function board(ctx, hero) {
   }
   if (r.table) table()
   else diagram()
-  const mode = (key, label) =>
-    button(
-      t(label),
-      null,
-      () => {
-        Object.assign(r, { mode: key, sources: [], targets: [], addresses: null, shown: null })
-        redraw()
-      },
-      key === r.mode ? "sel" : "",
-    )
   const change = (table) => {
     r.table = table
     redraw()
@@ -663,9 +717,6 @@ export async function board(ctx, hero) {
   const tools = el(
     "div",
     "boardTools row",
-    mode("single", "Einzeln"),
-    mode("shared", "Gemeinsam"),
-    mode("pairs", "Paarweise"),
     el("div", "grow"),
     jump,
     tool(t("Diagramm"), "wire", () => change(false), !r.table ? "sel" : ""),
@@ -678,17 +729,15 @@ export async function board(ctx, hero) {
     el("span", "between", pic("arrow"), el("span", "", t("Gruppenadressen")), pic("arrow")),
     bank(target, "right", "Ziele"),
   )
-  const review = button(t("Vorschau"), "check", () => preview(ctx, r), "primary")
   refresh()
   show(pinned())
   return [
     head,
-    title(t("Verbindungen"), review),
+    title(t("Verbindungen")),
     prompt,
     controls,
     tools,
-    r.mode !== "single" && el("p", "hint", marks),
     area,
-    panel,
+    el("div", "dock", picked, panel),
   ]
 }

@@ -2676,12 +2676,69 @@ body {
 #knx27 .inner:has(.board) .heading {
   margin: 18px 0 0;
 }
-#knx27 .partners {
+#knx27 .dock {
   position: sticky;
   bottom: 0;
   z-index: 3;
-  height: min(184px, 36cqh);
   margin-top: 16px;
+}
+#knx27 .picked {
+  gap: 6px;
+  margin-bottom: 6px;
+  padding: 6px 6px 6px 16px;
+  background: var(--mint);
+  border: 1px solid var(--wire);
+  border-radius: 14px;
+  font-size: 14px;
+  font-weight: 600;
+}
+#knx27 .picked[hidden] {
+  display: none;
+}
+#knx27 .picked .grow {
+  overflow-wrap: anywhere;
+}
+#knx27 .picked .sel {
+  background: var(--bg);
+}
+#knx27 .holder {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+#knx27 .more {
+  position: absolute;
+  right: 10px;
+  bottom: 0;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 0 8px;
+  align-items: end;
+  justify-content: end;
+}
+#knx27 .more span {
+  padding: 1px 9px;
+  border-radius: 20px;
+  background: var(--green);
+  color: var(--bg);
+  font-size: 12px;
+  font-weight: 700;
+}
+#knx27 .gridrow .holder .more {
+  display: none;
+}
+#knx27 .cell > .row {
+  justify-content: center;
+  gap: 4px;
+}
+#knx27 .cell .more {
+  position: static;
+  padding: 0;
+  align-items: center;
+}
+#knx27 .partners {
+  height: min(184px, 36cqh);
   overflow: auto;
   scrollbar-width: thin;
   padding: 10px 16px;
@@ -2691,8 +2748,8 @@ body {
   border-radius: 14px 14px 0 0;
   box-shadow: 0 -8px 24px #213c3318;
 }
-#knx27 .work:has(.partners) {
-  scroll-padding-bottom: calc(min(184px, 36cqh) + 8px);
+#knx27 .board button {
+  scroll-margin-bottom: calc(min(184px, 36cqh) + 76px);
 }
 #knx27 .partners > .row {
   gap: 10px;
@@ -2836,6 +2893,21 @@ body {
     bottom: -16px;
     margin: 14px -16px -16px;
     padding: 8px 16px 12px;
+  }
+}
+@container (max-width:850px) {
+  #knx27 .picked {
+    flex-wrap: wrap;
+  }
+  #knx27 .picked .grow {
+    flex: 1 1 100%;
+  }
+  #knx27 .picked .primary {
+    flex: 1;
+  }
+  #knx27 .more {
+    right: 6px;
+    padding-bottom: 6px;
   }
 }
 @container (max-width:850px) {
