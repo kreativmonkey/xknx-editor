@@ -85,13 +85,18 @@ export function arrange(left, right, chosen = false, order = null, expanded = []
   )
   const size = new Map([...senders].map(([id, list]) => [id, list.length]))
   for (const ids of into.values()) for (const id of ids) size.set(id, size.get(id) + 1)
+  const listeners = (id) => size.get(id) - senders.get(id).length
+  const folded = new Set([...senders.keys()].filter((id) => listeners(id) > foldAfter && !expanded.includes(id)))
   const blocks = new Map([...senders.keys()].map((id) => [id, { id, sources: [], targets: [] }]))
   const home = (ids) => ids.reduce((a, b) => (size.get(b) < size.get(a) ? b : a))
   const heard = new Set([...into.values()].flat())
   // A source stays where somebody listens, if anybody does.
   const base = (ids) => home(ids.some((id) => heard.has(id)) ? ids.filter((id) => heard.has(id)) : ids)
   for (const [p, ids] of out) if (ids.length) blocks.get(base(ids)).sources.push(p)
-  for (const [p, ids] of into) if (ids.length) blocks.get(home(ids)).targets.push(p)
+  for (const [p, ids] of into) {
+    const visible = ids.filter((id) => !folded.has(id))
+    if (visible.length) blocks.get(home(visible)).targets.push(p)
+  }
 
   const rows = []
   const at = { source: new Map(), target: new Map(), group: new Map() }
@@ -102,21 +107,17 @@ export function arrange(left, right, chosen = false, order = null, expanded = []
     rows.push(row)
   }
   const central = new Set()
-  const folded = new Set()
   function emit(id, last = false) {
     const block = blocks.get(id)
     if (!block) return
-    const many = block.targets.length > foldAfter
+    const many = listeners(id) > foldAfter
     if (!last && (many || senders.get(id).every((p) => p.kind === "central"))) {
       central.add(id)
       return
     }
     blocks.delete(id)
     if (many) {
-      const open = expanded.includes(id)
-      if (!open) folded.add(id)
-      const toggle = { toggle: id, count: block.targets.length, open }
-      block.targets = [toggle, ...(open ? block.targets : [])]
+      block.targets.unshift({ toggle: id, count: listeners(id), open: !folded.has(id) })
     }
     for (let i = 0; i < Math.max(1, block.sources.length, block.targets.length); i++)
       put({ source: block.sources[i], group: i ? null : id, target: block.targets[i] })

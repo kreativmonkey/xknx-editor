@@ -2951,6 +2951,8 @@ def central_targets(page: Page, fixture: Fixture) -> None:
         for point in devices[i]["points"]:
             point["objects"][0]["links"] = [fixture.sample.link(1, False)]
     devices[4]["points"][0]["kind"] = "central"
+    for point in devices[6]["points"]:
+        point["objects"][0]["links"].append(fixture.sample.link(2, False))
     fixture.sample.data["groups"][1]["name"] = "Wohnzimmer " * 8 + "Auf-Ab fahren"
     page.locator('[data-tab="links"]').click()
     banks(page, 4, 0)
@@ -2958,6 +2960,11 @@ def central_targets(page: Page, fixture: Fixture) -> None:
     expect(toggle).to_have_attribute("aria-expanded", "false")
     expect(page.locator(".ga").first).to_contain_text("1/0/2")
     expect(page.locator(".board")).to_contain_text("Zentral")
+    central = page.locator(".ga").filter(has_text="Auf-Ab fahren")
+    expect(central).to_be_visible()
+    page.locator("[data-source]").filter(has_text="Wippe 3").drag_to(central)
+    expect(page.locator("dialog .affected .row b")).to_have_count(9)
+    page.keyboard.press("Escape")
     toggle.press("Enter")
     expect(toggle).to_have_attribute("aria-expanded", "true")
     expect(page.locator("[data-target]").first).to_be_visible()
