@@ -2754,12 +2754,24 @@ body {
 #knx27 .inner:has(.board) .heading {
   margin: 18px 0 0;
 }
+#knx27 .inner:has(> .board) {
+  padding-bottom: 16px;
+}
 #knx27 .dock {
-  position: sticky;
-  bottom: 0;
-  /* Below the menu, which covers the page on a phone. */
-  z-index: 2;
-  margin-top: 16px;
+  width: 100%;
+  max-width: 1180px;
+  margin-inline: auto;
+  padding-inline: clamp(14px, 5.25cqw, 65px);
+  display: flex;
+  flex-direction: column;
+  max-height: 60cqh;
+}
+#knx27 .dock > .picked {
+  max-height: 30cqh;
+  overflow: auto;
+}
+#knx27 .diagram .holder:has(.more) .port {
+  padding-right: 52px;
 }
 #knx27 .picked {
   gap: 6px;
@@ -2868,7 +2880,7 @@ body {
   align-items: center;
 }
 #knx27 .partners {
-  height: min(184px, 36cqh);
+  height: clamp(64px, 36cqh, 184px);
   overflow: auto;
   scrollbar-width: thin;
   padding: 10px 16px;
@@ -2877,9 +2889,6 @@ body {
   border-bottom: 0;
   border-radius: 14px 14px 0 0;
   box-shadow: 0 -8px 24px #213c3318;
-}
-#knx27 .board button {
-  scroll-margin-bottom: calc(min(184px, 36cqh) + 76px);
 }
 #knx27 .partners > .row {
   gap: 10px;

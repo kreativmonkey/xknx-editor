@@ -1281,6 +1281,10 @@ async function render(background = false, loadOnly = false, heading = false) {
     if (views[i] == null) return
     panels[i].querySelector(".unavailable")?.remove()
     const next = el("div", "inner", ...views[i])
+    // The connections footer belongs to the pane, outside its scroll range.
+    panels[i].querySelector(":scope > .dock")?.remove()
+    const dock = next.querySelector(":scope > .dock")
+    if (dock) panels[i].append(dock)
     panels[i].signature = signatures[i]
     let successor
     if (panels[i] === previous[i]) {

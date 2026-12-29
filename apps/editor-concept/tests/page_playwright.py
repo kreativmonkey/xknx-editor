@@ -5433,6 +5433,55 @@ def resize_panes(page: Page, fixture: Fixture) -> None:
     page.set_viewport_size(dict(width=1600, height=1000))
 
 
+def dock_position(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> None:
+    workshop(page, fixture)
+    room = fixture.sample.room_of(4)
+    assert room
+    fixture.sample.device(room, 401, "Viele Tasten", "1.1.40", [0] * 80)
+    page.reload()
+    links_of(page)
+    page.locator("[data-source]").first.click()
+
+    def positions(pane: Locator, capture: bool = False) -> None:
+        panel = pane.locator(".partners")
+        expect(panel).to_be_visible()
+        for part in (0, 0.5, 1):
+            pane.locator(".work").evaluate(
+                "(e,p) => e.scrollTop = p*(e.scrollHeight-e.clientHeight)", part
+            )
+            for _ in range(2):
+                folded = panel.get_by_label("Aufklappen").is_visible()
+                if capture and part == 1:
+                    screen(page, shots, theme, "end-folded" if folded else "end-open")
+                panel.get_by_label("Aufklappen" if folded else "Zuklappen").click()
+                assert pane.evaluate("""p => {
+                    const box = p.querySelector('.dock').getBoundingClientRect()
+                    return Math.abs(box.bottom - p.getBoundingClientRect().bottom) < 1
+                      && box.top >= p.querySelector('.work').getBoundingClientRect().top
+                }""")
+
+    positions(page.locator(".pane"))
+    clear(page)
+    banks(page, 0, 6)
+    page.locator("[data-source]").first.click()
+    positions(page.locator(".pane"), True)
+    if theme == "light":
+        split(page)
+        for orientation in ("vertical", "horizontal"):
+            edge = page.locator(".desktop [role=separator]")
+            expect(edge).to_have_attribute("aria-orientation", orientation)
+            edge.press("ArrowRight" if orientation == "vertical" else "ArrowDown")
+            with page.expect_response("**/api/tree"):
+                fixture.send("changed")
+            positions(page.locator(".pane").last)
+            edge.dblclick()
+            page.get_by_label("Anordnung ändern …").last.click()
+            page.get_by_role(
+                "button",
+                name="Übereinander" if orientation == "vertical" else "Nebeneinander",
+            ).click()
+
+
 def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
     from page_parameters import CHECKS  # It uses the helpers above.
 
@@ -5459,6 +5508,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
         )
         for view in (
             found_rows,
+            dock_position,
             building_changes,
             local_catalog,
             opening_progress,
