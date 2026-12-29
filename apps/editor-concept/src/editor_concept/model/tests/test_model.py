@@ -1,6 +1,5 @@
 """The browser's operations on a real project with the repository's Gira product."""
 
-from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -13,30 +12,6 @@ from xknxeditor.app.runtime import RuntimeHooks, build_runtime
 from xknxeditor.prod import MasterData
 
 FUNCTION = f"{APP}_MD-1_M-100_MI-1_UP-3_R-6"
-
-
-@pytest.fixture
-def model(tmp_path: Path) -> Iterator[Model]:
-    runtime = build_runtime(
-        tmp_path / "c.xknxcatalog", RuntimeHooks(), master=MasterData(None)
-    )
-    try:
-        catalog = runtime.api.catalog
-        catalog.import_knxprod(PRODUCT)
-        product = next(p for p in catalog.get_products() if p.application_id == APP)
-        app = catalog.get_application(APP)
-        assert app is not None
-        p = runtime.project
-        p.new(tmp_path / "house.xknx", building_name="House")
-        for name in ("Kitchen switch", "Bedroom switch"):
-            assert p.add_device(
-                product.product_ref_id, product.hardware2program_ref_id, name, app
-            )
-        m = Model(runtime)
-        loaded(m)
-        yield m
-    finally:
-        runtime.close()
 
 
 def request(m: Model) -> c.LinkRequest:

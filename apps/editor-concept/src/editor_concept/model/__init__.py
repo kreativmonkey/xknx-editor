@@ -17,7 +17,8 @@ from xknxeditor.app.plugins.project.service_mixins.views import RemovesLinks
 from xknxeditor.app.runtime import Runtime
 from xknxeditor.proj import ProjectWriteError
 
-from .common import missing, refused, stale, tr
+from .common import busy, missing, refused, stale, tr
+from .details import apply_details, described
 from .links import Plan, build, candidates, remove
 from .views import Views
 
@@ -52,8 +53,8 @@ class Model:
         return self.p.programming_conflict(None)
 
     def _view(self, revision: int | None = None) -> Views:
-        if busy := self._busy():
-            raise ApiError(423, "busy", busy)
+        if reason := self._busy():
+            busy(reason)
         if not self.p.is_open:
             raise ApiError(
                 409, "no_project", tr("No open project.", "Kein Projekt geöffnet.")
@@ -135,6 +136,7 @@ class Model:
             devices=[
                 v.card(n["id"]) for n in node["children"] if n["kind"] == "device"
             ],
+            **described(v, "space", id, v.building.descriptions[id]),
         )
 
     def device(self, id: int) -> c.DeviceView:
@@ -147,10 +149,11 @@ class Model:
         return c.DeviceView(
             revision=v.revision,
             card=card,
-            description=info.description if info else "",
+            space_id=v.building.space_of.get(id),
             path=v.building.locations[id],
             points=v.points.get(id, []),
             pages=pages,
+            **described(v, "device", id, info.description if info else ""),
         )
 
     def parameters(self, id: int, page: str | None = None) -> c.ParameterView:
@@ -215,7 +218,10 @@ class Model:
         if not ga:
             missing()
         return c.GroupAddressView(
-            revision=v.revision, address=ga, participants=v.participants(id)
+            revision=v.revision,
+            address=ga,
+            participants=v.participants(id),
+            **described(v, "group_address", id, v.addresses.raw[id].description),
         )
 
     def search(self, q: str) -> list[c.Hit]:
@@ -266,7 +272,7 @@ class Model:
     def _edit(self, revision: int) -> Generator[Views]:
         with self.p.reading() as ready:
             if not ready:
-                raise ApiError(423, "busy", tr("Project busy.", "Projekt belegt."))
+                busy()
             v = self._view(revision)
             if reason := self.p.read_only_notice:
                 refused(reason)
@@ -338,6 +344,11 @@ class Model:
                 if v.addresses.by_id[id]["name"] == name:
                     refused()
                 self.p.rename_group_address(id, name)
+        return self._result()
+
+    def details(self, edit: c.Details) -> c.EditResult:
+        with self._edit(edit["revision"]) as v:
+            apply_details(v, edit)
         return self._result()
 
     def edit_parameter(self, id: int, edit: c.ParameterEdit) -> c.EditResult:

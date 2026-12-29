@@ -417,6 +417,10 @@ class Server(WebAccess):
                 return m.rename(
                     TypeAdapter(api.Rename).validate_python(data, strict=True)
                 )
+            case "POST", ["details"]:
+                return m.details(
+                    TypeAdapter(api.Details).validate_python(data, strict=True)
+                )
             case "POST", ["undo"]:
                 return m.undo(
                     TypeAdapter(int).validate_python(data["revision"], strict=True)

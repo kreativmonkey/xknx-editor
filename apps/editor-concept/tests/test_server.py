@@ -20,7 +20,7 @@ from xknxeditor.app.runtime import RuntimeHooks, build_runtime
 from xknxeditor.prod import MasterData
 
 GET = "state files tree spaces/1 devices/1 devices/1/parameters points group-addresses group-addresses/1 search check"
-POST = "files project/open project/new devices/1/parameters links/candidates links/preview links/preview-removal links/apply rename undo redo interface/classic"
+POST = "files project/open project/new devices/1/parameters links/candidates links/preview links/preview-removal links/apply rename details undo redo interface/classic"
 ROOT = Path(__file__).resolve().parents[3]
 
 
@@ -391,6 +391,29 @@ def test_edits_and_revisions(client):
         ).status_code
         == 200
     )
+
+
+def test_details(client):
+    client.post("api/project/new", json={"name": "Test"}).raise_for_status()
+    tree = client.get("api/tree").json()
+    space = tree["spaces"][0]["id"]
+    edit = {"revision": tree["revision"], "kind": "space", "id": space}
+    for wrong in (
+        {"name": None},
+        {"comment": 1},
+        {"kind": "point", "name": "X"},
+        {"space_id": "1"},
+    ):
+        assert client.post("api/details", json={**edit, **wrong}).status_code == 422
+    changed = client.post(
+        "api/details", json={**edit, "name": "Süd", "comment": "eins\nzwei"}
+    )
+    assert changed.status_code == 200, changed.text
+    view = client.get(f"api/spaces/{space}").json()
+    assert (view["name"], view["description"]) == ("Süd", "")
+    assert (view["comment"], view["comment_formatted"]) == ("eins\nzwei", False)
+    stale = client.post("api/details", json={**edit, "name": "Nord"})
+    assert (stale.status_code, stale.json()["error"]["code"]) == (409, "stale")
 
 
 def check_host_link(client, port, guid, files):

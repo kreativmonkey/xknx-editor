@@ -26,6 +26,7 @@ POST     api/links/preview           LinkRequest                            Link
 POST     api/links/preview-removal   RemovalRequest                         LinkPreview
 POST     api/links/apply             ``{"token"}``                          EditResult
 POST     api/rename                  Rename                                 EditResult
+POST     api/details                 Details                                EditResult
 POST     api/undo, api/redo          ``{"revision"}``                       EditResult
 GET      api/check                                                          list[Finding]
 POST     api/interface/classic                                              ``{"text"}``
@@ -48,6 +49,7 @@ type Fit = Literal["fits", "possible", "check", "no"]
 # "unit": a device without channels (air conditioning, ventilation) as one thing with functions.
 # "central": acts on several channels; listed after them and never preselected.
 type PointKind = Literal["channel", "unit", "central", "other"]
+type DetailsKind = Literal["device", "space", "group_address"]
 
 
 class State(TypedDict):
@@ -85,6 +87,7 @@ class Node(TypedDict):
     type: str  # KNX space type ("Building", "Floor", "Room", …) or "Device".
     name: str
     address: str | None  # Individual address of a device.
+    holds_devices: bool  # A space devices can be put into; False for a device.
     children: list["Node"]
 
 
@@ -108,7 +111,13 @@ class DeviceCard(TypedDict):
     problem: str | None
 
 
-class SpaceView(TypedDict):
+class Described(TypedDict):
+    description: str
+    comment: str  # Plain text, lines separated by "\n".
+    comment_formatted: bool  # Has formatting that editing it as plain text loses.
+
+
+class SpaceView(Described):
     revision: int
     id: int
     name: str
@@ -169,10 +178,10 @@ class Point(TypedDict):
     main_target_id: int | None
 
 
-class DeviceView(TypedDict):
+class DeviceView(Described):
     revision: int
     card: DeviceCard
-    description: str
+    space_id: int | None  # None: in no space.
     path: list[str]
     points: list[Point]
     pages: list["Page"]
@@ -237,7 +246,7 @@ class Participant(TypedDict):
     sends: bool
 
 
-class GroupAddressView(TypedDict):
+class GroupAddressView(Described):
     revision: int
     address: GroupAddress
     participants: list[Participant]
@@ -313,6 +322,18 @@ class Rename(TypedDict):
     kind: Literal["space", "device", "group_address"]
     id: int
     name: str
+
+
+class Details(TypedDict):
+    """Changes the keys present, all in one undo step; refused when nothing changes."""
+
+    revision: int
+    kind: DetailsKind
+    id: int
+    name: NotRequired[str]
+    description: NotRequired[str]
+    comment: NotRequired[str]  # Plain text; replaces the formatting when it differs.
+    space_id: NotRequired[int | None]  # Only for a device; None: into no space.
 
 
 class EditResult(TypedDict):

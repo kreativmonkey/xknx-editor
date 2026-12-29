@@ -12,6 +12,10 @@ def missing() -> Never:
     raise ApiError(404, "not_found", tr("Item not found.", "Eintrag nicht gefunden."))
 
 
+def busy(reason: str = "") -> Never:
+    raise ApiError(423, "busy", reason or tr("Project busy.", "Projekt belegt."))
+
+
 def refused(reason: str = "") -> Never:
     raise ApiError(
         422, "refused", reason or tr("No change possible.", "Keine Änderung möglich.")

@@ -14,6 +14,7 @@ from xknxeditor.proj.core.service import (
     SpaceDeviceInfo,
     SpaceInfo,
 )
+from xknxeditor.proj.core.space_rules import holds_devices
 
 from .common import missing, tr
 from .pages import Pages
@@ -27,6 +28,8 @@ class Building:
         self.devices: dict[int, c.Node] = {}
         self.paths: dict[int, list[str]] = {}
         self.locations: dict[int, list[str]] = {}
+        self.space_of: dict[int, int] = {}
+        self.descriptions: dict[int, str] = {}  # Of the spaces.
         view = p.buildings_view()
 
         self.tree = c.Tree(
@@ -43,6 +46,7 @@ class Building:
             type="Device",
             name=d.name or d.product_name or d.hardware_name,
             address=d.individual_address or None,
+            holds_devices=False,
             children=[],
         )
         self.devices[d.id] = node
@@ -51,12 +55,15 @@ class Building:
     def branch(self, s: SpaceInfo, path: list[str]) -> c.Node:
         path = [*path, s.name]
         self.paths[s.id] = path
+        self.descriptions[s.id] = s.description
+        self.space_of.update((d.id, s.id) for d in s.devices)
         node = c.Node(
             id=s.id,
             kind="space",
             type=s.space_type,
             name=s.name,
             address=None,
+            holds_devices=holds_devices(s.space_type),
             children=[self.branch(child, path) for child in s.children]
             + [self.leaf(d, path) for d in s.devices],
         )
