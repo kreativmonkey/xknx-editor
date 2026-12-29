@@ -1287,6 +1287,53 @@ def switch_file(page: Page, fixture: Fixture) -> None:
     assert fixture.sample.last_open == {"name": TRIAL, "copy": False}
 
 
+def server_error(page: Page, fixture: Fixture) -> None:
+
+    fixture.sample.state.update(project=None, file=None, language="de")
+    page.goto(fixture.url)
+    for reason in ("Archiv nicht lesbar", "Fehler beim Öffnen"):
+        page.route(
+            "**/api/project/open",
+            lambda route, *, text=reason: (
+                route.fulfill(
+                    status=500, json={"error": {"code": "internal", "text": text}}
+                )
+                if text.startswith("Archiv")
+                else route.fulfill(status=500, content_type="text/plain", body=text)
+            ),
+            times=1,
+        )
+        page.locator("form .primary").click()
+        expect(page.locator(".message")).to_have_text(reason)
+
+
+def phone_check(page: Page, fixture: Fixture) -> None:
+
+    page.set_viewport_size({"width": 400, "height": 850})
+    workshop(page, fixture)
+    problem = "Die Gruppenadresse ist mit mehreren Sendern verbunden."
+    page.route(
+        "**/api/check",
+        lambda route: route.fulfill(
+            json=[
+                {
+                    "severity": "warning",
+                    "device_id": 4,
+                    "text": "Wandtaster mit langem Namen im Wohnzimmer: " + problem,
+                }
+            ]
+        ),
+        times=1,
+    )
+    page.get_by_role("button", name="Projekt prüfen").last.click()
+    label = page.locator(".work .option b").first
+    expect(label).to_have_text(problem)
+    assert label.evaluate(
+        "e=>e.scrollWidth<=e.clientWidth && e.scrollHeight<=e.clientHeight"
+    )
+    page.set_viewport_size({"width": 1600, "height": 1000})
+
+
 def refresh(page: Page, fixture: Fixture) -> None:
     form(page, fixture)
     field = page.locator(".param input").last
@@ -1504,6 +1551,8 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 leave_after_enter,
                 reload_failure,
                 switch_file,
+                server_error,
+                phone_check,
                 refresh,
                 duplicate,
                 losses,

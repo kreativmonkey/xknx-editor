@@ -1787,3 +1787,10 @@ body {
   vertical-align: middle;
   margin-inline-end: 8px;
 }
+#knx27 .findings .line .option b {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  white-space: normal;
+  line-height: 1.3;
+}

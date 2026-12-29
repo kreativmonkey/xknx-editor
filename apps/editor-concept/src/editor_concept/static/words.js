@@ -1,4 +1,5 @@
 const words = {
+  "Ungültige Antwort": "Invalid response",
   "Feld gewechselt. Eingabe pausiert bis Tab, Eingabetaste oder Klick.":
     "Field changed. Input paused until you press Tab, press Enter or click.",
   "Vorschau wird erstellt …": "Preparing preview…",

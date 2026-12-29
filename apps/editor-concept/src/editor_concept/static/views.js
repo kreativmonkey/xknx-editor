@@ -334,12 +334,38 @@ export async function view(ctx) {
       const findings = await api("check")
       return [
         title(t("Projekt prüfen")),
-        windowed(findings, 88, (x) =>
-          item(x.text, t(x.severity), x.severity === "warning" ? "warning" : "audit", () => {
-            if (x.device_id != null) ctx.go({ kind: "device", id: x.device_id })
-            else if (x.group_address_id != null) ctx.go({ kind: "groups", id: x.group_address_id })
-            else pop(t(x.severity), hint(x.text))
-          }),
+        windowed(
+          findings,
+          132,
+          (x) => {
+            // The service supplies a single localized "subject: problem" string.
+            const parts = x.text.match(/^(.+?)(?:: | · )(.+)$/s)
+            const target =
+              x.device_id != null
+                ? { kind: "device", id: x.device_id }
+                : x.group_address_id != null
+                  ? { kind: "groups", id: x.group_address_id }
+                  : null
+            const issue = item(
+              parts?.[2] ?? x.text,
+              [t(x.severity), parts?.[1]].filter(Boolean).join(" · "),
+              x.severity === "warning" ? "warning" : "audit",
+              () => {
+                const text = issue.querySelector("b")
+                if (target && text.scrollHeight <= text.clientHeight) return ctx.go(target)
+                pop(
+                  t(x.severity),
+                  hint(x.text),
+                  target &&
+                    button(t(target.kind === "device" ? "Gerät" : "Gruppenadresse"), "right", () =>
+                      ctx.go(target),
+                    ),
+                )
+              },
+            )
+            return issue
+          },
+          "findings",
         ),
       ]
     }
