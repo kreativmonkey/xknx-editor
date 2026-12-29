@@ -345,6 +345,8 @@ def room_targets(page: Page, fixture: Fixture, shots: Path | None, theme: str) -
     for pt in devices[4]["points"]:
         pt["room_id"] = 3
     targets = devices[9]["points"]
+    targets[1]["label"] = "Esstisch Süd"
+    targets[2]["objects"][0]["function"] = "Esstisch"
     targets[1]["serves"] = [dict(room=3, via="name", text="Wohnzimmer")]
     targets[2]["serves"] = [dict(room=7, via="link", text="Küche")]
     targets[0]["objects"][0]["links"] = []
@@ -363,13 +365,22 @@ def room_targets(page: Page, fixture: Fixture, shots: Path | None, theme: str) -
     expect(board.locator("[data-target]")).to_have_count(4)
     board.locator("[data-source]").first.click()
     page.keyboard.press("Control+k")
-    dialog.locator("#query").fill("küchenaktor")
+    query = dialog.locator("#query")
+    folded = dialog.locator(".others")
+    expect(folded).to_have_attribute("aria-expanded", "false")
+    query.fill("küchenaktor")
     expect(dialog).to_contain_text("Für diesen Raum")
     expect(dialog).to_contain_text("Vermutung")
-    dialog.get_by_role("button", name="Alle anderen (2)").click()
     expect(dialog.locator(".option")).to_have_count(4)
     screen(page, shots, theme, "room-search")
-    page.keyboard.press("Escape")
+    query.fill("")
+    expect(folded).to_have_attribute("aria-expanded", "false")
+    page.keyboard.type("Esstisch")
+    expect(dialog.locator(".option.cur b")).to_have_text("Esstisch")
+    query.press("Enter")
+    expect(dialog).not_to_be_visible()
+    expect(page.locator(".picked")).to_contain_text("Esstisch")
+    expect(page.locator(".picked")).not_to_contain_text("Esstisch Süd")
 
 
 def name_channel(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> None:

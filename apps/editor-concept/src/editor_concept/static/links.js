@@ -631,7 +631,7 @@ export async function board(ctx, hero) {
     return rooms.size === 1 ? owner(ids[0])?.room_id : null
   }
   function section(x, open, toggle) {
-    if (!x.toggleOthers) return el("b", "roomSection", x.section)
+    if (!x.toggleOthers || !toggle) return el("b", "roomSection", x.section)
     const b = button(x.section, open ? "up" : "down", toggle, "others outline")
     b.ariaExpanded = String(open)
     return b
@@ -959,23 +959,34 @@ export async function board(ctx, hero) {
     }
     const room = !isSource ? sourceRoom(ids) : null
     let others = false
-    function fill(keep = 0) {
-      const words = plain(q.value).split(/\s+/).filter(Boolean)
+    function fill(keep) {
+      const term = plain(q.value).trim()
+      const words = term.split(/\s+/).filter(Boolean)
       hits = texts
         .map((x) => ({ ...x, far: distance(x.text, words), fit: suits?.get(x.p) ?? score(null) }))
         .filter((x) => x.far != null)
-        .map((x) => ({ ...x, order: [x.fit === unfit, x.far >= loosely, x.fit, x.preference, x.links.length > 0, x.far] }))
+        .map((x) => ({
+          ...x,
+          order: [
+            x.fit === unfit, x.far >= loosely, x.fit, !!term && plain(x.p.label) !== term,
+            x.preference, x.links.length > 0, x.far,
+          ],
+        }))
         .sort((a, b) => a.order.reduce((found, v, i) => found || v - b.order[i], 0))
-      const possible = hits.filter((h) => h.fit !== unfit)
-      const sections = roomGroups(possible, room, others)
-      const rows = [...sections, ...hits.slice(possible.length)]
+      // Group the best search results without changing what Enter selects.
+      const best = term && hits[0]
+      const ranked = term ? hits.slice(0, 60) : hits
+      const possible = ranked.filter((h) => h.fit !== unfit)
+      const sections = roomGroups(possible, room, !!term || others)
+      const rows = [...sections, ...ranked.slice(possible.length)]
+      const remaining = hits.length - ranked.length
       hits = rows.filter((x) => x.p)
       let index = 0
       const shown = []
       for (const x of rows) {
         if (index >= 60) break
         if (x.section) {
-          shown.push(section(x, others, () => {
+          shown.push(section(x, others, term ? null : () => {
             others = !others
             fill(at)
             list.querySelector(".others")?.focus()
@@ -997,12 +1008,12 @@ export async function board(ctx, hero) {
         if (ids.length) b.append(fitLine({ fit: levels[fit] }))
         shown.push(b)
       }
-      const rest = hits.length - index
+      const rest = remaining + hits.length - index
       list.replaceChildren(
         ...(shown.length ? shown : [hint(t("Keine Einträge"))]),
         ...(rest > 0 ? [hint("+" + rest + " " + t("weitere") + " · " + t("Tippe weiter, um einzugrenzen."))] : []),
       )
-      point(keep)
+      point(keep ?? (best ? hits.indexOf(best) : 0))
     }
     q.oninput = () => fill()
     q.onkeydown = (e) => {
