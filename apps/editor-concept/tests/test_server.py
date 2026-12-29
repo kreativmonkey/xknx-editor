@@ -23,6 +23,8 @@ GET = "state files tree spaces/1 devices/1 devices/1/parameters devices/1/find d
 POST = "spaces devices/1/remove devices/1/copy files project/open project/new devices/1/parameters links/candidates links/addresses links/preview links/preview-removal links/apply details undo redo interface/classic"
 ROOT = Path(__file__).resolve().parents[3]
 GET += " catalog/products catalog/job"
+GET += " catalog/online catalog/online/products"
+POST += " catalog/online/refresh catalog/online/download"
 POST += " catalog/import catalog/job/cancel"
 
 
@@ -1285,3 +1287,251 @@ def test_catalog_refresh_after_store(client, server, monkeypatch, shutdown):
             return
         time.sleep(0.25)
     assert finished(client)["result"]["refreshed"]
+
+
+ONLINE = "api/catalog/online"
+ITEM = "M-0008_H-8.20.2F.2F.205192.2000-0-O000A_HP-7072-21-5CC3-O000A_CI-5192.2000-1"
+
+
+@pytest.fixture
+def online(server, monkeypatch):
+    import urllib.request
+
+    from xknxeditor.app.plugins.catalog import online_catalog as knx
+
+    monkeypatch.setattr(
+        urllib.request, "urlopen", lambda *a, **k: pytest.fail("network")
+    )
+    service = server.runtime.api.catalog
+    items = [
+        knx.OnlineCatalogItem(ITEM, "Switch", "", True),
+        knx.OnlineCatalogItem(
+            "blocked",
+            "Switch B",
+            "",
+            False,
+            download_block_reason=knx.BLOCKED_EXTERNAL_SOFTWARE,
+        ),
+        knx.OnlineCatalogItem(
+            "other", "Switch C", "", False, download_block_reason=knx.BLOCKED_NO_MARKET
+        ),
+        knx.OnlineCatalogItem("market", "Switch D", "", True, markets=("other",)),
+        knx.OnlineCatalogItem("language", "Switch E", "", True, languages=("fr",)),
+        knx.OnlineCatalogItem(
+            "both", "Switch F", "", True, markets=(), languages=("fr",)
+        ),
+    ]
+    monkeypatch.setattr(service.online_filters, "key", lambda: ("home", "de"))
+    service._online_client._save_index({1: items}, None, {}, knx._IndexProgress())
+
+
+def test_online_offline(client, server, online, monkeypatch):
+    from unittest.mock import Mock
+
+    for action in ("refresh", "download"):
+        assert client.get(f"{ONLINE}/{action}").status_code == 404
+    assert client.get("api/catalog/job").json() is None
+    assert client.get(ONLINE).json()["products"] == 6
+    path = ONLINE + "/products"
+    assert client.get(path).json()["products"] == []
+    assert client.get(path + "?limit=0").status_code == 422
+    catalog = server.runtime.api.catalog
+    search = Mock(wraps=catalog.search_online_products)
+    monkeypatch.setattr(catalog, "search_online_products", search)
+    page = client.get(path + "?q=switch&limit=1").json()
+    assert len(page["products"]) == 1 and page["total"] == page["hidden"] == 3
+    rows = client.get(path + "?q=switch&limit=3").json()["products"]
+    assert search.call_count == 1
+    assert len(rows) == 3 and sum(bool(row["blocked"]) for row in rows) == 2
+    assert client.get(path + "?q=switch&hidden=1").json()["total"] == 6
+    for item in ("unknown", "blocked", "other"):
+        assert client.post(ONLINE + "/download", json={"id": item}).status_code == 422
+    assert client.get("api/catalog/job").json() is None
+    assert import_product(client).is_success
+    assert finished(client)["state"] == "done"
+    [local] = client.get("api/catalog/products?q=5192").json()["products"]
+    assert (
+        next(
+            row
+            for row in client.get(path + "?q=switch").json()["products"]
+            if row["id"] == ITEM
+        )["local"]
+        == local
+    )
+
+
+def test_online_matching_leaves_project_free(client, server, online, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+
+    from editor_concept import catalog
+
+    from xknxeditor.app.plugins.catalog.online_catalog import OnlineCatalogItem
+    from xknxeditor.catalog import ProductSummary
+
+    products = [
+        ProductSummary(f"P{i}", f"H{i}", "Switch", None, None, "M", None)
+        for i in range(5000)
+    ]
+    items = [OnlineCatalogItem(f"H{i}_CI-1", "Switch", "", True) for i in range(1000)]
+    index = {1: items}
+    monkeypatch.setattr(
+        server.runtime.api.catalog._online_client, "cached_index", lambda: index
+    )
+    monkeypatch.setattr(server.runtime.api.catalog, "get_products", lambda: products)
+    matching, release = threading.Event(), threading.Event()
+    match = catalog.match_online_product
+
+    def pause(*args):
+        matching.set()
+        assert release.wait(5)
+        return match(*args)
+
+    monkeypatch.setattr(catalog, "match_online_product", pause)
+    with ThreadPoolExecutor() as pool:
+        future = pool.submit(client.get, ONLINE + "/products?q=switch&limit=1000")
+        try:
+            assert matching.wait(5)
+            assert client.get("api/state").status_code == 200
+            assert not future.done()
+        finally:
+            release.set()
+        rows = future.result().json()["products"]
+        assert len(rows) == 1000 and all(row["local"] for row in rows)
+
+
+@pytest.mark.parametrize("first", [True, False])
+def test_online_refresh_cancel_resume(client, server, monkeypatch, first):
+    from xknxeditor.app.plugins.catalog import online_catalog as knx
+
+    calls = []
+    waiting, release = threading.Event(), threading.Event()
+    failed = {9}
+
+    def get(url):
+        part = url.split("/")[-1]
+        calls.append(part)
+        if part == ("Manufacturers" if first else "2"):
+            waiting.set()
+            assert release.wait(5)
+        if part == "Manufacturers":
+            return (
+                "<ids>"
+                + "".join(f"<unsignedShort>{i}</unsignedShort>" for i in range(1, 10))
+                + "</ids>"
+            ).encode()
+        if int(part) in failed:
+            raise knx.OnlineCatalogError("offline")
+        return b'{"Entries":[{"Id":"item"}]}'
+
+    monkeypatch.setattr(knx, "_http_get", get)
+    monkeypatch.setattr(
+        server.runtime.api.catalog._online_client,
+        "_master_xml",
+        lambda: (
+            get("master")
+            if first
+            else b'<Master><Manufacturer KnxManufacturerId="1" Name="M"/></Master>'
+        ),
+    )
+    path = ONLINE + "/refresh"
+    job = client.post(path, json={}).raise_for_status().json()
+    assert job["kind"] == "index"
+    try:
+        assert waiting.wait(5)
+        assert client.post(path, json={}).status_code == 423
+        assert import_product(client).status_code == 423
+        if not first:
+            for _ in range(100):
+                progress = client.get("api/catalog/job").json()
+                if progress["done"]:
+                    break
+                time.sleep(0.01)
+            assert progress["done"] == 1 and progress["total"] == 9
+        client.post("api/catalog/job/cancel", json={"id": job["id"]}).raise_for_status()
+    finally:
+        release.set()
+    assert finished(client)["state"] == "cancelled"
+    if first:
+        assert calls == ["Manufacturers"]
+        return
+    status = client.get(ONLINE).json()
+    assert status["products"] > 0 and status["remaining"] > 0
+    client.post(path, json={}).raise_for_status()
+    assert finished(client)["result"]["failed_manufacturers"] == 1
+    failed.clear()
+    client.post(path, json={}).raise_for_status()
+    assert finished(client)["state"] == "done"
+    assert calls.count("1") == 1
+    assert client.get(ONLINE).json()["products"] == 9
+    assert client.get(ONLINE).json()["remaining"] == 0
+
+
+def test_online_download(client, online, monkeypatch):
+    import json
+
+    from xknxeditor.app.plugins.catalog import online_catalog as knx
+
+    waiting, release = threading.Event(), threading.Event()
+
+    def download(url, body, **kwargs):
+        assert json.loads(body)["CatalogIds"] == [ITEM]
+        waiting.set()
+        assert release.wait(5)
+        return PRODUCT.read_bytes()
+
+    monkeypatch.setattr(knx, "_http_post", download)
+    with client.websocket_connect("ws://localhost/api/events") as ws:
+        for new in (1, 0):
+            job = client.post(ONLINE + "/download", json={"id": ITEM}).json()
+            try:
+                assert job["kind"] == "download" and not job["can_cancel"]
+                if new:
+                    assert waiting.wait(5)
+                    assert client.get("api/state").status_code == 200
+                    assert client.post(ONLINE + "/refresh", json={}).status_code == 423
+                    assert (
+                        client.post(
+                            "api/catalog/job/cancel", json={"id": job["id"]}
+                        ).json()
+                        == job
+                    )
+            finally:
+                release.set()
+            result = finished(client)["result"]
+            assert result["refreshed"] and result["new"] == new
+            assert (
+                result["products"]
+                == client.get("api/catalog/products").json()["products"]
+            )
+            assert ws.receive_json()["kind"] == "changed"
+
+
+def test_online_failures(client, online, monkeypatch):
+    from xknxeditor.app.plugins.catalog import online_catalog as knx
+
+    def fail(*args, **kwargs):
+        if _error:
+            raise _error
+        return b"broken"
+
+    monkeypatch.setattr(knx, "_http_get", fail)
+    monkeypatch.setattr(knx, "_http_post", fail)
+    messages = set()
+    for _error in (
+        knx.OnlineCatalogError("offline"),
+        knx.OnlineCatalogHTTPError("NotInAnyMarket", 400),
+        knx.OnlineCatalogHTTPError("denied", 403),
+        None,
+    ):
+        client.post(ONLINE + "/download", json={"id": ITEM}).raise_for_status()
+        job = finished(client)
+        assert job["state"] == "failed" and job["error"]
+        messages.add(job["error"])
+    assert len(messages) == 4
+    unreadable = job["error"]
+    _error = knx.OnlineProductFileError("broken wrapper")
+    client.post(ONLINE + "/download", json={"id": ITEM}).raise_for_status()
+    assert finished(client)["error"] == unreadable
+    _error = knx.OnlineCatalogError("offline")
+    client.post(ONLINE + "/refresh", json={}).raise_for_status()
+    assert finished(client)["state"] == "failed"

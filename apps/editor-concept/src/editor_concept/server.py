@@ -161,6 +161,7 @@ class Server(WebAccess):
         self.model = Model(runtime)
         self._event = api.Event(kind="changed", revision=self.model.revision)
         self._opening: api.State | None = None
+        _ = runtime.api.catalog.online_filters  # Warm both cached properties.
         self.catalog = catalog.Catalog(runtime, self._locked, self._changed)
 
     def _changed(self) -> None:

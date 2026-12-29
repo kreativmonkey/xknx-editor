@@ -455,9 +455,11 @@ class CatalogService:
         Never touches the network: the panel reads this every frame."""
         return self._online_client.cached_manufacturers()
 
-    def refresh_online_manufacturers(self) -> list[OnlineManufacturer]:
+    def refresh_online_manufacturers(
+        self, should_cancel: Callable[[], bool] | None = None
+    ) -> list[OnlineManufacturer]:
         """Download the manufacturer list now; raises OnlineCatalogError on failure."""
-        return self._online_client.refresh_manufacturers()
+        return self._online_client.refresh_manufacturers(should_cancel)
 
     @property
     def io_lock(self) -> threading.RLock:
