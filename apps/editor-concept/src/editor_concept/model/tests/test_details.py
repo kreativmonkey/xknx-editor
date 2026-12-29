@@ -294,6 +294,34 @@ def test_formatted_comment(model: Model) -> None:
     assert m.device(id)["comment"] == "{\\rtf1 x}"
 
 
+@pytest.mark.parametrize(
+    ("body", "text", "formatted"),
+    [
+        ("{\\cf1 red}", "red", True),
+        ("{\\highlight2 marked}", "marked", True),
+        ("{\\strike gone}", "gone", True),
+        ("a\\super 2", "a2", True),
+        ("\\qc middle", "middle", True),
+        ("\\trowd a\\cell b\\cell\\row", "ab", True),
+        (
+            '{\\field{\\*\\fldinst HYPERLINK "http://x"}{\\fldrslt link}}',
+            "link",
+            True,
+        ),
+        ("{\\cf0\\strike0\\ql plain}", "plain", False),
+        # Text that only looks like a control word.
+        ("\\\\cf1 \\\\strike", "\\cf1 \\strike", False),
+    ],
+)
+def test_formatting_of_other_tools(
+    model: Model, body: str, text: str, formatted: bool
+) -> None:
+    id = device_of(model)
+    model.p.set_comment("device", id, "{\\rtf1\\ansi " + body + "\\par}")
+    view = model.device(id)
+    assert (view["comment"], view["comment_formatted"]) == (text, formatted)
+
+
 def test_comment_while_the_project_is_held(model: Model) -> None:
     m = model
     id = device_of(m)

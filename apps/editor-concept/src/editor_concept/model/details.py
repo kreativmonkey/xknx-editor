@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
@@ -28,14 +29,31 @@ def stored_comment(v: Views, kind: c.DetailsKind, id: int) -> str:
     return stored
 
 
+# What other tools write and rich_text does not read: colours, strikethrough, raised and
+# lowered text, alignment, links, tables, lists and pictures. An escaped backslash before
+# such a word makes it text.
+OTHER_FORMATTING = re.compile(
+    r"(?<!\\)(?:\\\\)*\\(?:(?:cf|cb|chcbpat|highlight)0*[1-9]\d*|striked?(?!0)1?|super|sub"
+    r"|q[crj]|field|trowd|pntext|listtext|pict|object)(?![a-z0-9])"
+)
+
+
+def formatted(text: RichText, stored: str) -> bool:
+    return any(
+        not span.same_format(Span("")) for paragraph in text for span in paragraph
+    ) or (
+        stored.lstrip().startswith("{\\rtf")
+        and OTHER_FORMATTING.search(stored) is not None
+    )
+
+
 def described(v: Views, kind: c.DetailsKind, id: int, description: str) -> c.Described:
-    text = parse_rich_text(stored_comment(v, kind, id))
+    stored = stored_comment(v, kind, id)
+    text = parse_rich_text(stored)
     return c.Described(
         description=description,
         comment=plain_text(text),
-        comment_formatted=any(
-            not span.same_format(Span("")) for paragraph in text for span in paragraph
-        ),
+        comment_formatted=formatted(text, stored),
     )
 
 
