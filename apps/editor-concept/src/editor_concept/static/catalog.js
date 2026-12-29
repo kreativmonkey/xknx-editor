@@ -202,12 +202,15 @@ export async function catalog(ctx) {
     show(page)
     if (path() !== initial) load()
     if (ctx.r.catalogFocus) {
-      const [start, end] = ctx.r.catalogFocus
+      const focus = ctx.r.catalogFocus
       delete ctx.r.catalogFocus
       queueMicrotask(() => {
         if (!box.isConnected || box.closest("[inert], [hidden]")) return
-        query.focus({ preventScroll: true })
-        query.setSelectionRange(start, end)
+        if (focus === "manufacturer") maker.focus({ preventScroll: true })
+        else {
+          query.focus({ preventScroll: true })
+          query.setSelectionRange(...focus)
+        }
       })
     }
     listeners.add(update)
@@ -216,6 +219,7 @@ export async function catalog(ctx) {
   }
   box.dispose = () => {
     if (document.activeElement === query) ctx.r.catalogFocus = [query.selectionStart, query.selectionEnd]
+    if (document.activeElement === maker) ctx.r.catalogFocus = "manufacturer"
     clearTimeout(delay)
     listeners.delete(update)
     if (!listeners.size) {

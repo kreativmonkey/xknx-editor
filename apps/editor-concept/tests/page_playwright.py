@@ -5165,6 +5165,19 @@ def catalog_cancel_press(page: Page, fixture: Fixture) -> None:
     expect(page.locator(".catalogJob")).to_contain_text("Abgebrochen")
 
 
+def catalog_filter_focus(page: Page, fixture: Fixture) -> None:
+    start_catalog_job(page, fixture)
+    maker = page.locator(".catalogFilters select")
+    maker.press("ArrowDown")
+    expect(maker).to_have_value("0")
+    with page.expect_response("**/api/catalog/products?*"):
+        fixture.sample.state["revision"] += 1
+        fixture.send("changed")
+    expect(page.locator(".message")).to_contain_text("geändert")
+    expect(maker).to_be_focused()
+    expect(maker).to_have_value("0")
+
+
 def local_catalog(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> None:
     sample = fixture.sample
     sample.job = None
@@ -5450,6 +5463,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 pane_narrow,
                 catalog_poll_retry,
                 catalog_cancel_press,
+                catalog_filter_focus,
                 removal_panes,
                 same_page_twice,
                 slow_other_pane,
