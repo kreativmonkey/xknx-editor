@@ -1496,6 +1496,17 @@ def choice_conflict(page: Page, fixture: Fixture) -> None:
     expect(page.locator(".draft:visible")).to_contain_text("Im Projekt · Einschalten")
     expect(page.locator("dialog[open]")).to_have_count(0)
     assert values["4:1"] == "1"
+    # The draft must survive even if the option is withdrawn after tabbing away.
+    field.press("Tab")
+    fixture.sample.data["choices"] = {"4:1": [{"value": "1", "label": "Einschalten"}]}
+    fixture.sample.state["revision"] += 1
+    fixture.send("changed")
+    expect(field.locator("option:checked:disabled")).to_have_text("Ausschalten")
+    expect(page.locator(".draft:visible")).to_contain_text("Im Projekt · Einschalten")
+    del fixture.sample.data["choices"]
+    fixture.sample.state["revision"] += 1
+    fixture.send("changed")
+    expect(field.locator("option:checked:enabled")).to_have_text("Ausschalten")
     page.locator(".draft:visible .outline").click()
     dialog = page.locator("dialog[open]")
     expect(dialog).to_contain_text("Im Projekt · Einschalten")
