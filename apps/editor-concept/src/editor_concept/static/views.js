@@ -10,6 +10,8 @@ import {
   select,
   field,
   pop,
+  close,
+  dialog,
   api,
   windowed,
   image,
@@ -246,23 +248,44 @@ function parameter(ctx, x) {
       if (x.kind === "text" && x.maximum != null) control.maxLength = x.maximum
       if (check) control.onchange = () => update(control.checked ? "1" : "0")
       else {
+        control.base = saved
+        const status = el("span", "grow")
+        const current = () => t("Im Projekt") + " · " + saved
         function save() {
-          if (!draft.hidden && control.reportValidity()) update(control.value)
+          if (draft.hidden || !control.reportValidity()) return
+          if (control.base === saved) return update(control.value)
+          pop(
+            t("Projektwert ersetzen?"),
+            hint(x.label),
+            hint(current()),
+            hint(t("Entwurf") + " · " + control.value),
+            row(
+              button(t("Abbrechen"), null, close, "outline"),
+              button(t("Ersetzen"), "check", () => update(control.value), "primary"),
+            ),
+          )
+          dialog.revisionBound = true
         }
         function undo() {
+          control.base = saved
           control.value = saved
           draft.hidden = true
         }
         draft.append(
-          el("span", "grow", t("Nicht gespeichert")),
+          status,
           button(t("Übernehmen"), "check", save, "outline"),
           tool(t("Verwerfen"), "undo", undo),
         )
-        control.oninput = () => (draft.hidden = control.value === saved)
+        control.oninput = () => {
+          draft.hidden = control.value === saved
+          if (draft.hidden) control.base = saved
+          status.textContent = t("Nicht gespeichert") + " · " + current()
+        }
         // Removing focused nodes can dispatch change and blur, even on an
         // unsolicited refresh. Commit only from a deliberate user action.
         control.onkeydown = (e) => {
           if (e.isComposing || e.repeat) return
+          if (e.key === "Enter") e.preventDefault()
           if (e.key === "Enter" || e.key === "Tab") save()
           if (e.key === "Escape") undo()
         }

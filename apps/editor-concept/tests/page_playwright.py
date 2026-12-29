@@ -518,6 +518,39 @@ def dependent(page: Page, fixture: Fixture) -> None:
     expect(first).to_have_value("7")
 
 
+def value_conflict(page: Page, fixture: Fixture) -> None:
+    form(page, fixture)
+    field = page.locator(".param input").last
+    field.focus()
+
+    def change(value: str) -> None:
+        fixture.sample.data["values"]["4:0B"] = value
+        fixture.sample.state["revision"] += 1
+        fixture.send("changed")
+
+    change("33")
+    expect(field).to_have_value("33")
+    expect(field).to_be_focused()
+    field.fill("44")
+    change("55")
+    expect(page.locator(".draft:visible")).to_contain_text("55")
+    expect(field).to_have_value("44")
+    field.press("Enter")
+    dialog = page.locator("dialog")
+    expect(dialog).to_contain_text("55")
+    assert fixture.sample.data["values"]["4:0B"] == "55"
+    page.keyboard.press("Escape")
+    field.press("Escape")
+    expect(field).to_have_value("55")
+    field.fill("66")
+    change("77")
+    expect(page.locator(".draft:visible")).to_contain_text("77")
+    field.press("Enter")
+    dialog.locator(".primary").click()
+    expect(page.locator(".draft:visible")).to_have_count(0)
+    assert fixture.sample.data["values"]["4:0B"] == "66"
+
+
 def refresh(page: Page, fixture: Fixture) -> None:
     form(page, fixture)
     field = page.locator(".param input").last
@@ -703,6 +736,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
         if theme == "light":
             for check in [
                 dependent,
+                value_conflict,
                 refresh,
                 duplicate,
                 losses,

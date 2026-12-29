@@ -1,4 +1,8 @@
 const words = {
+  "Projektwert ersetzen?": "Replace Project Value?",
+  "Im Projekt": "Project value",
+  Entwurf: "Draft",
+  Ersetzen: "Replace",
   "Inzwischen umbenannt": "Renamed in the meantime",
   "Aktuellen Namen ersetzen": "Replace current name",
   "Anmeldung abgelaufen. Änderung nicht gespeichert.": "Sign-in expired. Change not saved.",

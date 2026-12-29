@@ -647,6 +647,7 @@ async function render(background = false, loadOnly = false) {
       for (const [key, old] of parametersOf(work)) {
         const field = fields.get(key)
         if (field && old.closest(".param").querySelector(".draft:not([hidden])")) {
+          field.base = old.base
           field.value = old.value
           field.dispatchEvent(new Event("input"))
         }
@@ -813,6 +814,7 @@ window.addEventListener("pagehide", () => {
     .map((x) => ({
       pane: +x.closest(".work").dataset.pane,
       ref: x.dataset.refId,
+      base: x.base,
       value: x.value,
     }))
   const draft = {
@@ -835,8 +837,9 @@ function restoreDraft() {
   const draft = resume
   resume = null
   const work = root.querySelectorAll(".work")
-  function restore(input, value) {
+  function restore(input, value, base) {
     if (!input) return
+    if (base != null) input.base = base
     input.value = value
     input.dispatchEvent(new Event("input"))
   }
@@ -846,6 +849,7 @@ function restoreDraft() {
       restore(
         [...pane.querySelectorAll("[data-ref-id]")].find((x) => x.dataset.refId === field.ref),
         field.value,
+        field.base,
       )
   }
   if (draft.text != null) {
