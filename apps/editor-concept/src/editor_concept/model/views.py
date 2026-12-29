@@ -210,14 +210,22 @@ class Views:
         self.priority.update(previous.priority.intersection(self.devices))
         for id, points in previous.points.items():
             device = self.devices.get(id)
-            if not device or id not in self.building.devices:
+            if not device or (changed is None and id not in self.building.devices):
                 continue
             if previous.devices[id] is not device or device.edited_in_place:
                 self.pending.add(id)
                 continue
-            location = self.building.locations.get(id, [])
+            location = self.building.locations.get(id, []) if changed is None else []
             self.points[id] = []
             for point in points:
+                # A link-only edit cannot move or rename a device.
+                if changed is not None and not any(
+                    obj["id"] in changed for obj in point["objects"]
+                ):
+                    self.points[id].append(point)
+                    for obj in point["objects"]:
+                        self.objects[obj["id"]] = previous.objects[obj["id"]]
+                    continue
                 objects: list[c.ObjectView] = []
                 for obj in point["objects"]:
                     links = self.refreshed_links(obj, changed)
@@ -228,7 +236,9 @@ class Views:
                     **point,
                     "device_name": device.display_name,
                     "device_address": device.individual_address or None,
-                    "space": location[-1] if location else "",
+                    "space": point["space"]
+                    if changed is not None
+                    else (location[-1] if location else ""),
                     "objects": objects,
                 }
                 if point["kind"] == "unit":

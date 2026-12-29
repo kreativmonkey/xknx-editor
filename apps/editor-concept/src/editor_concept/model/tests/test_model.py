@@ -568,7 +568,7 @@ def test_revision_releases_address_and_building_indexes(model: Model) -> None:
 def test_link_edit_reads_only_changed_assignments(
     model: Model, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from editor_concept.model.views import Addresses
+    from editor_concept.model.views import Addresses, Building
 
     req = single(model)
     key = token(model.preview(req))
@@ -578,6 +578,7 @@ def test_link_edit_reads_only_changed_assignments(
 
     with monkeypatch.context() as context:
         context.setattr(Addresses, "__init__", unexpected)
+        context.setattr(Building, "__init__", unexpected)
         model.apply(key)
         assert sum(len(o["links"]) for pt in model.points() for o in pt["objects"]) == 2
     ga = model.group_addresses()[0]
@@ -593,6 +594,7 @@ def test_link_edit_reads_only_changed_assignments(
     )
     with monkeypatch.context() as context:
         context.setattr(Addresses, "__init__", unexpected)
+        context.setattr(Building, "__init__", unexpected)
         model.apply(token(remove))
         assert sum(len(o["links"]) for pt in model.points() for o in pt["objects"]) == 1
     model.undo(model.revision)
