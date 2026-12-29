@@ -472,6 +472,21 @@ def outage(page: Page, fixture: Fixture) -> None:
     expect(frame.locator("dialog input")).to_have_value("Neuer Name")
     frame.locator("dialog .primary").click()
     expect(frame.locator("h1")).to_have_text("Neuer Name")
+    frame.locator(".tab").nth(1).click()
+    delay = frame.locator(".param input").last
+    delay.fill("42")
+    page.route(
+        "**/api/devices/4/parameters",
+        lambda route: route.fulfill(status=401, content_type="text/html", body="login"),
+        times=1,
+    )
+    delay.press("Enter")
+    expect(frame.locator(".message")).to_contain_text("Anmeldung abgelaufen")
+    page.evaluate("() => {const f=document.querySelector('iframe'); f.src=f.src}")
+    page.wait_for_timeout(350)
+    expect(delay).to_have_value("42")
+    expect(frame.locator(".draft:visible")).to_have_count(1)
+    delay.press("Escape")
 
 
 def classic(page: Page, fixture: Fixture) -> None:
@@ -516,9 +531,12 @@ def dependent(page: Page, fixture: Fixture) -> None:
     check.click()
     expect(page.locator('[data-ref-id="4:0D"]')).to_have_count(0)
     expect(first).to_have_value("7")
+    first.press("Escape")
 
 
-def value_conflict(page: Page, fixture: Fixture) -> None:
+def value_conflict(
+    page: Page, fixture: Fixture, shots: Path | None = None, theme: str = "light"
+) -> None:
     form(page, fixture)
     field = page.locator(".param input").last
     field.focus()
@@ -538,6 +556,7 @@ def value_conflict(page: Page, fixture: Fixture) -> None:
     field.press("Enter")
     dialog = page.locator("dialog")
     expect(dialog).to_contain_text("55")
+    screen(page, shots, theme, "conflict")
     assert fixture.sample.data["values"]["4:0B"] == "55"
     page.keyboard.press("Escape")
     field.press("Escape")
@@ -599,11 +618,16 @@ def queued(page: Page, fixture: Fixture) -> None:
     enter("24", "47")
     expect(page.locator("dialog")).to_contain_text("4:0B")
     expect(page.locator("dialog")).to_contain_text("47")
+    page.keyboard.press("Escape")
+    fields.first.press("Escape")
+    fields.last.press("Escape")
     assert page.evaluate("posts.length") == 3
     assert fixture.sample.data["values"] == {"4:0A": "23", "4:0B": "43"}
 
 
-def address_required(page: Page, fixture: Fixture) -> None:
+def address_required(
+    page: Page, fixture: Fixture, shots: Path | None = None, theme: str = "light"
+) -> None:
     form(page, fixture)
     page.locator(".tab").nth(2).click()
     banks(page, 4, 6)
@@ -630,6 +654,7 @@ def address_required(page: Page, fixture: Fixture) -> None:
     )
     choose()
     expect(dialog).to_contain_text("1/0/1, 1/0/2")
+    screen(page, shots, theme, "address")
     expect(dialog.locator("select").first).to_have_value("")
     button = dialog.locator(".primary")
     expect(button).to_be_disabled()
@@ -685,6 +710,44 @@ def cancel_preview(page: Page, fixture: Fixture) -> None:
     )
     page.get_by_role("button", name="Vorschau", exact=True).click()
     expect(dialog).to_contain_text("Übernehmen")
+
+
+def leave_form(
+    page: Page, fixture: Fixture, shots: Path | None = None, theme: str = "light"
+) -> None:
+    form(page, fixture)
+    delay = page.locator(".param input").last
+    delay.fill("88")
+    page.locator(".tab").first.click()
+    dialog = page.locator("dialog[open]")
+    expect(dialog).to_contain_text("Entwurf")
+    screen(page, shots, theme, "discard")
+    dialog.get_by_label("Abbrechen").click()
+    expect(delay).to_have_value("88")
+    pages = page.get_by_label("Seite", exact=True)
+    pages.select_option("1")
+    page.keyboard.press("Escape")
+    expect(pages).to_have_value("0")
+    expect(delay).to_have_value("88")
+    page.keyboard.press("Alt+ArrowLeft")
+    dialog.get_by_label("Verwerfen").click()
+    expect(page.locator(".face").first).to_be_visible()
+    assert not fixture.sample.data["values"]
+
+
+def browser_leave(page: Page, fixture: Fixture) -> None:
+    form(page, fixture)
+    delay = page.locator(".param input").last
+    delay.click()
+    delay.fill("49")
+    page.once("dialog", lambda prompt: prompt.dismiss())
+    with page.expect_event("dialog", timeout=1700) as pending:
+        page.evaluate("setTimeout(()=>location.reload(),10)")
+    assert pending.value.type == "beforeunload"
+    expect(delay).to_have_value("49")
+    delay.press("Escape")
+    page.reload()
+    expect(page.locator(".face").first).to_be_visible()
 
 
 def refresh(page: Page, fixture: Fixture) -> None:
@@ -869,15 +932,17 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
         devices(page, fixture, directory, theme)
         trial(page, fixture)
         journey(page, fixture, directory, theme)
+        value_conflict(page, fixture, directory, theme)
+        address_required(page, fixture, directory, theme)
+        leave_form(page, fixture, directory, theme)
         if theme == "light":
             for check in [
                 dependent,
-                value_conflict,
                 tab_order,
                 queued,
-                address_required,
                 preview_refused,
                 cancel_preview,
+                browser_leave,
                 refresh,
                 duplicate,
                 losses,

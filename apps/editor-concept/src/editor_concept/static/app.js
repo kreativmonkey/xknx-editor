@@ -92,8 +92,10 @@ function menu() {
   pop(
     t("Projekte"),
     item(t("Projekt öffnen"), state.file, "home", () => {
-      close()
-      start()
+      leave(panes, () => {
+        close()
+        start()
+      })
     }),
     item(t("Neues Projekt"), "", "plus", create),
     item(t("Klassische Oberfläche"), t("Ab dem nächsten Start"), "undo", async () => {
@@ -110,7 +112,7 @@ function create() {
   const form = el("form", "", field(t("Name"), name), el("button", "primary", t("Erstellen")))
   form.onsubmit = (e) => {
     e.preventDefault()
-    openProject("new", { name: name.value })
+    leave(panes, () => openProject("new", { name: name.value }))
   }
   pop(t("Neues Projekt"), form)
 }
@@ -269,11 +271,37 @@ function remember() {
     if (p && node.querySelector(".inner")) p.current.scroll = node.scrollTop
   }
 }
+const draftSelector = ".draft:not([hidden])"
+function leave(affected, action) {
+  const dirty = [...root.querySelectorAll(".pane")].some(
+    (panel) => affected.some((p) => p.current === panel.route) && panel.querySelector(draftSelector),
+  )
+  if (!dirty) return action()
+  pop(
+    t("Entwurf verwerfen?"),
+    hint(t("Ungespeicherte Eingaben gehen verloren.")),
+    row(
+      button(t("Abbrechen"), null, close, "outline"),
+      button(
+        t("Verwerfen"),
+        "undo",
+        () => {
+          close()
+          action()
+        },
+        "primary",
+      ),
+    ),
+  )
+}
 function go(p, route) {
+  const moving = panes.filter((a) => a === p || (!a.pin && !p.pin))
+  leave(moving, () => navigate(p, route, moving))
+}
+function navigate(p, route, moving) {
   remember()
   close()
   if (narrow.matches) side = false
-  const moving = panes.filter((a) => a === p || (!a.pin && !p.pin))
   for (const a of moving) {
     const old = a.current
     a.history.push(old)
@@ -290,8 +318,10 @@ function follow(route) {
 }
 function back(p) {
   if (!p.history.length) return
-  p.current = p.history.pop()
-  render()
+  leave([p], () => {
+    p.current = p.history.pop()
+    render()
+  })
 }
 function search() {
   const q = input("search", t("Suchen …"))
@@ -512,14 +542,17 @@ async function render(background = false, loadOnly = false) {
       t(p.pin ? "Fixierung lösen" : "Ansicht fixieren"),
       "pin",
       () => {
-        p.pin = !p.pin
         const other = panes.find((x) => x !== p)
-        if (!p.pin && other) {
-          remember()
-          p.history.push(r)
-          p.current = structuredClone(other.current)
-          render()
-        } else redraw()
+        if (p.pin && other)
+          return leave([p], () => {
+            p.pin = false
+            remember()
+            p.history.push(r)
+            p.current = structuredClone(other.current)
+            render()
+          })
+        p.pin = !p.pin
+        redraw()
       },
       p.pin ? "sel" : "",
     )
@@ -546,10 +579,15 @@ async function render(background = false, loadOnly = false) {
         () => {
           remember()
           if (split) panes.push({ ...p, current: structuredClone(r), history: [], pin: false })
-          else {
-            panes.splice(i, 1)
-            active = 0
-          }
+          else
+            return leave([p], () => {
+              const removed = root.querySelectorAll(".desktop>.pane")[i]
+              dispose(removed)
+              removed.remove()
+              panes.splice(i, 1)
+              active = 0
+              render()
+            })
           render()
         },
         "wide",
@@ -558,7 +596,7 @@ async function render(background = false, loadOnly = false) {
     )
     const pane = el("section", "pane", bar, work)
     pane.route = r
-    pane.onpointerdown = () => (active = i)
+    pane.onpointerdown = () => (active = panes.indexOf(p))
     pane.addEventListener("focusin", pane.onpointerdown)
     if (narrow.matches && i !== active) pane.hidden = true
     return pane
@@ -582,6 +620,7 @@ async function render(background = false, loadOnly = false) {
     previous.forEach((old, i) => {
       if (current(i) && (panes[i].current.kind === "parameters" || (background && views[i] == null))) {
         old.querySelector(".tabs").replaceWith(panels[i].querySelector(".tabs"))
+        old.querySelector(".work").dataset.pane = i
         old.hidden = panels[i].hidden
         panels[i] = old
       } else {
@@ -835,6 +874,11 @@ const frame = window.frameElement
 const handoff = Symbol.for("xknx-editor.concept.renew")
 let resume = frame?.[handoff]?.path === location.pathname ? frame[handoff] : null
 if (frame) delete frame[handoff]
+window.addEventListener("beforeunload", (event) => {
+  if ((signedOut && frame) || !root.querySelector(draftSelector)) return
+  event.preventDefault()
+  event.returnValue = true
+})
 window.addEventListener("pagehide", () => {
   if (!signedOut || !frame || !state) return
   remember()

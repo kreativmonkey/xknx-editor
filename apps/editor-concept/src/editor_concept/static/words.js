@@ -1,4 +1,6 @@
 const words = {
+  "Entwurf verwerfen?": "Discard Draft?",
+  "Ungespeicherte Eingaben gehen verloren.": "You will lose unsaved changes.",
   "Adresse auswählen": "Choose an address",
   "Bitte auswählen": "Please select",
   "Vorschau abgelehnt": "Preview refused",

@@ -340,12 +340,13 @@ async function parameters(ctx, d) {
   if (!pages.some(([id]) => id === r.page)) r.page = pages[0][0]
   const page = await api("devices/" + r.id + "/parameters?page=" + encodeURIComponent(r.page))
   if (ctx.sameParameters?.(page)) return null
+  const selector = select(t("Seite"), pages, r.page, (id) => {
+    selector.value = r.page
+    go({ ...r, page: id, scroll: 0 })
+  })
   return [
     title(t("Parameter")),
-    field(
-      t("Seite"),
-      select(t("Seite"), pages, r.page, (id) => go({ ...r, page: id, scroll: 0 })),
-    ),
+    field(t("Seite"), selector),
     ...page.parameters.map((x) => parameter(ctx, x)),
   ]
 }
