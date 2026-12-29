@@ -116,9 +116,10 @@ function edit(ctx, kind, id, view) {
     try {
       latest = await api(paths[kind] + id)
     } catch (error) {
-      // While the project is busy, the next refresh tries again.
-      if (!error.code) throw error
-      if (error.code === "not_found" && form.isConnected) close()
+      if (request !== checking || !form.isConnected) return
+      if (error.code === "not_found") return close()
+      // Nothing else asks again until the project changes once more.
+      setTimeout(() => request === checking && form.isConnected && form.refresh(next, spaces), 1500)
       return
     }
     if (request !== checking || !form.isConnected) return
@@ -138,14 +139,25 @@ function edit(ctx, kind, id, view) {
       check(key)
     }
   }
-  form.onsubmit = (e) => {
+  form.onsubmit = async (e) => {
     e.preventDefault()
     if (submit.disabled) return
     const changes = {}
-    for (const [key, { value }] of Object.entries(controls))
-      if (value !== now[key]) changes[key] = key === "space_id" ? JSON.parse(value) : value
+    for (const [key, { value }] of Object.entries(controls)) {
+      // The project stores a name without the blanks around it.
+      if (value === now[key] || (key === "name" && value.trim() === now.name)) continue
+      changes[key] = key === "space_id" ? JSON.parse(value) : value
+    }
     if (!Object.keys(changes).length) return close()
-    ctx.edit("details", { kind, id, revision, ...changes })
+    // What is typed while it is being saved would be lost.
+    const focused = document.activeElement
+    form.inert = true
+    try {
+      await ctx.edit("details", { kind, id, revision, ...changes })
+    } finally {
+      form.inert = false
+      if (form.isConnected) focused.focus()
+    }
   }
   pop(t("Bearbeiten"), form)
   controls.name.select()

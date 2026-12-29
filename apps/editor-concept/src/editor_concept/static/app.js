@@ -12,6 +12,8 @@ import {
   dialog,
   close,
   pop,
+  typed,
+  keepsTyped,
   notify,
   api,
   TransportError,
@@ -441,7 +443,7 @@ function search() {
 document.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && panes.length && !filesOpen) {
     e.preventDefault()
-    search()
+    if (!keepsTyped()) search()
   }
   if (!dialog.open && side && narrow.matches && e.key === "Escape") {
     side = false
@@ -1078,6 +1080,7 @@ async function drain() {
           )
         } catch (error) {
           if (error.code === "loses_links") {
+            notify("")
             confirmLoss({ ...entry, revision }, error.text)
             skippedEdits()
             return
@@ -1099,7 +1102,7 @@ async function drain() {
       layoutChanged = false
       await reload()
     } while (queued.length || layoutChanged)
-    if (!reason) navigateAfterSave = deferredLeave
+    if (!reason && !typed()) navigateAfterSave = deferredLeave
     notify(result ? [result.step, ...result.notes.map((n) => n.text)].join(" · ") : reason)
   } finally {
     root.removeAttribute("aria-busy")
@@ -1115,6 +1118,7 @@ async function edit(path, data, done, text) {
   if (writing) return notify(t("Bitte warten …"))
   if (state.busy) return notify(state.busy)
   writing = true
+  const origin = dialog.firstElementChild
   try {
     const result = await api(
       path,
@@ -1122,7 +1126,8 @@ async function edit(path, data, done, text) {
     )
     pending = null
     done?.()
-    close()
+    // Another dialog may have been opened meanwhile. It stays, unless it is outdated now.
+    if (dialog.firstElementChild === origin || dialog.revisionBound) close()
     await reload()
     notify([text ?? result.step, ...result.notes.map((n) => n.text)].join(" · "))
   } finally {
@@ -1166,7 +1171,7 @@ const handoff = Symbol.for("xknx-editor.concept.renew")
 let resume = frame?.[handoff]?.path === location.pathname ? frame[handoff] : null
 if (frame) delete frame[handoff]
 window.addEventListener("beforeunload", (event) => {
-  if ((signedOut && frame) || !root.querySelector(draftSelector)) return
+  if ((signedOut && frame) || !(root.querySelector(draftSelector) || typed())) return
   event.preventDefault()
   event.returnValue = true
 })

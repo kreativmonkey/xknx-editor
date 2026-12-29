@@ -348,6 +348,10 @@
   background: linear-gradient(108deg, var(--hero) 25%, var(--glow) 122%);
   padding: 24px 3.3cqw;
 }
+/* Beside a long name the button lies on the picture. */
+#knx27 .hero .sq {
+  background: var(--hero);
+}
 #knx27 .art {
   position: absolute;
   height: 100%;
@@ -1504,11 +1508,10 @@ body {
   overflow-wrap: anywhere;
   padding-block: 4px;
 }
+/* Below the dialog rather than on its fields. */
 #knx27 dialog .message {
-  position: sticky;
-  bottom: 0;
-  left: auto;
-  transform: none;
+  position: fixed;
+  bottom: 8px;
 }
 #knx27 .message {
   overflow-wrap: anywhere;

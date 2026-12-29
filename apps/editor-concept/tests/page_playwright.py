@@ -9,6 +9,7 @@ import re
 import socket
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 import uvicorn
@@ -1703,6 +1704,7 @@ def losses(page: Page, fixture: Fixture) -> None:
         else:
             dialog.get_by_label(action).click()
         expect(field).to_have_value("0")
+        expect(page.locator(".message")).to_have_text("")
     field.select_option("1")
     expect(dialog.locator("li")).to_have_count(2)
     fixture.sample.state["revision"] += 3
@@ -2021,6 +2023,141 @@ def details_conflict(page: Page, fixture: Fixture) -> None:
     )
     expect(dialog).to_have_count(0)
     expect(page.locator(".work .note").last).to_have_text("Meiner")
+
+
+def slow_posts(page: Page, delay: int = 600) -> None:
+    """Answer edits late, as a large project does."""
+    page.evaluate(
+        """delay => {
+        const original=window.fetch
+        window.fetch=async (path,options)=>{
+            const answer=await original(path,options)
+            if (options?.method==="POST") await new Promise(resolve=>setTimeout(resolve,delay))
+            return answer
+        }
+    }""",
+        delay,
+    )
+
+
+def edit_during_save(page: Page, fixture: Fixture) -> None:
+    """A save that ends closes only the dialog it came from."""
+    workshop(page, fixture)
+    open_device(page, "Taster Eingang")
+    message = page.locator(".message")
+    dialog = edit_dialog(page)
+    dialog.get_by_label("Beschreibung").fill("eins")
+    dialog.locator(".primary").click()
+    expect(message).to_have_text("Gespeichert")
+    slow_posts(page)
+    # An undo ends while the dialog is open: it shows the older text, and keeps the typed one.
+    page.locator(".rail .undo").click()
+    edit_dialog(page)
+    comment = dialog.get_by_label("Kommentar")
+    comment.fill("getippt")
+    expect(message).to_have_text("Gespeichert")
+    expect(comment).to_have_value("getippt")
+    expect(dialog.get_by_label("Beschreibung")).to_have_value("")
+    # So does the save of a dialog left meanwhile.
+    dialog.locator(".primary").click()
+    page.keyboard.press("Escape")
+    expect(dialog).to_have_count(0)
+    edit_dialog(page)
+    dialog.get_by_label("Name").fill("Neuer Name")
+    expect(comment).to_have_value("getippt")
+    expect(dialog.get_by_label("Name")).to_have_value("Neuer Name")
+    # What is being saved can no longer be typed into, until it is refused.
+    page.route(
+        "**/api/details",
+        lambda route: route.fulfill(
+            status=422, json={"error": {"code": "refused", "text": "Abgelehnt"}}
+        ),
+        times=1,
+    )
+    dialog.get_by_label("Name").press("Enter")
+    page.keyboard.type("verloren")
+    expect(message).to_have_text("Abgelehnt")
+    expect(dialog.get_by_label("Name")).to_have_value("Neuer Name")
+    expect(dialog.get_by_label("Name")).to_be_focused()
+    dialog.locator(".primary").click()
+    expect(dialog).to_have_count(0)
+    expect(page.locator("h1")).to_have_text("Neuer Name")
+    # A link opened during a save waits for it, but not against a dialog in use.
+    page.locator(".tab").nth(1).click()
+    page.locator(".param input").last.fill("12")
+    page.keyboard.press("Enter")
+    page.locator(".tab").first.click()
+    edit_dialog(page)
+    comment.fill("bleibt")
+    expect(message).to_have_text("Gespeichert")
+    page.wait_for_timeout(200)
+    expect(comment).to_have_value("bleibt")
+    page.keyboard.press("Escape")
+
+
+def typed_details(page: Page, fixture: Fixture) -> None:
+    """Neither the search nor leaving the page discards typed text without a question."""
+    workshop(page, fixture)
+    open_device(page, "Taster Eingang")
+    dialog = edit_dialog(page)
+    page.keyboard.press("Control+k")
+    expect(page.locator("#query")).to_be_focused()
+    page.keyboard.press("Control+k")
+    expect(page.locator("#query")).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(dialog).to_have_count(0)
+    edit_dialog(page)
+    comment = dialog.get_by_label("Kommentar")
+    comment.press_sequentially("getippt")
+    page.keyboard.press("Control+k")
+    expect(dialog.locator(".message")).to_contain_text("nicht gespeichert")
+    expect(comment).to_have_value("getippt")
+    page.once("dialog", lambda prompt: prompt.dismiss())
+    with page.expect_event("dialog", timeout=1700) as pending:
+        page.evaluate("setTimeout(()=>location.reload(),10)")
+    assert pending.value.type == "beforeunload"
+    expect(comment).to_have_value("getippt")
+    # The message lies below the dialog, not on its fields.
+    comment.press("Control+k")
+    box, message = dialog.bounding_box(), dialog.locator(".message").bounding_box()
+    assert box and message
+    assert message["y"] >= box["y"] + box["height"], (box, message)
+    comment.fill("")
+    # Blanks around a name are no change: the server drops them.
+    revision = fixture.sample.state["revision"]
+    dialog.get_by_label("Name").fill(" Taster Eingang  ")
+    dialog.locator(".primary").click()
+    expect(dialog).to_have_count(0)
+    assert fixture.sample.state["revision"] == revision
+    page.reload()
+    expect(page.locator("h1")).to_be_visible()
+
+
+def details_retry(page: Page, fixture: Fixture) -> None:
+    """One failed refresh of the dialog does not block it for good."""
+    workshop(page, fixture)
+    open_device(page, "Taster Eingang")
+    dialog = edit_dialog(page)
+    comment = dialog.get_by_label("Kommentar")
+    comment.fill("getippt")
+    failures: list[Callable[[Route], None]] = [
+        lambda route: route.abort(),
+        lambda route: route.fulfill(
+            status=423, json={"error": {"code": "busy", "text": "Projekt belegt."}}
+        ),
+    ]
+    for i, fail in enumerate(failures):
+        page.route("**/api/devices/4", fail, times=1)
+        fixture.sample.details(dict(kind="device", id=4, description=f"Neu {i}"))
+        fixture.sample.state["revision"] += 1
+        fixture.send("changed")
+        expect(dialog.get_by_label("Beschreibung")).to_have_value(f"Neu {i}")
+        expect(dialog.locator(".primary")).to_be_enabled()
+        expect(comment).to_have_value("getippt")
+        expect(page.locator(".work .note").first).to_have_text(f"Neu {i}")
+    dialog.locator(".primary").click()
+    expect(dialog).to_have_count(0)
+    assert texts_of(fixture, "device", 4)["comment"] == "getippt"
 
 
 def centre(target: Locator) -> tuple[float, float]:
@@ -2414,6 +2551,9 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 table_text,
                 backdrop,
                 details_conflict,
+                edit_during_save,
+                typed_details,
+                details_retry,
                 tree_drag_far,
                 pane_narrow,
                 same_page_twice,

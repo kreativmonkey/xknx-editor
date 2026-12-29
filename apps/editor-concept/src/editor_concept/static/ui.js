@@ -80,12 +80,18 @@ dialog.addEventListener("click", (e) => {
   const leaving = pressed && e.detail === 1 && outside(e)
   pressed = false
   if (!leaving) return
-  const typed = [...dialog.querySelectorAll("input:not([type=search],[type=checkbox]),select,textarea")].some(
+  if (!keepsTyped()) close()
+})
+export const typed = () =>
+  [...dialog.querySelectorAll("input:not([type=search],[type=checkbox]),select,textarea")].some(
     (x) => x.value !== x.initial,
   )
-  if (typed) notify(t("Eingabe nicht gespeichert. Zum Verwerfen „Schließen“ wählen."))
-  else close()
-})
+// Whether the dialog has to stay for what was typed into it; if so, says why.
+export function keepsTyped() {
+  if (!typed()) return false
+  notify(t("Eingabe nicht gespeichert. Zum Verwerfen „Schließen“ wählen."))
+  return true
+}
 const statusMessage = document.querySelector(".message")
 let timer
 export function notify(text, sticky = false) {
