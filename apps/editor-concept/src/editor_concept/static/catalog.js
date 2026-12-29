@@ -41,32 +41,45 @@ async function upload(file) {
   }
 }
 function jobBar(bar, job) {
-  const focused = bar.contains(document.activeElement)
+  // A press on Cancel can span two polls. Keep its element and the live
+  // announcement in place until the job changes state.
+  if (job && bar.job?.id === job.id && bar.job.state === job.state) {
+    bar.advance?.(job)
+    return
+  }
+  bar.job = job
+  bar.advance = null
   bar.replaceChildren()
   if (!job) return
   const label = el("b", "clip grow", job.label)
   label.title = job.label
-  const line = row(label, job.phase)
+  const phase = el("span", "", job.phase)
+  const line = row(label, phase)
   bar.append(line)
   if (job.state === "running") {
     const progress = el("progress", "")
-    progress.ariaLabel = job.phase
-    if (job.total) {
-      progress.max = job.total
-      progress.value = job.done
-      line.append(Math.round(100 * job.done / job.total) + " %")
-    }
-    if (job.can_cancel) {
-      const cancel = button(
-        t("Abbrechen"),
-        null,
-        async () => publish(await api("catalog/job/cancel", { id: job.id })),
-        "outline",
-      )
-      line.append(cancel)
-      if (focused) cancel.focus({ preventScroll: true })
-    }
+    const number = el("span", "")
+    number.ariaHidden = "true"
+    const cancel = button(
+      t("Abbrechen"),
+      null,
+      async () => publish(await api("catalog/job/cancel", { id: job.id })),
+      "outline",
+    )
+    line.append(number, cancel)
     bar.append(progress)
+    bar.advance = (next) => {
+      if (phase.textContent !== next.phase) phase.textContent = next.phase
+      progress.ariaLabel = next.phase
+      cancel.hidden = !next.can_cancel
+      number.hidden = !next.total
+      if (next.total) {
+        progress.max = next.total
+        progress.value = next.done
+        number.textContent = Math.round(100 * next.done / next.total) + " %"
+      } else progress.removeAttribute("value")
+    }
+    bar.advance(job)
   }
   if (job.error) bar.append(hint(job.error))
   if (job.result) {
@@ -95,6 +108,7 @@ export async function catalog(ctx) {
   const box = el("div", "window catalog")
   const bar = el("div", "catalogJob")
   bar.role = "status"
+  bar.ariaAtomic = "false"
   const file = el("input", "")
   file.type = "file"
   file.accept = ".knxprod"

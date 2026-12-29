@@ -5153,6 +5153,18 @@ def catalog_poll_retry(page: Page, fixture: Fixture) -> None:
     expect(page.get_by_label("Produktdatei hochladen …")).to_be_enabled()
 
 
+def catalog_cancel_press(page: Page, fixture: Fixture) -> None:
+    start_catalog_job(page, fixture)
+    cancel = page.get_by_label("Abbrechen")
+    cancel.hover()
+    page.mouse.down()
+    try:
+        expect(page.locator(".catalogJob")).to_contain_text("5 %")
+    finally:
+        page.mouse.up()
+    expect(page.locator(".catalogJob")).to_contain_text("Abgebrochen")
+
+
 def local_catalog(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> None:
     sample = fixture.sample
     sample.job = None
@@ -5437,6 +5449,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 tree_resize_shortcuts,
                 pane_narrow,
                 catalog_poll_retry,
+                catalog_cancel_press,
                 removal_panes,
                 same_page_twice,
                 slow_other_pane,
