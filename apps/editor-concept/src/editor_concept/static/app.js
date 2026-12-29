@@ -121,6 +121,7 @@ const styles = {
   links: ["Verbindungen", "wire"],
   groups: ["Gruppenadressen", "layers"],
   check: ["Projekt prüfen", "audit"],
+  catalog: ["Produktkatalog", "box"],
 }
 function replace(...nodes) {
   dispose(root)
@@ -901,7 +902,7 @@ function navigation() {
     tool(t("Projekte"), "logo", menu, "logo"),
     tool(t("Gebäude"), "home", toggle, side ? "chosen" : ""),
     tool(t("Suche"), "find", search),
-    ...["links", "groups", "check"].map((key) => tool(t(styles[key][0]), styles[key][1], () => jump(key))),
+    ...["links", "groups", "catalog", "check"].map((key) => tool(t(styles[key][0]), styles[key][1], () => jump(key))),
     el("div", "grow"),
     undo("undo"),
     undo("redo"),
@@ -930,6 +931,7 @@ function navigation() {
     el(
       "div",
       "tree",
+      button(t("Produktkatalog"), "box", () => jump("catalog")),
       button(t("Projekt prüfen"), "audit", () => jump("check")),
       button(t("Neues Projekt"), "plus", create),
     ),
@@ -1010,7 +1012,7 @@ async function render(background = false, loadOnly = false, heading = false) {
     work.dataset.pane = i
     work.tabIndex = -1
     const keys = ["space", "parameters", "links", "groups"]
-    if (r.kind === "check") keys.push("check")
+    if (r.kind === "check" || r.kind === "catalog") keys.push(r.kind)
     const tabs = keys.map((k) => {
       const [text, symbol] = styles[k]
       const selected = r.kind === k || (k === "space" && r.kind === "device")
@@ -1020,7 +1022,7 @@ async function render(background = false, loadOnly = false, heading = false) {
         () =>
           go(p, {
             kind: k,
-            id: k === "space" ? p.room : k === "groups" || k === "check" ? undefined : p.device,
+            id: k === "space" ? p.room : ["groups", "check", "catalog"].includes(k) ? undefined : p.device,
           }),
         "tab" + (selected ? " active" : ""),
         true,

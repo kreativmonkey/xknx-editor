@@ -216,6 +216,11 @@ def real_parameters(url: str, device: int, shots: Path | None) -> None:
             page.screenshot(path=shots / "real-parameters.png")
         page.set_extra_http_headers({})
         real_details(page, url, device, shots)
+        page.locator(".rail").get_by_label(
+            re.compile("Produktkatalog|Product Catalog")
+        ).click()
+        page.locator(".catalogSearch").fill("5192")
+        expect(page.locator(".catalogProduct").first).to_contain_text("5192")
         browser.close()
 
 

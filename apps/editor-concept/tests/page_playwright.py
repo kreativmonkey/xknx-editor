@@ -4986,6 +4986,102 @@ def grouped_check(page: Page, fixture: Fixture, shots: Path | None, theme: str) 
         fixture.sample.state.update(language="de")
 
 
+def local_catalog(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> None:
+    sample = fixture.sample
+    sample.job = None
+    sample.catalog_size = 501
+    workshop(page, fixture)
+    if theme.startswith("mobile"):
+        page.get_by_label("Gebäude", exact=True).last.click()
+    page.get_by_role("button", name="Produktkatalog").last.press("Enter")
+    rows = page.locator(".catalogProduct")
+    expect(rows.first).to_contain_text(MARKUP)
+    expect(rows.locator("img")).to_have_count(0)
+    screen(page, shots, theme, "catalog")
+    search = page.locator(".catalogSearch")
+    search.press("End")
+    page.keyboard.type("Taster 39")
+    expect(rows.first).to_contain_text("Taster 39")
+    fixture.send("changed")
+    page.wait_for_timeout(300)
+    expect(search).to_be_focused()
+    expect(search).to_have_value("Taster 39")
+    search.press("Control+a")
+    search.press("Backspace")
+    search.press("Tab")
+    page.keyboard.press("ArrowDown")
+    expect(page.locator(".catalogCount")).to_have_text("251 Produkte")
+    if theme != "light":
+        return
+    more = page.get_by_label("Weitere anzeigen")
+    page.keyboard.press("Tab")
+    expect(more).to_be_focused()
+    before = page.locator(".work").evaluate("e => e.scrollTop")
+    more.press("Enter")
+    expect(more).to_be_hidden()
+    assert (
+        before > 0
+        and abs(page.locator(".work").evaluate("e => e.scrollTop") - before) < 2
+    )
+    page.locator('[data-tab="groups"]').click()
+    page.get_by_label("Zurück", exact=True).click()
+    expect(page.locator(".catalogCount")).to_have_text("251 Produkte")
+    assert abs(page.locator(".work").evaluate("e => e.scrollTop") - before) < 2
+    search.fill("Taster 4")
+    page.locator('[data-tab="groups"]').click()
+    page.get_by_label("Zurück", exact=True).click()
+    expect(search).to_have_value("Taster 4")
+    search.fill("")
+
+    def upload(name: str) -> None:
+        with page.expect_file_chooser() as picker:
+            page.get_by_label("Produktdatei hochladen …").press("Enter")
+        picker.value.set_files(
+            dict(
+                name=name + ".knxprod",
+                mimeType="application/octet-stream",
+                buffer=b"data",
+            )
+        )
+        expect(page.locator("progress")).to_be_visible()
+
+    upload("good")
+    expect(page.locator(".catalogJob")).to_contain_text(
+        "2 neue Produkte, 1 schon vorhanden"
+    )
+    upload("bad")
+    expect(page.locator(".catalogJob")).to_contain_text("Datei beschädigt")
+    upload("slow")
+    page.locator('[data-tab="groups"]').click()
+    expect(page.locator("progress")).to_have_count(0)
+    page.wait_for_timeout(600)
+    done = sample.job["done"]
+    page.wait_for_timeout(600)
+    assert sample.job["done"] == done
+    page.get_by_label("Zurück", exact=True).click()
+    expect(page.locator("progress")).to_be_visible()
+    page.reload()
+    page.locator(".rail").get_by_label("Produktkatalog").click()
+    expect(page.locator("progress")).to_be_visible()
+    page.get_by_label("Abbrechen").click()
+    expect(page.locator(".catalogJob")).to_contain_text("Abgebrochen")
+    upload("slow")
+    split(page)
+    expect(search).to_have_count(2)
+    search.last.fill("Taster 8")
+    expect(search.first).to_have_value("")
+    expect(page.locator("progress")).to_have_count(2)
+    page.get_by_label("Abbrechen").last.click()
+    expect(page.locator("progress")).to_have_count(0)
+    sample.state.update(language="en")
+    sample.job = None
+    sample.catalog_size = 0
+    page.reload()
+    page.locator(".rail").get_by_label("Product Catalog").click()
+    expect(page.get_by_text("The catalog is empty.")).to_be_visible()
+    expect(page.get_by_label("Upload Product File …")).to_be_visible()
+
+
 def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
     from page_parameters import CHECKS  # It uses the helpers above.
 
@@ -5011,6 +5107,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
             ),
         )
         for view in (
+            local_catalog,
             opening_progress,
             appearance_keys,
             grouped_check,
