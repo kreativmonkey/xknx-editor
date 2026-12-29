@@ -498,14 +498,16 @@ export async function view(ctx) {
 function checkList(ctx, findings) {
   const rank = { error: 0, warning: 1, info: 2 }
   const groups = new Map()
+  const expanded = new Set(ctx.r.expanded)
   for (const x of findings.sort((a, b) => rank[a.severity] - rank[b.severity])) {
     const parts = x.text.match(/^(.+?)(?:: | · )(.+)$/s)
     const problem = parts?.[2] ?? x.text
     const key = JSON.stringify([x.severity, x.pending ? null : problem])
-    if (!groups.has(key)) groups.set(key, { problem, items: [] })
+    if (!groups.has(key)) groups.set(key, { key, problem, items: [], open: expanded.has(key) })
     groups.get(key).items.push({ x, subject: parts?.[1], text: problem })
   }
   const list = el("div", "")
+  const rowHeight = (width) => (width < 560 ? 132 : 64)
   function draw() {
     const rows = []
     for (const group of groups.values()) {
@@ -516,7 +518,7 @@ function checkList(ctx, findings) {
       }
     }
     dispose(list)
-    list.replaceChildren(windowed(rows, 132, render, "findings"))
+    list.replaceChildren(windowed(rows, rowHeight, render, "findings"))
   }
   function render(entry) {
     if (entry.items) {
@@ -529,6 +531,9 @@ function checkList(ctx, findings) {
         const scroll = list.closest(".work")
         const top = scroll.scrollTop
         entry.open = !entry.open
+        if (entry.open) expanded.add(entry.key)
+        else expanded.delete(entry.key)
+        ctx.r.expanded = [...expanded]
         draw()
         mount(list)
         scroll.scrollTop = top
@@ -554,7 +559,8 @@ function checkList(ctx, findings) {
       x.severity === "warning" ? "warning" : "audit",
       () => {
         const text = issue.querySelector("b")
-        if (target && text.scrollHeight <= text.clientHeight) return ctx.go(target)
+        if (target && text.scrollHeight <= text.clientHeight && text.scrollWidth <= text.clientWidth)
+          return ctx.go(target)
         pop(
           t(x.severity),
           hint(x.text),

@@ -3752,6 +3752,52 @@ def queued_history(page: Page, fixture: Fixture) -> None:
     expect(page_parameters.field(page, "K1U")).to_be_checked()
 
 
+def large_check(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> None:
+    workshop(page, fixture)
+    problem = "Eine sehr lange Fehlermeldung im Projekt. " * 7
+    page.route(
+        "**/api/check",
+        lambda route: route.fulfill(
+            json=[
+                dict(severity="error", text="Taster: " + problem, device_id=4),
+                *[
+                    dict(
+                        severity="info",
+                        pending=True,
+                        device_id=i,
+                        text=f"Taster {i}: Programmierung ausstehend",
+                    )
+                    for i in range(1, 41)
+                ],
+            ]
+        ),
+        times=1,
+    )
+    page.get_by_role("button", name="Projekt prüfen").last.click()
+    findings = page.locator(".findings")
+    summary = findings.get_by_role("button", name="40 Geräte noch nicht programmiert")
+    summary.press("Enter")
+    expect(summary).to_have_attribute("aria-expanded", "true")
+    rows = findings.locator(".line")
+    assert rows.count() < 42
+    height = 132 if theme.startswith("mobile") else 64
+    assert rows.evaluate_all(
+        "(rows, h) => rows.every(r => r.offsetHeight === h)", height
+    )
+    findings.locator(".option").first.click()
+    expect(page.locator("dialog")).to_contain_text(problem.strip())
+    page.keyboard.press("Escape")
+    screen(page, shots, theme, "check-40")
+    work = page.locator(".work")
+    work.evaluate("e=>e.scrollTop=e.scrollHeight")
+    expect(findings.locator(".option").last).to_contain_text("Taster 40")
+    expect(findings.locator(".option").last).to_be_in_viewport()
+    work.evaluate("e=>e.scrollTop=0")
+    summary.press("Enter")
+    expect(rows).to_have_count(2)
+    expect(summary).to_be_focused()
+
+
 def more_history_controls(page: Page, fixture: Fixture) -> None:
     import page_parameters
 
@@ -3784,6 +3830,43 @@ def more_history_controls(page: Page, fixture: Fixture) -> None:
             else:
                 expect(control).to_be_checked(checked=value == "1")
             assert fixture.sample.data["values"].get(ref, initial) == value
+
+
+def check_history(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    page.route(
+        "**/api/check",
+        lambda route: route.fulfill(
+            json=[
+                dict(
+                    severity="info",
+                    pending=True,
+                    device_id=44 - i,
+                    text=f"Taster {i}: Programmierung ausstehend",
+                )
+                for i in range(1, 41)
+            ]
+        ),
+    )
+    page.get_by_role("button", name="Projekt prüfen").last.click()
+    findings = page.locator(".findings")
+    findings.locator("button").first.click()
+    work = page.locator(".work")
+    work.evaluate("e=>e.scrollTop=e.scrollHeight")
+    last = findings.locator("button").last
+    expect(last).to_contain_text("Taster 40")
+    top = work.evaluate("e=>e.scrollTop")
+    last.click()
+    expect(page.locator("h1")).to_have_text("Taster Eingang")
+    page.keyboard.press("Alt+ArrowLeft")
+    expect(last).to_contain_text("Taster 40")
+    assert abs(work.evaluate("e=>e.scrollTop") - top) < 2
+    fixture.sample.state["revision"] += 1
+    fixture.send("changed")
+    expect(page.locator(".message")).to_contain_text("geändert")
+    expect(last).to_contain_text("Taster 40")
+    assert abs(work.evaluate("e=>e.scrollTop") - top) < 2
+    page.unroute("**/api/check")
 
 
 def pane_history(page: Page, fixture: Fixture) -> None:
@@ -3925,7 +4008,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 else None
             ),
         )
-        for view in (opening_progress, appearance_keys, grouped_check):
+        for view in (opening_progress, appearance_keys, grouped_check, large_check):
             view(page, fixture, directory, theme)
         if theme == "light":
             for action in (
@@ -3935,6 +4018,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 switch_history,
                 queued_history,
                 more_history_controls,
+                check_history,
                 pane_history,
             ):
                 action(page, fixture)

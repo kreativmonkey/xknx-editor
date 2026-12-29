@@ -1323,6 +1323,9 @@ body {
 #knx27 .h60 {
   height: 60px;
 }
+#knx27 .h64 {
+  height: 64px;
+}
 #knx27 .h76 {
   height: 76px;
 }
@@ -1821,7 +1824,7 @@ body {
   vertical-align: middle;
   margin-inline-end: 8px;
 }
-#knx27 .findings .line .option b {
+#knx27 .findings .h132 .option b {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 4;
