@@ -276,7 +276,12 @@ def group(
             for o in fixed.values()
         )
     )
-    duplicates = Counter((o.name, o.function_text, code(o.dpt)) for o in fixed.values())
+    identities = {
+        i: match.group() for i, o in fixed.items() if (match := CHANNEL.match(o.name))
+    }
+    duplicates = Counter(
+        (identities[i], fixed[i].function_text, code(fixed[i].dpt)) for i in identities
+    )
     ambiguous = {name for (name, _, _), count in duplicates.items() if count > 1}
     groups: dict[str, list[int]] = defaultdict(list)
     labels: dict[str, tuple[str, str, c.PointKind]] = {}
@@ -300,13 +305,13 @@ def group(
             key = instance.group()
             label = modules.get(key) or pages.labels.get(page) or o.name
             reason = tr("Module instance", "Modulinstanz")
-        elif page and (not CHANNEL.match(o.name) or o.name in ambiguous):
+        elif page and (i not in identities or identities[i] in ambiguous):
             key, label = page, pages.labels[page]
             reason = tr("Parameter page", "Parameterseite")
             if not CHANNEL.match(label):
                 kind = "other"
         else:
-            key = label = o.name or o.id
+            key = label = identities.get(i) or o.name or o.id
             reason = tr("Object name", "Objektname")
             if not CHANNEL.match(label):
                 kind = "other"

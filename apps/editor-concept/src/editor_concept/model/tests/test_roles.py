@@ -555,3 +555,24 @@ def test_climate_wired_bidirectional_input_is_a_source() -> None:
     )
     assert pts[0]["side"] == "load" and pts[0]["main_source_id"] is None
     assert pts[1]["side"] == "control" and pts[1]["main_source_id"] == 2
+
+
+@pytest.mark.parametrize(
+    ("channel", "suffixes"),
+    [
+        ("Light channel 1", ["Input", "Output 1", "Output 2 (additional)", "Status"]),
+        ("Lichtkanal 1", ["Eingang", "Ausgang 1", "Ausgang 2 (Zusatz)", "Status"]),
+    ],
+)
+def test_channel_identity(channel: str, suffixes: list[str]) -> None:
+    pages = Pages(
+        objects={str(i): str(i) for i in range(4)},
+        labels={str(i): f"Page {i}" for i in range(4)},
+    )
+    objects = [
+        obj(i, f"{channel} - {suffix}", str(i)) for i, suffix in enumerate(suffixes)
+    ]
+    (pt,) = points(objects, "", pages)
+    assert pt["label"] == channel and len(pt["objects"]) == 4
+    objects[1].function_text = objects[0].function_text
+    assert len(points(objects, "", pages)) > 1
