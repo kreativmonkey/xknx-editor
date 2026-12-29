@@ -90,6 +90,8 @@ class Sample:
         self.future: list[Data] = []
         self.data: Data = {}
         self.serial = 0
+        self.catalog_size = 501
+        self.job: Data | None = None
 
     def open(self, name: str, copy: bool, new: bool = False) -> None:
         large = name == LARGE
@@ -1037,8 +1039,97 @@ class Sample:
             rows.append(row)
         return dict(form, parameters=rows)
 
+    async def catalog(self, request: Request, path: str) -> Response:
+        def product(i: int) -> Data:
+            return dict(
+                product_ref_id=str(i),
+                hardware2program_ref_id="hp",
+                name=MARKUP if i == 0 else f"Taster {i}",
+                main_name="",
+                order_number=f"AB-{i}",
+                manufacturer_id=str(i % 2),
+                manufacturer=("Nord", "Süd")[i % 2],
+                version="V2.1",
+                has_application=True,
+            )
+
+        if path == "catalog/products":
+            q = request.query_params
+            hits = [
+                p
+                for i in range(self.catalog_size)
+                if (p := product(i))
+                and (
+                    not q.get("manufacturer")
+                    or p["manufacturer_id"] == q["manufacturer"]
+                )
+                and all(
+                    word in p["name"].lower() for word in q.get("q", "").lower().split()
+                )
+            ]
+            return JSONResponse(
+                dict(
+                    products=hits[: int(q["limit"])],
+                    total=len(hits),
+                    catalog_size=self.catalog_size,
+                    manufacturers=[
+                        dict(value="0", label="Nord"),
+                        dict(value="1", label="Süd"),
+                    ],
+                )
+            )
+        if path == "catalog/import":
+            async with request.form() as form:
+                file = form["file"]
+                assert isinstance(file, UploadFile)
+                self.serial += 1
+                self.job = dict(
+                    id=self.serial,
+                    kind="import",
+                    label=file.filename,
+                    phase="Lesen",
+                    state="running",
+                    done=0,
+                    total=100,
+                    can_cancel=True,
+                    error="",
+                    result=None,
+                )
+        elif self.job and self.job["state"] == "running":
+            if path == "catalog/job/cancel":
+                assert (await request.json())["id"] == self.job["id"]
+                self.job.update(
+                    state="cancelled", phase="Abgebrochen", can_cancel=False
+                )
+            else:
+                self.job["done"] += 5 if self.job["label"] == "slow.knxprod" else 50
+                if self.job["done"] >= 100:
+                    if self.job["label"] == "bad.knxprod":
+                        self.job.update(
+                            state="failed",
+                            phase="Fehler",
+                            error="Datei beschädigt",
+                            can_cancel=False,
+                        )
+                    else:
+                        self.catalog_size += 2
+                        self.job.update(
+                            state="done",
+                            phase="Fertig",
+                            can_cancel=False,
+                            result=dict(
+                                products=[product(i) for i in range(3)],
+                                new=2,
+                                failed_manufacturers=0,
+                                refreshed=True,
+                            ),
+                        )
+        return JSONResponse(self.job)
+
     async def api(self, request: Request) -> Response:
         path = request.path_params["path"]
+        if path.startswith("catalog/"):
+            return await self.catalog(request, path)
         body: Data = {}
         rev = self.state["revision"]
         if request.method == "POST":

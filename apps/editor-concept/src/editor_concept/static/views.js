@@ -1,4 +1,5 @@
 import { addSpace, copyDevice, removeDevice } from "./building.js"
+import { catalog } from "./catalog.js"
 import { loadedParameters, parameterRows } from "./parameters.js"
 import { parameterHead, restoreHelp } from "./help.js"
 import {
@@ -502,6 +503,8 @@ export async function view(ctx) {
       return groups(ctx)
     case "links":
       return board(ctx, hero)
+    case "catalog":
+      return catalog(ctx)
     case "check": {
       const findings = await api("check")
       return [title(t("Projekt prüfen")), checkList(ctx, findings)]

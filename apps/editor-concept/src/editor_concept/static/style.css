@@ -3427,3 +3427,45 @@ body {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
+
+#knx27 .catalog .heading {
+  margin-top: 0;
+}
+#knx27 .catalogUpload,
+#knx27 .catalogFilters,
+#knx27 .catalogJob .row {
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+#knx27 .catalogUpload .hint {
+  flex: 1 1 280px;
+  margin: 0;
+}
+#knx27 .catalogFilters :is(input, select) {
+  flex: 1 1 220px;
+  min-width: 0;
+  max-width: 100%;
+}
+#knx27 .catalogFilters input {
+  flex-grow: 2;
+}
+#knx27 .catalogJob:not(:empty) {
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--soft);
+  margin-bottom: 16px;
+}
+#knx27 .catalogJob .row {
+  margin-bottom: 0;
+}
+#knx27 .catalogJob progress {
+  accent-color: var(--green);
+  width: 100%;
+  margin-top: 8px;
+}
+#knx27 .catalogProduct small {
+  margin-top: 4px;
+}
+#knx27 .catalog > .outline {
+  margin-top: 18px;
+}

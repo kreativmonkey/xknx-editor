@@ -35,6 +35,10 @@ POST     api/links/apply             ``{"token"}``                          Edit
 POST     api/details                 Details                                EditResult
 POST     api/undo, api/redo          ``{"revision"}``                       EditResult
 GET      api/check                                                          list[Finding]
+GET      api/catalog/products        ``?q=&manufacturer=&limit=200``        CatalogPage
+POST     api/catalog/import          multipart ``file`` (.knxprod)           CatalogJob
+GET      api/catalog/job                                                    CatalogJob or null
+POST     api/catalog/job/cancel      ``{"id"}``                             CatalogJob
 POST     api/interface/classic                                              ``{"text"}``
 WS       api/events                                                         Event
 =======  ==========================  =====================================  ======================
@@ -556,3 +560,45 @@ class DeviceCopy(TypedDict):
 
 class AddedResult(EditResult):
     device_ids: list[int]  # In the order they were added.
+
+
+class ProductRef(TypedDict):
+    product_ref_id: str
+    hardware2program_ref_id: str  # Both together name one application version.
+
+
+class CatalogProduct(ProductRef):
+    name: str
+    main_name: str
+    order_number: str
+    manufacturer_id: str
+    manufacturer: str
+    version: str
+    has_application: bool
+
+
+class CatalogPage(TypedDict):
+    products: list[CatalogProduct]
+    total: int  # All hits before the limit.
+    catalog_size: int
+    manufacturers: list[Choice]  # The entire local catalog.
+
+
+class CatalogResult(TypedDict):
+    products: list[CatalogProduct]  # Including versions already present.
+    new: int
+    failed_manufacturers: int
+    refreshed: bool
+
+
+class CatalogJob(TypedDict):
+    id: int
+    kind: Literal["import", "index", "download"]
+    state: Literal["running", "done", "cancelled", "failed"]
+    label: str
+    phase: str
+    done: int
+    total: int  # Zero while unknown.
+    can_cancel: bool
+    error: str
+    result: CatalogResult | None

@@ -602,15 +602,16 @@ class CatalogService:
         cancel: threading.Event | None = None,
         progress: Callable[[int, int], None] | None = None,
         parsed_share: Callable[[float], None] | None = None,
+        hold_lock: bool = True,
     ) -> ImportedProducts:
         """Ingest product data from any supported source: a ``.knxprod``, an OpenKNX release ZIP, a
         ``.vd1``-``.vd5`` product database, or a raw monolithic KNX product XML (OpenKNXproducer
         output). ``master_xml`` supplies the ``knx_master.xml`` the others do not embed, else the
         app's own. Returns every product version the source provides (new or already present).
         ``progress`` hears the conversion, ``parsed_share`` the share (0 to 1) of the application
-        XML parsed."""
+        XML parsed. Background imports can leave the project available with hold_lock=False."""
         left_out: list[LeftOut] = []
-        # Converted outside the lock (a product database takes long), stored under it.
+        # Converted outside the lock (a product database takes long), normally stored under it.
         knxprod = _converted(
             data,
             master_xml=master_xml,
@@ -619,7 +620,7 @@ class CatalogService:
             left_out=left_out.append,
         )
         imported = self._import_contents(
-            knxprod, cancel=cancel, parsed_share=parsed_share
+            knxprod, cancel=cancel, parsed_share=parsed_share, hold_lock=hold_lock
         )
         return replace(imported, left_out=tuple(left_out))
 
@@ -629,10 +630,11 @@ class CatalogService:
         *,
         cancel: threading.Event | None,
         parsed_share: Callable[[float], None] | None = None,
+        hold_lock: bool = True,
     ) -> ImportedProducts:
         """Store ``.knxprod`` bytes; every product version they provide (also the ones the catalog
         has from another file), and which are new."""
-        with self._io_lock:
+        with self._io_lock if hold_lock else contextlib.nullcontext():
             # Asked of the file, not of the catalog's list: a version without a catalog item
             # (a product database converted without catalog entries) is in no list.
             try:

@@ -220,3 +220,31 @@ def test_new_versions_are_told_when_the_catalog_was_busy_at_first(
     free.set()
     thread.join()
     assert added == [_PRODUCT_2]
+
+
+@pytest.mark.parametrize("background", [True, False])
+def test_contents_lock_during_import(tmp_path: Path, background: bool) -> None:
+    cat = CatalogService(tmp_path / "c.xknxcatalog")
+    data = _fixture().read_bytes()
+    acquired: list[bool] = []
+
+    def probe() -> None:
+        acquired.append(cat.io_lock.acquire(blocking=False))
+        if acquired[-1]:
+            cat.io_lock.release()
+
+    def progress(_share: float) -> None:
+        if not acquired:
+            thread = threading.Thread(target=probe)
+            thread.start()
+            thread.join()
+
+    if background:
+        first = cat.import_product_source_contents(
+            data, parsed_share=progress, hold_lock=False
+        )
+    else:
+        first = cat.import_product_source_contents(data, parsed_share=progress)
+    assert acquired == [background]
+    again = cat.import_product_source_contents(data, hold_lock=False)
+    assert first.new and first.products == again.products and not again.new
