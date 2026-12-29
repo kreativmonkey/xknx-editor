@@ -190,17 +190,51 @@ export function parameter(ctx, x) {
 }
 
 const fields = (node) => new Map([...node.querySelectorAll("[data-ref-id]")].map((f) => [f.dataset.refId, f]))
+// Do not allow the remaining digits of an interrupted number to start a
+// different parameter. The browser continues to handle Tab and focus.
+function pauseInput(control) {
+  const warning = el(
+    "p",
+    "notice warning",
+    t("Feld gewechselt. Eingabe pausiert bis Tab, Eingabetaste oder Klick."),
+  )
+  warning.setAttribute("role", "alert")
+  control.closest(".param").append(warning)
+  const listeners = new AbortController()
+  const options = { signal: listeners.signal, capture: true }
+  const resume = () => {
+    listeners.abort()
+    warning.remove()
+    control.paused = false
+  }
+  control.paused = true
+  control.addEventListener(
+    "keydown",
+    (event) => {
+      if (event.key === "Tab" || event.key === "Enter") resume()
+      else if (!event.ctrlKey && !event.metaKey) event.preventDefault()
+    },
+    options,
+  )
+  control.addEventListener("beforeinput", (event) => event.preventDefault(), options)
+  for (const name of ["pointerdown", "click", "blur"]) control.addEventListener(name, resume, options)
+}
 export function reconcile(work, next) {
   const inner = work.querySelector(".inner")
   const incoming = fields(next)
   const active = document.activeElement
-  let anchor, replacement
+  let anchor, replacement, successor
+  const previous = fields(work)
   for (const item of work.querySelectorAll(".unsaved")) next.prepend(item)
-  for (const [key, old] of fields(work)) {
+  for (const [key, old] of previous) {
     const fresh = incoming.get(key)
     const dirty = old.closest(".param").querySelector(".draft:not([hidden])")
     if (!fresh || old.type !== fresh.type) {
-      if (dirty || old === active) {
+      if (old === active) {
+        successor = [...incoming.values()][[...previous.keys()].indexOf(key)]
+        if (successor && (dirty || old.paused)) pauseInput(successor)
+      }
+      if (dirty) {
         const item = el(
           "div",
           "row draft unsaved",
@@ -229,7 +263,7 @@ export function reconcile(work, next) {
   }
   if (!anchor) {
     work.replaceChildren(next)
-    return
+    return successor
   }
   for (const node of [...inner.children]) if (node !== anchor) node.remove()
   while (next.firstChild !== replacement) inner.insertBefore(next.firstChild, anchor)

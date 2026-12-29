@@ -1,4 +1,6 @@
 const words = {
+  "Feld gewechselt. Eingabe pausiert bis Tab, Eingabetaste oder Klick.":
+    "Field changed. Input paused until you press Tab, press Enter or click.",
   "Vorschau wird erstellt …": "Preparing preview…",
   Konflikt: "Conflict",
   "Parameter werden geladen …": "Loading parameters…",

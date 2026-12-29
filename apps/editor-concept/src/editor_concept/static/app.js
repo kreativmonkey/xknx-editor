@@ -712,9 +712,10 @@ async function render(background = false, loadOnly = false) {
     work.querySelector(".unavailable")?.remove()
     const next = el("div", "inner", ...views[i])
     panels[i].signature = signatures[i]
+    let successor
     if (panels[i] === previous[i]) {
       dispose(work)
-      reconcile(work, next)
+      successor = reconcile(work, next)
     } else work.replaceChildren(next)
     mount(work)
     work.scrollTop = r.scroll || 0
@@ -724,7 +725,10 @@ async function render(background = false, loadOnly = false) {
         (ref != null
           ? [...work.querySelectorAll("[data-ref-id]")].find((x) => x.dataset.refId === ref)
           : focus && [...panels[i].querySelectorAll("button")].find((b) => b.ariaLabel === focus))
-      if (document.activeElement !== target) (target || work).focus({ preventScroll: true })
+      if (successor) {
+        successor.focus()
+        if (["number", "text"].includes(successor.type)) successor.select()
+      } else if (document.activeElement !== target) (target || work).focus({ preventScroll: true })
     }
   })
 }

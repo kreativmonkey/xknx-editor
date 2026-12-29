@@ -795,8 +795,15 @@ def fast_tab(page: Page, fixture: Fixture) -> None:
     page.keyboard.press("Tab")
     assert fields.last.evaluate("e=>document.activeElement===e")
     page.keyboard.type("37")
-    expect(page.locator(".work")).to_be_focused()
     expect(page.locator(".unsaved")).to_contain_text("37")
+    expect(fields.last).to_be_focused()
+    expect(page.locator(".param").last).to_contain_text("Tab")
+    page.keyboard.type("4")
+    expect(fields.last).to_have_value("0")
+    page.keyboard.press("Enter")
+    page.keyboard.type("8")
+    expect(fields.last).to_have_value("8")
+    fields.last.press("Escape")
     expect(fields.last).to_have_value("0")
     assert page.evaluate("posts.length") == 1
     assert fixture.sample.data["values"] == {"4:0A": "1"}
@@ -1213,6 +1220,20 @@ def focused_choice(page: Page, fixture: Fixture) -> None:
     assert element and element.evaluate("e=>e===document.activeElement")
 
 
+def position_after_change(page: Page, fixture: Fixture) -> None:
+    form(page, fixture)
+    fields = page.locator(".param input")
+    fields.first.fill("1")
+    page.keyboard.press("Tab")
+    expect(fields.last).to_have_value("0")
+    expect(fields.last).to_be_focused()
+    expect(page.locator(".unsaved")).to_have_count(0)
+    page.keyboard.type("24")
+    page.keyboard.press("Enter")
+    expect(page.locator(".draft:visible")).to_have_count(0)
+    assert fixture.sample.data["values"] == {"4:0A": "1", "4:0C": "24"}
+
+
 def refresh(page: Page, fixture: Fixture) -> None:
     form(page, fixture)
     field = page.locator(".param input").last
@@ -1426,6 +1447,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 selected_foreign,
                 loading_device,
                 focused_choice,
+                position_after_change,
                 refresh,
                 duplicate,
                 losses,

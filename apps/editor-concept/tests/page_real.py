@@ -103,9 +103,7 @@ def real_parameters(url: str, device: int, shots: Path | None) -> None:
 
         fields.first.press("Control+a")
         external("2")
-        expect(page.locator(".param:has(input[type=number])").first).to_contain_text(
-            "2"
-        )
+        expect(page.locator(".project-value:visible")).to_contain_text("2")
         expect(fields.first).to_have_value("1")
         expect(fields.first).to_be_focused()
         page.keyboard.type("4")
@@ -120,6 +118,50 @@ def real_parameters(url: str, device: int, shots: Path | None) -> None:
         page.keyboard.press("Escape")
         fields.first.press("Escape")
         expect(fields.first).to_have_value("3")
+        # A nonzero minute count replaces the seconds reference and vice versa.
+        # Exercise all three boundaries deterministically on the real product.
+        keyboard = page.keyboard
+        for trial, phase in enumerate(("before", "split", "after") * 2):
+            page.set_extra_http_headers({"X-Test-Delay": f"change{trial}"})
+            minute = str(trial % 2)
+            ms = str(410 + trial * 10)
+            seconds = str(20 + trial)
+            previous = fields.nth(1).get_attribute("data-ref-id")
+            assert previous
+            fields.first.fill(minute)
+            keyboard.press("Tab")
+            if phase == "before":
+                keyboard.type(seconds)
+                keyboard.press("Tab")
+            elif phase == "split":
+                keyboard.type(seconds[0])
+            expect(fields.nth(1)).not_to_have_attribute("data-ref-id", previous)
+            current = values()[1]
+            if phase != "before":
+                expect(fields.nth(1)).to_be_focused()
+                if phase == "split":
+                    expect(page.get_by_role("alert")).to_contain_text("Tab")
+                    keyboard.type(seconds[1])
+                    expect(fields.nth(1)).to_have_value(current)
+                else:
+                    expect(page.locator(".unsaved")).to_have_count(0)
+                    keyboard.type(seconds)
+                keyboard.press("Tab")
+            expect(fields.last).to_be_focused()
+            keyboard.type(ms)
+            keyboard.press("Tab")
+            expect(page.locator("[aria-busy=true]")).to_have_count(0)
+            actual = values()
+            assert actual == [minute, seconds if phase == "after" else current, ms], (
+                actual
+            )
+            if phase != "after":
+                item = page.locator(".unsaved")
+                expect(item).to_contain_text(
+                    seconds if phase == "before" else seconds[0]
+                )
+                item.locator("button").click()
+            print("dependent", phase, actual, flush=True)
         started = time.monotonic()
         timings = (0, 100, 300, 700, 1500)
         # Five rounds per keyboard sequence, each covering all five inter-field delays.
@@ -216,7 +258,7 @@ def run(root: Path, shots: Path | None) -> None:
                     service.observe()
                     wake.wait(0.02)
                 test.result()
-                assert len(application_server.state.delays) == 150
+                assert len(application_server.state.delays) == 168
             finally:
                 server.should_exit = True
                 runner.result(timeout=10)
