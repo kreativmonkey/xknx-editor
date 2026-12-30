@@ -17,6 +17,8 @@ from editor_shell.tests.support import data_dir as data_dir
     ("browser_mac", "modifier", "key", "opens"),
     [
         (False, imgui.Key.mod_ctrl, imgui.Key.k, True),
+        (None, imgui.Key.mod_super, imgui.Key.k, True),
+        (None, imgui.Key.mod_ctrl, imgui.Key.k, False),
         (True, imgui.Key.mod_ctrl, imgui.Key.k, True),
         (True, imgui.Key.mod_super, imgui.Key.k, False),
         (True, imgui.Key.mod_ctrl, imgui.Key.p, True),
@@ -25,17 +27,19 @@ from editor_shell.tests.support import data_dir as data_dir
 def test_shell_search_shortcuts(
     app: ShellApp,
     monkeypatch: pytest.MonkeyPatch,
-    browser_mac: bool,
+    browser_mac: bool | None,
     modifier: imgui.Key,
     key: imgui.Key,
     opens: bool,
 ) -> None:
     from types import SimpleNamespace
 
-    monkeypatch.setattr(web, "active_hub", SimpleNamespace(client_mac=browser_mac))
+    io = imgui.get_io()
+    io.config_mac_osx_behaviors = browser_mac is None
+    if browser_mac is not None:
+        monkeypatch.setattr(web, "active_hub", SimpleNamespace(client_mac=browser_mac))
     opened = Mock()
     monkeypatch.setattr(app, "_open_palette", opened)
-    io = imgui.get_io()
     io.add_key_event(modifier, True)
     io.add_key_event(key, True)
     imgui.new_frame()

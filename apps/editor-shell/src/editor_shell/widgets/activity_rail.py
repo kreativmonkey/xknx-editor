@@ -205,8 +205,7 @@ def _rail_entry(
         imgui.end_popup()
     if pressed:
         io = imgui.get_io()
-        extra = io.key_ctrl or (io.config_mac_osx_behaviors and io.key_super)
-        column.pick(item.id, "alongside" if extra else "click")
+        column.pick(item.id, "alongside" if io.key_ctrl else "click")
 
 
 def _rail_button(

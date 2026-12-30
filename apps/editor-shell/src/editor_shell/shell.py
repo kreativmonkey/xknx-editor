@@ -2010,10 +2010,11 @@ class Shell:
             )
         ):
             return
-        modifier = io.key_ctrl or (io.config_mac_osx_behaviors and io.key_super)
         if self.focus_mode and imgui.is_key_pressed(imgui.Key.escape, False):
             self._set_focus_mode(False)
-        elif modifier and not io.key_alt and imgui.is_key_pressed(imgui.Key.b, False):
+        elif (
+            io.key_ctrl and not io.key_alt and imgui.is_key_pressed(imgui.Key.b, False)
+        ):
             if io.key_shift:
                 self._set_focus_mode(not self.focus_mode)
             elif not self.focus_mode:

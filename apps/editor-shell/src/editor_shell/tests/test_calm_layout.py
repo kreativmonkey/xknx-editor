@@ -898,3 +898,29 @@ def test_list_hints_follow_the_pointer_after_a_click(
     imgui.get_io().add_mouse_pos_event(*center(shell.rects["editor"]))
     frame(shell, 1600)
     assert not any(S.SHELL_STACK_HINT in tip for tip in tips)
+
+
+def test_native_mac_command_matches_the_rail_hint_and_layout_shortcut(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("editor_gui.shortcuts.sys.platform", "darwin")
+    io = imgui.get_io()
+    io.config_mac_osx_behaviors = True
+    shell = Shell(Host())
+    shell.open("devices")
+    frame(shell, 1600)
+    assert S.SHELL_STACK_HINT.startswith("Cmd+")
+    io.add_key_event(imgui.Key.mod_super, True)
+    click(shell, shell.rects["left_rail:buildings"], 1600)
+    frame(shell, 1600)
+    assert shell.state()["left_stack"]["panels"] == ["devices", "buildings"]
+    io.add_key_event(imgui.Key.b, True)
+    frame(shell, 1600)
+    assert not shell.expanded
+    io.add_key_event(imgui.Key.b, False)
+    io.add_key_event(imgui.Key.mod_super, False)
+    frame(shell, 1600)
+    io.add_key_event(imgui.Key.mod_ctrl, True)
+    io.add_key_event(imgui.Key.b, True)
+    frame(shell, 1600)
+    assert not shell.expanded
