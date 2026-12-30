@@ -216,3 +216,30 @@ def test_operation_button_uses_the_current_project_only(
     imgui.render()
     assert app.selection() == ("device", str(nodes[0]))
     assert app.shell.tabs.active == f"panel:editor:device:{nodes[0]}"
+
+
+@pytest.mark.usefixtures("context")
+def test_narrow_inspector_keeps_the_device_fields_readable(
+    app: ShellApp, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from editor_gui.plugins.project.ui.configure import ConfigurePanel
+
+    from xknxeditor.app.device import Device
+
+    widths: list[float] = []
+
+    def address(panel: ConfigurePanel, device: Device) -> None:
+        widths.append(imgui.get_content_region_avail().x)
+
+    monkeypatch.setattr(ConfigurePanel, "_address_input", address)
+    render = next(p.render_bound for p in app.panels() if p.name == "device")
+    assert render is not None
+    imgui.get_style().font_size_base = 16
+    imgui.get_style().font_scale_main = 1.25
+    imgui.new_frame()
+    imgui.set_next_window_size(imgui.ImVec2(300, 680))
+    imgui.begin("Inspector")
+    render(("device", str(app.project_service.devices[0].node_id)))
+    imgui.end()
+    imgui.render()
+    assert widths and widths[0] > 260

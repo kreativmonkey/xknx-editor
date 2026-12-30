@@ -82,6 +82,7 @@ class ShellApp(KnxGuiApp):
         self._shell_theme = ""
         super().__init__(catalog_path)
         self._theme_window.on_theme_selected = self._set_theme
+        self._project_plugin._configure_panel.stack_narrow_fields = True  # pyright: ignore[reportPrivateUsage]
         self._project_plugin._program_queue_panel.draw_device = self._operation_device  # pyright: ignore[reportPrivateUsage]
         self._focus_requests: list[FocusRequest] = []
         self._shell_panel_source: tuple[str, tuple[BasePanel, ...]] | None = None

@@ -719,6 +719,7 @@ class ConfigurePanel:
         self._param_filter: str = ""
         self._module_filter: str = ""  # "Channels" tab (module-instance table) filter
         self._lv_seq: int = 0  # per-frame counter for unique _render_label_value ids
+        self.stack_narrow_fields = False
         self._label_w = 0.0  # start of the value column next to field labels
 
     def _follow_project(self, window: str) -> None:
@@ -843,7 +844,13 @@ class ConfigurePanel:
         if self._current_device(bound) is None:
             imgui.text_disabled(S.CONFIGURE_NO_DEVICES)
             return
-        self._render_device_section(bound)
+        if self.stack_narrow_fields:
+            imgui.push_text_wrap_pos(0.0)
+        try:
+            self._render_device_section(bound)
+        finally:
+            if self.stack_narrow_fields:
+                imgui.pop_text_wrap_pos()
 
     def render_manufacturer(self, bound: Device | None = None) -> None:
         """Manufacturer panel: product and application details of the selected device."""
@@ -1172,10 +1179,15 @@ class ConfigurePanel:
                 col_label_w[col], imgui.calc_text_size(label).x + pad
             )
         if ncols <= 1:
+            # Leave room for a timestamp or a translated certificate button.
+            stacked = self.stack_narrow_fields and avail - col_label_w[0] < max(
+                9 * imgui.get_font_size(), button_width(S.CONFIGURE_ADD_CERTIFICATE)
+            )
             for label, render in fields:
                 imgui.align_text_to_frame_padding()
                 imgui.text_disabled(label)
-                imgui.same_line(col_label_w[0])
+                if not stacked:
+                    imgui.same_line(col_label_w[0])
                 render()
             return
         if not imgui.begin_table("##device_header", ncols * 2):
