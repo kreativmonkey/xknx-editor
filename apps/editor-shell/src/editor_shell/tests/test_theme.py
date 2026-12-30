@@ -141,3 +141,23 @@ def test_body_and_captions_follow_the_saved_scale(
                 assert imgui.get_font_size() == 18
     finally:
         imgui.end_frame()
+
+
+def test_view_and_settings_share_the_persisted_font_scale(
+    app: ShellApp, runner: hello_imgui.RunnerParams, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    setting = next(s for s in app._general_settings() if s.key == "font_scale")
+    monkeypatch.setattr(
+        imgui, "begin_menu", lambda label, *_: label.startswith(setting.label())
+    )
+    monkeypatch.setattr(imgui, "end_menu", lambda: None)
+    monkeypatch.setattr(imgui, "separator", lambda: None)
+    monkeypatch.setattr(imgui, "menu_item", lambda label, *_: (label == "125 %", False))
+    app._render_view_menu()
+    assert setting.get is not None
+    assert setting.get() == 125
+    assert classic.saved_font_scale() == 1.25
+    actions = {item.label: item.action for item in app._palette_commands()}
+    actions[f"{setting.label()} 100 %"]()
+    assert setting.get() == 100
+    assert classic.saved_font_scale() == 1.0

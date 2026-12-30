@@ -23,7 +23,7 @@ from editor_gui.plugins.monitor.strings import S as Monitor
 from editor_gui.plugins.project.strings import S as Project
 from editor_gui.shortcuts import SHORTCUT
 from editor_gui.strings import get_locale
-from editor_gui.theme import apply_start_style
+from editor_gui.theme import FontScaleSlider, apply_start_style
 from editor_gui.widgets.combo import begin_combo, end_combo
 from editor_gui.widgets.fonts import load_fonts
 from imgui_bundle import hello_imgui, imgui
@@ -66,6 +66,8 @@ if TYPE_CHECKING:
     from editor_mcp.context import McpContext
     from fastmcp import FastMCP
 
+
+_FONT_PRESETS = (90, 100, 110, 125, 150)
 
 # The inherited row renderer is static. Read the current query after the input
 # field has consumed this frame's keystrokes.
@@ -139,6 +141,28 @@ class ShellApp(KnxGuiApp):
                     setting, get=lambda: self._shell_theme, choices=theme.choices
                 )
         return [*settings, expansion_setting()]
+
+    def _render_view_menu(self) -> None:
+        current = FontScaleSlider.get()
+        if imgui.begin_menu(f"{S.THEME_FONT_SCALE} ({current} %)"):
+            for percent in _FONT_PRESETS:
+                if imgui.menu_item(f"{percent} %", "", current == percent)[0]:
+                    FontScaleSlider.set(percent)
+            imgui.end_menu()
+        super()._render_view_menu()
+
+    def _palette_commands(self) -> list[PaletteItem]:
+        return [
+            *super()._palette_commands(),
+            *(
+                PaletteItem(
+                    f"{S.THEME_FONT_SCALE} {percent} %",
+                    S.MENU_VIEW,
+                    partial(FontScaleSlider.set, percent),
+                )
+                for percent in _FONT_PRESETS
+            ),
+        ]
 
     def _current_theme(self) -> str:
         return self._shell_theme
