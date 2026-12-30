@@ -1635,6 +1635,7 @@ function enqueue(entry) {
 async function drain() {
   saving = writing = true
   root.setAttribute("aria-busy", "true")
+  notify("") // Retire the last confirmation before the next queue starts.
   beginSave()
   let revision = queued[0].revision
   let result, reason, navigateAfterSave
