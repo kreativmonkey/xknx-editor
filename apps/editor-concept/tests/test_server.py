@@ -1745,3 +1745,43 @@ def test_delete_does_not_queue(client, server, monkeypatch):
         finally:
             release.set()
         assert first.result().is_success
+
+
+def test_delete_after_crash(client, tmp_path):
+    root = tmp_path / "files"
+    target = root / "Crash.xknx"
+    assert client.post("api/project/new", json={"name": "Crash"}).is_success
+    assert client.post("api/project/new", json={"name": "Other"}).is_success
+    # Crash a writer after dirty pages have spilled to the database.
+    script = """
+import os, sqlite3, sys
+db = sqlite3.connect(sys.argv[1])
+db.execute("PRAGMA journal_mode=DELETE")
+db.execute("PRAGMA cache_size=2")
+db.execute("BEGIN IMMEDIATE")
+db.execute("UPDATE spaces SET name = 'unfinished'")
+db.execute("CREATE TABLE scratch (value BLOB)")
+db.execute("INSERT INTO scratch VALUES(zeroblob(1000000))")
+os._exit(0)
+"""
+    subprocess.run([sys.executable, "-c", script, str(target)], check=True)
+    journal = Path(f"{target}-journal")
+    assert journal.stat().st_size > 512
+
+    def delete():
+        entry = next(
+            f for f in client.get("api/files").json() if f["name"] == target.name
+        )
+        return client.request("DELETE", "api/files", json=entry)
+
+    refusal = delete()
+    assert refusal.status_code == 409 and journal.exists()
+    for name in (target.name, "Other.xknx"):
+        assert client.post(
+            "api/project/open", json={"name": name, "copy": False}
+        ).is_success
+        if name == target.name:
+            assert client.get("api/tree").json()["spaces"][0]["name"] != "unfinished"
+    assert not journal.exists()
+    assert delete().is_success and not target.exists()
+    assert "another project" in refusal.json()["error"]["text"]

@@ -170,8 +170,12 @@ class Files:
                     409,
                     "refused",
                     tr(
-                        "The database still has transaction files. Close other editors first.",
-                        "Es gibt noch Transaktionsdateien. Bitte zuerst andere Editoren schließen.",
+                        "The database still has transaction files. Close other editors. "
+                        "After a crash, open this file directly to recover it, "
+                        "then open another project and delete this file.",
+                        "Es gibt noch Transaktionsdateien. Bitte andere Editoren schließen. "
+                        "Nach einem Absturz diese Datei zur Wiederherstellung direkt öffnen, "
+                        "dann ein anderes Projekt öffnen und diese Datei löschen.",
                     ),
                 )
             stat = path.lstat()
