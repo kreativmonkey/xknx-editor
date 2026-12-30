@@ -190,3 +190,43 @@ def test_display_dpi_and_user_font_scale_each_apply_once(
             assert tokens.font(TypeStyle.body)[1] == 16
     finally:
         imgui.end_frame()
+
+
+@pytest.mark.usefixtures("context")
+@pytest.mark.parametrize("theme", list(Theme))
+def test_hosted_labels_and_input_hints_use_readable_secondary_text(
+    theme: Theme,
+) -> None:
+    from editor_shell.theme import apply_xknx
+
+    apply_xknx(theme)
+    imgui.new_frame()
+    try:
+        imgui.set_next_window_size((400, 200))
+        imgui.begin("Labels")
+        vertices = imgui.get_window_draw_list().vtx_buffer
+        secondary = tokens.color_u32("text.secondary")
+        imgui.text_disabled("Name")
+        assert vertices[len(vertices) - 1].col == secondary
+        imgui.input_text_with_hint("##field", "Name", "")
+        assert vertices[len(vertices) - 1].col == secondary
+        imgui.begin_disabled()
+        imgui.text("Name")
+        assert vertices[len(vertices) - 1].col >> 24 < 255
+        imgui.end_disabled()
+    finally:
+        imgui.end()
+        imgui.end_frame()
+
+
+@pytest.mark.parametrize("theme", list(Theme))
+def test_secondary_contrast_on_panels_and_hovered_rows(theme: Theme) -> None:
+    roles = tokens.ROLES[theme]
+    secondary = _rgb(roles["text.secondary"])
+    hover = roles["bg.hover"]
+    for role, value in roles.items():
+        if role.startswith("bg.") and role != "bg.hover":
+            bg = _rgb(value)
+            hovered = _blend(_rgb(hover), bg, int(hover[7:], 16) / 255)
+            assert _ratio(secondary, bg) >= 4.5, role
+            assert _ratio(secondary, hovered) >= 4.5, role

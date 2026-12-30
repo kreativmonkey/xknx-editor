@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import ctypes
+import math
+import struct
 import tracemalloc
 from collections import Counter
 from collections.abc import Iterator
@@ -11,6 +13,7 @@ from pathlib import Path
 import pytest
 from imgui_bundle import hello_imgui, imgui
 
+from editor_gui.web import frames
 from editor_gui.widgets import fonts
 
 _ASSETS = Path(fonts.__file__).resolve().parents[1] / "assets"
@@ -227,3 +230,37 @@ def test_fractional_advances_survive_a_language_change(
             baked = font.get_font_baked(16, 1.25)
             advances = [baked.find_glyph(ord(c)).advance_x * 1.25 for c in "Version"]
             assert any(abs(a - round(a)) > 0.05 for a in advances)
+
+
+@pytest.mark.parametrize("scale", [1.0, 1.25, 1.5, 2.0])
+def test_shell_glyphs_follow_the_measured_pen_at_each_density(
+    atlas: imgui.ImFontAtlas, scale: float
+) -> None:
+    fonts.load_fonts(fractional_advances=True)
+    imgui.get_io().display_framebuffer_scale = (scale, scale)
+    imgui.get_style().font_size_base = 16
+    imgui.new_frame()
+    text = "Version" * 6
+    baked = imgui.get_font().get_font_baked(16, scale)
+    width = imgui.calc_text_size(text).x
+    x = 500 - width
+    draw = imgui.get_foreground_draw_list()
+    draw.add_text((x, 30), 0xFFFFFFFF, text)
+    imgui.render()
+    frames.TextureMirror().process(imgui.get_platform_io().textures)
+    frame = frames.encode_frame(imgui.get_draw_data(), 0, scale)
+    _, data = frame.lists[-1]
+    # The first corner of each glyph follows the cumulative fractional pen.
+    # Rounding an advance instead would shift the end of a right-aligned run.
+    for i, char in enumerate(text):
+        glyph = baked.find_glyph(ord(char))
+        assert glyph.advance_x == baked.get_char_advance(ord(char))
+        left = struct.unpack_from("<f", data, 12 + i * 4 * 20)[0] * scale
+        target = (x + glyph.x0) * scale
+        if scale < 1.5:
+            assert left == pytest.approx(round(left), abs=0.001)
+            assert abs(left - target) <= 0.501  # Either neighbour at a float32 tie.
+        else:
+            assert left == pytest.approx(target, abs=0.001)
+        x += glyph.advance_x
+    assert math.ceil(x) == 500

@@ -15,8 +15,8 @@ Every message is one binary WebSocket message: a kind byte, then a zlib-compress
   ``TEX_UPDATE`` carry RGBA pixels of the rectangle, ``TEX_DESTROY`` none, ``TEX_ENCODED`` an
   encoded image (PNG) the browser decodes itself.
 At a browser scale that is not a whole number (a zoom of 125 %, a display at 150 %), every
-glyph and image starts on a whole row of the browser's display. With fractional font advances
-the horizontal positions stay as drawn, so the gaps between letters survive the trip.
+glyph and image starts on a whole row of the browser's display. Below 150 %, the shell also rounds
+each bitmap's horizontal position to keep thin stems sharp on low-density screens.
 
 - **Clipboard** (``KIND_CLIPBOARD``): the UTF-8 text the app copied.
 - **Event** (``KIND_EVENT``): a UTF-8 JSON object for the page itself (file dialogs, downloads,
@@ -152,9 +152,12 @@ def _encode_list(
     vertex_bytes = ctypes.string_at(
         vertices.data_address(), vertices.size() * _VERTEX_SIZE
     )
-    if scale != round(scale):
+    # Round the bitmap origin, never the advance. The pen, caret and selection
+    # keep the same fractional widths. At higher densities prefer even gaps.
+    fractional = fonts.fractional_advances_enabled()
+    if scale != round(scale) or (fractional and scale == 1.0):
         vertex_bytes = snap_to_pixels(
-            vertex_bytes, scale, snap_x=not fonts.fractional_advances_enabled()
+            vertex_bytes, scale, snap_x=not fractional or scale < 1.5
         )
     parts = [
         _LIST_HEADER.pack(vertices.size(), indices.size(), commands.size()),
@@ -211,7 +214,9 @@ def snap_to_pixels(vertex_bytes: bytes, scale: float, *, snap_x: bool = True) ->
         return vertex_bytes
     # Rectangles share no vertices: of overlapping matches, the first one counts.
     first = first[np.concatenate(([True], np.diff(first) >= 4))]
-    for axis in (x, y) if snap_x else (y,):
+    # At 1x the bitmap bearings already land on whole rows.
+    axes = (x,) if scale == 1.0 else (x, y)
+    for axis in axes if snap_x else (y,):
         start = axis[first]
         pixels = start * scale
         # Round half pixels in the same direction for the whole line. Ties
