@@ -94,6 +94,7 @@ class GroupAddressTree:
         self._hover: tuple[tuple[int, int, int, str], str] | None = None
         self._selection: RowKey | None = None
         self._context_pos = imgui.ImVec2()
+        self._context_generation = project.generation
         self._context_row: RowKey | None = None
         self._rename_id = f"native_ga_name_{id(self)}"
         self._rename: RowKey | None = None
@@ -533,6 +534,7 @@ class GroupAddressTree:
     def _open_context(self, row: Row | None) -> None:
         self._last_click = self._drill = None
         self._context_row = row.key if row is not None else None
+        self._context_generation = self._project.generation
         self._context_pos = imgui.get_mouse_pos()
         imgui.open_popup(_CONTEXT)
 
@@ -541,6 +543,17 @@ class GroupAddressTree:
             return
         imgui.set_next_window_pos(self._context_pos, imgui.Cond_.appearing)
         if not imgui.begin_popup(_CONTEXT):
+            return
+        row = (
+            self.rows.by_key.get(self._context_row)
+            if self._context_row is not None
+            else None
+        )
+        if self._context_generation != self._project.generation or (
+            self._context_row is not None and row is None
+        ):
+            imgui.close_current_popup()
+            imgui.end_popup()
             return
         viewport = imgui.get_main_viewport()
         low, size = viewport.work_pos, viewport.work_size
@@ -557,11 +570,6 @@ class GroupAddressTree:
             if imgui.menu_item(S.GA_TREE_COLLAPSE_ALL, "", False)[0]:
                 self.rows.set_expansion("collapsed")
             imgui.separator()
-        row = (
-            self.rows.by_key.get(self._context_row)
-            if self._context_row is not None
-            else None
-        )
         if row is None:
             self._create_items(None, contextual=False)
         else:

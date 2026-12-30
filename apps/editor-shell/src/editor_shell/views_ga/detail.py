@@ -56,11 +56,12 @@ if TYPE_CHECKING:
     from editor_shell.views_ga.model import CreateKind, Row, RowKey
 
     from xknxeditor.app.device import ComObject, Device
-    from xknxeditor.app.plugins.project.service import ProjectService
+    from xknxeditor.app.plugins.project.service import Assignment, ProjectService
     from xknxeditor.proj.core.service import DeviceLinkInfo
 
 _DELETE = "###native_ga_range_delete"
 _LINK = "###native_ga_link_detail"
+_LINK_MENU = "##linked_object_actions"
 _NEXT = ""
 _CANCEL = ""
 _TABLE_FLAGS = (
@@ -188,6 +189,19 @@ def link_target(
     return device, obj
 
 
+def _visible_body_row(height: float) -> internal.ImRect:
+    """The current row's visible area below the frozen header and inside the scrollbars."""
+    table = internal.get_current_table()
+    view = table.inner_clip_rect
+    top = table.row_pos_y1
+    return internal.ImRect(
+        view.min.x,
+        max(top, table.bg2_clip_rect_for_draw_cmd.min.y),
+        view.max.x,
+        min(top + height, view.max.y),
+    )
+
+
 class GroupAddressDetail:
     def __init__(
         self,
@@ -239,7 +253,9 @@ class GroupAddressDetail:
         self._focus_address = False
         self._focus_new = False
         self._draft: str | None = None
-        self._link_object: int | None = None
+        self._link_object: Assignment | None = None
+        self._link_menu: tuple[Assignment, int] | None = None
+        self._open_link_menu = False
         self._error = ""
         self._allocation: tuple[int, str] | None = None
 
@@ -254,7 +270,7 @@ class GroupAddressDetail:
             push_type(TypeStyle.body),
             touch_frame_padding(),
         ):
-            imgui.push_id(f"{row.key[0]}:{row.key[1]}")
+            imgui.push_id(f"{generation}:{row.key[0]}:{row.key[1]}")
             imgui.push_style_var(
                 imgui.StyleVar_.window_padding, imgui.ImVec2(space(4), space(4))
             )
@@ -297,6 +313,7 @@ class GroupAddressDetail:
                     )
             imgui.end_child()
             imgui.pop_id()
+            self._render_link_menu(shell, row)
 
     def _read_value(self, row: Row, generation: int) -> None:
         reads = self._group_reads
@@ -513,6 +530,10 @@ class GroupAddressDetail:
 
     def _links(self, shell: ViewHost, row: Row, names: Mapping[str, str]) -> None:
         ga_id = row.key[1]
+        assignments = {
+            link.com_object_id: link
+            for link in self._project.get_assignments_for_ga(ga_id)
+        }
         links = [
             link
             for link in self._project.device_links()
@@ -523,16 +544,33 @@ class GroupAddressDetail:
         title = f"{S.ML_COL_OBJECT}{_LINK}"
         if not links:
             _caption(S.GA_DETAIL_NO_LINKS)
-        elif (chosen := self._link_table(shell, ga_id, links, names)) is not None:
+        elif (
+            chosen := self._link_table(shell, ga_id, links, assignments, names)
+        ) is not None:
             self._link_object = chosen
             imgui.open_popup(title)
         with use_density(Density.COMFORTABLE), touch_frame_padding():
             if begin_dialog(title, width=480):
-                link = next(
-                    (link for link in links if link.com_object_id == self._link_object),
-                    None,
-                )
-                if link is None or self._link_detail(shell, link, names):
+                selected = self._link_object
+                link = None
+                if (
+                    selected is not None
+                    and (current := assignments.get(selected.com_object_id)) is not None
+                    and current.id == selected.id
+                ):
+                    link = next(
+                        (
+                            link
+                            for link in links
+                            if link.com_object_id == selected.com_object_id
+                        ),
+                        None,
+                    )
+                if (
+                    link is None
+                    or selected is None
+                    or self._link_detail(shell, link, selected, names)
+                ):
                     imgui.close_current_popup()
                     self._link_object = None
                 end_dialog()
@@ -542,8 +580,9 @@ class GroupAddressDetail:
         shell: ViewHost,
         ga_id: int,
         links: Sequence[DeviceLinkInfo],
+        assignments: Mapping[int, Assignment],
         names: Mapping[str, str],
-    ) -> int | None:
+    ) -> Assignment | None:
         columns = [S.GA_COL_DEVICE, S.GA_COL_OBJECT]
         width = imgui.get_content_region_avail().x
         wide = width >= space(8) * 16
@@ -593,16 +632,21 @@ class GroupAddressDetail:
             )
         with push_type(TypeStyle.label):
             data_table_headers()
+        imgui.push_id(f"{self._rename_id}:{self._project.generation}:{ga_id}")
         chosen = None
         unlink = None
         for link in links:
+            assignment = assignments.get(link.com_object_id)
             device, obj = link_target(self._project, link)
-            imgui.push_id(link.com_object_id)
+            imgui.push_id(
+                assignment.id if assignment else f"object:{link.com_object_id}"
+            )
             imgui.table_next_row()
             imgui.table_set_column_index(0)
-            top = imgui.get_cursor_screen_pos().y
+            imgui.begin_disabled(assignment is None)
             if x_button(f"unlink_{link.com_object_id}", imgui.ImVec2(side, side)):
-                unlink = link.com_object_id
+                unlink = assignment
+            imgui.end_disabled()
             imgui.set_item_tooltip(S.SPACES_UNASSIGN)
             imgui.table_set_column_index(1)
             if device is not None:
@@ -617,7 +661,7 @@ class GroupAddressDetail:
                     else ""
                 )
                 if _linked_name(name, f"linked_device_{link.com_object_id}", suffix):
-                    self._open_device(shell, link)
+                    self._open_device(shell, link.device_id)
             else:
                 imgui.align_text_to_frame_padding()
                 imgui.text_unformatted("\u2013")
@@ -626,7 +670,7 @@ class GroupAddressDetail:
             if _linked_name(
                 label or S.ML_COL_OBJECT, f"linked_object_{link.com_object_id}"
             ):
-                chosen = link.com_object_id
+                chosen = assignment
             if wide:
                 imgui.table_set_column_index(3)
                 imgui.align_text_to_frame_padding()
@@ -639,44 +683,76 @@ class GroupAddressDetail:
                     " ".join(letter for letter, _, active in _flags(link) if active)
                     or "\u2013"
                 )
-            left = imgui.get_window_pos().x
             if (
-                imgui.is_mouse_released(imgui.MouseButton_.right)
+                assignment is not None
+                and imgui.is_mouse_released(imgui.MouseButton_.right)
                 and imgui.is_window_hovered()
-                and imgui.is_mouse_hovering_rect(
-                    imgui.ImVec2(left, top),
-                    imgui.ImVec2(left + width, top + side),
-                    clip=False,
-                )
             ):
-                imgui.open_popup("##linked_object_actions")
-            if imgui.begin_popup("##linked_object_actions"):
-                if imgui.menu_item(S.SPACES_UNASSIGN, "", False)[0]:
-                    unlink = link.com_object_id
-                if imgui.menu_item(
-                    S.GA_LINK_OPEN_DEVICE, "", False, device is not None
-                )[0]:
-                    self._open_device(shell, link)
-                imgui.end_popup()
+                area = _visible_body_row(row_height)
+                if area.contains(imgui.get_mouse_pos()):
+                    self._link_menu = (assignment, link.device_id)
+                    self._open_link_menu = True
             imgui.pop_id()
+        imgui.pop_id()
         imgui.end_table()
         imgui.pop_id()
         if unlink is not None:
-            self._unlink(ga_id, unlink)
+            self._unlink(unlink)
         return chosen
 
-    def _open_device(self, shell: ViewHost, link: DeviceLinkInfo) -> None:
-        shell.host.select("device", str(link.device_id))
+    def _render_link_menu(self, shell: ViewHost, row: Row) -> None:
+        # The pane owns the popup. Scrolling or submitting a different table cannot
+        # change which assignment its actions use.
+        if self._open_link_menu:
+            imgui.open_popup(_LINK_MENU)
+            self._open_link_menu = False
+        if not imgui.begin_popup(_LINK_MENU):
+            self._link_menu = None
+            return
+        target = self._link_menu
+        if (
+            target is None
+            or row.key != ("ga", target[0].group_address_id)
+            or not self._has_assignment(target[0])
+        ):
+            imgui.close_current_popup()
+        else:
+            assignment, device_id = target
+            if imgui.menu_item(S.SPACES_UNASSIGN, "", False)[0]:
+                self._unlink(assignment)
+            if imgui.menu_item(
+                S.GA_LINK_OPEN_DEVICE,
+                "",
+                False,
+                self._project.find_device_by_node_id(device_id) is not None,
+            )[0]:
+                self._open_device(shell, device_id)
+        imgui.end_popup()
+
+    def _open_device(self, shell: ViewHost, device_id: int) -> None:
+        shell.host.select("device", str(device_id))
         self._project.focus_editor()
 
-    def _unlink(self, ga_id: int, co_id: int) -> None:
-        for assignment in self._project.get_assignments_for_ga(ga_id):
-            if assignment.com_object_id == co_id:
-                self._project.unlink_com_object_from_ga(assignment.id, co_id)
-                return
+    def _has_assignment(self, assignment: Assignment) -> bool:
+        return any(
+            link.id == assignment.id and link.com_object_id == assignment.com_object_id
+            for link in self._project.get_assignments_for_ga(
+                assignment.group_address_id
+            )
+        )
+
+    def _unlink(self, assignment: Assignment) -> None:
+        if self._has_assignment(assignment):
+            self._project.unlink_com_object_from_ga(
+                assignment.id, assignment.com_object_id
+            )
 
     def _link_detail(
-        self, shell: ViewHost, link: DeviceLinkInfo, names: Mapping[str, str]
+        self,
+        shell: ViewHost,
+        link: DeviceLinkInfo,
+        assignment: Assignment,
+        names: Mapping[str, str],
     ) -> bool:
         device, obj = link_target(self._project, link)
         with push_type(TypeStyle.body_strong):
@@ -704,10 +780,10 @@ class GroupAddressDetail:
             )
             imgui.text_wrapped(f"{label} · {status}")
         if device is not None and imgui.button(S.GA_LINK_OPEN_DEVICE):
-            self._open_device(shell, link)
+            self._open_device(shell, link.device_id)
             return True
         if imgui.button(S.SPACES_UNASSIGN):
-            self._unlink(link.group_address_id, link.com_object_id)
+            self._unlink(assignment)
             return True
         return dialog_buttons(S.BTN_CLOSE) == 0
 
@@ -1012,9 +1088,16 @@ class GroupAddressDetail:
                 imgui.ImVec2(0, imgui.get_frame_height()),
             )[0]
             imgui.pop_style_var()
-        context = imgui.is_item_hovered(
-            imgui.HoveredFlags_.allow_when_overlapped_by_item
-        ) and imgui.is_mouse_released(imgui.MouseButton_.right)
+        item_id = imgui.get_item_id()
+        area = _visible_body_row(
+            imgui.get_frame_height() + 2 * imgui.get_style().cell_padding.y
+        )
+        over_body = area.contains(imgui.get_mouse_pos())
+        context = (
+            imgui.is_item_hovered(imgui.HoveredFlags_.allow_when_overlapped_by_item)
+            and over_body
+            and imgui.is_mouse_released(imgui.MouseButton_.right)
+        )
         focused = imgui.is_item_focused()
         rename = focused and imgui.is_key_pressed(imgui.Key.f2, False)
         pin_child = focused and (
@@ -1026,11 +1109,13 @@ class GroupAddressDetail:
             self._selected = child.key
         if child.group is None and child.key != self._row_rename:
             self._link_drop.address_source(child.key[1], child.address, child.title)
-        self._link_drop.address_target(
-            child.key[1]
-            if child.group is None and child.key != self._row_rename
-            else None
-        )
+        if over_body:
+            self._link_drop.address_target(
+                child.key[1]
+                if child.group is None and child.key != self._row_rename
+                else None,
+                area=(area, item_id),
+            )
         imgui.table_set_column_index(1)
         if inline_editor and child.key == self._row_rename:
             self._rename(child)
@@ -1065,6 +1150,7 @@ class GroupAddressDetail:
             imgui.set_tooltip(APP.WEB_OPEN)
         if context or (
             imgui.is_item_hovered()
+            and over_body
             and imgui.is_mouse_released(imgui.MouseButton_.right)
         ):
             imgui.open_popup("##child_actions")

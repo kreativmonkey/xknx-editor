@@ -860,3 +860,84 @@ def test_link_and_unlink_from_an_address(
     assert {
         link.com_object_id for link in project.get_assignments_for_ga(ga)
     } == existing
+
+
+def test_frozen_link_header_cannot_open_an_unlink_menu(
+    detail: Detail, linked_demo: tuple[list[int], int]
+) -> None:
+    _, ga = linked_demo
+    project = detail.project
+    linked = {link.com_object_id for link in project.get_assignments_for_ga(ga)}
+    for device in project.devices:
+        for obj in device.get_visible_com_objects():
+            if obj.db_id is not None and obj.db_id not in linked:
+                assert project.link_com_object_to_ga(obj.db_id, ga)
+    detail.open("ga", ga, pin=True)
+    for _ in range(3):
+        frame(detail.shell, detail.width, 370)
+    x, y = center(
+        next(
+            rect for key, rect in detail.buttons.items() if key.startswith("##unlink_")
+        )
+    )
+    x += 130
+    io = imgui.get_io()
+    io.add_mouse_pos_event(x, y)
+    frame(detail.shell, detail.width, 370)
+    io.add_mouse_wheel_event(0, -1)
+    for _ in range(4):
+        frame(detail.shell, detail.width, 370)
+    detail.menu_items.clear()
+    click(detail.shell, (x, y - 26, x, y - 26), detail.width, button=1, height=370)
+    frame(detail.shell, detail.width, 370)
+    assert "Unlink" not in detail.menu_items
+
+
+def test_link_menu_cannot_retarget_when_another_address_opens(
+    detail: Detail, linked_demo: tuple[list[int], int]
+) -> None:
+    _, first = linked_demo
+    project = detail.project
+    second = detail.add_address("2/2/2", "Second target")
+    obj = project.get_assignments_for_ga(first)[0].com_object_id
+    assert project.link_com_object_to_ga(obj, second)
+    detail.open("ga", first, pin=True)
+    click(detail.shell, detail.buttons[f"##unlink_{obj}"], detail.width, button=1)
+    detail.draw()
+    assert "Unlink" in detail.menu_items
+    detail.open("ga", second, pin=True)
+    if "Unlink" in detail.menu_items:
+        click(detail.shell, detail.menu_items["Unlink"], detail.width)
+    assert project.get_assignments_for_ga(second)
+    assert "Unlink" not in detail.menu_items
+
+
+@pytest.mark.parametrize("modal", [False, True])
+def test_link_actions_cannot_unlink_a_replacement_assignment(
+    detail: Detail, linked_demo: tuple[list[int], int], modal: bool
+) -> None:
+    _, ga = linked_demo
+    project = detail.project
+    original = project.get_assignments_for_ga(ga)[0]
+    detail.open("ga", ga)
+    if modal:
+        detail.press(f"linked_object_{original.com_object_id}")
+        assert "Unlink" in detail.buttons
+        stale = detail.buttons["Unlink"]
+    else:
+        click(
+            detail.shell,
+            detail.buttons[f"##unlink_{original.com_object_id}"],
+            detail.width,
+            button=1,
+        )
+        detail.draw()
+        stale = detail.menu_items["Unlink"]
+
+    project.unlink_com_object_from_ga(original.id)
+    replacement = project.link_com_object_to_ga(original.com_object_id, ga)
+    assert replacement is not None and replacement != original.id
+    detail.draw()
+    assert "Unlink" not in (detail.buttons if modal else detail.menu_items)
+    click(detail.shell, stale, detail.width)
+    assert replacement in {link.id for link in project.get_assignments_for_ga(ga)}
