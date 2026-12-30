@@ -5541,9 +5541,11 @@ def online_catalog(
         # Hiding the caret would leave an inline style on the search field.
         page.screenshot(path=shots / f"online-empty-{theme}.png", caret="initial")
     assert not transfers()
+    expect(page.get_by_label("Produktliste laden")).to_have_class("primary")
     page.get_by_label("Produktliste laden").press("Enter")
     search = page.locator(".catalogSearch")
     expect(search).to_be_visible()
+    expect(page.get_by_label("Aktualisieren", exact=True)).to_have_class("outline")
     if theme == "light":
         held: list[Route] = []
         path = "**/api/catalog/online/products?q=old&*"
@@ -5580,6 +5582,7 @@ def online_catalog(
         expect(bar).to_contain_text("Wird abgebrochen")
         expect(bar).to_contain_text("Abgebrochen")
         sample.online_failure = True
+        expect(page.get_by_label("Fortsetzen")).to_have_class("primary")
         page.get_by_label("Fortsetzen").click()
         expect(bar).to_contain_text("Dienst nicht erreichbar")
         split(page)

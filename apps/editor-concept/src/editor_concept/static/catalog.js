@@ -163,7 +163,7 @@ export async function catalog(ctx) {
   })
   const filters = el("div", "row catalogFilters", query)
   if (!online) filters.append(maker)
-  const refresh = button("", null, () => start("online/refresh", {}), "primary")
+  const refresh = button("", null, () => start("online/refresh", {}))
   const source = hint("")
   const hiddenCount = el("span", "muted")
   const showAll = button(t("Alle anzeigen"), null, () => {
@@ -175,6 +175,7 @@ export async function catalog(ctx) {
   function showStatus(info) {
     const loaded = info.products > 0
     const label = info.remaining ? t("Fortsetzen") : loaded ? t("Aktualisieren") : t("Produktliste laden")
+    refresh.className = loaded && !info.remaining ? "outline" : "primary"
     refresh.textContent = refresh.ariaLabel = refresh.title = label
     const date = info.fetched_at && new Date(info.fetched_at).toLocaleDateString(document.documentElement.lang)
     source.textContent = loaded
