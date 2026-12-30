@@ -901,6 +901,7 @@ def test_frozen_link_header_cannot_open_an_unlink_menu(
     detail.menu_items.clear()
     click(detail.shell, (x, y - 26, x, y - 26), detail.width, button=1, height=370)
     frame(detail.shell, detail.width, 370)
+    assert "Size Column to Fit" in detail.menu_items
     assert "Unlink" not in detail.menu_items
 
 
@@ -990,3 +991,92 @@ def test_picker_distinguishes_and_filters_objects_by_number(
     labels.clear()
     detail.type(f"#{second.number} same switch")
     assert second_id in labels and first_id not in labels
+
+
+def test_linked_objects_resolve_only_visible_rows(
+    detail: Detail, linked_demo: tuple[list[int], int], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from dataclasses import replace
+
+    from editor_shell.views_ga import detail as view
+
+    from xknxeditor.app.device import ComObject
+    from xknxeditor.app.plugins.project.service import ProjectService
+    from xknxeditor.proj.core.service import DeviceLinkInfo
+
+    _, ga = linked_demo
+    example = next(
+        link for link in detail.project.device_links() if link.group_address_id == ga
+    )
+    links = [replace(example, com_object_id=index) for index in range(1, 241)]
+    monkeypatch.setattr(detail.project, "device_links", lambda: links)
+    calls = 0
+    resolve = view.link_target
+
+    def count(
+        project: ProjectService, link: DeviceLinkInfo
+    ) -> tuple[Device | None, ComObject | None]:
+        nonlocal calls
+        calls += 1
+        return resolve(project, link)
+
+    monkeypatch.setattr(view, "link_target", count)
+    detail.open("ga", ga)
+    for _ in range(3):
+        frame(detail.shell, detail.width, 380)
+    calls = 0
+    frame(detail.shell, detail.width, 380)
+    assert 0 < calls < 25
+
+
+def test_linked_object_column_fits_an_object_below_the_viewport(
+    detail: Detail, linked_demo: tuple[list[int], int], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from editor_shell.views_ga import detail as view
+
+    _, ga = linked_demo
+    project = detail.project
+    linked = {link.com_object_id for link in project.get_assignments_for_ga(ga)}
+    for device in project.devices:
+        for obj in device.get_visible_com_objects():
+            if obj.db_id is not None and obj.db_id not in linked:
+                assert project.link_com_object_to_ga(obj.db_id, ga)
+    last = next(
+        link for link in reversed(project.device_links()) if link.group_address_id == ga
+    )
+    device = project.find_device_by_node_id(last.device_id)
+    assert device is not None
+    obj = next(co for co in device.com_objects if co.db_id == last.com_object_id)
+    obj.name = (
+        "Long group object name used to measure a linked row outside the viewport"
+    )
+    obj.function_text = ""
+
+    header: Rect = (0, 0, 0, 0)
+    draw_headers = view.data_table_headers
+
+    def capture_header() -> None:
+        nonlocal header
+        draw_headers()
+        table = imgui.internal.get_current_table()
+        if (
+            table.columns_count == 5
+            and imgui.internal.table_get_column_name(table, 2) == "Object"
+        ):
+            area = imgui.internal.table_get_cell_bg_rect(table, 2)
+            header = (*area.min, *area.max)
+
+    monkeypatch.setattr(view, "data_table_headers", capture_header)
+    detail.shell.open(f"ga:{ga}")
+    for _ in range(4):
+        frame(detail.shell, detail.width, 370)
+    assert f"linked_object_{obj.db_id}" not in detail.buttons
+    before = header[2] - header[0]
+    click(detail.shell, header, detail.width, button=1, height=370)
+    frame(detail.shell, detail.width, 370)
+    click(
+        detail.shell, detail.menu_items["Size Column to Fit"], detail.width, height=370
+    )
+    for _ in range(4):
+        frame(detail.shell, detail.width, 370)
+    assert header[2] - header[0] > before + 50

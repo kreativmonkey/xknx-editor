@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from typing import TYPE_CHECKING
 
 from editor_gui.plugins.project.ui.group_addresses import range_ga_texts
@@ -174,6 +174,31 @@ def _flags(link: DeviceLinkInfo) -> tuple[tuple[str, str, bool | None], ...]:
     )
 
 
+def _flags_text(link: DeviceLinkInfo) -> str:
+    return " ".join(letter for letter, _, active in _flags(link) if active) or "\u2013"
+
+
+def _linked_device_text(device: Device) -> tuple[str, str]:
+    description = device.description.strip().splitlines()
+    name = device_label(device)
+    product = device.product_name or (device.app.name if device.app else "")
+    if description:
+        name = f"{device.individual_address}  {description[0]}".strip()
+    suffix = (
+        f"  ·  {product}"
+        if product and (description or product != device.display_name)
+        else ""
+    )
+    return name, suffix
+
+
+def _visible_link_rows(count: int, height: float) -> Iterator[int]:
+    clipper = imgui.ListClipper()
+    clipper.begin(count, height)
+    while clipper.step():
+        yield from range(clipper.display_start, clipper.display_end)
+
+
 def link_target(
     project: ProjectService, link: DeviceLinkInfo
 ) -> tuple[Device | None, ComObject | None]:
@@ -256,6 +281,10 @@ class GroupAddressDetail:
         self._link_object: Assignment | None = None
         self._link_menu: tuple[Assignment, int] | None = None
         self._open_link_menu = False
+        self._link_width_stamp: (
+            tuple[int, int, float, float, bool, Mapping[str, str]] | None
+        ) = None
+        self._link_widths: list[float] = []
         self._error = ""
         self._allocation: tuple[int, str] | None = None
 
@@ -633,15 +662,25 @@ class GroupAddressDetail:
         with push_type(TypeStyle.label):
             data_table_headers()
         imgui.push_id(f"{self._rename_id}:{self._project.generation}:{ga_id}")
+        widths = self._linked_column_widths(links, names, wide=wide)
         chosen = None
         unlink = None
-        for link in links:
+        for index in _visible_link_rows(len(links), row_height):
+            link = links[index]
             assignment = assignments.get(link.com_object_id)
             device, obj = link_target(self._project, link)
             imgui.push_id(
                 assignment.id if assignment else f"object:{link.com_object_id}"
             )
             imgui.table_next_row()
+            # Feed the widest labels to ImGui's auto-fit calculation without
+            # submitting any of the widgets in the clipped rows.
+            for column, measured in enumerate(widths, start=1):
+                if imgui.table_set_column_index(column):
+                    start = imgui.get_cursor_screen_pos()
+                    imgui.dummy(imgui.ImVec2(measured, 0))
+                    imgui.set_cursor_screen_pos(start)
+            widths = []
             imgui.table_set_column_index(0)
             imgui.begin_disabled(assignment is None)
             if x_button(f"unlink_{link.com_object_id}", imgui.ImVec2(side, side)):
@@ -650,16 +689,7 @@ class GroupAddressDetail:
             imgui.set_item_tooltip(S.SPACES_UNASSIGN)
             imgui.table_set_column_index(1)
             if device is not None:
-                description = device.description.strip().splitlines()
-                name = device_label(device)
-                product = device.product_name or (device.app.name if device.app else "")
-                if description:
-                    name = f"{device.individual_address}  {description[0]}".strip()
-                suffix = (
-                    f"  ·  {product}"
-                    if product and (description or product != device.display_name)
-                    else ""
-                )
+                name, suffix = _linked_device_text(device)
                 if _linked_name(name, f"linked_device_{link.com_object_id}", suffix):
                     self._open_device(shell, link.device_id)
             else:
@@ -677,10 +707,7 @@ class GroupAddressDetail:
                 )
                 imgui.table_set_column_index(4)
                 imgui.align_text_to_frame_padding()
-                imgui.text_unformatted(
-                    " ".join(letter for letter, _, active in _flags(link) if active)
-                    or "\u2013"
-                )
+                imgui.text_unformatted(_flags_text(link))
             if (
                 assignment is not None
                 and imgui.is_mouse_released(imgui.MouseButton_.right)
@@ -697,6 +724,42 @@ class GroupAddressDetail:
         if unlink is not None:
             self._unlink(unlink)
         return chosen
+
+    def _linked_column_widths(
+        self, links: Sequence[DeviceLinkInfo], names: Mapping[str, str], *, wide: bool
+    ) -> list[float]:
+        padding = 2 * imgui.get_style().frame_padding.x
+        stamp = (
+            self._project.revision,
+            imgui.get_font().font_id,
+            imgui.get_font_size(),
+            padding,
+            wide,
+            names,
+        )
+        if self._link_width_stamp != stamp:
+            widths = [0.0] * (4 if wide else 2)
+            for link in links:
+                device, obj = link_target(self._project, link)
+                device_text = (
+                    "".join(_linked_device_text(device)) if device else "\u2013"
+                )
+                object_text = numbered_object_name(obj) if obj else S.ML_COL_OBJECT
+                cells = [
+                    imgui.calc_text_size(device_text).x + (padding if device else 0),
+                    imgui.calc_text_size(object_text).x + padding,
+                ]
+                if wide:
+                    dpt = dpt_label(obj.dpt.token, names) if obj else "\u2013"
+                    cells.extend(
+                        (
+                            imgui.calc_text_size(dpt).x,
+                            imgui.calc_text_size(_flags_text(link)).x,
+                        )
+                    )
+                widths = [max(old, new) for old, new in zip(widths, cells, strict=True)]
+            self._link_width_stamp, self._link_widths = stamp, widths
+        return self._link_widths
 
     def _render_link_menu(self, shell: ViewHost, row: Row) -> None:
         # The pane owns the popup. Scrolling or submitting a different table cannot
