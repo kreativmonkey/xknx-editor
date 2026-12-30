@@ -3990,6 +3990,35 @@ def over(page: Page, target: Locator) -> None:
     page.mouse.move(x + 1, y)
 
 
+def overview_after_removal(page: Page, fixture: Fixture) -> None:
+    """A device vanished while the visible cards were in flight."""
+    workshop(page, fixture)
+    sample = fixture.sample
+
+    def stale(route: Route) -> None:
+        assert "4" in route.request.url.split("ids=")[1].split(",")
+        room = sample.room_of(4)
+        assert room
+        room["children"].remove(next(n for n in room["children"] if n["id"] == 4))
+        del sample.data["devices"][4]
+        sample.state["revision"] += 1
+        route.fulfill(
+            status=404, json={"error": {"code": "not_found", "text": "Fehlt"}}
+        )
+
+    page.route("**/api/cards?ids=*", stale, times=1)
+    with page.expect_response("**/api/cards?ids=*") as batch:
+        node(page, "Wohnhaus").click()
+    assert batch.value.status == 404
+    counts = page.locator(".deviceRow .linkedCount")
+    expect(counts.first).to_have_text("—")
+    fixture.send("changed")
+    expect(page.locator(".hero .summary")).to_have_text("12 Geräte")
+    expect(page.locator(".deviceRow").first).to_contain_text("Koppler")
+    expect(counts.first).to_have_text("0/0")
+    expect(counts.nth(1)).to_have_text("2/4")
+
+
 def large_overview(page: Page, fixture: Fixture) -> None:
     sample = fixture.sample
     sample.state.update(language="de")
@@ -4068,6 +4097,7 @@ def space_overview(
     living, kitchen = floor["children"]
     living["children"][0].update(description="Eingang links", device_class="button")
     living["children"][1].update(is_rail_mounted=True, device_class="system")
+    living["children"][2].update(description="Taster Sofa links")
     floor["children"].append(dict(kitchen, id=90, name="Leer", children=[]))
     page.reload()
 
@@ -4082,9 +4112,23 @@ def space_overview(
     headings = page.locator(".roomHeading")
     rows = page.locator(".deviceRow")
     expect(headings.first).to_have_text("Wohnzimmer")
-    expect(rows.first).to_contain_text("Eingang links")
+    expect(rows.first.locator("b")).to_have_text("Eingang links Taster Eingang")
     expect(rows.first).to_contain_text("Tastsensor 4-fach")
     expect(rows.nth(1)).to_contain_text("REG")
+    expect(rows.nth(2).locator("b")).to_have_text("Taster Sofa links")
+    expect(rows.first.locator("b")).to_have_css("text-overflow", "ellipsis")
+    if theme == "light":
+        page.locator(".rail").get_by_label("Darstellung").click()
+        description = page.get_by_role("checkbox", name="Beschreibung")
+        description.uncheck()
+        expect(rows.first.locator("b")).to_have_text("Taster Eingang")
+        expect(rows.first.locator(".deviceInfo")).to_have_attribute(
+            "title",
+            re.compile(r"1.1.12 .*Eingang links .*Taster Eingang .*Tastsensor 4-fach"),
+        )
+        description.check()
+        page.keyboard.press("Escape")
+        expect(rows.first.locator("b")).to_have_text("Eingang links Taster Eingang")
     expect(rows.first).to_have_css("height", "64px" if mobile else "44px")
     assert page.get_by_label("Karten", exact=True).evaluate(
         "b => b.offsetTop === b.parentElement.lastElementChild.offsetTop"
@@ -6646,6 +6690,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 tree_drag_far,
                 tree_badges,
                 large_overview,
+                overview_after_removal,
                 nested_overview,
                 tree_click_position,
                 tree_tab_position,
