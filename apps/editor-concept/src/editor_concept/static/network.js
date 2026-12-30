@@ -80,7 +80,7 @@ export function roomGroups(items, room, open) {
     else other.push(x)
   }
   return [
-    ...(here.length ? [{ section: t("Für diesen Raum") }, ...here] : []),
+    ...(here.length ? [{ section: t("Für diesen Bereich") }, ...here] : []),
     ...(free.length ? [{ section: t("Noch frei") }, ...free] : []),
     ...(other.length ? [{ section: t("Alle anderen") + " (" + other.length + ")", toggleOthers: true }, ...(open ? other : [])] : []),
   ]

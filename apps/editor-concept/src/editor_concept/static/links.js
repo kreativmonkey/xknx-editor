@@ -1269,7 +1269,7 @@ function chooseDevice(ctx, points, key, label, old) {
       if (n.kind === "space") collect(n.children, [...path, n.name])
       else {
         const name = ctx.deviceLabel(n)
-        const room = path.join(" / ") || t("Ohne Raum")
+        const room = path.join(" / ") || t("Ohne Standort")
         const text = plain([room, name, n.address, n.name, n.description, n.product].join(" "))
         devices.push({ n, name, room, text, disabled: !allowed.has(n.id) })
       }

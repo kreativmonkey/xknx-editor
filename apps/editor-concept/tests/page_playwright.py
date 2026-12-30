@@ -14,6 +14,7 @@ from pathlib import Path
 
 import uvicorn
 from fake_server import MARKUP, PREFIX, TRIAL, Sample, app
+from fake_server import node as space_node
 from playwright.sync_api import (
     Browser,
     Locator,
@@ -96,7 +97,7 @@ def journey(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> Non
     expect(page.locator("h1")).to_have_text("Wohnzimmer")
     assert fixture.sample.state["is_copy"]
     screen(page, shots, theme, "room")
-    page.locator(".face").first.click()
+    page.locator(".deviceInfo, .face").first.click()
     expect(page.get_by_text("Was dieses Gerät steuert")).to_be_visible()
     expect(page.locator(".work .option").first).to_contain_text("Deckenlicht")
     screen(page, shots, theme, "device")
@@ -197,7 +198,7 @@ def edits(page: Page, fixture: Fixture) -> None:
     split(page)
     page.get_by_label("Ansicht fixieren").first.click()
     page.locator(".pane").nth(1).locator(".tab").first.click()
-    page.locator(".face").first.click()
+    page.locator(".deviceInfo, .face").first.click()
     expect(page.locator("h1")).to_have_text(["Taster Sofa", "Taster Eingang"])
     fixture.send("disconnect")
     expect(page.locator(".message")).to_have_text("Verbindung unterbrochen")
@@ -235,7 +236,7 @@ def ingress(page: Page, fixture: Fixture) -> None:
     expect(frame.locator("h1")).to_have_text("Wohnzimmer")
     assert not fixture.sample.state["is_copy"]
     before = page.evaluate("history.length")
-    frame.locator(".face").first.click()
+    frame.locator(".deviceInfo, .face").first.click()
     expect(frame.locator("h1")).to_have_text("Taster Eingang")
     frame.locator('[data-tab="parameters"]').click()
     expect(frame.locator(".param input").first).to_be_visible()
@@ -264,7 +265,8 @@ def campus(page: Page, fixture: Fixture) -> None:
     page.get_by_text("Campus.knxproj").click()
     page.get_by_role("button", name="Open Project").click()
     expect(page.locator("h1")).to_have_text("Wohnzimmer")
-    expect(page.locator(".products img,.tree img,.cards img")).to_have_count(0)
+    page.get_by_label("Cards", exact=True).click()
+    expect(page.locator(".tree img,.cards img")).to_have_count(0)
     expect(page.locator(".cards")).to_contain_text(MARKUP)
     assert page.locator(".product").count() < 30
     print("Mounted campus device cards", page.locator(".product").count())
@@ -361,7 +363,7 @@ def room_targets(page: Page, fixture: Fixture, shots: Path | None, theme: str) -
     page.reload()
     dialog = links_of(page, 4, 9)
     board = page.locator(".board")
-    expect(board).to_contain_text("Für diesen Raum")
+    expect(board).to_contain_text("Für diesen Bereich")
     expect(board).to_contain_text("Noch frei")
     headings = board.locator(".roomSection")
     expect(headings).to_have_count(2)
@@ -382,7 +384,7 @@ def room_targets(page: Page, fixture: Fixture, shots: Path | None, theme: str) -
     folded = dialog.locator(".others")
     expect(folded).to_have_attribute("aria-expanded", "false")
     query.fill("küchenaktor")
-    expect(dialog).to_contain_text("Für diesen Raum")
+    expect(dialog).to_contain_text("Für diesen Bereich")
     expect(dialog).to_contain_text("Vermutung")
     expect(dialog.locator(".option")).to_have_count(4)
     screen(page, shots, theme, "room-search")
@@ -702,7 +704,7 @@ def outage(page: Page, fixture: Fixture) -> None:
     frame.locator("dialog .primary").click()
     expect(frame.locator("h1")).to_have_text("Neuer Name")
     expect(frame.locator(".work .note")).to_have_text(["Notiz"])
-    frame.locator(".face").first.click()
+    frame.locator(".deviceInfo, .face").first.click()
     frame.get_by_label("Kopieren …").click()
     frame.get_by_role("spinbutton").fill("3")
     frame.get_by_role("checkbox").check()
@@ -986,7 +988,7 @@ def leave_form(
     expect(delay).to_have_value("88")
     page.keyboard.press("Alt+ArrowLeft")
     dialog.get_by_label("Verwerfen").click()
-    expect(page.locator(".face").first).to_be_visible()
+    expect(page.locator(".deviceInfo, .face").first).to_be_visible()
     assert not fixture.sample.data["values"]
 
 
@@ -1086,7 +1088,7 @@ def browser_leave(page: Page, fixture: Fixture) -> None:
     expect(delay).to_have_value("49")
     delay.press("Escape")
     page.reload()
-    expect(page.locator(".face").first).to_be_visible()
+    expect(page.locator(".deviceInfo, .face").first).to_be_visible()
 
 
 def during_refresh(page: Page, fixture: Fixture) -> None:
@@ -2353,7 +2355,7 @@ def leave_after_enter(page: Page, fixture: Fixture) -> None:
     delay.press("Enter")
     page.locator(".tab").first.click()
     expect(page.locator("dialog[open]")).to_have_count(0)
-    expect(page.locator(".face").first).to_be_visible()
+    expect(page.locator(".deviceInfo, .face").first).to_be_visible()
     assert fixture.sample.data["values"]["4:0B"] == "48"
 
 
@@ -2488,7 +2490,7 @@ def room_copy(page: Page, fixture: Fixture) -> None:
     expect(page.locator(".side .saveNote")).to_contain_text(
         "Original bleibt unverändert"
     )
-    expect(page.locator(".work")).to_contain_text("Was dieser Raum steuert")
+    expect(page.locator(".work")).to_contain_text("Was von hier aus gesteuert wird")
 
 
 def port_height(page: Page, fixture: Fixture) -> None:
@@ -2767,7 +2769,7 @@ def rapid(page: Page, fixture: Fixture) -> None:
             return original(path,options)
         }
     }""")
-    page.locator(".face").nth(2).click()
+    page.locator(".deviceInfo, .face").nth(2).click()
     page.locator(".tab").nth(1).click()
     expect(page.locator("h1")).to_have_text("Taster Sofa")
     page.wait_for_timeout(800)
@@ -3722,9 +3724,9 @@ def details_dialog(
     dialog = edit_dialog(page)
     expect(dialog.get_by_label("Name")).to_be_focused()
     expect(dialog).to_contain_text("Formatierung verloren")
-    room = dialog.get_by_label("Raum")
+    room = dialog.get_by_label("Standort")
     expect(room.locator("option")).to_have_text(
-        [re.compile("^Ohne Raum$")]
+        [re.compile("^Ohne Standort$")]
         + [
             re.compile(rf"^{x} \(Wohnhaus . Erdgeschoss\)$")
             for x in ("Wohnzimmer", "Küche")
@@ -3789,7 +3791,7 @@ def details_conflict(page: Page, fixture: Fixture) -> None:
     dialog = edit_dialog(page)
     description = dialog.get_by_label("Beschreibung")
     comment = dialog.get_by_label("Kommentar")
-    room = dialog.get_by_label("Raum")
+    room = dialog.get_by_label("Standort")
     comment.fill("Meiner")
 
     def other(**change: str | int | None) -> None:
@@ -3823,7 +3825,7 @@ def details_conflict(page: Page, fixture: Fixture) -> None:
     comment.fill("Meiner")
     room.select_option("3")
     other(space_id=None)
-    expect(dialog.locator("form .note")).to_contain_text("Ohne Raum")
+    expect(dialog.locator("form .note")).to_contain_text("Ohne Standort")
     dialog.get_by_role("checkbox").check()
     revision = sample.state["revision"]
     with page.expect_request("**/api/details") as sent:
@@ -4054,6 +4056,7 @@ def over(page: Page, target: Locator) -> None:
 def overview_after_removal(page: Page, fixture: Fixture) -> None:
     """A device vanished while the visible cards were in flight."""
     workshop(page, fixture)
+    expect(page.locator(".deviceRow .linkedCount").first).to_have_text("2/4")
     sample = fixture.sample
 
     def stale(route: Route) -> None:
@@ -4074,7 +4077,7 @@ def overview_after_removal(page: Page, fixture: Fixture) -> None:
     counts = page.locator(".deviceRow .linkedCount")
     expect(counts.first).to_have_text("—")
     fixture.send("changed")
-    expect(page.locator(".hero .summary")).to_have_text("12 Geräte")
+    expect(page.locator(".hero .summary")).to_have_text("Gebäude · 12 Geräte")
     expect(page.locator(".deviceRow").first).to_contain_text("Koppler")
     expect(counts.first).to_have_text("0/0")
     expect(counts.nth(1)).to_have_text("2/4")
@@ -4088,6 +4091,8 @@ def large_overview(page: Page, fixture: Fixture) -> None:
     floor["children"].append(sample.data["unplaced"].pop())
     page.goto(fixture.url)
     expect(page.locator("h1")).to_have_text("Wohnzimmer")
+    page.get_by_label("Liste", exact=True).click()
+    expect(page.locator(".deviceRow").first).to_be_visible()
     work = page.locator(".work")
     rows = work.locator(".deviceRow")
     requested: list[str] = []
@@ -4100,7 +4105,7 @@ def large_overview(page: Page, fixture: Fixture) -> None:
     try:
         start = time.perf_counter()
         node(page, "Wohnhaus").click()
-        expect(work.locator(".summary")).to_have_text("300 Geräte")
+        expect(work.locator(".summary")).to_have_text("Gebäude · 300 Geräte")
         expect(rows.first.locator(".modelName")).not_to_be_empty()
         elapsed = round((time.perf_counter() - start) * 1000)
         print(
@@ -4119,12 +4124,145 @@ def large_overview(page: Page, fixture: Fixture) -> None:
         expect(page.locator("h1")).to_contain_text("Gerät")
         page.get_by_label("Zurück", exact=True).first.click()
         expect(work).to_have_js_property("scrollTop", 8500)
+        expect(rows.nth(5).locator(".deviceInfo")).to_be_focused()
         with page.expect_response("**/api/spaces/1?cards=0"):
             fixture.send("changed")
         expect(rows.nth(5).locator(".modelName")).not_to_be_empty()
         expect(work).to_have_js_property("scrollTop", 8500)
+        expect(rows.nth(5).locator(".deviceInfo")).to_be_focused()
+        toggle = work.get_by_role("button", name="Was von hier aus gesteuert wird")
+        toggle.scroll_into_view_if_needed()
+        start = time.perf_counter()
+        toggle.click()
+        expect(work.locator(".reach").first).to_be_visible()
+        print(
+            "300 devices, opening controls (ms)",
+            round((time.perf_counter() - start) * 1000),
+        )
+        assert work.locator(".reach").count() < 32
+        toggle.click()
+        expect(toggle).to_have_attribute("aria-expanded", "false")
     finally:
         page.remove_listener("request", record)
+
+
+def space_pages(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> None:
+    """One layout and two shared preferences, including spaces without devices."""
+    sample = fixture.sample
+    requests: list[str] = []
+
+    def record(request: Request) -> None:
+        if "/api/points?" in request.url:
+            requests.append(request.url)
+
+    page.on("request", record)
+    for en in (False, True):
+        sample.state.update(language="en" if en else "de")
+        sample.open("Haus.xknx", False)
+        house = sample.data["spaces"][0]
+        floor = house["children"][0]
+        living = floor["children"][0]
+        cabinet = space_node(
+            90, "Schrank", "DistributionBoard", living["children"].pop(0)
+        )
+        living["children"].append(cabinet)
+        floor["children"].extend(
+            [
+                space_node(91, "Leer", "Room"),
+                space_node(92, "Gang", "Corridor"),
+            ]
+        )
+        house["children"] = [
+            space_node(
+                93, "West", "BuildingPart", floor, space_node(94, "Treppe", "Stairway")
+            )
+        ]
+        page.goto(fixture.url)
+        work = page.locator(".work")
+        control = (
+            "What Is Controlled from Here" if en else "Was von hier aus gesteuert wird"
+        )
+        devices = "Devices" if en else "Geräte"
+        add = "Add Device…" if en else "Gerät hinzufügen …"
+        child = "Add Space…" if en else "Bereich hinzufügen …"
+        switch = ["Cards", "List"] if en else ["Karten", "Liste"]
+        toggle = work.get_by_role("button", name=control)
+        requests.clear()
+
+        def building(en: bool = en, work: Locator = work) -> None:
+            if theme.startswith("mobile"):
+                page.get_by_label(
+                    "Building" if en else "Gebäude", exact=True
+                ).last.click()
+            node(page, "Wohnhaus").click()
+            expect(work.locator("h1")).to_have_text("Wohnhaus")
+
+        building()
+        for name, kind, total, actions, shot in [
+            ("Wohnhaus", "Building" if en else "Gebäude", 5, [child], "building"),
+            ("West", "Building Part" if en else "Gebäudeteil", 5, [child], "part"),
+            ("Erdgeschoss", "Floor" if en else "Stockwerk", 5, [child], "floor"),
+            ("Wohnzimmer", "Room" if en else "Raum", 3, [add, child], "room"),
+            ("Schrank", "Cabinet" if en else "Schaltschrank", 1, [add], "cabinet"),
+            ("Küche", "Room" if en else "Raum", 2, [add, child], "kitchen"),
+            ("Leer", "Room" if en else "Raum", 0, [add, child], "empty"),
+            ("Gang", "Corridor" if en else "Flur", 0, [add, child], "corridor"),
+            ("Treppe", "Stairway" if en else "Treppenhaus", 0, [add, child], "stairs"),
+        ]:
+            if name != "Wohnhaus":
+                building()
+                if name in ("Leer", "Gang", "Treppe"):
+                    work.evaluate("e => e.scrollTop = e.scrollHeight")
+                work.locator(".roomHeading .clip").filter(
+                    has_text=re.compile(name + "$")
+                ).click()
+            expect(work.locator("h1")).to_have_text(name)
+            noun = ("Device" if en else "Gerät") if total == 1 else devices
+            expect(work.locator(".summary")).to_have_text(f"{kind} · {total} {noun}")
+            expect(work.locator(".hero .crumb")).not_to_be_empty()
+            expect(work.locator(".hero .sq")).to_be_visible()
+            assert work.locator(".spaceActions button").evaluate_all(
+                "buttons => buttons.map(b => b.ariaLabel)"
+            ) == actions + (switch if total else [])
+            expect(work.get_by_label(add, exact=True)).to_have_count(
+                int(add in actions)
+            )
+            expect(work.locator("h2")).to_have_text(
+                [devices, control] if total else [devices]
+            )
+            if total:
+                expect(work.locator(".deviceRow").first).to_be_visible()
+                expect(toggle).to_have_attribute("aria-expanded", "false")
+            else:
+                expect(work.locator(".deviceRow")).to_have_count(0)
+                expect(
+                    work.get_by_text("No devices yet" if en else "Noch keine Geräte")
+                ).to_have_count(1)
+            if name == "Wohnzimmer":
+                expect(
+                    work.locator(".deviceRow, .roomHeading").nth(2)
+                ).to_have_accessible_name(f"Schrank · 1 {'Device' if en else 'Gerät'}")
+            screen(page, shots, theme, shot + ("-en" if en else "-de"))
+
+        assert not requests
+        building()
+        toggle.click()
+        expect(work.locator(".reach").first).to_contain_text("Taster Eingang")
+        assert requests[-1].endswith("side=control&space=1")
+        work.get_by_label(switch[0], exact=True).click()
+        expect(work.locator(".product").first).to_be_visible()
+        work.locator(".roomHeading").filter(has_text="Schrank").click()
+        expect(work.locator(".product")).to_have_count(1)
+        expect(toggle).to_have_attribute("aria-expanded", "true")
+        expect(work.locator(".reach").first).to_contain_text("Taster Eingang")
+        page.reload()
+        expect(work.locator(".product").first).to_be_visible()
+        expect(toggle).to_have_attribute("aria-expanded", "true")
+        toggle.click()
+        expect(toggle).to_have_attribute("aria-expanded", "false")
+        work.get_by_label(switch[1], exact=True).click()
+        expect(work.locator(".deviceRow").first).to_be_visible()
+    page.remove_listener("request", record)
 
 
 def nested_overview(page: Page, fixture: Fixture) -> None:
@@ -4138,14 +4276,14 @@ def nested_overview(page: Page, fixture: Fixture) -> None:
     rows = page.locator(".deviceRow")
     expect(rows.first).to_contain_text("Koppler")
     expect(rows.last).to_contain_text("Taster Eingang")
-    expect(page.locator(".roomHeading")).to_have_text("Schrank")
+    expect(page.locator(".roomHeading")).to_have_accessible_name("Schrank · 1 Gerät")
     expect(page.locator(".reach")).to_have_count(0)
     expect(page.get_by_label("Gerät hinzufügen …", exact=True)).to_be_visible()
     rows.last.drag_to(page.locator(".room .node").filter(has_text="Küche"))
-    expect(page.locator(".summary")).to_have_text("10 Geräte")
-    expect(page.locator(".roomHeading")).to_have_count(0)
+    expect(page.locator(".summary")).to_have_text("Raum · 10 Geräte")
+    expect(page.locator(".roomHeading")).to_have_accessible_name("Schrank · 0 Geräte")
     page.locator(".rail .undo").click()
-    expect(page.locator(".summary")).to_have_text("11 Geräte")
+    expect(page.locator(".summary")).to_have_text("Raum · 11 Geräte")
     expect(rows.last).to_contain_text("Taster Eingang")
 
 
@@ -4169,10 +4307,10 @@ def space_overview(
         expect(page.locator("h1")).to_have_text(name)
 
     visit("Erdgeschoss")
-    expect(page.locator(".hero .summary")).to_have_text("13 Geräte")
+    expect(page.locator(".hero .summary")).to_have_text("Stockwerk · 13 Geräte")
     headings = page.locator(".roomHeading")
     rows = page.locator(".deviceRow")
-    expect(headings.first).to_have_text("Wohnzimmer")
+    expect(headings.first).to_have_accessible_name("Wohnzimmer · 11 Geräte")
     expect(rows.first.locator("b")).to_have_text("Eingang links Taster Eingang")
     expect(rows.first).to_contain_text("Tastsensor 4-fach")
     expect(rows.nth(1)).to_contain_text("REG")
@@ -4199,40 +4337,48 @@ def space_overview(
     expect(page.locator(".product .description").first).to_contain_text("belegt")
     screen(page, shots, theme, "floor-cards")
     visit("Wohnhaus")
-    expect(headings.first).to_have_text("Erdgeschoss \u203a Wohnzimmer")
+    expect(headings.first).to_have_accessible_name("Erdgeschoss · 13 Geräte")
+    expect(page.locator(".product .description").first).to_contain_text("belegt")
+    screen(page, shots, theme, "building-cards")
+    page.get_by_label("Liste", exact=True).click()
     expect(rows.first).to_contain_text("Tastsensor 4-fach")
     screen(page, shots, theme, "building-list")
     if not mobile:
+        page.locator(".work").evaluate("e => e.scrollTop = 160")
         expect(rows).to_have_count(13)
-        expect(headings).to_have_text(
-            ["Erdgeschoss \u203a Wohnzimmer", "Erdgeschoss \u203a Küche"]
+        expect(headings.locator(".clip")).to_have_text(
+            [
+                "Erdgeschoss",
+                "Erdgeschoss \u203a Wohnzimmer",
+                "Erdgeschoss \u203a Küche",
+                "Erdgeschoss \u203a Leer",
+            ]
         )
         expect(page.locator(".reach")).to_have_count(0)
-        expect(page.locator(".work .option").last).to_contain_text("Erdgeschoss")
-    headings.first.click()
+    headings.nth(1).click()
     expect(page.locator("h1")).to_have_text("Wohnzimmer")
-    expect(page.locator(".face").first).to_be_visible()
-    page.get_by_label("Liste", exact=True).click()
     expect(rows.first).to_have_css("height", "64px" if mobile else "44px")
     page.get_by_label("Zurück", exact=True).first.click()
-    expect(headings.first).to_have_text("Erdgeschoss \u203a Wohnzimmer")
+    expect(headings.first).to_have_accessible_name("Erdgeschoss · 13 Geräte")
     page.get_by_label("Karten", exact=True).click()
     expect(page.locator(".product .description").first).to_contain_text("belegt")
-    screen(page, shots, theme, "building-cards")
     if not mobile:
         split(page)
         page.locator(".pane.current").get_by_label("Liste", exact=True).click()
         expect(rows.first).to_contain_text("Tastsensor 4-fach")
         screen(page, shots, theme, "overview-split")
         if theme == "light":
-            cards = page.locator(".pane").first
-            rows.first.locator(".deviceInfo").click()
+            overview = page.locator(".pane").first
+            page.locator(".pane.current .deviceInfo").first.click()
             expect(page.locator(".side .highlight")).to_contain_text("Taster Eingang")
             page.locator(".pane.current").get_by_label("Entfernen …").click()
             page.locator("dialog[open] .primary").click()
-            expect(cards.locator(".summary")).to_have_text("12 Geräte")
+            expect(overview.locator(".summary")).to_have_text("Gebäude · 12 Geräte")
             page.locator(".rail .undo").click()
-            expect(cards.locator(".summary")).to_have_text("13 Geräte")
+            expect(overview.locator(".summary")).to_have_text("Gebäude · 13 Geräte")
+
+    else:
+        page.get_by_label("Liste", exact=True).click()
 
 
 def building_tree(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> None:
@@ -4430,7 +4576,9 @@ def tree_badges(page: Page, fixture: Fixture) -> None:
     mode.select_option("all")
     expect(node(page, "Schaltaktor")).to_be_visible()
     expect(node(page, "Taster Eingang").locator(".device-button")).to_be_visible()
-    expect(page.locator(".product .device-button").first).to_be_visible()
+    expect(
+        page.locator(".deviceRow .device-button, .product .device-button").first
+    ).to_be_visible()
     fixture.sample.state.update(language="en")
     page.reload()
     expect(mode.locator("option")).to_have_text(
@@ -4484,11 +4632,12 @@ def tree_drag(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> N
     over(page, zone)
     expect(zone).to_have_class(re.compile("hover"))
     drop()
-    expect(message).to_have_text("Taster Sofa → Ohne Raum")
+    expect(message).to_have_text("Taster Sofa → Ohne Standort")
     assert [n["id"] for n in sample.data["unplaced"]] == [5]
     page.locator(".tree.scroll").evaluate("e => (e.scrollTop = 0)")
     # From a card to a room in a folded floor, which unfolds under the pointer.
     node(page, "Wohnzimmer").click()
+    page.get_by_label("Karten", exact=True).click()
     expect(page.locator(".product").first).to_be_visible()
     floor.get_by_label("Zuklappen").click()
     expect(living).to_have_count(0)
@@ -4593,6 +4742,8 @@ def panes(
     expect(marked).to_have_text("1.1.13 Taster Sofa")
     second.locator(".tab").first.click()
     expect(second.locator("h1")).to_have_text("Wohnzimmer")
+    second.get_by_label("Karten", exact=True).click()
+    expect(second.locator(".product").first).to_be_visible()
     second.locator(".work").evaluate("e => (e.scrollTop = 120)")
     # Activating a pane keeps its elements, focus, draft and scroll positions.
     page.evaluate("document.querySelectorAll('.inner').forEach(e => (e.same = true))")
@@ -5139,7 +5290,7 @@ def frame_pane_back(page: Page, fixture: Fixture) -> None:
     frame.get_by_role("button", name=re.compile("^" + re.escape(TRIAL))).press("Enter")
     frame.locator("form .primary").press("Enter")
     before = page.evaluate("history.length")
-    frame.locator(".face").first.click()
+    frame.locator(".deviceInfo, .face").first.click()
     expect(frame.locator("h1")).to_have_text("Taster Eingang")
     frame.get_by_label("Arbeitsfläche teilen …").click()
     frame.locator("dialog[open]").get_by_role("button", name="Nebeneinander").click()
@@ -5286,8 +5437,9 @@ def building_changes(
     dialog.locator("input").press_sequentially("Haus")
     click(dialog.locator(".primary"))
     for name in ("Wohnhaus", "Erdgeschoss", "Büro", "Schrank"):
-        label = "Gebäude hinzufügen …" if name == "Wohnhaus" else "Hinzufügen …"
+        label = "Gebäude hinzufügen …" if name == "Wohnhaus" else "Bereich hinzufügen …"
         click(page.locator(".work").get_by_label(label, exact=True))
+        expect(dialog.locator("#popTitle")).to_have_text(label)
         kind = dialog.locator("select")
         if name == "Erdgeschoss":
             expect(kind).to_have_value("Room")
@@ -5306,7 +5458,7 @@ def building_changes(
         click(dialog.locator(".primary"))
         expect(page.locator("h1")).to_have_text(name)
         if name == "Büro":
-            expect(page.locator(".work")).to_contain_text("Keine Einträge")
+            expect(page.locator(".work")).to_contain_text("Noch keine Geräte")
             screen(page, shots, theme, "new-room")
     page.keyboard.press("Control+z")
     expect(page.locator("h1")).to_have_text("Büro")
@@ -5331,7 +5483,7 @@ def building_changes(
 
     fixture.sample.open("Haus.xknx", False)
     page.goto(fixture.url)
-    page.locator(".face").first.click()
+    page.locator(".deviceInfo, .face").first.click()
     screen(page, shots, theme, "device-actions")
     click(page.get_by_label("Kopieren …", exact=True))
     links = dialog.get_by_role("checkbox")
@@ -5366,8 +5518,8 @@ def building_changes(
         expect(copies).to_have_value("3")
     click(dialog.locator(".primary"))
     expect(page.locator("h1")).to_have_text("Wohnzimmer")
-    expect(page.locator(".face")).to_have_count(6)
-    page.locator(".face").first.click()
+    expect(page.locator(".deviceInfo, .face")).to_have_count(6)
+    page.locator(".deviceInfo, .face").first.click()
     click(page.get_by_label("Entfernen …", exact=True))
     expect(dialog).to_contain_text("2 Verbindungen")
     screen(page, shots, theme, "remove")
@@ -5377,7 +5529,7 @@ def building_changes(
 def removal_panes(page: Page, fixture: Fixture) -> None:
     fixture.sample.open("Haus.xknx", False)
     page.goto(fixture.url)
-    page.locator(".face").first.click()
+    page.locator(".deviceInfo, .face").first.click()
     split(page)
     right = page.locator(".pane").last
     right.locator('[data-tab="parameters"]').click()
@@ -5400,7 +5552,7 @@ def removal_panes(page: Page, fixture: Fixture) -> None:
         dialog.get_by_text("Gerät und Schlüssel entfernen").click()
     assert req.value.post_data_json["confirm_lost_key"]
     expect(page.locator("h1")).to_have_text(["Wohnzimmer", "Wohnzimmer"])
-    page.locator(".face").first.click()
+    page.locator(".deviceInfo, .face").first.click()
     expect(page.locator("h1").first).to_have_text("Taster Sofa")
     fixture.sample.reply("devices/5/remove", {}, {})
     fixture.send("changed")
@@ -5468,7 +5620,7 @@ def import_during_copy(page: Page, fixture: Fixture) -> None:
     split(page)
     right = page.locator(".pane").last
     right.locator('[data-tab="space"]').click()
-    right.locator(".face").first.click()
+    right.locator(".deviceInfo, .face").first.click()
     right.get_by_label("Kopieren …").click()
     dialog = page.locator("dialog[open]")
     dialog.get_by_role("checkbox").check()
@@ -5484,15 +5636,15 @@ def import_during_copy(page: Page, fixture: Fixture) -> None:
     expect(copies).to_be_focused()
     expect(dialog.get_by_role("checkbox")).to_be_checked()
     copies.press("Enter")
-    expect(right.locator(".face")).to_have_count(5)
+    expect(right.locator(".deviceInfo, .face")).to_have_count(5)
     page.keyboard.press("Control+z")
-    expect(right.locator(".face")).to_have_count(3)
+    expect(right.locator(".deviceInfo, .face")).to_have_count(3)
 
 
 def key_repeat(page: Page, fixture: Fixture, mouse: bool = False) -> None:
     fixture.sample.open("Haus.xknx", False)
     page.goto(fixture.url)
-    page.locator(".face").first.click()
+    page.locator(".deviceInfo, .face").first.click()
     page.get_by_label("Entfernen …").click()
     dialog = page.locator("dialog[open]")
     page.route(
@@ -5543,7 +5695,7 @@ def navigate_during_edit(page: Page, fixture: Fixture, side: bool = False) -> No
     if side:
         page.locator(".side").get_by_label("Gebäude hinzufügen …").click()
     else:
-        page.locator(".face").first.click()
+        page.locator(".deviceInfo, .face").first.click()
         page.get_by_label("Kopieren …").click()
     held: list[Route] = []
     page.route("**/api/state", lambda route: held.append(route), times=1)
@@ -5586,7 +5738,7 @@ def adding_devices(
     line = form.get_by_label("Linie", exact=True)
     expect(number).to_have_value("22")
     expect(line.locator("option:disabled").last).to_contain_text("falsches Medium")
-    expect(form.get_by_label("Raum", exact=True)).to_have_value("3")
+    expect(form.get_by_label("Standort", exact=True)).to_have_value("3")
     assert form.evaluate("""form => {
         const [quantity, number] = form.querySelectorAll('input[type="number"]')
         return quantity.getBoundingClientRect().top === number.getBoundingClientRect().top
@@ -5598,9 +5750,9 @@ def adding_devices(
     screen(page, shots, theme, "adding")
     if theme == "light":
         with page.expect_request("**/api/devices/placement") as placement:
-            form.get_by_label("Raum", exact=True).select_option("7")
+            form.get_by_label("Standort", exact=True).select_option("7")
         assert placement.value.post_data_json["space_id"] == 7
-        form.get_by_label("Raum", exact=True).select_option("3")
+        form.get_by_label("Standort", exact=True).select_option("3")
         expect(form.locator(".primary")).to_be_enabled()
         line.select_option("1")
 
@@ -5802,7 +5954,7 @@ def online_to_device(
     add.last.click()
     form = page.locator("dialog[open] form")
     expect(form).to_contain_text("Taster 1")
-    expect(form.get_by_label("Raum", exact=True)).to_have_value("3")
+    expect(form.get_by_label("Standort", exact=True)).to_have_value("3")
     expect(form.get_by_label("Gerätenummer")).to_have_value("22")
     name = form.get_by_label("Name", exact=True)
     name.fill("Leselicht")
@@ -5811,7 +5963,7 @@ def online_to_device(
         page.set_viewport_size(dict(width=1120, height=850))
         expect(name).to_be_focused()
         expect(name).to_have_value("Leselicht")
-        expect(form.get_by_label("Raum", exact=True)).to_have_value("3")
+        expect(form.get_by_label("Standort", exact=True)).to_have_value("3")
         page.set_viewport_size(dict(width=1600, height=1000))
     with page.expect_request("**/api/devices") as sending:
         form.locator(".primary").click()
@@ -5824,7 +5976,7 @@ def online_to_device(
     expect(page.locator("h1")).to_have_text("Leselicht")
     page.keyboard.press("Control+z")
     expect(page.locator("h1")).to_have_text("Wohnzimmer")
-    expect(page.locator(".face")).to_have_count(3)
+    expect(page.locator(".deviceInfo, .face")).to_have_count(3)
     if not theme.startswith("mobile"):
         page.locator(".desktop [role=separator]").dblclick()
 
@@ -6366,7 +6518,7 @@ def scrollbar_edges(page: Page, fixture: Fixture) -> None:
     tree = long_tree(page, fixture)
     split(page)
     work = page.locator(".work").first
-    expect(work.locator(".face").first).to_be_visible()
+    expect(work.locator(".deviceInfo, .face").first).to_be_visible()
     for box in (tree, work):
         assert box.evaluate("""e => {
             const rect=e.getBoundingClientRect()
@@ -6450,7 +6602,7 @@ def additional_text(
     device["points"][0]["additional_text"] = note
     device["pages"][0]["additional_text"] = note
     page.reload()
-    page.locator(".face").first.click()
+    page.locator(".deviceInfo, .face").first.click()
     expect(page.locator(".work .option").first).to_contain_text(note)
     screen(page, shots, theme, "additional-device")
     page.locator('[data-tab="parameters"]').click()
@@ -6473,7 +6625,7 @@ def additional_text(
 
 def home_page(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> None:
     workshop(page, fixture)
-    page.locator(".face").first.click()
+    page.locator(".deviceInfo, .face").first.click()
     if theme.startswith("mobile"):
         page.get_by_label("Gebäude", exact=True).last.click()
         page.locator(".project").click()
@@ -6583,6 +6735,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
             ),
         )
         for view in (
+            space_pages,
             found_rows,
             scrollbars,
             home_page,

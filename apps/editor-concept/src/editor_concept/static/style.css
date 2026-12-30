@@ -943,11 +943,6 @@
 #knx27 .tree .sq.fold {
   width: 21px;
 }
-#knx27 .products {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-}
 #knx27 .product {
   border-radius: 15px;
   overflow: hidden;
@@ -1014,10 +1009,18 @@
   width: 16px;
   height: 16px;
 }
-@container (max-width:570px) {
-  #knx27 .heading:has(.roomAdd) > .outline {
-    order: 1;
-  }
+#knx27 .spaceActions {
+  flex-wrap: wrap;
+  margin-top: 16px;
+}
+#knx27 .spaceActions .row {
+  margin-left: auto;
+}
+#knx27 h2 button[aria-expanded] {
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  padding-inline: 0;
 }
 #knx27 .roomHeading {
   width: 100%;
@@ -1116,9 +1119,6 @@
   border-top: 1px solid var(--line);
 }
 @container (max-width:850px) {
-  #knx27 .products {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   #knx27 .tabs .tab {
     padding-inline: 8px;
   }
@@ -1150,11 +1150,6 @@
   }
   #knx27 .herotext {
     width: 63%;
-  }
-  #knx27 .products {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
   }
   #knx27 .product {
     display: grid;
@@ -1244,11 +1239,6 @@
   max-width: 100%;
 }
 @container (min-width:571px) and (max-width:850px) {
-  #knx27 .products {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
   #knx27 .product {
     flex-direction: row;
     align-items: center;

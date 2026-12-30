@@ -961,7 +961,7 @@ def own_save_is_mine(page: Page, fixture: Fixture) -> None:
             .observe(document.querySelector(".message"), {childList:true})
     }""")
     held(page, "state", 350, reads=True)
-    page.locator(".face").first.click()
+    page.locator(".deviceInfo, .face").first.click()
     for name in ("Eins", "Zwei"):
         page.locator(".hero .sq").first.click()
         page.keyboard.press("Control+a")
@@ -981,7 +981,7 @@ def own_save_is_mine(page: Page, fixture: Fixture) -> None:
         expect(dialog).to_contain_text("Übernehmen")
         page.keyboard.press("Escape")
         page.locator(".tab").first.click()
-        page.locator(".face").first.click()
+        page.locator(".deviceInfo, .face").first.click()
     assert not [m for m in page.evaluate("messages") if "geändert" in m]
     # Somebody else's change still counts, also right after an own one.
     page.locator('[data-tab="links"]').click()
@@ -1031,7 +1031,7 @@ def late_dialogs(page: Page, fixture: Fixture) -> None:
     page.keyboard.press("Escape")
     join.click()
     page.locator(".tab").first.click()
-    expect(page.locator(".face").first).to_be_visible()
+    expect(page.locator(".deviceInfo, .face").first).to_be_visible()
     page.wait_for_timeout(900)
     expect(dialog).to_have_count(0)
 

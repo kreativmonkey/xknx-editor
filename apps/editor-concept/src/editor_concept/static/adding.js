@@ -20,7 +20,7 @@ export function addDevice(ctx, product) {
   }
   let placement, reading = 0, changed = false
   const taken = new Set()
-  const space = select(t("Raum"), [], "", load)
+  const space = select(t("Standort"), [], "", load)
   const line = select(t("Linie"), [], "", show)
   const quantity = input("number", t("Anzahl"), "1")
   Object.assign(quantity, { min: 1, max: 20, required: true, oninput: show })
@@ -46,7 +46,7 @@ export function addDevice(ctx, product) {
   const form = el("form", "adding",
     el("strong", "", product.name),
     hint([product.manufacturer, product.order_number, product.version].filter(Boolean).join(" · ")),
-    field(t("Raum"), space), field(t("Linie"), line),
+    field(t("Standort"), space), field(t("Linie"), line),
     row(field(t("Anzahl"), quantity), address),
     field(t("Name"), name), naming, secure, info, uncertain, status, submit,
   )
@@ -119,16 +119,16 @@ export function addDevice(ctx, product) {
     addresses(spaces, taken)
     addresses(unplaced, taken)
     const previous = space.options.length ? target() : ctx.r.space
-    space.replaceChildren(new Option(t("Ohne Raum"), ""))
+    space.replaceChildren(new Option(t("Ohne Standort"), ""))
     for (const [id, label] of rooms(spaces)) space.add(new Option(label, id))
     space.value = previous ?? ""
     if (!space.selectedOptions.length) {
-      space.add(new Option(t("Dieser Raum ist nicht mehr verfügbar."), previous))
+      space.add(new Option(t("Dieser Standort ist nicht mehr verfügbar."), previous))
       space.value = previous
       ++reading
       placement = null
       submit.disabled = true
-      status.textContent = t("Dieser Raum ist nicht mehr verfügbar.")
+      status.textContent = t("Dieser Standort ist nicht mehr verfügbar.")
       return
     }
     return load()
