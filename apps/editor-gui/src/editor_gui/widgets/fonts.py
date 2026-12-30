@@ -33,6 +33,9 @@ _FONT_SIZE = 14.0
 # lines are crisp and their shapes keep their smooth edges. ImGui rounds their advances to whole
 # pixels then; ``text_layout`` places the glyphs of wrapped text itself, as WPF does.
 _FREETYPE_HINTING = 1 << 3
+# ImGuiFreeTypeLoaderFlags_NoHinting keeps the fractional advance returned
+# by FreeType. PixelSnapH is already off, but light hinting rounds anyway.
+_FREETYPE_NO_HINTING = 1 << 0
 # ImGuiFreeTypeLoaderFlags_Oblique: slanted glyphs of the same face.
 _FREETYPE_OBLIQUE = 1 << 6
 # How dark each face draws its glyphs' edges: with this the text of each face is as dark in sum
@@ -72,15 +75,18 @@ _italic: imgui.ImFont | None = None
 _bold_italic: imgui.ImFont | None = None
 _mono: imgui.ImFont | None = None
 _cjk_order: tuple[str, ...] = ()
+_hinting = _FREETYPE_HINTING
 
 
-def load_fonts() -> None:
+def load_fonts(*, fractional_advances: bool = False) -> None:
     """Load the default fonts, the bold and italic variants and the font of fixed width; the
     ``load_additional_fonts`` callback."""
     global _default, _semilight, _bold, _italic, _bold_italic, _mono, _cjk_order
+    global _hinting
+    _hinting = _FREETYPE_NO_HINTING if fractional_advances else _FREETYPE_HINTING
     order = _wanted_cjk_order()
     config = imgui.ImFontConfig()
-    config.font_loader_flags = _FREETYPE_HINTING
+    config.font_loader_flags = _hinting
     config.rasterizer_multiply = _CONTRAST[_DEFAULT_FONT]
     _default = hello_imgui.load_font_ttf_with_font_awesome_icons(
         _DEFAULT_FONT, _FONT_SIZE, config
@@ -99,6 +105,11 @@ def load_fonts() -> None:
     _cjk_order = order
 
 
+def fractional_advances_enabled() -> bool:
+    """Whether glyphs should retain fractional horizontal positions on screen."""
+    return _hinting == _FREETYPE_NO_HINTING
+
+
 def follow_language() -> None:
     """Before a frame: load the fonts again when the UI language wants the other order of the
     Chinese and Japanese fonts."""
@@ -109,7 +120,7 @@ def follow_language() -> None:
         if font is not None:
             fonts.remove_font(font)
     # The regular font is the first one again, which ImGui takes as the default font.
-    load_fonts()
+    load_fonts(fractional_advances=fractional_advances_enabled())
 
 
 def _wanted_cjk_order() -> tuple[str, ...]:
@@ -137,7 +148,7 @@ def _borrowed_fallback_config(asset: str, flags: int) -> imgui.ImFontConfig:
     config.font_data_owned_by_atlas = False
     config.merge_mode = True
     config.size_pixels = _FONT_SIZE
-    config.font_loader_flags = flags | _FREETYPE_HINTING
+    config.font_loader_flags = flags | _hinting
     return config
 
 
@@ -150,7 +161,7 @@ def _merge_asset(atlas: imgui.ImFontAtlas, asset: str, flags: int) -> None:
             # file as hello_imgui does (a copy per style, but the glyphs are there).
             params = hello_imgui.FontLoadingParams()
             params.merge_to_last_font = True
-            params.font_config.font_loader_flags = flags | _FREETYPE_HINTING
+            params.font_config.font_loader_flags = flags | _hinting
             hello_imgui.load_font(asset, _FONT_SIZE, params)
             return
         atlas.add_font(config)
@@ -165,7 +176,7 @@ def _merge_fallbacks(order: tuple[str, ...], *, bold: bool, flags: int = 0) -> N
 
 def _load_variant(path: str, flags: int = 0) -> imgui.ImFont | None:
     params = hello_imgui.FontLoadingParams()
-    params.font_config.font_loader_flags = flags | _FREETYPE_HINTING
+    params.font_config.font_loader_flags = flags | _hinting
     params.font_config.rasterizer_multiply = _CONTRAST[path]
     try:
         return hello_imgui.load_font(path, _FONT_SIZE, params)

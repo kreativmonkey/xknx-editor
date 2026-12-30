@@ -123,3 +123,21 @@ def test_customize_theme_survives_restart(
     imgui.end()
     imgui.render()
     assert theme.configure(hello_imgui.RunnerParams()) == classic.DARK_THEME.name
+
+
+def test_body_and_captions_follow_the_saved_scale(
+    app: ShellApp, runner: hello_imgui.RunnerParams
+) -> None:
+    classic.set_font_scale(1.25)
+    app._start_style()
+    imgui.new_frame()
+    try:
+        assert imgui.get_font_size() == 20
+        for style in (tokens.TypeStyle.body, tokens.TypeStyle.body_strong):
+            with tokens.push_type(style):
+                assert imgui.get_font_size() == 20
+        for style in (tokens.TypeStyle.caption, tokens.TypeStyle.label):
+            with tokens.push_type(style):
+                assert imgui.get_font_size() == 18
+    finally:
+        imgui.end_frame()

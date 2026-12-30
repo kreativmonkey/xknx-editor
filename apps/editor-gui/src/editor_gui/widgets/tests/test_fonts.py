@@ -30,6 +30,7 @@ def atlas(monkeypatch: pytest.MonkeyPatch) -> Iterator[imgui.ImFontAtlas]:
     for name in ("_default", "_semilight", "_bold", "_italic", "_bold_italic", "_mono"):
         monkeypatch.setattr(fonts, name, None)
     monkeypatch.setattr(fonts, "_cjk_order", ())
+    monkeypatch.setattr(fonts, "_hinting", 0)
     hello_imgui.set_assets_folder(str(_ASSETS))
     context = imgui.create_context()
     io = imgui.get_io()
@@ -212,3 +213,17 @@ def test_hebrew_glyphs_load_and_share_font_data(
                 assert glyph.get_codepoint() == ord(character)
     finally:
         imgui.end_frame()
+
+
+def test_fractional_advances_survive_a_language_change(
+    atlas: imgui.ImFontAtlas, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(fonts, "get_locale", lambda: "de")
+    fonts.load_fonts(fractional_advances=True)
+    for locale in ("de", "ja"):
+        monkeypatch.setattr(fonts, "get_locale", lambda locale=locale: locale)
+        fonts.follow_language()
+        for font in atlas.fonts:
+            baked = font.get_font_baked(16, 1.25)
+            advances = [baked.find_glyph(ord(c)).advance_x * 1.25 for c in "Version"]
+            assert any(abs(a - round(a)) > 0.05 for a in advances)

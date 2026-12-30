@@ -2256,6 +2256,9 @@ def test_glyphs_snap_to_whole_pixels_at_fractional_scales() -> None:
     # Its left 10.2 * 1.25 = 12.75 px moves to 13 px, its width kept.
     assert values[3][0] * 1.25 == pytest.approx(13.0)
     assert values[4][0] - values[3][0] == pytest.approx(7.0)
+    # With fractional advances only the baseline snaps.
+    fractional = frames.snap_to_pixels(data, 1.25, snap_x=False)
+    assert struct.unpack_from("<ff", fractional, 3 * 20) == pytest.approx((10.2, 3.2))
     # Nothing textured: unchanged.
     assert frames.snap_to_pixels(b"".join(vertex(*v) for v in shape), 1.25) == (
         b"".join(vertex(*v) for v in shape)

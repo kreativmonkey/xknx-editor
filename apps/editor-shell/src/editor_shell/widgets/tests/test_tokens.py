@@ -63,11 +63,11 @@ def test_space_scales_with_px() -> None:
 @pytest.mark.usefixtures("context")
 def test_font_sizes_follow_the_type_scale() -> None:
     sizes = {s: tokens.font(s)[1] for s in TypeStyle}
-    assert sizes[TypeStyle.title] == px(16)
-    assert sizes[TypeStyle.caption] == px(12)
-    assert sizes[TypeStyle.body] == sizes[TypeStyle.mono] == px(14)
-    assert sizes[TypeStyle.display] == px(28)
-    assert sizes[TypeStyle.heading] == px(20)
+    assert sizes[TypeStyle.title] == px(18)
+    assert sizes[TypeStyle.caption] == sizes[TypeStyle.label] == px(14)
+    assert sizes[TypeStyle.body] == sizes[TypeStyle.mono] == px(16)
+    assert sizes[TypeStyle.display] == px(32)
+    assert sizes[TypeStyle.heading] == px(23)
 
 
 @pytest.mark.usefixtures("context")
@@ -75,7 +75,7 @@ def test_push_type_balances_the_font_stack() -> None:
     imgui.new_frame()
     before = imgui.get_font_size()
     with tokens.push_type(TypeStyle.display):
-        assert imgui.get_font_size() == px(28)
+        assert imgui.get_font_size() == px(32)
     assert imgui.get_font_size() == before
     imgui.end_frame()
 

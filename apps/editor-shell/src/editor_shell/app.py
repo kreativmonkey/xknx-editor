@@ -25,6 +25,7 @@ from editor_gui.shortcuts import SHORTCUT
 from editor_gui.strings import get_locale
 from editor_gui.theme import apply_start_style
 from editor_gui.widgets.combo import begin_combo, end_combo
+from editor_gui.widgets.fonts import load_fonts
 from imgui_bundle import hello_imgui, imgui
 from xknx.telegram.apci import GroupValueRead
 
@@ -175,6 +176,7 @@ class ShellApp(KnxGuiApp):
 
     def _start_style(self) -> None:
         apply_start_style()
+        imgui.get_style().font_size_base = tokens.BODY_SIZE
         if self._shell_theme in theme.THEMES:
             theme.apply_xknx(theme.THEMES[self._shell_theme])
 
@@ -219,6 +221,9 @@ class ShellApp(KnxGuiApp):
     ) -> None:
         self._shell_theme = theme.configure(runner_params)
         runner_params.callbacks.setup_imgui_style = self._start_style
+        runner_params.callbacks.load_additional_fonts = partial(
+            load_fonts, fractional_advances=True
+        )
         runner_params.imgui_window_params.show_menu_bar = False
         window = hello_imgui.DockableWindow()
         window.label = "###shell"
