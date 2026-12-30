@@ -200,92 +200,188 @@ export function hero(ctx, n, meta, path, kind, view) {
     image(kind === "group_address" || (kind === "space" && n.type !== "Room") ? buildingArt : art),
   )
 }
-function card(ctx, d) {
-  const open = (kind) => () => ctx.go({ kind, id: d.id, firstFree: kind === "links" })
-  const face = button(
-    d.name || d.address || t("Ohne Namen"),
-    null,
-    open("device"),
-    "face" + (d.side === "load" ? " sand" : ""),
-    true,
-  )
-  showDevice(face, d.device_class)
-  face.append(el("span", "code", d.address))
-  const status = emptyDevice(d)
-    ? t(noObjects)
-    : d.loaded
-      ? [d.linked_points, t("von"), d.points, t("belegt")].join(" ")
-      : t("Nicht geladen")
-  const info = button(d.name || d.address || t("Ohne Namen"), null, open("device"), "description grow", true)
-  info.append(el("b", "clip", info.title), el("small", "clip", status))
-  const article = el(
-    "article",
-    "product" + (ctx.r.compact ? " condensed" : ""),
-    face,
-    info,
-    el(
-      "div",
-      "producttools",
-      button(t("Parameter"), "sl", open("parameters")),
-      !emptyDevice(d) && button(t("Verbinden"), "wire", open("links")),
-    ),
-  )
-  return ctx.draggable(article, d.id, info.title)
+function deviceItem(ctx, node, initial) {
+  const compact = ctx.r.compact
+  const open = (kind) => () => ctx.go({ kind, id: node.id, firstFree: kind === "links" })
+  const label = node.name || node.address || t("Ohne Namen")
+  const face = button(label, null, open("device"), compact ? "deviceInfo" : "face", true)
+  const info = compact ? face : button(label, null, open("device"), "description grow", true)
+  const status = el("small", compact ? "linkedCount" : "clip")
+  const product = el("span", "clip modelName")
+  if (compact) {
+    info.append(
+      el("span", "individual", node.address || "—"),
+      el("b", "clip", node.description || label),
+      product,
+    )
+    if (node.is_rail_mounted) info.append(el("small", "railmark", t("REG")))
+    info.append(status)
+  } else {
+    face.append(el("span", "code", node.address))
+    info.append(el("b", "clip", label), status)
+  }
+  const action = compact ? tool : button
+  const links = action(t("Verbinden"), "wire", open("links"))
+  const tools = el("div", compact ? "rowActions" : "producttools", action(t("Parameter"), "sl", open("parameters")), links)
+  const article = el("article", compact ? "deviceRow" : "product", face, !compact && info, tools)
+  function update(d) {
+    showDevice(face, d.device_class || node.device_class)
+    face.classList.toggle("sand", d.side === "load")
+    product.textContent = d.product || node.product || ""
+    const detail = emptyDevice(d)
+      ? t(noObjects)
+      : d.loaded
+        ? [d.linked_points, t("von"), d.points, t("belegt")].join(" ")
+        : t("Nicht geladen")
+    status.textContent = compact ? (d.loaded ? d.linked_points + "/" + d.points : "—") : detail
+    status.title = detail
+    if (compact) info.title = [node.address, label, node.description, product.textContent, detail].filter(Boolean).join(" · ")
+    if (emptyDevice(d)) links.remove()
+  }
+  update(initial || node)
+  article.deviceId = node.id
+  article.updateCard = update
+  return ctx.draggable(article, node.id, label)
 }
+
+// A building can span hundreds of products. Combine visible rows across room
+// boundaries, and discard work scrolled away before the previous batch arrived.
+function visibleCards(ctx, cards) {
+  const waiting = new Map()
+  let busy = false
+  async function load() {
+    while (waiting.size) {
+      const batch = []
+      for (const [id, item] of waiting) {
+        if (item.isConnected) batch.push(id)
+        else waiting.delete(id)
+        if (batch.length === 32) break
+      }
+      if (!batch.length) break
+      try {
+        const result = await api("cards?ids=" + batch.join(","))
+        ctx.deviceClasses(result)
+        for (const card of result) {
+          cards.set(card.id, card)
+          const item = waiting.get(card.id)
+          if (item?.isConnected) item.updateCard(card)
+        }
+      } catch {
+        // Keep the address and actions available even without product data.
+      } finally {
+        for (const id of batch) waiting.delete(id)
+      }
+    }
+    busy = false
+  }
+  return (rows, low, high) => {
+    for (const line of rows.children) {
+      if (+line.dataset.index < low || +line.dataset.index >= high) continue
+      for (const item of line.children) {
+        if (item.deviceId == null || cards.has(item.deviceId)) continue
+        waiting.set(item.deviceId, item)
+      }
+    }
+    if (!busy && waiting.size) {
+      busy = true
+      queueMicrotask(load)
+    }
+  }
+}
+
+function deviceGroups(space, path = [], groups = []) {
+  const devices = space.children.filter((n) => n.kind === "device")
+  if (devices.length) groups.push({ space, label: path.join(" › "), devices })
+  for (const child of space.children)
+    if (child.kind === "space") deviceGroups(child, [...path, child.name || "—"], groups)
+  return groups
+}
+
 async function space(ctx) {
-  const { p, tree, r, go, redraw } = ctx
+  const { tree, r, go, redraw } = ctx
   if (r.id == null)
     return [
       title(ctx.state.project),
       button(t("Gebäude hinzufügen …"), "plus", () => addSpace(ctx), "primary"),
     ]
-  const s = await api("spaces/" + r.id)
-  ctx.deviceClasses(s.devices)
   const find = (nodes) =>
-    nodes.find((n) => n.id === s.id && n.kind === "space") || nodes.map((n) => find(n.children)).find(Boolean)
-  const children = find(tree.spaces)?.children.filter((n) => n.kind === "space") || []
+    nodes.find((n) => n.id === r.id && n.kind === "space") || nodes.map((n) => find(n.children)).find(Boolean)
+  const root = find(tree.spaces)
+  const children = root?.children.filter((n) => n.kind === "space") || []
+  const collected = children.length > 0
+  const s = await api("spaces/" + r.id + (collected ? "?cards=0" : ""))
+  ctx.deviceClasses(s.devices)
+  const groups = root ? deviceGroups(root) : []
+  const total = root?.count || 0
+  r.compact ??= collected
   const toggle = (compact) => {
     r.compact = compact
     redraw()
   }
-  const summary = s.holds_devices ? count(s.devices.length, "Gerät", "Geräte") : ""
-  const content = [hero(ctx, s, summary, s.path, "space", s), ...notes(s)]
-  if (children.length || s.child_types.length)
+  const content = [hero(ctx, s, count(total, "Gerät", "Geräte"), s.path, "space", s), ...notes(s)]
+  const addSpaceButton = s.child_types.length > 0 && button(
+    t(collected ? "Gebäudestruktur erweitern …" : "Hinzufügen …"), "plus", () => addSpace(ctx, s), "outline",
+  )
+  if (!collected && addSpaceButton) content.push(title(t("Gebäudestruktur"), addSpaceButton))
+  const add = () => button(t("Gerät hinzufügen …"), "plus", () => go({ kind: "catalog", space: s.id }), "outline")
+  if (total || s.holds_devices) {
     content.push(
       title(
-        t("Gebäudestruktur"),
-        s.child_types.length > 0 && button(t("Hinzufügen …"), "plus", () => addSpace(ctx, s), "outline"),
+        t("Geräte"),
+        collected && addSpaceButton,
+        s.holds_devices && add(),
+        tool(t("Karten"), "box", () => toggle(false), !r.compact ? "sel" : ""),
+        tool(t("Liste"), "list", () => toggle(true), r.compact ? "sel" : ""),
       ),
     )
-  if (children.length)
+    const cards = new Map(s.devices.map((card) => [card.id, card]))
+    const draw = collected ? visibleCards(ctx, cards) : null
+    const render = (node) => deviceItem(ctx, node, cards.get(node.id))
+    const heading = (group) => {
+      const open = () => go({ kind: "space", id: group.space.id })
+      const b = button(group.label, "right", open, "roomHeading", true)
+      b.append(el("span", "clip", group.label))
+      return b
+    }
+    if (!total) content.push(hint(t("Keine Einträge")), add())
+    else if (r.compact) {
+      const rows = groups.flatMap((group) => group.label ? [group, ...group.devices] : group.devices)
+      content.push(
+        windowed(
+          rows,
+          (width) => width < 650 ? 64 : 44,
+          (row) => row.devices ? heading(row) : render(row),
+          "deviceList",
+          () => 1,
+          draw,
+        ),
+      )
+    } else {
+      for (const group of groups) {
+        if (group.label) content.push(heading(group))
+        if (!collected && group.devices.length < 10)
+          content.push(el("div", "products", ...group.devices.map(render)))
+        else
+          content.push(
+            windowed(
+              group.devices,
+              (width) => width <= 760 ? 132 : 260,
+              render,
+              "cards",
+              (width) => width <= 760 ? 1 : 3,
+              draw,
+            ),
+          )
+      }
+    }
+  }
+  if (collected) {
     content.push(
+      title(t("Gebäudestruktur"), !total && !s.holds_devices && addSpaceButton),
       windowed(children, 76, (n) => item(n.name, "", "home", () => go({ kind: "space", id: n.id }))),
     )
-  if (!s.holds_devices) return content
-  const add = () => button(t("Gerät hinzufügen …"), "plus", () => go({ kind: "catalog", space: s.id }), "outline")
-  content.push(
-    title(
-      t("Geräte"),
-      add(),
-      tool(t("Karten"), "box", () => toggle(false), !r.compact ? "sel" : ""),
-      tool(t("Liste"), "list", () => toggle(true), r.compact ? "sel" : ""),
-    ),
-  )
-  if (s.devices.length < 10) {
-    content.push(el("div", "products" + (r.compact ? " dense" : ""), ...s.devices.map((d) => card(ctx, d))))
-  } else {
-    const small = ctx.width <= 850
-    content.push(
-      windowed(
-        s.devices,
-        r.compact || small ? 132 : 260,
-        (d) => card(ctx, d),
-        "cards",
-        () => (r.compact || small ? 1 : 3),
-      ),
-    )
+    return content
   }
-  if (!s.devices.length) content.push(hint(t("Keine Einträge")), add())
   if (s.devices.some((d) => d.loaded && ["control", "both"].includes(d.side))) {
     const points = await api("points?side=control&space=" + s.id)
     if (points.length)

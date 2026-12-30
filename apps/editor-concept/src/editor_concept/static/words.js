@@ -282,6 +282,7 @@ const words = {
   Kopieren: "Copy",
   Entfernen: "Remove",
   Gebäudestruktur: "Building Structure",
+  "Gebäudestruktur erweitern …": "Add a Space…",
   "Ohne Raum": "Unplaced",
   Aufklappen: "Expand",
   Zuklappen: "Collapse",
