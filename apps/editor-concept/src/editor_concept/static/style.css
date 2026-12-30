@@ -3500,6 +3500,9 @@ body {
 #knx27 .adding .hint:empty {
   display: none;
 }
+#knx27 .adding .field .row {
+  padding-block: 0;
+}
 #knx27 .adding .field .row > span {
   flex: none;
   white-space: nowrap;

@@ -5320,6 +5320,10 @@ def adding_devices(
     expect(number).to_have_value("22")
     expect(line.locator("option:disabled").last).to_contain_text("falsches Medium")
     expect(form.get_by_label("Raum", exact=True)).to_have_value("3")
+    assert form.evaluate("""form => {
+        const [quantity, number] = form.querySelectorAll('input[type="number"]')
+        return quantity.getBoundingClientRect().top === number.getBoundingClientRect().top
+    }""")
     prefix = form.get_by_text("1.1.", exact=True)
     assert prefix.evaluate(
         "e => {const r=document.createRange(); r.selectNodeContents(e); return r.getClientRects().length === 1}"
