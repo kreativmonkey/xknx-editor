@@ -6894,6 +6894,10 @@ def matching_devices(
     field.press("Escape")
     page.locator(".sameDevice input[type=radio]").nth(2).check()
     expect(page.locator(".sameDevice input[type=radio]").nth(2)).to_be_checked()
+    # Wait for the comparison redraw before the next scenario replaces the project.
+    expect(page.locator(".sameDevice input[type=radio]").first).not_to_be_checked()
+    page.get_by_label("Zurück", exact=True).first.click()
+    expect(page.locator("h1")).to_have_text("Taster Eingang")
 
 
 def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
