@@ -28,7 +28,7 @@ import { t, language, count } from "./words.js"
 import { addSpace, restoreBuilding } from "./building.js"
 import { view } from "./views.js"
 import { finishEntry, loadedParameters, parameterRef, reconcile, reveal } from "./parameters.js"
-import { raise } from "./pending.js"
+import { beginSave, endSave, raise, saveStatus } from "./pending.js"
 
 const root = document.querySelector("#app")
 const narrow = matchMedia("(max-width:960px)")
@@ -218,8 +218,11 @@ async function start() {
   replace(el("main", "pane", el("div", "work", el("div", "inner", ...contents))))
 }
 function fileDetails(file) {
-  const size = file.size < 1024 ** 2 ? Math.ceil(file.size / 1024) + " KB" : (file.size / 1024 ** 2).toFixed(1) + " MB"
-  return new Date(file.modified).toLocaleDateString(document.documentElement.lang) + " · " + size
+  const locale = document.documentElement.lang
+  const size = file.size < 1024 ** 2
+    ? Math.ceil(file.size / 1024) + " KB"
+    : (file.size / 1024 ** 2).toLocaleString(locale, { maximumFractionDigits: 1 }) + " MB"
+  return new Date(file.modified).toLocaleDateString(locale) + " · " + size
 }
 async function refreshFiles() {
   const forms = root.querySelectorAll("form.open")
@@ -283,7 +286,9 @@ async function startPage(pane, live, current) {
         const target = list.querySelector(`[data-index="${i}"] .option`)
         ;(target ?? list.nextElementSibling.querySelector("button")).focus()
       } catch (error) {
-        if (confirm.isConnected) confirm.disabled = false
+        if (confirm.isConnected) close()
+        // The file may have changed since confirmation. Ask again from a fresh list.
+        await refreshFiles()
         throw error
       }
     }, "outline removeConfirm")
@@ -328,8 +333,7 @@ async function startPage(pane, live, current) {
       windowed(files, 76, (f, index) => {
         const b = item(
           f.name,
-          fileDetails(f) +
-            (f.trial ? " · " + t("Probekopie") : ""),
+          fileDetails(f) + (f.trial ? " · " + t("Probekopie") : ""),
           f.name === selected ? "check" : "layers",
           () => choose(f.name, true),
         )
@@ -349,7 +353,7 @@ async function startPage(pane, live, current) {
     el("h2", "", t("Projekt öffnen")),
     copyLabel,
     originalLabel,
-    hint(t("Änderungen werden sofort in der geöffneten Datei gespeichert.")),
+    hint(t("Änderungen werden automatisch gespeichert.")),
     field(t("Passwort (optional)"), password),
     failure,
     submit,
@@ -379,7 +383,8 @@ async function startPage(pane, live, current) {
     const index = files.findIndex((f) => f.name === selected)
     files = next
     const mode = copy.checked
-    if (!files.some((f) => f.name === selected)) return choose(files[Math.min(index, files.length - 1)]?.name ?? files[0]?.name)
+    if (!files.some((f) => f.name === selected))
+      return choose(files[Math.min(index, files.length - 1)]?.name ?? files[0]?.name)
     choose(selected)
     copy.checked = mode
     original.checked = !mode
@@ -423,6 +428,9 @@ function startHeading(pane) {
     const check = checkSummary?.revision === state.revision ? checkSummary.text : ""
     contents.push(
       el("h1", "", state.project),
+      saveStatus(state),
+      state.is_copy && hint(t("Das Original bleibt unverändert.")),
+      state.mirrored && hint(t("Beim Schließen wird die Arbeitskopie auf das Netzlaufwerk übertragen.")),
       hint(summary.join(" · ")),
       button(t("Fortsetzen"), "right", () => pane.history.length ? back(pane) : jump("space"), "primary"),
       el("div", "shortcuts",
@@ -1053,6 +1061,9 @@ function navigation() {
     "aside",
     "side",
     project,
+    saveStatus(state),
+    state.is_copy && el("small", "saveNote", t("Das Original bleibt unverändert.")),
+    state.mirrored && el("small", "saveNote", t("Beim Schließen wird die Arbeitskopie auf das Netzlaufwerk übertragen.")),
     button(t("Suchen …"), "find", search, "search"),
     row(el("div", "sub grow", t("Gebäudestruktur")), tool(t("Schließen"), "close", toggle, "mobile")),
     ...mountingFilter(),
@@ -1624,7 +1635,7 @@ function enqueue(entry) {
 async function drain() {
   saving = writing = true
   root.setAttribute("aria-busy", "true")
-  notify(t("Wird gespeichert …"), true)
+  beginSave()
   let revision = queued[0].revision
   let result, reason, navigateAfterSave
   const committed = new Map()
@@ -1685,6 +1696,7 @@ async function drain() {
     notify(result ? [result.step, ...result.notes.map((n) => n.text)].join(" · ") : reason)
   } finally {
     root.removeAttribute("aria-busy")
+    endSave()
     deferredLeave = null
     saving = writing = false
     if (layoutChanged) redraw()
@@ -1699,6 +1711,8 @@ async function edit(path, data, done, text) {
     return
   }
   writing = true
+  beginSave()
+  let saved = false
   const origin = dialog.firstElementChild
   try {
     const result = await api(
@@ -1706,6 +1720,7 @@ async function edit(path, data, done, text) {
       path === "links/apply" ? { token: data.token } : { revision: state.revision, ...data },
     )
     pending = null
+    saved = true
     own = state.revision = result.revision
     done?.()
     // Another dialog may have been opened meanwhile. It stays, unless it is outdated now.
@@ -1715,6 +1730,7 @@ async function edit(path, data, done, text) {
     notify([text ?? result.step, ...result.notes.map((n) => n.text)].join(" · "))
     return result
   } finally {
+    endSave(!saved)
     writing = false
     flush()
   }

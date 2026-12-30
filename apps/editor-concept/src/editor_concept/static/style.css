@@ -3653,3 +3653,16 @@ body {
 #knx27 .removeConfirm.fresh {
   pointer-events: none;
 }
+#knx27 .saveStatus,
+#knx27 .saveNote {
+  display: block;
+  line-height: 1.5;
+}
+#knx27 .side :is(.saveStatus, .saveNote) {
+  margin-inline: 5px;
+  font-size: 12px;
+}
+#knx27 .saveStatus.unsavedStatus {
+  color: var(--gold);
+  font-weight: 650;
+}

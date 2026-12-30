@@ -305,7 +305,7 @@ def campus(page: Page, fixture: Fixture) -> None:
 def workshop(page: Page, fixture: Fixture) -> None:
     fixture.sample.state.update(project=None, file=None, language="de")
     page.goto(fixture.url)
-    page.get_by_role("button", name=TRIAL).press("Enter")
+    page.get_by_role("button", name=re.compile("^" + re.escape(TRIAL))).press("Enter")
     page.locator("form .primary").press("Enter")
     expect(page.locator("h1")).to_have_text("Wohnzimmer")
 
@@ -628,6 +628,8 @@ def trial(page: Page, fixture: Fixture) -> None:
     page.get_by_text(TRIAL).click()
     expect(page.get_by_label("Continue trial copy", exact=True)).to_be_checked()
     expect(page.locator(".open input[type=radio]").first).to_be_checked()
+    page.get_by_label("Try a copy", exact=True).check()
+    expect(page.locator(".open input[type=radio]").last).to_be_checked()
     page.get_by_text("Haus Lindenweg.xknx").click()
     expect(page.get_by_label("Try a copy", exact=True)).to_be_checked()
     page.get_by_text(TRIAL).click()
@@ -2480,6 +2482,9 @@ def room_copy(page: Page, fixture: Fixture) -> None:
     expect(page.get_by_label("Kopie zum Ausprobieren")).to_be_checked()
     page.locator("form .primary").click()
     expect(page.locator(".project")).to_contain_text("Probekopie")
+    expect(page.locator(".side .saveNote")).to_contain_text(
+        "Original bleibt unverändert"
+    )
     expect(page.locator(".work")).to_contain_text("Was dieser Raum steuert")
 
 
@@ -4886,7 +4891,7 @@ def frame_pane_back(page: Page, fixture: Fixture) -> None:
     page.goto(parent)
     page.set_content(f'<iframe width="1400" height="850" src="{fixture.url}"></iframe>')
     frame = page.frame_locator("iframe")
-    frame.get_by_role("button", name=TRIAL).press("Enter")
+    frame.get_by_role("button", name=re.compile("^" + re.escape(TRIAL))).press("Enter")
     frame.locator("form .primary").press("Enter")
     before = page.evaluate("history.length")
     frame.locator(".face").first.click()

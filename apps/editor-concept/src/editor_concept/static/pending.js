@@ -1,3 +1,4 @@
+import { t } from "./words.js"
 import { el } from "./ui.js"
 
 // Everything about entries that needs a look or an answer stands in one bar over
@@ -38,5 +39,42 @@ export function plan(node) {
     for (const old of box?.querySelectorAll(":scope > .answer") ?? []) if (!lines.includes(old)) old.remove()
     for (const line of lines.reverse()) if (line.parentElement !== box) raise(box, line)
     if (box) place(box)
+    if (!timer) updateStatus()
   })
+}
+
+// Both the project button and the start page reflect the same edits. A drain
+// covers the whole queue, including retries while product data is loading.
+let timer, saving = false, failed = false, currentFile
+const root = document.querySelector("#app")
+export function updateStatus() {
+  const unsaved = !saving && (failed || !!root.querySelector(".draft:not([hidden])"))
+  for (const node of root.querySelectorAll(".saveStatus")) {
+    const text = saving ? t("Wird gespeichert …") : unsaved ? t("Nicht gespeichert") : node.saved
+    if (node.textContent !== text) node.textContent = text
+    node.classList.toggle("unsavedStatus", unsaved)
+  }
+}
+export function saveStatus(state) {
+  if (state.file !== currentFile) failed = false
+  currentFile = state.file
+  const node = el("small", "saveStatus")
+  node.setAttribute("role", "status")
+  node.saved = t(state.mirrored ? "Lokal gespeichert" : "Alle Änderungen gespeichert")
+  node.textContent = node.saved
+  requestAnimationFrame(updateStatus)
+  return node
+}
+export function beginSave() {
+  timer = setTimeout(() => {
+    saving = true
+    updateStatus()
+  }, 180)
+}
+export function endSave(refused = false) {
+  clearTimeout(timer)
+  timer = null
+  saving = false
+  failed = refused
+  updateStatus()
 }

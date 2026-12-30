@@ -134,6 +134,7 @@ class Model:
             revision=self.revision,
             project=self.p.project_name if not busy else None,
             file=self.p.path.name if self.p.path else None,
+            mirrored=self.p.mirroring_active,
             is_copy=False,
             busy=busy,
             undo=next((e.display_text for e in history if not e.reverted), None),

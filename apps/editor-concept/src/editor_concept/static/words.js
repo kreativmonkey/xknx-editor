@@ -172,6 +172,11 @@ const words = {
   "Mehrere Hinderungsgründe, siehe oben.": "Several reasons prevent this, see above.",
   "Keine Änderung möglich.": "No change possible.",
   "Parameter werden geladen …": "Loading parameters…",
+  "Alle Änderungen gespeichert": "All changes saved",
+  "Lokal gespeichert": "Saved locally",
+  "Das Original bleibt unverändert.": "The original stays unchanged.",
+  "Beim Schließen wird die Arbeitskopie auf das Netzlaufwerk übertragen.":
+    "The working copy is written back to the network drive when you close the project.",
   "Wird gespeichert …": "Saving…",
   "Entwurf verwerfen?": "Discard Draft?",
   "Ungespeicherte Eingaben gehen verloren.": "You will lose unsaved changes.",
@@ -241,8 +246,7 @@ const words = {
   "Die Originaldatei wird endgültig gelöscht. Das lässt sich nicht rückgängig machen.":
     "The original file will be permanently deleted. This cannot be undone.",
   "Original öffnen": "Open original",
-  "Änderungen werden sofort in der geöffneten Datei gespeichert.":
-    "Changes are saved immediately in the open file.",
+  "Änderungen werden automatisch gespeichert.": "Changes are saved automatically.",
   Projektdateien: "Project Files",
   Hochladen: "Upload",
   "Passwort (optional)": "Password (Optional)",

@@ -86,6 +86,7 @@ class State(TypedDict):
     )
     project: str | None  # Name of the open project, None without one.
     file: str | None
+    mirrored: bool  # Local working file, written back on close.
     is_copy: bool  # Opened as a trial copy.
     busy: str | None  # What holds the project now, ready to show.
     undo: str | None  # Name of the step to undo, None without one.

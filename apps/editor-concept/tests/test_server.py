@@ -339,6 +339,7 @@ def test_busy_during_switch(client, server, monkeypatch):
         try:
             assert entered.wait(5)
             assert "3/10" in client.get("api/state").json()["busy"]
+            assert client.request("DELETE", "api/files", json={}).status_code == 423
             with client.websocket_connect("ws://localhost/api/events") as ws:
                 event = ws.receive_json()
                 assert event["step"] == "devices"
@@ -1682,3 +1683,42 @@ def test_delete_open(client):
     file = client.get("api/files").json()[0]
     assert client.request("DELETE", "api/files", json=file).status_code == 409
     assert client.get("api/files").json()[0]["open"]
+
+
+@pytest.mark.parametrize("mirror", [False, True])
+def test_saved_before_response(client, server, tmp_path, monkeypatch, mirror):
+    import sqlite3
+    from contextlib import closing
+
+    project = server.runtime.project
+    home = tmp_path / "files" / "Example.xknx"
+    copies = tmp_path / "working"
+    copies.mkdir()
+    assert client.post("api/project/new", json={"name": "Example"}).is_success
+    assert client.post("api/project/new", json={"name": "Interim"}).is_success
+    monkeypatch.setattr(project, "_needs_mirror", lambda path: mirror and path == home)
+    monkeypatch.setattr(project, "_mirror_dir", lambda: copies)
+    state = client.post(
+        "api/project/open", json={"name": home.name, "copy": False}
+    ).json()
+    assert state["mirrored"] == mirror
+    working = project.working_path
+    assert (working != home) == mirror
+    change = {
+        "revision": state["revision"],
+        "parent_id": None,
+        "type": "Building",
+        "name": "Annex",
+    }
+    assert client.post("api/spaces", json=change).is_success
+
+    def saved(path):
+        with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
+            return bool(
+                db.execute("SELECT id FROM spaces WHERE name = 'Annex'").fetchone()
+            )
+
+    assert saved(working)
+    assert saved(home) != mirror
+    assert client.post("api/project/new", json={"name": "Other"}).is_success
+    assert saved(home)

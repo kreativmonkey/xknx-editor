@@ -14,7 +14,7 @@ import uvicorn
 from editor_concept.contract import DeviceView, ParameterView
 from editor_concept.model.tests.model_support import APP, PRODUCT, loaded, obj
 from editor_concept.server import Server
-from playwright.sync_api import Page, expect, sync_playwright
+from playwright.sync_api import Page, Route, expect, sync_playwright
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
@@ -62,11 +62,67 @@ def real_channel_jump(page: Page) -> None:
     expect(tile).to_be_focused()
 
 
+def real_files(page: Page, url: str, shots: Path | None) -> None:
+    other = page.context.new_page()
+    for tab in (page, other):
+        tab.goto(url)
+        tab.locator(".project").click()
+        expect(tab.locator(".files .removeFile")).to_have_count(3)
+        tab.get_by_text("house.xknx", exact=True).last.click()
+        tab.locator(".open .field input").fill("keep")
+    dialog = page.locator("dialog[open]")
+    open_file = page.locator(".files .row").filter(has_text="house.xknx")
+    open_file.locator(".removeFile").click()
+    expect(dialog).to_contain_text(re.compile("geöffnet|open"))
+    expect(dialog.locator(".removeConfirm")).to_have_count(0)
+    page.keyboard.press("Escape")
+    target = page.locator(".files .row").filter(has_text="Example.xknx")
+    remove = target.locator(".removeFile")
+    if shots:
+        page.screenshot(path=shots / "light.png")
+    remove.dblclick()
+    expect(dialog).to_contain_text("Example.xknx")
+    page.keyboard.press("Escape")
+    expect(target).to_be_visible()
+    remove.press("Enter")
+    expect(dialog.locator(".cancel")).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(target).to_be_visible()
+    remove.press("Enter")
+    expect(dialog.locator(".cancel")).to_be_focused()
+    page.keyboard.press("Tab")
+    expect(dialog.locator(".removeConfirm")).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(target).to_have_count(0)
+    expect(page.locator(".files .option:focus")).to_have_count(1)
+    expect(other.locator(".files .removeFile")).to_have_count(2)
+    for tab in (page, other):
+        expect(tab.locator(".open .field input")).to_have_value("keep")
+    other.close()
+    page.emulate_media(color_scheme="dark")
+    target = page.locator(".files .row").filter(has_text="Sample.xknx")
+    target.locator(".option").click()
+    target.locator(".removeFile").click()
+    if shots:
+        page.screenshot(path=shots / "dark.png")
+    dialog.locator(".cancel").click()
+    page.set_viewport_size({"width": 390, "height": 844})
+    target.locator(".removeFile").click()
+    expect(dialog.locator(".removeConfirm")).to_be_in_viewport()
+    if shots:
+        page.screenshot(path=shots / "phone.png")
+    dialog.locator(".removeConfirm").click()
+    expect(page.locator(".files .sel")).to_contain_text("house.xknx")
+    page.set_viewport_size({"width": 1600, "height": 1000})
+    page.emulate_media(color_scheme="light")
+
+
 def real_parameters(url: str, device: int, shots: Path | None) -> None:
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
-        page = browser.new_page(viewport={"width": 1600, "height": 1000})
+        page = browser.new_context(viewport={"width": 1600, "height": 1000}).new_page()
         page.set_default_timeout(6000)
+        real_files(page, url, shots)
         page.goto(url)
         real_channel_jump(page)
         page.goto(url)
@@ -91,8 +147,27 @@ def real_parameters(url: str, device: int, shots: Path | None) -> None:
         fields = page.locator('.param input[type="number"]')
         expect(fields).to_have_count(3)
         assert values() == ["0", "5", "0"]
+        status = page.locator(".side .saveStatus")
+        saved = re.compile("Alle Änderungen gespeichert|All changes saved")
+        expect(status).to_have_text(saved)
+        page.route(
+            endpoint,
+            lambda route: route.fulfill(
+                status=422, json={"error": {"code": "refused", "text": "Failed"}}
+            ),
+            times=1,
+        )
         fields.first.fill("1")
-        fields.first.press("Enter")
+        fields.first.press("Control+s")
+        expect(page.locator(".pending")).to_contain_text("Failed")
+        expect(status).to_have_text(re.compile("Nicht gespeichert|Unsaved"))
+        expect(page.locator("[aria-busy=true]")).to_have_count(0)
+        delayed: list[Route] = []
+        page.route(endpoint, lambda route: delayed.append(route), times=1)
+        fields.first.press("Control+s")
+        expect(status).to_have_text(re.compile("Wird gespeichert|Saving"))
+        delayed.pop().continue_()
+        expect(status).to_have_text(saved)
         expect(fields.nth(1)).to_have_value("0")
         expect(fields.first).to_be_focused()
         assert values() == ["1", "0", "0"]
@@ -344,6 +419,8 @@ def run(root: Path, shots: Path | None) -> None:
             ComObjectModule(o.id, o.name, None, frozenset([o.id]))
             for o in actuator.native_objects
         ]
+        for name in ("Example.xknx", "Sample.xknx"):
+            runtime.project.copy_to(root / name)
         service = Server(runtime, root, HostLink(wake.set))
         loaded(service.model)
         device = runtime.project.devices[0].node_id

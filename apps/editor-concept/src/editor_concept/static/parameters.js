@@ -1,5 +1,5 @@
 import { enterHelp, helper, toggleHelp } from "./help.js"
-import { plan, raise } from "./pending.js"
+import { plan, raise, updateStatus } from "./pending.js"
 import { button, close, dialog, el, hint, input, notify, pic, pop, row, tool } from "./ui.js"
 import { t } from "./words.js"
 
@@ -386,6 +386,7 @@ export function parameter(ctx, x, options = {}) {
   configure()
   set(saved)
   refresh()
+  control.commit = () => save()
   control.finish = () => control.waiting && save()
   container.addEventListener("focusin", () => plan(container))
   container.addEventListener("focusout", (e) => {
@@ -666,7 +667,10 @@ export function reconcile(work, next) {
               .filter(Boolean)
               .join(" · "),
           ),
-          tool(t("Verwerfen"), "undo", () => item.remove()),
+          tool(t("Verwerfen"), "undo", () => {
+            item.remove()
+            updateStatus()
+          }),
         )
         raise(work, item)
       }
@@ -726,3 +730,9 @@ export const parameterRef = (node) =>
 // A choice made with the keys and not yet confirmed is saved before going elsewhere.
 export const finishEntry = () =>
   document.activeElement.closest(".param")?.querySelector("[data-ref-id]")?.finish?.()
+
+document.addEventListener("keydown", (event) => {
+  if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "s") return
+  event.preventDefault()
+  if (!event.repeat && !event.isComposing) event.target.commit?.()
+}, true)
