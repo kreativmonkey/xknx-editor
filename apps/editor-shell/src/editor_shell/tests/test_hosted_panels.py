@@ -216,3 +216,28 @@ def test_operation_button_uses_the_current_project_only(
     imgui.render()
     assert app.selection() == ("device", str(nodes[0]))
     assert app.shell.tabs.active == f"panel:editor:device:{nodes[0]}"
+
+
+@pytest.mark.usefixtures("context")
+def test_connection_popup_shows_why_writes_are_blocked(
+    app: ShellApp,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from editor_gui.plugins.connection.strings import S as Connection
+
+    texts: list[str] = []
+    wrapped = imgui.text_wrapped
+
+    def record(text: str) -> None:
+        texts.append(text)
+        wrapped(text)
+
+    monkeypatch.setattr(imgui, "text_wrapped", record)
+    plugin = app._connection_plugin  # pyright: ignore[reportPrivateUsage]
+    monkeypatch.setattr(plugin, "_render_gateway_picker", lambda: None)
+    app.block_bus_writes_this_start()
+    frame(app.shell)
+    app.shell.open("connection")
+    for _ in range(3):
+        frame(app.shell)
+    assert Connection.STATUS_WRITES_BLOCKED_HINT in texts

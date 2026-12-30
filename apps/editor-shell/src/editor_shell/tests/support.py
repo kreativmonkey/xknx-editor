@@ -79,7 +79,7 @@ class Host:
             selected_node_ids=set(),
             path=Path("/projects/Musterhaus.xknx"),
         )
-        self.connection_service = SimpleNamespace()
+        self.connection_service = SimpleNamespace(block_bus_writes=False)
         self._panels = [
             PanelDefinition(
                 name,

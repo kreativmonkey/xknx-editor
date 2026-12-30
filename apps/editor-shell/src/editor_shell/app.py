@@ -26,6 +26,7 @@ from editor_gui.shortcuts import SHORTCUT
 from editor_gui.strings import get_locale
 from editor_gui.theme import apply_start_style
 from editor_gui.widgets.combo import begin_combo, end_combo
+from editor_gui.widgets.dpi import px
 from imgui_bundle import hello_imgui, imgui
 from xknx.telegram.apci import GroupValueRead
 
@@ -494,6 +495,15 @@ class ShellApp(KnxGuiApp):
 
     def render_shell_menu(self, action: MenuAction) -> None:
         if action == "connection":
+            if self.connection_service.block_bus_writes:
+                imgui.push_style_color(
+                    imgui.Col_.text, tokens.color("status.warning.text")
+                )
+                imgui.push_text_wrap_pos(imgui.get_cursor_pos_x() + px(280))
+                imgui.text_wrapped(_connection_strings.STATUS_WRITES_BLOCKED_HINT)
+                imgui.pop_text_wrap_pos()
+                imgui.pop_style_color()
+                imgui.separator()
             self._connection_plugin.render_menu()
         elif action == "keyring":
             self._keyring_plugin.render_menu()

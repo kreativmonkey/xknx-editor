@@ -2115,6 +2115,7 @@ class Shell:
                 workspace=workspaces.workspace(self.workspace).label(),
                 status_word=word,
                 status_role=role,
+                writes_blocked=self._host.connection_service.block_bus_writes,
                 operations=operations,
                 operations_detail=right_sidebar.operation_summary(running, failed),
                 operations_pulse=self._pulse_badge(),

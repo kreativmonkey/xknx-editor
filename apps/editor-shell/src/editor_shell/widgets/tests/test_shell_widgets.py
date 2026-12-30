@@ -847,9 +847,17 @@ def test_app_menu_displays_its_translated_label_and_hamburger(
         *,
         bordered: bool,
         min_width: float = 0.0,
+        navigable: bool = False,
     ) -> bool:
         parts[name] = [word for word, _role in text]
-        return button(name, text, height, bordered=bordered, min_width=min_width)
+        return button(
+            name,
+            text,
+            height,
+            bordered=bordered,
+            min_width=min_width,
+            navigable=navigable,
+        )
 
     previous = get_locale()
     try:
@@ -1040,3 +1048,18 @@ def test_the_search_field_stays_between_the_menu_button_and_the_pill(
     assert overflow <= 0
     if width == 320:
         assert word.endswith("…")
+
+
+@pytest.mark.usefixtures("context")
+def test_locked_connection_pill_explains_the_lock(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from editor_gui.plugins.connection.strings import S as Connection
+    from editor_shell.widgets import shell_topbar
+
+    tips = _record_tooltips(monkeypatch)
+    state = _state(writes_blocked=True)
+    _frame(lambda: topbar(state))
+    imgui.get_io().add_mouse_pos_event(*_center(shell_topbar.rects()["pill"]))
+    _frame(lambda: topbar(state))
+    assert any(Connection.STATUS_WRITES_BLOCKED_HINT in tip for tip in tips)
