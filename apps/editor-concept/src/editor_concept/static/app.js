@@ -890,7 +890,7 @@ function separator(desktop = null) {
   try {
     preferred = Number(localStorage.getItem(key))
   } catch {}
-  const extent = () => horizontal ? desktop.clientHeight : desktop.clientWidth
+  const extent = () => horizontal ? desktop.clientHeight : desktop.clientWidth - edge.offsetWidth
   const units = (pixels) => desktop ? pixels * 100 / extent() : pixels
   function resize(value) {
     const min = desktop ? Math.min(50, Math.ceil(units(horizontal ? 220 : 320))) : 237
@@ -898,7 +898,10 @@ function separator(desktop = null) {
     const fallback = desktop ? 50 : Math.min(298, innerWidth * 0.2)
     const size = Math.round(Math.max(min, Math.min(max, value ?? fallback)))
     if (desktop)
-      shares.replaceSync(`#knx27 .desktop:has(> .resize) > .pane:first-child { flex: 0 0 ${size}% }`)
+      shares.replaceSync(`
+        #knx27 .desktop:has(> .resize) > .pane:first-child { flex: ${size} }
+        #knx27 .desktop:has(> .resize) > .pane:last-child { flex: ${100 - size} }
+      `)
     else widths.replaceSync(`@media (min-width:961px) { #knx27 .side { width: ${size}px } }`)
     edge.ariaValueMin = String(min)
     edge.ariaValueMax = String(max)
