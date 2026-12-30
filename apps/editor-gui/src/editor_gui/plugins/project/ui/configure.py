@@ -115,7 +115,7 @@ from editor_gui.widgets.backgrounds import (
     pane_line,
     side_background,
 )
-from editor_gui.widgets.checkbox import checkbox, radio_button
+from editor_gui.widgets.checkbox import checkbox, radio_button, wrapped_checkbox
 from editor_gui.widgets.combo import begin_combo, combo
 from editor_gui.widgets.dialog import (
     QUESTION_WIDTH,
@@ -1970,7 +1970,8 @@ class ConfigurePanel:
         ):
             _same_line_if_fits_checkbox(S.CONFIGURE_APPLY_ALL_CHANNELS)
         if self._on_param_change_channels is not None:
-            _, self._apply_all_channels = checkbox(
+            toggle = wrapped_checkbox if self.stack_narrow_fields else checkbox
+            _, self._apply_all_channels = toggle(
                 S.CONFIGURE_APPLY_ALL_CHANNELS, self._apply_all_channels
             )
         return frozenset()
@@ -1984,7 +1985,8 @@ class ConfigurePanel:
         if count <= 1:
             self._apply_all = False
             return False  # nothing to fill into
-        _, self._apply_all = checkbox(
+        toggle = wrapped_checkbox if self.stack_narrow_fields else checkbox
+        _, self._apply_all = toggle(
             S.CONFIGURE_APPLY_ALL(count).format(count=count), self._apply_all
         )
         return True

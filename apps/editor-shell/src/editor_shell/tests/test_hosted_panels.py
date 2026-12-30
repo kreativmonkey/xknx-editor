@@ -463,3 +463,22 @@ def test_long_programming_scope_stays_inside_a_phone_panel(
     imgui.end()
     imgui.render()
     assert remaining and min(remaining) >= 0
+
+
+@pytest.mark.usefixtures("context")
+def test_edit_target_labels_fit_a_narrow_split(
+    app: ShellApp, linked_demo: tuple[list[int], int]
+) -> None:
+    imgui.get_style().font_size_base = 16
+    imgui.new_frame()
+    imgui.set_next_window_size(imgui.ImVec2(240, 680))
+    imgui.begin("Split")
+    available = imgui.get_content_region_avail().x
+    panel = app._project_plugin._configure_panel  # pyright: ignore[reportPrivateUsage]
+    imgui.begin_group()
+    panel._render_edit_targets(app.project_service.devices[0], [])  # pyright: ignore[reportPrivateUsage]
+    imgui.end_group()
+    width = imgui.get_item_rect_size().x
+    imgui.end()
+    imgui.render()
+    assert 0 < width <= available
