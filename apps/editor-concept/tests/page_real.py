@@ -273,6 +273,8 @@ def real_same(page: Page, url: str, device: int, shots: Path | None) -> None:
     page.get_by_role(
         "button", name=re.compile("2 gleiche Geräte|2 matching devices")
     ).click()
+    status = page.locator(".side .saveStatus")
+    saved = status.inner_text()
     page.locator(".work .heading .primary").click()
     expect(
         page.locator("dialog label")
@@ -280,6 +282,7 @@ def real_same(page: Page, url: str, device: int, shots: Path | None) -> None:
         .locator("input")
     ).not_to_be_checked()
     expect(page.locator("dialog .sameLoss").first).to_be_visible()
+    expect(status).to_have_text(saved)
     if shots:
         page.screenshot(path=shots / "real-same.png")
     with page.expect_response("**/api/same/apply") as applied:

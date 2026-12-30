@@ -1,5 +1,6 @@
 """Compare visible parameters and try the exact same edits on a project snapshot."""
 
+from collections.abc import Callable
 from contextlib import nullcontext
 from dataclasses import dataclass
 from threading import Event
@@ -11,7 +12,7 @@ from xknxeditor.app.plugins.project.service import ProjectService
 from xknxeditor.app.siemens_dali2_assignments import mapping_parameter_ref_ids
 from xknxeditor.prod.app_id import parse_app_id
 
-from .common import missing, refused, tr
+from .common import missing, page_locale, refused, tr
 from .pages import Pages
 from .views import Views
 
@@ -113,6 +114,8 @@ def view(v: Views, node: int) -> c.SameView:
             else v.card(i)["problem"]
             or tr("Product data missing.", "Produktdaten fehlen.")
         )
+        if not issue and pages and not pages.roots:
+            issue = tr("No parameter pages.", "Keine Parameterseiten.")
         devices.append(
             c.SameDevice(
                 id=i,
@@ -206,6 +209,10 @@ def transfer(p: ProjectService, d: Device, edits: list[tuple[str, str]]) -> Devi
         updated = p.find_device_by_node_id(d.node_id)
         if not updated:
             refused()
+        # The final snapshot checks the value. Only a batch needs a second
+        # visibility pass for dependencies between the selected parameters.
+        if len(edits) == 1:
+            return updated
         d = updated
 
 
@@ -259,7 +266,7 @@ class Plan:
         return result
 
 
-def preview(v: Views, node: int, request: c.SameCopy) -> Plan:
+def capture(v: Views, node: int, request: c.SameCopy) -> Callable[[], Plan]:
     ids = request["targets"]
     check(v, node, [node, *ids])
     if not ids:
@@ -284,16 +291,23 @@ def preview(v: Views, node: int, request: c.SameCopy) -> Plan:
         if changes:
             edits[i] = changes
     plan = Plan(v.revision, edits, [])
-    if edits:
-        captured = v.p.capture_edit_preview()
-        if not captured:
-            refused()
-        snapshot, busy = captured
+    if not edits:
+        return lambda: plan
+    captured = v.p.capture_edit_preview()
+    if not captured:
+        refused()
+    snapshot, busy = captured
+
+    def evaluate() -> Plan:
+        # Only the captured snapshot and plain edit values cross threads.
         cancel = Event()
-        plan.expected, _ = snapshot.settled(cancel).preview_edits(
-            cancel, plan.perform, busy
-        )
-    return plan
+        with page_locale():
+            plan.expected, _ = snapshot.settled(cancel).preview_edits(
+                cancel, plan.perform, busy
+            )
+        return plan
+
+    return evaluate
 
 
 def fields_for(v: Views, node: int) -> dict[str, tuple[str, c.Parameter]]:

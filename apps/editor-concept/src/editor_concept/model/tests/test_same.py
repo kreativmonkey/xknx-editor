@@ -32,12 +32,14 @@ def test_copy(model: Model) -> None:
     )
     loaded(m)
     before = m.group_addresses()
+    state, history = m.state(), m.p.history()
     preview = m.preview_same(
         a, c.SameCopy(revision=m.revision, targets=[b], refs=[FUNCTION])
     )
     assert preview["devices"][0]["lost"]
     assert preview["token"], preview
     assert m.group_addresses() == before
+    assert (m.state(), m.p.history()) == (state, history)
     m.apply_same(preview["token"])
     assert m.group_addresses() != before
     m.undo(m.revision)
@@ -261,3 +263,15 @@ def test_plugin_device_is_named_and_excluded(model: Model) -> None:
             m.preview_same(
                 a, c.SameCopy(revision=m.revision, targets=[b], refs=[FUNCTION])
             )
+
+
+def test_product_without_pages(model: Model) -> None:
+    from xknxeditor.app.device import Device
+
+    a, b = model.p.devices
+    get_ui = Device.get_ui
+    with patch.object(
+        Device, "get_ui", lambda device: [] if device is b else get_ui(device)
+    ):
+        view = model.same_devices(a.node_id)
+        assert view["devices"][1]["problem"]

@@ -384,6 +384,27 @@ class Server(WebAccess):
         if path.startswith("catalog/"):
             return self.catalog.handle(request, data)
         if request.method == "POST":
+            match path.split("/"):
+                case ["devices", node, "preview"] if node.isdecimal():
+                    source = int(node)
+                    selection = TypeAdapter(api.SameCopy).validate_python(
+                        data, strict=True
+                    )
+                    run = self.runtime.executor.run
+                    evaluate = run(
+                        lambda: self._locked(
+                            lambda: self.model.capture_same(source, selection)
+                        )
+                    )
+                    with running_tasks.running(
+                        tr("Comparing devices", "Geräte werden verglichen")
+                    ):
+                        plan = evaluate()
+                    return run(
+                        lambda: self._locked(lambda: self.model.finish_same(plan))
+                    )
+                case _:
+                    pass
             if path == "devices":
                 edit = TypeAdapter(api.NewDevice).validate_python(data, strict=True)
                 run = self.runtime.executor.run
@@ -501,11 +522,6 @@ class Server(WebAccess):
                 return m.edit_same(
                     number(i),
                     TypeAdapter(api.SameEdit).validate_python(data, strict=True),
-                )
-            case "POST", ["devices", i, "preview"]:
-                return m.preview_same(
-                    number(i),
-                    TypeAdapter(api.SameCopy).validate_python(data, strict=True),
                 )
             case "POST", ["same", "apply"]:
                 return m.apply_same(

@@ -1788,3 +1788,62 @@ os._exit(0)
     assert not journal.exists()
     assert delete().is_success and not target.exists()
     assert "another project" in refusal.json()["error"]["text"]
+
+
+def test_matching_preview_allows_concurrent_reads_and_rejects_stale_results(
+    client, monkeypatch
+):
+    from concurrent.futures import ThreadPoolExecutor
+
+    from editor_concept.model.same import Plan
+    from editor_concept.model.tests.model_support import FUNCTION
+
+    body = new_device_request(client)
+    added = (
+        client.post("api/devices", json=dict(body, count=2)).raise_for_status().json()
+    )
+    a, b = added["device_ids"]
+    endpoint = f"api/devices/{a}/same"
+    for _ in range(100):
+        if client.get(endpoint).is_success:
+            break
+        time.sleep(0.05)
+    edited = (
+        client.post(
+            endpoint,
+            json=dict(
+                revision=added["revision"],
+                targets=[a],
+                ref_id=FUNCTION,
+                value="2",
+                confirm_lost_links=False,
+            ),
+        )
+        .raise_for_status()
+        .json()
+    )
+    started, release = threading.Event(), threading.Event()
+    perform = Plan.perform
+
+    def held(plan, project):
+        started.set()
+        assert release.wait(10)
+        return perform(plan, project)
+
+    monkeypatch.setattr(Plan, "perform", held)
+    with ThreadPoolExecutor() as pool:
+        future = pool.submit(
+            client.post,
+            f"api/devices/{a}/preview",
+            json=dict(revision=edited["revision"], targets=[b], refs=[FUNCTION]),
+        )
+        try:
+            assert started.wait(5)
+            state = pool.submit(client.get, "api/state").result(timeout=2).json()
+            assert state["revision"] == edited["revision"]
+            client.post(
+                "api/undo", json=dict(revision=state["revision"])
+            ).raise_for_status()
+        finally:
+            release.set()
+        assert future.result().status_code == 409

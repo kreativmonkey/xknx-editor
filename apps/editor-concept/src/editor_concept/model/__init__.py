@@ -1,7 +1,7 @@
 """Main-thread projection of the editor services for the concept browser."""
 
 from collections import OrderedDict
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager, nullcontext
 from copy import deepcopy
 from itertools import count
@@ -566,8 +566,15 @@ class Model:
         return self._result()
 
     def preview_same(self, id: int, request: c.SameCopy) -> c.SamePreview:
+        evaluate = self.capture_same(id, request)
+        return self.finish_same(evaluate())
+
+    def capture_same(self, id: int, request: c.SameCopy) -> Callable[[], same.Plan]:
         with self._edit(request["revision"]) as v:
-            plan = same.preview(v, id, request)
+            return same.capture(v, id, request)
+
+    def finish_same(self, plan: same.Plan) -> c.SamePreview:
+        self._view(plan.revision)
         token = None
         if (
             plan.expected
