@@ -348,6 +348,8 @@ export async function board(ctx, hero) {
     r.order = next
     rank = found
     rebuild()
+    // The selection controls can shrink the work area on a phone.
+    if (next) area.querySelector(".port.ison:focus")?.closest(".line")?.scrollIntoView({ block: "nearest" })
   }
   area.addEventListener("pointerdown", () => {
     pressed = true
