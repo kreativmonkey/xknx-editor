@@ -307,9 +307,15 @@ def real_details(page: Page, url: str, device: int, shots: Path | None) -> None:
     page.mouse.up()
     expect(message).to_have_text("Kitchen switch → Hall")
     assert kept() == (*before[:3], room)
+    with page.expect_response("**/api/cards?ids=*") as batch:
+        page.locator(".side .node").filter(has_text="House").click()
+    assert [card["id"] for card in batch.value.json()] == [device]
+    expect(page.locator(".roomHeading")).to_have_text("Hall")
+    expect(page.locator(".deviceRow")).to_contain_text("Kitchen switch")
     page.locator(".rail .undo").click()
     expect(message).to_have_text(re.compile("^(Undone|Rückgängig)"))
     assert kept() == before
+    expect(page.locator(".deviceRow")).to_have_count(0)
 
 
 def run(root: Path, shots: Path | None) -> None:

@@ -448,6 +448,9 @@ def device_chooser(
     expect(query).to_be_focused()
     expect(dialog.locator(".device-switch")).to_be_visible()
     expect(dialog).to_contain_text("REG")
+    assert dialog.locator(".chooser .option > svg:first-child").evaluate_all(
+        "icons => new Set(icons.map(i => getComputedStyle(i).color)).size === 1"
+    )
     screen(page, shots, theme, "chooser")
     dialog.get_by_role("button", name="Schaltaktor", exact=True).click()
     expect(dialog.locator(".option")).to_have_count(1)
@@ -3987,6 +3990,146 @@ def over(page: Page, target: Locator) -> None:
     page.mouse.move(x + 1, y)
 
 
+def large_overview(page: Page, fixture: Fixture) -> None:
+    sample = fixture.sample
+    sample.state.update(language="de")
+    sample.open("Campus.knxproj", False)
+    floor = sample.data["spaces"][0]["children"][0]
+    floor["children"].append(sample.data["unplaced"].pop())
+    page.goto(fixture.url)
+    expect(page.locator("h1")).to_have_text("Wohnzimmer")
+    work = page.locator(".work")
+    rows = work.locator(".deviceRow")
+    requested: list[str] = []
+
+    def record(request: Request) -> None:
+        if "/api/cards?ids=" in request.url:
+            requested.extend(request.url.split("ids=")[1].split(","))
+
+    page.on("request", record)
+    try:
+        start = time.perf_counter()
+        node(page, "Wohnhaus").click()
+        expect(work.locator(".summary")).to_have_text("300 Geräte")
+        expect(rows.first.locator(".modelName")).not_to_be_empty()
+        elapsed = round((time.perf_counter() - start) * 1000)
+        print(
+            "300 devices, building click to first product (ms)",
+            elapsed,
+            len(requested),
+            "requested",
+        )
+        assert 0 < len(requested) < 32
+        assert rows.count() < 32
+        expect(rows.first).not_to_contain_text("undefined")
+        expect(rows.first).not_to_contain_text("false")
+        work.evaluate("e => e.scrollTop = 8500")
+        expect(rows.first).to_contain_text("Gerät")
+        rows.nth(5).locator(".deviceInfo").click()
+        expect(page.locator("h1")).to_contain_text("Gerät")
+        page.get_by_label("Zurück", exact=True).first.click()
+        expect(work).to_have_js_property("scrollTop", 8500)
+        with page.expect_response("**/api/spaces/1?cards=0"):
+            fixture.send("changed")
+        expect(rows.nth(5).locator(".modelName")).not_to_be_empty()
+        expect(work).to_have_js_property("scrollTop", 8500)
+    finally:
+        page.remove_listener("request", record)
+
+
+def nested_overview(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    floor = fixture.sample.data["spaces"][0]["children"][0]
+    living, kitchen = floor["children"]
+    cabinet = dict(kitchen, id=90, type="DistributionBoard", name="Schrank")
+    cabinet["children"] = [living["children"].pop(0)]
+    living["children"].insert(0, cabinet)
+    page.reload()
+    rows = page.locator(".deviceRow")
+    expect(rows.first).to_contain_text("Koppler")
+    expect(rows.last).to_contain_text("Taster Eingang")
+    expect(page.locator(".roomHeading")).to_have_text("Schrank")
+    expect(page.locator(".reach")).to_have_count(0)
+    expect(page.get_by_label("Gerät hinzufügen …", exact=True)).to_be_visible()
+    rows.last.drag_to(page.locator(".room .node").filter(has_text="Küche"))
+    expect(page.locator(".summary")).to_have_text("10 Geräte")
+    expect(page.locator(".roomHeading")).to_have_count(0)
+    page.locator(".rail .undo").click()
+    expect(page.locator(".summary")).to_have_text("11 Geräte")
+    expect(rows.last).to_contain_text("Taster Eingang")
+
+
+def space_overview(
+    page: Page, fixture: Fixture, shots: Path | None, theme: str
+) -> None:
+    workshop(page, fixture)
+    mobile = theme.startswith("mobile")
+    floor = fixture.sample.data["spaces"][0]["children"][0]
+    living, kitchen = floor["children"]
+    living["children"][0].update(description="Eingang links", device_class="button")
+    living["children"][1].update(is_rail_mounted=True, device_class="system")
+    floor["children"].append(dict(kitchen, id=90, name="Leer", children=[]))
+    page.reload()
+
+    def visit(name: str) -> None:
+        if mobile:
+            page.get_by_label("Gebäude", exact=True).last.click()
+        node(page, name).click()
+        expect(page.locator("h1")).to_have_text(name)
+
+    visit("Erdgeschoss")
+    expect(page.locator(".hero .summary")).to_have_text("13 Geräte")
+    headings = page.locator(".roomHeading")
+    rows = page.locator(".deviceRow")
+    expect(headings.first).to_have_text("Wohnzimmer")
+    expect(rows.first).to_contain_text("Eingang links")
+    expect(rows.first).to_contain_text("Tastsensor 4-fach")
+    expect(rows.nth(1)).to_contain_text("REG")
+    expect(rows.first).to_have_css("height", "64px" if mobile else "44px")
+    assert page.get_by_label("Karten", exact=True).evaluate(
+        "b => b.offsetTop === b.parentElement.lastElementChild.offsetTop"
+    )
+    screen(page, shots, theme, "floor-list")
+    page.get_by_label("Karten", exact=True).click()
+    expect(page.locator(".product .description").first).to_contain_text("belegt")
+    screen(page, shots, theme, "floor-cards")
+    visit("Wohnhaus")
+    expect(headings.first).to_have_text("Erdgeschoss \u203a Wohnzimmer")
+    expect(rows.first).to_contain_text("Tastsensor 4-fach")
+    screen(page, shots, theme, "building-list")
+    if not mobile:
+        expect(rows).to_have_count(13)
+        expect(headings).to_have_text(
+            ["Erdgeschoss \u203a Wohnzimmer", "Erdgeschoss \u203a Küche"]
+        )
+        expect(page.locator(".reach")).to_have_count(0)
+        expect(page.locator(".work .option").last).to_contain_text("Erdgeschoss")
+    headings.first.click()
+    expect(page.locator("h1")).to_have_text("Wohnzimmer")
+    expect(page.locator(".face").first).to_be_visible()
+    page.get_by_label("Liste", exact=True).click()
+    expect(rows.first).to_have_css("height", "64px" if mobile else "44px")
+    page.get_by_label("Zurück", exact=True).first.click()
+    expect(headings.first).to_have_text("Erdgeschoss \u203a Wohnzimmer")
+    page.get_by_label("Karten", exact=True).click()
+    expect(page.locator(".product .description").first).to_contain_text("belegt")
+    screen(page, shots, theme, "building-cards")
+    if not mobile:
+        split(page)
+        page.locator(".pane.current").get_by_label("Liste", exact=True).click()
+        expect(rows.first).to_contain_text("Tastsensor 4-fach")
+        screen(page, shots, theme, "overview-split")
+        if theme == "light":
+            cards = page.locator(".pane").first
+            rows.first.locator(".deviceInfo").click()
+            expect(page.locator(".side .highlight")).to_contain_text("Taster Eingang")
+            page.locator(".pane.current").get_by_label("Entfernen …").click()
+            page.locator("dialog[open] .primary").click()
+            expect(cards.locator(".summary")).to_have_text("12 Geräte")
+            page.locator(".rail .undo").click()
+            expect(cards.locator(".summary")).to_have_text("13 Geräte")
+
+
 def building_tree(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> None:
     workshop(page, fixture)
     floor = fixture.sample.data["spaces"][0]["children"][0]
@@ -4060,6 +4203,9 @@ def building_tree(page: Page, fixture: Fixture, shots: Path | None, theme: str) 
     assert page.locator(".tree.scroll").evaluate(
         "e => e.querySelector('.branch').getBoundingClientRect().left"
         " === e.closest('.side').getBoundingClientRect().left"
+    )
+    assert page.locator(".tree .leaf .node svg").evaluate_all(
+        "icons => new Set(icons.map(i => getComputedStyle(i).color)).size === 1"
     )
     screen(page, shots, theme, "building")
     edge = page.get_by_role("separator", name="Gebäudestruktur")
@@ -6372,6 +6518,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
             ):
                 action(page, fixture)
         building_tree(page, fixture, directory, theme)
+        space_overview(page, fixture, directory, theme)
         if theme == "light":
             touch = browser.new_page(
                 viewport={"width": 1200, "height": 900}, has_touch=True
@@ -6498,6 +6645,8 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 details_retry,
                 tree_drag_far,
                 tree_badges,
+                large_overview,
+                nested_overview,
                 tree_click_position,
                 tree_tab_position,
                 tree_resize_refresh,
