@@ -1,4 +1,4 @@
-"""The editor area's split tree and globally unique tabs within a workspace."""
+"""The editor area's split tree and globally unique tabs across workspaces."""
 
 from __future__ import annotations
 

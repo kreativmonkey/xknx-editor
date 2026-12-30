@@ -149,9 +149,8 @@ def register(
     def shell_set_workspace(workspace: str) -> dict[str, Any]:
         """Switch the shell to ``workspace`` (its id or its label, see shell_get: planning,
         commissioning, diagnostics, handover, all_panels), as the workspace switcher in the top
-        bar does. The sidebar lists that workspace's views and restores its last active view.
-        Unsplit workspaces share the original strip until they split. A workspace with its
-        own split layout restores that layout. The workspace choice is kept for the next
+        bar does. The side columns restore their workspace layout. All workspaces share
+        the same editor groups and tabs. The workspace choice is kept for the next
         start. Returns the state as shell_get."""
 
         def change() -> dict[str, Any]:

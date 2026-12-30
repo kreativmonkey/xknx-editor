@@ -691,14 +691,14 @@ def test_a_panel_tab_is_one_tab_across_workspaces() -> None:
 
 
 @pytest.mark.usefixtures("context")
-def test_switching_back_to_a_workspace_restores_its_preview() -> None:
+def test_switching_back_to_a_workspace_keeps_the_current_preview() -> None:
     shell = Shell(Host())
     shell.open("catalog")
     shell.set_workspace("diagnostics")
     shell.open("health")
     shell.set_workspace("planning")
-    assert shell.tabs.active == "panel:catalog"
-    assert shell.view == "catalog"
+    assert shell.tabs.active == "panel:health"
+    assert shell.view == "health"
     shell.set_workspace("diagnostics")
     assert shell.view == "health"
     assert [(tab.key, tab.pinned) for tab in shell.tabs.tabs] == [

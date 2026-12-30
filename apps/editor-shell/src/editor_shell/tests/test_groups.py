@@ -1,4 +1,4 @@
-"""Editor groups keep one owner per tab and a workspace-local layout."""
+"""Editor groups keep one owner per tab and a shared layout."""
 
 from dataclasses import replace
 from typing import Any
@@ -92,12 +92,12 @@ def test_group_history_and_workspace_restore(context: None) -> None:
     assert (shell.groups.active, shell.tabs.active) == (first, "panel:catalog")
 
     shell.set_workspace("diagnostics")
-    assert len(shell.groups.leaves()) == 1
+    assert len(shell.groups.leaves()) == 2
     shell.open("monitor")
     restored = Shell(Host())
     restored.set_workspace("planning")
     assert [group.strip.active for group in restored.groups.leaves()] == [
-        "panel:catalog",
+        "panel:monitor",
         "panel:health",
     ]
     assert restored.groups.active == first
@@ -454,3 +454,19 @@ def test_clicking_the_placeholder_groups_tab_activates_that_group(
     frame(shell)
     assert shell.groups.active == first
     assert shell.tabs.active == "panel:editor:device:1"
+
+
+def test_split_tabs_follow_workspace_changes(context: None) -> None:
+    shell = Shell(Host())
+    shell.open("catalog", pin=True)
+    shell.split_group(shell.groups.active, "right")
+    shell.open("health")
+    saved = shell.groups.to_json()
+    shell.set_workspace("handover")
+    assert shell.groups.to_json() == saved
+    shell.open("history")
+    shell.set_workspace("planning")
+    assert [g.strip.active for g in shell.groups.leaves()] == [
+        "panel:catalog",
+        "panel:history",
+    ]

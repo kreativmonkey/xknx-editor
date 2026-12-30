@@ -216,9 +216,8 @@ class Shell:
         self._badge_until = 0.0
         self._operation_selection: Selection | None = None
         self._operation_edit: tuple[str, int, Selection] | None = None
-        self._shared_groups = GroupLayout()
-        self.groups = self._shared_groups
-        self._workspace_group_ids: dict[str, set[int]] = {}
+        self.groups = GroupLayout()
+        self._persist_groups = False
         self._group_edit: Callable[[], object] | None = None
         self._live_panels: dict[str, int] = {}
         # The view selected in the sidebar (its id; "" for none).
@@ -244,7 +243,6 @@ class Shell:
         self._navigation_results: deque[dict[str, int | str]] = deque(maxlen=10)
         self._drawing = False
         self._history = NavigationHistory()
-        self._workspace_locations: dict[str, Location] = {}
         self._locale = ""
         self._panel_source: Sequence[PanelDefinition] = ()
         self._panels: dict[str, PanelDefinition] = {}
@@ -795,15 +793,7 @@ class Shell:
         if self._stack_resizing:
             self._save_columns()
         self._save_groups()
-        if (
-            location := self._workspace_locations.get(workspace_id)
-        ) is not None and self._location_valid(location):
-            self._restore_location(location, keep_pin=False)
-            self._remember_location()
-            return
-        self._workspace_locations[self.workspace] = self._location()
         self.workspace = workspace_id
-        self._restore_groups()
         self._restore_inspector()
         _save("shell_workspace", workspace_id)
         self.nav_open = self.list_open = self.stacked = False
@@ -813,8 +803,6 @@ class Shell:
         if active is not None:
             self._mark_view(active)
         self._restore_columns()
-        if active is not None and self.groups is not self._shared_groups:
-            self._activated(active, remember=False)
         self._remember_location()
 
     def set_expanded(self, expanded: bool) -> None:
@@ -1250,12 +1238,8 @@ class Shell:
     def _split_group(
         self, group: int, direction: SplitDirection, key: str | None, before: bool
     ) -> int:
-        if self.groups is self._shared_groups:
-            owned = GroupLayout.from_json(self.groups.to_json())
-            destination = owned.split(group, direction, key, before=before)
-            self.groups = owned
-        else:
-            destination = self.groups.split(group, direction, key, before=before)
+        destination = self.groups.split(group, direction, key, before=before)
+        self._persist_groups = True
         self._group_activated()
         return destination
 
@@ -1293,7 +1277,8 @@ class Shell:
         self._save_groups()
 
     def _restore_groups(self) -> None:
-        self.groups = self._shared_groups
+        self.groups = GroupLayout()
+        self._persist_groups = False
         if not self._host.project_open():
             return
         layouts = load_settings("app").get(_GROUPS_KEY)
@@ -1302,19 +1287,23 @@ class Shell:
         project = cast(dict[str, Any], layouts).get(
             str(self._host.project_service.path)
         )
+        if not isinstance(project, dict):
+            return
+        saved = cast(dict[str, Any], project)
+        # Older versions stored a separate split layout under each workspace id.
         raw = (
-            cast(dict[str, Any], project).get(self.workspace)
-            if isinstance(project, dict)
-            else None
+            saved.get("shared")
+            or saved.get(self.workspace)
+            or next(
+                (value for value in saved.values() if isinstance(value, dict)), None
+            )
         )
         if isinstance(raw, dict):
             self._refresh_views()
             self.groups = GroupLayout.from_json(
                 cast(dict[str, Any], raw), self._restore_tab_title
             )
-            self._workspace_group_ids[self.workspace] = {
-                g.id for g in self.groups.leaves()
-            }
+            self._persist_groups = True
 
     def _restore_tab_title(self, key: str, saved: str) -> str | None:
         if key.startswith(_TREE_PREFIX):
@@ -1348,12 +1337,11 @@ class Shell:
 
     def _save_groups(self) -> None:
         if (
-            self.groups is self._shared_groups
+            not self._persist_groups
             or not self.groups.dirty
             or not self._host.project_open()
         ):
             return
-        self._workspace_group_ids[self.workspace] = {g.id for g in self.groups.leaves()}
         current = self.groups.to_json()
         data = load_settings("app")
         layouts = data.get(_GROUPS_KEY)
@@ -1361,7 +1349,7 @@ class Shell:
         path = str(self._host.project_service.path)
         project = layouts.get(path)
         project = cast(dict[str, Any], project) if isinstance(project, dict) else {}
-        project[self.workspace] = current
+        project["shared"] = current
         layouts[path] = project
         data[_GROUPS_KEY] = layouts
         save_settings("app", data)
@@ -1500,12 +1488,7 @@ class Shell:
         return self._history.can_go(direction, self._location_valid)
 
     def _location_valid(self, location: Location) -> bool:
-        group_ids = (
-            {g.id for g in self.groups.leaves()}
-            if self.workspace == location.workspace
-            else self._workspace_group_ids.get(location.workspace, {1})
-        )
-        if location.group not in group_ids:
+        if not any(group.id == location.group for group in self.groups.leaves()):
             return False
         if location.tab is not None:
             if location.tab.startswith(_TREE_PREFIX):
@@ -1519,15 +1502,13 @@ class Shell:
             *location.selection
         )
 
-    def _restore_location(self, location: Location, *, keep_pin: bool = True) -> None:
+    def _restore_location(self, location: Location) -> None:
         key = location.tab
         if self.workspace != location.workspace:
             if self._stack_resizing:
                 self._save_columns()
             self._save_groups()
-            self._workspace_locations[self.workspace] = self._location()
             self.workspace = location.workspace
-            self._restore_groups()
             self._restore_inspector()
             self._restore_columns()
             _save("shell_workspace", location.workspace)
@@ -1564,12 +1545,12 @@ class Shell:
                     key, title = alias.key, alias.title
                 else:
                     title = self._panel_title(self._panels[panel], binding)
-                self.groups.open(key, title, pin=keep_pin and location.pinned)
+                self.groups.open(key, title, pin=location.pinned)
             elif isinstance(
                 view := self._views.get(key.removeprefix(_TREE_PREFIX)),
                 (HostedSplit, NativeView),
             ):
-                self.groups.open(key, view.label, pin=keep_pin and location.pinned)
+                self.groups.open(key, view.label, pin=location.pinned)
             else:
                 self.groups.open(key, location.title, pin=False)
         if key is not None and isinstance(self._views.get(key), NativeView):
@@ -1736,14 +1717,11 @@ class Shell:
             self._operation_edit = None
             self._nav_close_at = None
             if previous_generation is not None:
-                self._shared_groups = GroupLayout()
                 self.view = ""
                 self.nav_open = self.list_open = self.stacked = False
                 self._history = NavigationHistory()
-                self._workspace_locations.clear()
-                self._workspace_group_ids.clear()
             self._restore_groups()
-            if self.groups is not self._shared_groups:
+            if self._persist_groups:
                 self.stacked = True
             self._revision = None
         if revision != self._revision and not project.loading:
@@ -1751,11 +1729,7 @@ class Shell:
             self._revision = revision
             self._close_missing_tabs()
             self._refresh_tab_titles()
-            if (
-                first_revision
-                and self.groups is not self._shared_groups
-                and self.tabs.active is not None
-            ):
+            if first_revision and self._persist_groups and self.tabs.active is not None:
                 self._activated(self.tabs.active, remember=False)
         if edited and active is not None and self.tabs.active == active:
             self.tabs.pin(active)
