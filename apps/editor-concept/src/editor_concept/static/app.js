@@ -60,6 +60,7 @@ function labelOptions() {
         localStorage.setItem("concept-device-text", JSON.stringify(shown))
       } catch {}
       refreshTree()
+      for (const info of root.querySelectorAll(".deviceInfo")) info.refreshLabel()
     }
     return box
   })
@@ -1249,6 +1250,9 @@ async function render(background = false, loadOnly = false, heading = false) {
         current: () => generation === id,
         // A loaded card can identify a previously generic actuator by its commands.
         deviceLabel: (n) => deviceLabel(n, shown),
+        // Address and product have dedicated columns in the compact list.
+        compactLabel: (n, fallback) =>
+          deviceLabel(n, shown.filter((key) => key === "description" || key === "device_name"), fallback),
         deviceClass: (id) => treeDevices.get(id)?.device_class,
         deviceClasses(cards) {
           if (generation !== id) return

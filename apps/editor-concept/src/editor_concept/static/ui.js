@@ -277,7 +277,7 @@ function containsWords(text, part) {
   }
   return false
 }
-export function deviceLabel(n, shown) {
+export function deviceLabel(n, shown, fallback = t("Ohne Namen")) {
   const parts = shown.map((key) => (n[key] ?? (key === "device_name" ? n.name : ""))?.trim() || "")
   const lower = parts.map((part) => part.toLowerCase())
   const unique = parts.filter((part, i) => {
@@ -285,5 +285,5 @@ export function deviceLabel(n, shown) {
     if (shown[i] === "address") return true
     return !lower.some((other, j) => (other === lower[i] ? j < i : containsWords(other, lower[i])))
   })
-  return unique.join(" ") || t("Ohne Namen")
+  return unique.join(" ") || fallback
 }

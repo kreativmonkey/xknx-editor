@@ -209,11 +209,12 @@ function deviceItem(ctx, node, initial) {
   const status = el("small", compact ? "linkedCount" : "clip")
   const product = el("span", "clip modelName")
   if (compact) {
-    info.append(
-      el("span", "individual", node.address || "—"),
-      el("b", "clip", node.description || label),
-      product,
-    )
+    const text = el("b", "clip")
+    info.refreshLabel = () => {
+      text.textContent = info.ariaLabel = ctx.compactLabel(node, label)
+    }
+    info.refreshLabel()
+    info.append(el("span", "individual", node.address || "—"), text, product)
     if (node.is_rail_mounted) info.append(el("small", "railmark", t("REG")))
     info.append(status)
   } else {
@@ -235,7 +236,8 @@ function deviceItem(ctx, node, initial) {
         : t("Nicht geladen")
     status.textContent = compact ? (d.loaded ? d.linked_points + "/" + d.points : "—") : detail
     status.title = detail
-    if (compact) info.title = [node.address, label, node.description, product.textContent, detail].filter(Boolean).join(" · ")
+    if (compact)
+      info.title = [node.address, node.description, label, product.textContent, detail].filter(Boolean).join(" · ")
     if (emptyDevice(d)) links.remove()
   }
   update(initial || node)
