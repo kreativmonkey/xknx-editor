@@ -343,8 +343,10 @@ def test_history_reports_no_destination_when_all_ancestors_are_deleted(
 
 
 @pytest.mark.usefixtures("context")
+@pytest.mark.parametrize("native_mac", [False, True])
 def test_tab_shortcuts_follow_strip_order_and_respect_text_entry(
     monkeypatch: pytest.MonkeyPatch,
+    native_mac: bool,
 ) -> None:
     host = Host()
     input_rect: Rect | None = None
@@ -365,6 +367,8 @@ def test_tab_shortcuts_follow_strip_order_and_respect_text_entry(
     shell = Shell(host)
     io = imgui.get_io()
     io.config_flags |= imgui.ConfigFlags_.nav_enable_keyboard
+    io.config_mac_osx_behaviors = native_mac
+    modifier = imgui.Key.mod_super if native_mac else imgui.Key.mod_ctrl
     for key in ("catalog", "health", "history"):
         shell.open(key, pin=True)
     shell.move_tab("panel:history", 0)
@@ -373,11 +377,7 @@ def test_tab_shortcuts_follow_strip_order_and_respect_text_entry(
     click(shell, shell.tabs.geometry["panel:history"].body)
 
     def chord(key: imgui.Key, *, shift: bool = False) -> None:
-        keys = (
-            [imgui.Key.mod_ctrl, imgui.Key.mod_shift, key]
-            if shift
-            else [imgui.Key.mod_ctrl, key]
-        )
+        keys = [modifier, imgui.Key.mod_shift, key] if shift else [modifier, key]
         for entry in keys:
             io.add_key_event(entry, True)
         frame(shell)
@@ -1375,6 +1375,7 @@ def test_legacy_layout_opens_only_real_tabs() -> None:
     shell = Shell(host, natives=(_native(),))
     frame(shell, 1600)
     assert shell.state()["left_stack"]["panels"] == ["devices"]
+    assert shell.state()["current_view"] == "devices"
     assert [t.title for g in shell.groups.leaves() for t in g.strip.tabs] == ["7"]
 
 

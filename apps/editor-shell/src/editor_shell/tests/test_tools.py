@@ -633,3 +633,17 @@ async def test_app_registers_operation_selection_only_for_the_current_project(
         item.generation -= 1
         with pytest.raises(ToolError, match="does not have an Operations entry"):
             await _data(client, "shell_select_operation_device", node_id=device.node_id)
+
+
+async def test_shell_get_describes_list_tab_keys(tmp_path: Path, shell: Shell) -> None:
+    async with Client(_server(tmp_path, shell)) as client:
+        tools = await client.list_tools()
+        description = next(
+            tool.description for tool in tools if tool.name == "shell_get"
+        )
+        beside = await _data(client, "shell_open", key="buildings")
+        assert beside["left_stack"]["panels"] == ["buildings"]
+        assert beside["tabs"] == []
+        tab = await _data(client, "shell_open", key="tree:buildings")
+        assert tab["active_tab"] == "tree:buildings"
+        assert description and "tree:<view-id>" in description

@@ -357,6 +357,8 @@ class Shell:
             )
             saved = cast(dict[str, Any], saved) if isinstance(saved, dict) else {}
             raw_left, raw_right = saved.get("left", {}), saved.get("right", {})
+            selected = saved.get("list")
+            self._list_id = selected if isinstance(selected, str) else ""
         right_default = (
             ("operations",)
             if self.workspace != "planning" and "operations" in right
@@ -378,6 +380,26 @@ class Shell:
             collapsed=not self.inspector.docked,
         )
         self._stack_workspace = self.workspace
+        # A fresh workspace has no previous list to return to on a phone.
+        if raw_left:
+            self._sync_list()
+
+    def _sync_list(self) -> None:
+        """Keep the editor's List button on an unfolded tree, even when collapsed."""
+        choices = [
+            key
+            for key in self._left.panels
+            if isinstance(self._views[key], (HostedSplit, NativeView))
+            and (len(self._left.panels) == 1 or key not in self._left.folded)
+        ]
+        if self._list_id not in choices:
+            self._list_id = choices[0] if choices else ""
+        if (
+            not self.view
+            or self.view not in self._views
+            or isinstance(self._views[self.view], (HostedSplit, NativeView))
+        ):
+            self.view = self._list_id
 
     def _save_columns(self) -> None:
         self._stack_resizing = False
@@ -385,6 +407,7 @@ class Shell:
         raw = data.get(_STACKS_KEY)
         saved = cast(dict[str, Any], raw) if isinstance(raw, dict) else {}
         saved[self.workspace] = {
+            "list": self._list_id,
             "left": self._left.to_json(),
             "right": self._right.to_json(),
         }
@@ -450,6 +473,7 @@ class Shell:
         return self._left if side == "left" else self._right
 
     def _stack_changed(self, side: Side, *, closed: bool = False) -> None:
+        self._sync_list()
         other: Side = "right" if side == "left" else "left"
         if (
             closed
@@ -501,6 +525,8 @@ class Shell:
                 stack.remove(key)
             else:
                 stack.fold(key)
+            if side == "left":
+                self._sync_list()
             self._save_columns()
 
         self._request_navigation(edit)
@@ -830,16 +856,15 @@ class Shell:
             self._save_columns()
         self._save_groups()
         self.workspace = workspace_id
-        self._list_id = ""
         self._restore_inspector()
         _save("shell_workspace", workspace_id)
         self.nav_open = self.list_open = self.stacked = False
         self._nav_close_at = None
         self.view = ""
+        self._restore_columns()
         active = self.tabs.active
         if active is not None:
             self._mark_view(active)
-        self._restore_columns()
         self._remember_location()
 
     def set_expanded(self, expanded: bool) -> None:
@@ -1533,7 +1558,7 @@ class Shell:
             self._save_groups()
             self.workspace = location.workspace
             self._restore_inspector()
-            self._list_id = ""
+            self.view = ""
             self._restore_columns()
             _save("shell_workspace", location.workspace)
         self.nav_open = self.list_open = False
@@ -1596,7 +1621,10 @@ class Shell:
         window_pos = imgui.get_window_pos()
         window_size = imgui.get_window_size()
         self._viewport_width = window_size.x / px(1.0)
+        previous = self.form
         self.form = layout.form(self._viewport_width)
+        if previous in ("medium", "narrow") and self.form == "wide":
+            self._sync_list()
         operations = self._host.operations_status()
         self._sync_project()
         self._refresh_views()
@@ -2010,10 +2038,11 @@ class Shell:
             )
         ):
             return
-        modifier = io.key_ctrl or (io.config_mac_osx_behaviors and io.key_super)
         if self.focus_mode and imgui.is_key_pressed(imgui.Key.escape, False):
             self._set_focus_mode(False)
-        elif modifier and not io.key_alt and imgui.is_key_pressed(imgui.Key.b, False):
+        elif (
+            io.key_ctrl and not io.key_alt and imgui.is_key_pressed(imgui.Key.b, False)
+        ):
             if io.key_shift:
                 self._set_focus_mode(not self.focus_mode)
             elif not self.focus_mode:
@@ -2554,9 +2583,16 @@ class Shell:
             "##list_drawer" if drawer else "##list",
             imgui.ImVec2(width, 0),
             imgui.ChildFlags_.always_use_window_padding,
+            imgui.WindowFlags_.no_background if drawer else 0,
         )
         imgui.pop_style_color()
         if drawer:
+            # Like the navigation drawer, paint above earlier siblings. ImGui
+            # can otherwise batch a child background behind the editor groups.
+            pos = imgui.get_window_pos()
+            imgui.get_window_draw_list().add_rect_filled(
+                pos, pos + imgui.get_window_size(), color_u32("bg.canvas")
+            )
             self._list_header(view)
         self._list_content(view)
         imgui.end_child()

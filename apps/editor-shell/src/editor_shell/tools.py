@@ -90,8 +90,10 @@ def register(
         to that width.
         inspector: {visible, page
         (its id or null), pages (available page ids), width (preferred logical pixels)}}. Tab keys are
-        panel:<name> for a panel, the view id for a native list, <kind>:<id> for a native object,
-        and panel:<name>:<kind>:<id> for a panel opened for an object. See shell_set_layout to
+        panel:<name> for a panel, tree:<view-id> for a list tab, <kind>:<id> for a native object,
+        and panel:<name>:<kind>:<id> for a panel opened for an object. With shell_open, a bare
+        list id such as groupAddresses selects the side list and leaves the tabs unchanged.
+        Use tree:groupAddresses to open that list as a tab. See shell_set_layout to
         change these layout preferences."""
 
         return ctx.run_on_ui(lambda: target.state())

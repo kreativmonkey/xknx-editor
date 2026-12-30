@@ -101,11 +101,10 @@ class MenusMixin(Declared):
         ctrl = io.key_ctrl or io.key_super
         working = self._progress_in_front()
         dialog = front_dialog()
-        # The web client already maps Cmd to Ctrl and disables native Mac key handling.
-        primary = io.key_super if io.config_mac_osx_behaviors else io.key_ctrl
+        # Native ImGui and the browser both map Command to key_ctrl.
         search = (
             palette_k
-            and primary
+            and io.key_ctrl
             and not (io.key_alt or io.key_shift)
             and imgui.is_key_pressed(imgui.Key.k, False)
         )

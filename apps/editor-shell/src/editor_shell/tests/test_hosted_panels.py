@@ -482,3 +482,51 @@ def test_edit_target_labels_fit_a_narrow_split(
     imgui.end()
     imgui.render()
     assert 0 < width <= available
+
+
+@pytest.mark.usefixtures("context")
+@pytest.mark.parametrize("interruption", ["switch_lists", "reopen_project"])
+def test_interrupted_device_clicks_leave_a_preview(
+    app: ShellApp, monkeypatch: pytest.MonkeyPatch, interruption: str
+) -> None:
+    from editor_gui.plugins.project.ui import topology
+
+    from editor_shell.tests.support import Rect
+
+    rows: list[Rect] = []
+    node = topology.tree_node
+
+    def tree(label: str, flags: int = 0) -> bool:
+        opened = node(label, flags)
+        if "##dev" in label:
+            low, high = imgui.get_item_rect_min(), imgui.get_item_rect_max()
+            rows.append((low.x, low.y, high.x, high.y))
+        return opened
+
+    monkeypatch.setattr(topology, "tree_node", tree)
+    shell = app.shell
+    app.project_service.selected_device = None
+    for _ in range(3):
+        frame(shell, 1600)
+    click(shell, rows[-1], 1600)
+    frame(shell, 1600)
+    assert len(shell.tabs.tabs) == 1
+    original = shell.tabs.tabs[0]
+    assert not original.pinned
+    if interruption == "reopen_project":
+        project = app.project_service
+        path = project.path
+        assert path is not None
+        project.close()
+        project.open(path)
+    else:
+        click(shell, shell.rects["left_rail:buildings"], 1600)
+        click(shell, shell.rects["left_rail:devices"], 1600)
+    rows.clear()
+    for _ in range(3):
+        frame(shell, 1600)
+    click(shell, rows[-1], 1600)
+    frame(shell, 1600)
+    assert len(shell.tabs.tabs) == 1
+    assert shell.tabs.tabs[0].key == original.key
+    assert not shell.tabs.tabs[0].pinned
