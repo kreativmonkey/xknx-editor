@@ -4160,6 +4160,17 @@ def device_headings(page: Page, fixture: Fixture) -> None:
             ).to_be_visible()
 
 
+def check_menu(page: Page, trigger: Locator, *, above: bool = False) -> None:
+    menu = page.get_by_role("menu")
+    expect(menu).to_be_in_viewport(ratio=1)
+    expect(trigger).to_have_attribute("aria-expanded", "true")
+    a, b = trigger.bounding_box(), menu.bounding_box()
+    assert a and b
+    assert abs(a["x"] + a["width"] - b["x"] - b["width"]) < 1
+    gap = a["y"] - b["y"] - b["height"] if above else b["y"] - a["y"] - a["height"]
+    assert 0 <= gap <= 6, (a, b)
+
+
 def device_actions(
     page: Page, fixture: Fixture, shots: Path | None, theme: str
 ) -> None:
@@ -4192,13 +4203,24 @@ def device_actions(
     if mobile:
         assert same.evaluate("e => e.offsetHeight >= 44")
     screen(page, shots, theme, "device-more")
+    viewport = page.viewport_size
+    assert viewport
+    if mobile:
+        page.set_viewport_size(dict(viewport, width=390))
+    menu = page.get_by_role("menu")
+    expect(more).to_have_attribute("aria-haspopup", "menu")
     more.press("Space")
-    first = dialog.get_by_label(copy)
-    last = dialog.get_by_label(remove)
+    check_menu(page, more)
+    first = page.get_by_role("menuitem", name=copy)
+    last = page.get_by_role("menuitem", name=remove)
     expect(first).to_be_focused()
     first.press("ArrowDown")
     expect(last).to_be_focused()
     last.press("ArrowUp")
+    expect(first).to_be_focused()
+    first.press("End")
+    expect(last).to_be_focused()
+    last.press("Home")
     expect(first).to_be_focused()
     screen(page, shots, theme, "device-menu")
     page.keyboard.press("Escape")
@@ -4211,7 +4233,43 @@ def device_actions(
     more.click()
     expect(last).to_be_visible()
     page.mouse.click(2, 2)
-    expect(dialog).to_have_count(0)
+    expect(menu).to_have_count(0)
+    expect(more).to_have_attribute("aria-expanded", "false")
+    more.click()
+    more.click()
+    expect(menu).to_have_count(0)
+    more.press("Enter")
+    first.press("Tab")
+    expect(menu).to_have_count(0)
+    more.click()
+    with page.expect_response("**/api/devices/4"):
+        fixture.send("changed")
+    page.wait_for_timeout(100)
+    check_menu(page, more)
+    device["card"]["name"] = "Refresh"
+    fixture.sample.state["revision"] += 1
+    fixture.send("changed")
+    expect(page.locator("h1")).to_have_text("Refresh")
+    expect(menu).to_have_count(0)
+    more.click()
+    page.set_viewport_size(dict(width=360, height=320))
+    expect(menu).to_have_count(0)
+    more.click()
+    check_menu(page, more, above=True)
+    page.locator(".work").evaluate("e => e.scrollTop += 30")
+    expect(menu).to_have_count(0)
+    page.set_viewport_size(viewport)
+    if theme == "light":
+        split(page)
+        left = page.locator(".pane").first.get_by_label(label)
+        left.click()
+        check_menu(page, left)
+        screen(page, shots, theme, "menu-split")
+        page.keyboard.press("Control+k")
+        expect(dialog).to_be_visible()
+        expect(menu).to_have_count(0)
+        page.keyboard.press("Escape")
+        page.evaluate("localStorage.removeItem('concept-split')")
 
     device.update(points=[], pages=[])
     device["card"].update(points=0, linked_points=0)
@@ -5265,8 +5323,11 @@ def browser_back_steps(page: Page, fixture: Fixture) -> None:
     open_device(page, "Taster Eingang")
     assert page.evaluate("navigation.currentEntry.key") != sofa
     for name, key in (("Taster Sofa", sofa), ("Wohnzimmer", room)):
+        page.get_by_label("Weitere Aktionen").click()
+        expect(page.get_by_role("menu")).to_be_visible()
         page.go_back()
         expect(page.locator("h1")).to_have_text(name)
+        expect(page.get_by_role("menu")).to_have_count(0)
         assert page.evaluate("navigation.currentEntry.key") == key
 
 

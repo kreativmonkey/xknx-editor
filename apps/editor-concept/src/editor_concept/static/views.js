@@ -10,6 +10,7 @@ import {
   title,
   button,
   tool,
+  actionMenu,
   item,
   input,
   select,
@@ -477,7 +478,7 @@ async function parameters(ctx, d) {
   )
   if (!ctx.current()) return null
   ctx.parameterRevision = page.revision
-  if (ctx.sameParameters?.(page)) return null
+  if (ctx.sameView?.(page)) return null
   const shown = pages.find(({ id }) => id === r.page)
   return [
     pages.length > 1 ? pageList(ctx, pages) : "",
@@ -513,26 +514,14 @@ async function device(ctx) {
     return rows && [head, ...rows]
   }
   const action = (kind) => () => go({ kind, id: r.id, firstFree: kind === "links" })
-  const more = tool(t("Weitere Aktionen"), "more", () => {
-    const remove = item(t("Entfernen …"), "", "trash", () => removeDevice(ctx, d))
-    const actions = [remove]
-    if (card.loaded) actions.unshift(item(t("Kopieren …"), "", "copy", () => copyDevice(ctx, d)))
-    const list = el("div", "deviceMenu", ...actions)
-    list.onkeydown = (e) => {
-      if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return
-      e.preventDefault()
-      const next = actions.indexOf(e.target) + (e.key === "ArrowDown" ? 1 : -1)
-      actions[(next + actions.length) % actions.length].focus()
-    }
-    pop(more.title, list)
-    actions[0].focus()
-  })
-  more.ariaHasPopup = "dialog"
+  if (ctx.sameView?.([d, p.pin, ctx.state.language])) return null
+  const actions = [[t("Entfernen …"), "trash", () => removeDevice(ctx, d)]]
+  if (card.loaded) actions.unshift([t("Kopieren …"), "copy", () => copyDevice(ctx, d)])
   const heading = title(
     t("Gerät"),
     card.loaded && !p.noPages && button(t("Parameter"), "sl", action("parameters"), "outline"),
     card.loaded && !p.noLinks && button(t("Verbinden"), "wire", action("links"), "primary"),
-    more,
+    actionMenu(t("Weitere Aktionen"), actions),
   )
   heading.classList.add("deviceActions")
   const product = hint([card.manufacturer, card.product, card.order_number].filter(Boolean).join(" · "))

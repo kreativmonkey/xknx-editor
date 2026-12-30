@@ -218,6 +218,14 @@ def real_same(page: Page, url: str, device: int, shots: Path | None) -> None:
     page.keyboard.press("Control+k")
     page.locator("#query").fill("Kitchen switch")
     page.locator(".results button").first.press("Enter")
+    more = page.locator('.deviceActions [aria-haspopup="menu"]')
+    for index in (0, 1):
+        more.press("Enter")
+        page.get_by_role("menuitem").nth(index).press("Enter")
+        expect(page.locator("dialog[open]")).to_be_visible()
+        expect(page.get_by_role("menu")).to_have_count(0)
+        page.keyboard.press("Escape")
+        expect(more).to_be_focused()
     page.get_by_role(
         "link", name=re.compile("2 gleiche Geräte|2 matching devices")
     ).click()

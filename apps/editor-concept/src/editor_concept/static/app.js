@@ -1343,7 +1343,7 @@ async function render(background = false, loadOnly = false, heading = false) {
         unavailable: (reason) => {
           unavailable[i] = reason
         },
-        sameParameters: (page) => {
+        sameView: (page) => {
           signatures[i] = JSON.stringify(page)
           return loadOnly && refresh && previous[i].signature === signatures[i]
         },

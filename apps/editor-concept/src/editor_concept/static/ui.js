@@ -51,6 +51,55 @@ export function button(text, symbol, fn, cls = "", compact = false) {
   return b
 }
 export const tool = (text, symbol, fn, cls = "") => button(text, symbol, fn, "sq " + cls, true)
+// Keep the popover with its trigger so a pane redraw removes both. The
+// native invoker handles light dismissal, Escape and a second button click.
+export function actionMenu(label, entries) {
+  const trigger = tool(label, "more", null)
+  trigger.disabled = false
+  trigger.ariaHasPopup = "menu"
+  trigger.ariaExpanded = "false"
+  const menu = el("div", "actionMenu")
+  menu.popover = "auto"
+  menu.role = "menu"
+  menu.ariaLabelledByElements = [trigger]
+  trigger.popoverTargetElement = menu
+  const items = entries.map(([text, icon, run]) => {
+    const choice = button(text, icon, () => {
+      menu.hidePopover()
+      trigger.focus({ preventScroll: true })
+      run()
+    })
+    choice.role = "menuitem"
+    choice.tabIndex = -1
+    return choice
+  })
+  items[0].autofocus = true
+  menu.onbeforetoggle = (event) => {
+    const open = event.newState === "open"
+    trigger.ariaExpanded = String(open)
+    if (!open && menu.contains(document.activeElement)) trigger.focus({ preventScroll: true })
+    menu.replaceChildren(...(open ? items : []))
+  }
+  menu.onkeydown = (event) => {
+    const i = items.indexOf(event.target)
+    if (event.key === "Tab") {
+      menu.hidePopover()
+      return
+    }
+    const next = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: items.length - 1 }[event.key]
+    if (next == null) return
+    event.preventDefault()
+    items[(next + items.length) % items.length].focus()
+  }
+  return [trigger, menu]
+}
+function dismissMenus(event) {
+  for (const menu of document.querySelectorAll(".actionMenu:popover-open"))
+    if (event.type === "resize" || event.target.contains(menu)) menu.hidePopover()
+}
+document.addEventListener("scroll", dismissMenus, true)
+window.addEventListener("resize", dismissMenus)
+
 export function item(text, sub, symbol, fn, additional) {
   const b = button([text, additional, sub].filter(Boolean).join(" · "), null, fn, "option", true)
   b.append(

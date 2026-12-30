@@ -3937,8 +3937,34 @@ body {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-#knx27 .deviceMenu .option + .option {
-  margin-top: 8px;
+#knx27 button:has(+ .actionMenu:popover-open) {
+  anchor-name: --menu-trigger;
+}
+#knx27 .actionMenu {
+  --menu-width: 180px;
+  position-anchor: --menu-trigger;
+  position: fixed;
+  inset: auto;
+  top: calc(anchor(bottom) + 4px);
+  right: clamp(6px, anchor(right), 100vw - var(--menu-width) - 6px);
+  position-try-fallbacks: flip-block;
+  margin: 0;
+  width: var(--menu-width);
+  max-width: calc(100vw - 12px);
+  max-height: calc(100vh - 12px);
+  padding: 4px;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  color: var(--ink);
+  background: var(--bg);
+  box-shadow: 0 6px 24px #10232130;
+}
+#knx27 .actionMenu button {
+  width: 100%;
+  min-height: 44px;
+  justify-content: flex-start;
+}
+#knx27 .actionMenu button + button {
   border-top: 1px solid var(--line);
 }
 @container (max-width: 470px) {
@@ -3948,7 +3974,7 @@ body {
   #knx27 .heading.deviceActions .grow {
     flex-basis: auto !important;
   }
-  #knx27 .deviceActions button:not(.sq) svg {
+  #knx27 .deviceActions > button:not(.sq) svg {
     display: none;
   }
 }
