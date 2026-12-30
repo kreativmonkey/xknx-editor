@@ -88,6 +88,7 @@ class ShellApp(KnxGuiApp):
         self.topology_activation_revision = 0
         self.topology_double_click_revision = 0
         self._double_clicked_device: int | None = None
+        self._project_plugin.topology_panel.compact_filter_hint = True
         self._project_plugin.topology_panel.on_device_row = (
             self._track_device_activation
         )

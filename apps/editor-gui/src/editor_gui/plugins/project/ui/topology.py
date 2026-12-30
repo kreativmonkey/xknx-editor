@@ -231,6 +231,8 @@ def _segment_ids(*lines: Line) -> frozenset[int]:
 
 
 class TopologyPanel:
+    compact_filter_hint = False
+
     def __init__(
         self,
         get_devices: Callable[[], list[Device]],
@@ -430,7 +432,10 @@ class TopologyPanel:
         )
 
         self._filter_text = filter_box(
-            "##device_filter", S.TOPOLOGY_FILTER_HINT, self._filter_text
+            "##device_filter",
+            S.TOOLS_FILTER_HINT if self.compact_filter_hint else S.TOPOLOGY_FILTER_HINT,
+            self._filter_text,
+            tooltip=S.TOPOLOGY_FILTER_HINT if self.compact_filter_hint else "",
         )
         words = search_words(self._filter_text)
         begin_tree_area("##topology_tree", real=real)

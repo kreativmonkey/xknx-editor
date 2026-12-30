@@ -13,7 +13,13 @@ from editor_gui.widgets.x_button import x_button
 
 
 def filter_box(
-    widget_id: str, hint: str, text: str, reserve: float = 0.0, flags: int = 0
+    widget_id: str,
+    hint: str,
+    text: str,
+    reserve: float = 0.0,
+    flags: int = 0,
+    *,
+    tooltip: str = "",
 ) -> str:
     """Draw a filter input with a clear button; return the current text.
 
@@ -24,6 +30,8 @@ def filter_box(
     avail = imgui.get_content_region_avail().x
     imgui.set_next_item_width(max(avail - btn - px(4.0) - reserve, 1.0))
     _, text = imgui.input_text_with_hint(widget_id, hint, text, flags)
+    if tooltip:
+        imgui.set_item_tooltip(tooltip)
     imgui.same_line(0.0, px(4.0))
     imgui.begin_disabled(not text)
     if x_button(f"{widget_id}_clear", imgui.ImVec2(btn, btn)):
