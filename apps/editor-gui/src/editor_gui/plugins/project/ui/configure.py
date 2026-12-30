@@ -949,7 +949,7 @@ class ConfigurePanel:
         self._render_programming(device)
 
     def _render_programming(self, device: Device) -> None:
-        self._render_scope_selector(device)
+        self._render_scope_selector(device, self.stack_narrow_fields)
         # Workflow order: dry run (preview changes) → program → preview memory image.
         if self._on_eval_device is not None:
             _same_line_if_fits(M.BTN_EVAL_DEVICE)
@@ -2827,7 +2827,9 @@ class ConfigurePanel:
         provider = provider_for(device)
         return provider.capabilities(device) if provider is not None else None
 
-    def _render_scope_selector(self, device: Device | None = None) -> None:
+    def _render_scope_selector(
+        self, device: Device | None = None, wrap: bool = False
+    ) -> None:
         """Select what a download/eval covers: full, parameters, or group comm."""
         scopes = _SCOPE_ORDER
         if device is not None:
@@ -2845,8 +2847,13 @@ class ConfigurePanel:
         current = scopes.index(self._download_scope)
         imgui.align_text_to_frame_padding()
         imgui.text_disabled(S.CONFIGURE_DOWNLOAD_SCOPE)
-        imgui.same_line()
-        imgui.set_next_item_width(self._scope_combo_width())
+        width = self._scope_combo_width()
+        if wrap:
+            same_line_if_fits(width)
+            width = min(width, imgui.get_content_region_avail().x)
+        else:
+            imgui.same_line()
+        imgui.set_next_item_width(width)
         labels = [_scope_labels()[_SCOPE_ORDER.index(scope)] for scope in scopes]
         changed, new_idx = combo("##download_scope", current, labels)
         if changed:
