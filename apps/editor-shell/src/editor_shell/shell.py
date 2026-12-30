@@ -380,7 +380,9 @@ class Shell:
             collapsed=not self.inspector.docked,
         )
         self._stack_workspace = self.workspace
-        self._sync_list()
+        # A fresh workspace has no previous list to return to on a phone.
+        if raw_left:
+            self._sync_list()
 
     def _sync_list(self) -> None:
         """Keep the editor's List button on an unfolded tree, even when collapsed."""
@@ -2581,9 +2583,16 @@ class Shell:
             "##list_drawer" if drawer else "##list",
             imgui.ImVec2(width, 0),
             imgui.ChildFlags_.always_use_window_padding,
+            imgui.WindowFlags_.no_background if drawer else 0,
         )
         imgui.pop_style_color()
         if drawer:
+            # Like the navigation drawer, paint above earlier siblings. ImGui
+            # can otherwise batch a child background behind the editor groups.
+            pos = imgui.get_window_pos()
+            imgui.get_window_draw_list().add_rect_filled(
+                pos, pos + imgui.get_window_size(), color_u32("bg.canvas")
+            )
             self._list_header(view)
         self._list_content(view)
         imgui.end_child()

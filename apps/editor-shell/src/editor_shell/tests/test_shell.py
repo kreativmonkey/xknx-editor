@@ -1375,6 +1375,7 @@ def test_legacy_layout_opens_only_real_tabs() -> None:
     shell = Shell(host, natives=(_native(),))
     frame(shell, 1600)
     assert shell.state()["left_stack"]["panels"] == ["devices"]
+    assert shell.state()["current_view"] == "devices"
     assert [t.title for g in shell.groups.leaves() for t in g.strip.tabs] == ["7"]
 
 
