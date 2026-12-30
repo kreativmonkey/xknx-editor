@@ -1722,3 +1722,26 @@ def test_saved_before_response(client, server, tmp_path, monkeypatch, mirror):
     assert saved(home) != mirror
     assert client.post("api/project/new", json={"name": "Other"}).is_success
     assert saved(home)
+
+
+def test_delete_does_not_queue(client, server, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+
+    entered = threading.Event()
+    release = threading.Event()
+
+    def hold(request):
+        entered.set()
+        assert release.wait(5)
+
+    monkeypatch.setattr(server.files, "delete", hold)
+    file = {"name": "First.xknx", "size": 1, "modified": "now"}
+    with ThreadPoolExecutor(2) as pool:
+        first = pool.submit(client.request, "DELETE", "api/files", json=file)
+        try:
+            assert entered.wait(5)
+            second = pool.submit(client.request, "DELETE", "api/files", json=file)
+            assert second.result(timeout=2).status_code == 423
+        finally:
+            release.set()
+        assert first.result().is_success
