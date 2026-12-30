@@ -94,6 +94,10 @@ def test_passage_and_cabinet(model: Model, kind: str) -> None:
     )
     points = loaded(model)
     assert points[0].get("room_id") is None
+    controls = model.points(side="control", space=cabinet)
+    assert controls
+    assert model.points(side="control", space=passage) == controls
+    assert model.points(side="control", space=building) == controls
     assert not points[2].get("serves")
 
 

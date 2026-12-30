@@ -26,7 +26,7 @@ GET      api/devices/{id}/parameters ``?page=``                             Para
 POST     api/devices/{id}/parameters ParameterEdit                          EditResult
 GET      api/devices/{id}/find       ``?q=``                                list[FoundParameter]
 GET      api/devices/{id}/help       ``?page=`` (a ``help`` key)            HelpText
-GET      api/points                  ``?side=&device=&space=`` (optional)   list[Point]
+GET      api/points                  ``?side=&device=&space=`` (subtree)   list[Point]
 GET      api/group-addresses                                                list[ListedAddress]
 GET      api/group-addresses/{id}                                           GroupAddressView
 GET      api/group-ranges                                                   list[GroupRange]
@@ -158,6 +158,7 @@ class Described(TypedDict):
 
 
 class SpaceView(Described):
+    type_label: str
     holds_devices: bool
     child_types: list["Choice"]
     revision: int

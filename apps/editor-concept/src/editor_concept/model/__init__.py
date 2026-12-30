@@ -19,7 +19,7 @@ from xknxeditor.app.plugins.project.service_mixins.topology import (
     additional_address_error_text,
 )
 from xknxeditor.app.plugins.project.service_mixins.views import RemovesLinks
-from xknxeditor.app.plugins.project.space_text import space_error_text
+from xknxeditor.app.plugins.project.space_text import space_error_text, space_type_name
 from xknxeditor.app.runtime import Runtime
 from xknxeditor.app.word_search import has_words, search_text, search_words
 from xknxeditor.prod.baggage import Baggages
@@ -154,7 +154,10 @@ class Model:
         node = v.building.spaces.get(id)
         if not node:
             missing()
+        with page_locale():
+            label = space_type_name(node["type"])
         return c.SpaceView(
+            type_label=label,
             holds_devices=node["holds_devices"],
             child_types=building.choices(node["type"]),
             id=id,
@@ -286,17 +289,20 @@ class Model:
             missing()
         if space is not None and space not in v.building.spaces:
             missing()
+        allowed: set[int] | None = None
+        if space is not None:
+            allowed = set()
+            pending = [v.building.spaces[space]]
+            while pending:
+                for child in pending.pop()["children"]:
+                    if child["kind"] == "space":
+                        pending.append(child)
+                    else:
+                        allowed.add(child["id"])
         ids = [
             id
             for id in v.devices
-            if (device is None or id == device)
-            and (
-                space is None
-                or any(
-                    n["kind"] == "device" and n["id"] == id
-                    for n in v.building.spaces[space]["children"]
-                )
-            )
+            if (device is None or id == device) and (allowed is None or id in allowed)
         ]
         self._load(v, ids)
         # Wait for the complete board so a central address is counted only once.
