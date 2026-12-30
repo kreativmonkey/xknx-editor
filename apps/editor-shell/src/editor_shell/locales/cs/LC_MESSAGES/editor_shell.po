@@ -232,6 +232,48 @@ msgstr "Zatím žádné skupinové adresy."
 msgid "No group objects are linked to this address."
 msgstr "K této adrese nejsou připojeny žádné skupinové objekty."
 
+msgid "No available group objects match the filter."
+msgstr "Žádné dostupné skupinové objekty neodpovídají filtru."
+
+msgid "Open Device"
+msgstr "Otevřít zařízení"
+
+msgid "Already linked"
+msgstr "Již propojeno"
+
+msgid "The address will take the object's type {dpt}"
+msgstr "Adresa převezme typ objektu {dpt}"
+
+msgid "Object is {object_dpt}, address is {address_dpt}"
+msgstr "Objekt používá {object_dpt}, adresa používá {address_dpt}"
+
+msgid "The payload sizes differ."
+msgstr "Velikosti dat se liší."
+
+msgid "Most typed addresses in this middle group use {dpt}"
+msgstr "Většina adres s určeným typem v této střední skupině používá {dpt}"
+
+msgid "Also linked:"
+msgstr "Také propojeno:"
+
+msgid "{address} linked to {device}: {object}"
+msgstr "{address} propojeno s {device}: {object}"
+
+msgid "Link Object…"
+msgstr "Propojit objekt…"
+
+msgid "Link Object"
+msgstr "Propojit objekt"
+
+msgid "Filter group objects…"
+msgstr "Filtrovat skupinové objekty…"
+
+msgid "and {count} more object"
+msgid_plural "and {count} more objects"
+msgstr[0] "a {count} další objekt"
+msgstr[1] "a {count} další objekty"
+msgstr[2] "a {count} dalších objektů"
+
 msgid "No middle groups yet."
 msgstr "Zatím žádné střední skupiny."
 

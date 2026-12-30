@@ -3125,6 +3125,15 @@ msgstr "Boş grup adresi kalmadı."
 msgid "The project has no such group object."
 msgstr "Projede bu grup nesnesi yok."
 
+msgid "No data type"
+msgstr "Veri türü yok"
+
+msgid "{address} keeps {address_dpt}. The linked object {device}: {object} uses {object_dpt}."
+msgstr "{address}, {address_dpt} türünü korur. Bağlanan {device}: {object} nesnesi {object_dpt} kullanır."
+
+msgid "{address} is now {dpt}"
+msgstr "{address} artık {dpt} kullanıyor"
+
 msgid "{count} link was not made:"
 msgid_plural "{count} links were not made:"
 msgstr[0] "{count} bağlantı oluşturulmadı:"

@@ -3,7 +3,6 @@ navigation data the Busch-Jaeger configuration tool keeps beside the parameters.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Callable, Collection, Iterator, Sequence
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
@@ -695,17 +694,11 @@ def link_fits(object_size: str, datapoint_type: str | None) -> bool:
     """Whether a group object of ``object_size`` may be linked to a group address of the type
     ``datapoint_type``: one without a type takes any object, one with a type an object of its
     size."""
-    from xknx.dpt.payload import DPTBinary
+    from xknxeditor.app.dpt import dpt_payload_bits, object_size_bits
 
-    from xknxeditor.app.dpt import transcoder_for
-
-    match = re.fullmatch(r"(\d+) (Bit|Byte)s?", object_size)
-    transcoder = transcoder_for(datapoint_type) if datapoint_type else None
-    if match is None or transcoder is None:
-        return True
-    bits = int(match[1]) * (1 if match[2] == "Bit" else 8)
-    length = transcoder.payload_length
-    return bits == (length if transcoder.payload_type is DPTBinary else length * 8)
+    bits = object_size_bits(object_size)
+    expected = dpt_payload_bits(datapoint_type)
+    return bits is None or expected is None or bits == expected
 
 
 def parameter_channels(touch: SmartTouch) -> tuple[int, ...]:

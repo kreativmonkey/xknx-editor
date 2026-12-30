@@ -89,6 +89,7 @@ class ShellApp(KnxGuiApp):
         self._shell_theme = ""
         super().__init__(catalog_path)
         self._palette_search = PaletteSearch(tolerant=True)
+        self._toasts.foreground = True
         self._theme_window.on_theme_selected = self._set_theme
         self._project_plugin._configure_panel.stack_narrow_fields = True  # pyright: ignore[reportPrivateUsage]
         self._project_plugin._program_queue_panel.draw_device = self._operation_device  # pyright: ignore[reportPrivateUsage]
@@ -106,7 +107,17 @@ class ShellApp(KnxGuiApp):
             self._monitor_plugin.toggle_monitor_extended
         )
         table = self._project_plugin._configure_panel._group_objects_table  # pyright: ignore[reportPrivateUsage]
-        links = LinkDrop(self.project_service, self._flash_toast, self._warn_toast)
+
+        def dpt_names() -> dict[str, str]:
+            return shown_master_names(self.connection_service.master)
+
+        links = LinkDrop(
+            self.project_service,
+            self._flash_toast,
+            self._warn_toast,
+            dpt_names=dpt_names,
+            toasts=self._toasts,
+        )
         links.fallback = table.row_drop
         table.drag_object = links.drag_object
         table.row_drop = links
@@ -125,8 +136,8 @@ class ShellApp(KnxGuiApp):
                 group_addresses_view(
                     self.project_service,
                     self._warn_toast,
-                    lambda: shown_master_names(self.connection_service.master),
-                    link_notify=self._flash_toast,
+                    dpt_names,
+                    link_drop=links,
                     group_reads=self.group_reads,
                     latest_value=self._monitor_plugin.service.latest_text,
                 ),

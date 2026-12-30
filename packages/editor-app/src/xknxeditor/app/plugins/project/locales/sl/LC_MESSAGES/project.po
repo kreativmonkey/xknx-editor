@@ -3164,6 +3164,15 @@ msgstr "Ni več prostega skupinskega naslova."
 msgid "The project has no such group object."
 msgstr "Projekt nima tega komunikacijskega objekta."
 
+msgid "No data type"
+msgstr "Brez podatkovnega tipa"
+
+msgid "{address} keeps {address_dpt}. The linked object {device}: {object} uses {object_dpt}."
+msgstr "{address} ohrani {address_dpt}. Povezani objekt {device}: {object} uporablja {object_dpt}."
+
+msgid "{address} is now {dpt}"
+msgstr "{address} zdaj uporablja {dpt}"
+
 msgid "{count} link was not made:"
 msgid_plural "{count} links were not made:"
 msgstr[0] "{count} povezava ni bila ustvarjena:"

@@ -232,6 +232,48 @@ msgstr "Ще немає групових адрес."
 msgid "No group objects are linked to this address."
 msgstr "З цією адресою не пов’язано жодного групового об’єкта."
 
+msgid "No available group objects match the filter."
+msgstr "Жоден доступний груповий об’єкт не відповідає фільтру."
+
+msgid "Open Device"
+msgstr "Відкрити пристрій"
+
+msgid "Already linked"
+msgstr "Вже пов’язано"
+
+msgid "The address will take the object's type {dpt}"
+msgstr "Адреса отримає тип об’єкта {dpt}"
+
+msgid "Object is {object_dpt}, address is {address_dpt}"
+msgstr "Об’єкт використовує {object_dpt}, адреса — {address_dpt}"
+
+msgid "The payload sizes differ."
+msgstr "Розміри даних різняться."
+
+msgid "Most typed addresses in this middle group use {dpt}"
+msgstr "Більшість адрес із визначеним типом у цій середній групі використовує {dpt}"
+
+msgid "Also linked:"
+msgstr "Також пов’язано:"
+
+msgid "{address} linked to {device}: {object}"
+msgstr "{address} пов’язано з {device}: {object}"
+
+msgid "Link Object…"
+msgstr "Зв'язати об'єкт…"
+
+msgid "Link Object"
+msgstr "Зв'язати об'єкт"
+
+msgid "Filter group objects…"
+msgstr "Фільтрувати групові об'єкти…"
+
+msgid "and {count} more object"
+msgid_plural "and {count} more objects"
+msgstr[0] "і ще {count} об’єкт"
+msgstr[1] "і ще {count} об’єкти"
+msgstr[2] "і ще {count} об’єктів"
+
 msgid "No middle groups yet."
 msgstr "Ще немає середніх груп."
 

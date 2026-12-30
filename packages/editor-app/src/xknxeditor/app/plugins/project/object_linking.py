@@ -1,9 +1,11 @@
 """Linking group objects: the order of an object's links, and the operations shared by the Mass
 Linker and its MCP entry point."""
 
-from collections.abc import Callable, Iterable
-from typing import TYPE_CHECKING
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Literal
 
+from xknxeditor.app.dpt import dpt_from_token
 from xknxeditor.app.plugins.project.messages import S
 from xknxeditor.proj import GroupAddressInUseError
 from xknxeditor.proj.core.event_store import NotAsOneEvent
@@ -11,6 +13,75 @@ from xknxeditor.proj.core.event_store import NotAsOneEvent
 if TYPE_CHECKING:
     from xknxeditor.app.device import ComObject
     from xknxeditor.app.plugins.project.service import Assignment, ProjectService
+
+
+DatapointEffect = Literal[
+    "same_dpt", "same_size", "different_size", "unknown_size", "adopt_dpt", "unknown"
+]
+
+
+@dataclass(frozen=True)
+class LinkParticipant:
+    com_object_id: int
+    node_id: int | None
+    device_address: str
+    device: str
+    com_object: str
+
+
+@dataclass(frozen=True)
+class LinkPreview:
+    address: str
+    address_name: str
+    source: LinkParticipant
+    already_linked: bool
+    object_dpt: str | None
+    address_dpt: str | None
+    datapoint_effect: DatapointEffect
+    middle_group_dpt: str | None
+    participants: tuple[LinkParticipant, ...]
+
+    @property
+    def adopted_dpt(self) -> str | None:
+        if self.datapoint_effect == "adopt_dpt" and not self.already_linked:
+            return self.object_dpt
+        return None
+
+
+def datapoint_effect(
+    object_dpt: str | None, address_dpt: str | None, object_size: str = ""
+) -> DatapointEffect:
+    """Compare the configured type and payload size, including objects without a type."""
+    from xknxeditor.app.dpt import dpt_payload_bits, object_size_bits
+
+    if not address_dpt:
+        return "adopt_dpt" if object_dpt else "unknown"
+    same = object_dpt in address_dpt.split()
+    address_bits = dpt_payload_bits(object_dpt if same else address_dpt)
+    object_bits = object_size_bits(object_size) or dpt_payload_bits(object_dpt)
+    if (
+        address_bits is not None
+        and object_bits is not None
+        and address_bits != object_bits
+    ):
+        return "different_size"
+    if not object_dpt:
+        return "unknown"
+    if same:
+        return "same_dpt"
+    if address_bits is not None and object_bits is not None:
+        return "same_size"
+    return "unknown_size"
+
+
+def link_dpt_name(token: str | None, names: Mapping[str, str] | None = None) -> str:
+    """Name followed by the DPT code, for messages about linking."""
+    dpt = dpt_from_token(token)
+    if not dpt.major:
+        return S.LINK_DPT_UNSPECIFIED
+    name = (names or {}).get(dpt.token or "") or dpt.name
+    code = dpt.code if dpt.has_subtype else f"{dpt.major}.xxx"
+    return f"{name[:1].upper()}{name[1:]} ({code})"
 
 
 def sending_first(links: Iterable[tuple[int, bool]]) -> list[tuple[int, bool]]:

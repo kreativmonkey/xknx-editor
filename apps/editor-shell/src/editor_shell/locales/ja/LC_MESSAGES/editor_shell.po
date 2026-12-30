@@ -231,6 +231,46 @@ msgstr "グループアドレスはまだありません。"
 msgid "No group objects are linked to this address."
 msgstr "このアドレスにはグループオブジェクトがリンクされていません。"
 
+msgid "No available group objects match the filter."
+msgstr "フィルターに一致するグループオブジェクトはありません。"
+
+msgid "Open Device"
+msgstr "デバイスを開く"
+
+msgid "Already linked"
+msgstr "リンク済み"
+
+msgid "The address will take the object's type {dpt}"
+msgstr "アドレスはオブジェクトの型 {dpt} を引き継ぎます"
+
+msgid "Object is {object_dpt}, address is {address_dpt}"
+msgstr "オブジェクトの型は {object_dpt}、アドレスの型は {address_dpt} です"
+
+msgid "The payload sizes differ."
+msgstr "データのサイズが異なります。"
+
+msgid "Most typed addresses in this middle group use {dpt}"
+msgstr "この中グループで型が設定されているアドレスの大半は {dpt} を使用しています"
+
+msgid "Also linked:"
+msgstr "ほかのリンク先："
+
+msgid "{address} linked to {device}: {object}"
+msgstr "{address} を {device}：{object} にリンクしました"
+
+msgid "Link Object…"
+msgstr "オブジェクトをリンク…"
+
+msgid "Link Object"
+msgstr "オブジェクトをリンク"
+
+msgid "Filter group objects…"
+msgstr "グループ・オブジェクトをフィルター…"
+
+msgid "and {count} more object"
+msgid_plural "and {count} more objects"
+msgstr[0] "ほか {count} 個のオブジェクト"
+
 msgid "No middle groups yet."
 msgstr "中間グループはまだありません。"
 

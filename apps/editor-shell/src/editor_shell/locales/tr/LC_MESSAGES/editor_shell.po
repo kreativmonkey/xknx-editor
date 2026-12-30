@@ -231,6 +231,47 @@ msgstr "Henüz grup adresi yok."
 msgid "No group objects are linked to this address."
 msgstr "Bu adrese bağlı grup nesnesi yok."
 
+msgid "No available group objects match the filter."
+msgstr "Filtreyle eşleşen kullanılabilir grup nesnesi yok."
+
+msgid "Open Device"
+msgstr "Cihazı Aç"
+
+msgid "Already linked"
+msgstr "Zaten bağlı"
+
+msgid "The address will take the object's type {dpt}"
+msgstr "Adres nesnenin {dpt} türünü alacak"
+
+msgid "Object is {object_dpt}, address is {address_dpt}"
+msgstr "Nesne {object_dpt}, adres {address_dpt} kullanıyor"
+
+msgid "The payload sizes differ."
+msgstr "Veri boyutları farklı."
+
+msgid "Most typed addresses in this middle group use {dpt}"
+msgstr "Bu orta grupta türü belirlenmiş adreslerin çoğu {dpt} kullanıyor"
+
+msgid "Also linked:"
+msgstr "Bağlı diğer nesneler:"
+
+msgid "{address} linked to {device}: {object}"
+msgstr "{address}, {device}: {object} ile bağlandı"
+
+msgid "Link Object…"
+msgstr "Nesne Bağla…"
+
+msgid "Link Object"
+msgstr "Nesne Bağla"
+
+msgid "Filter group objects…"
+msgstr "Grup nesnelerini filtrele…"
+
+msgid "and {count} more object"
+msgid_plural "and {count} more objects"
+msgstr[0] "ve {count} nesne daha"
+msgstr[1] "ve {count} nesne daha"
+
 msgid "No middle groups yet."
 msgstr "Henüz orta grup yok."
 

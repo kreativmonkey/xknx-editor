@@ -1,4 +1,5 @@
 import functools
+from collections import Counter
 from collections.abc import (
     Callable,
     Mapping,
@@ -6,13 +7,21 @@ from collections.abc import (
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any, cast
 
+from xknxeditor.app.concurrency import io_guarded
 from xknxeditor.app.device import (
     ComObject,
     Device,
+    com_object_display_name,
 )
 from xknxeditor.app.dpt import dpt_from_token
 from xknxeditor.app.plugin_providers import fixed_priority
 from xknxeditor.app.plugins.project.messages import S
+from xknxeditor.app.plugins.project.object_linking import (
+    LinkParticipant,
+    LinkPreview,
+    datapoint_effect,
+    link_dpt_name,
+)
 from xknxeditor.app.plugins.project.service_mixins._declared import Declared
 from xknxeditor.app.plugins.project.service_mixins.security_rules import (
     flags_let_send,
@@ -22,6 +31,7 @@ from xknxeditor.namespaces.intermediate import (
 )
 from xknxeditor.namespaces.intermediate.enable_t import Enable
 from xknxeditor.proj.core.addressing import (
+    GroupAddressStyle,
     format_ga,
 )
 from xknxeditor.proj.core.dpt import normalize_datapoint_type
@@ -337,6 +347,75 @@ class ComObjectsMixin(Declared):
         full = self._security_tables_overflow(object_id, ga, is_sending=sending)
         return S.GA_SECURE_TABLES_FULL.format(device=full) if full is not None else None
 
+    @io_guarded(lambda: None)
+    def preview_com_object_link(
+        self, com_object_id: int, group_address_id: int
+    ) -> LinkPreview | None:
+        """Describe a link without editing the project. DPT differences are advisory."""
+        objects = self._objects_by_id()
+        entry = objects.get(com_object_id)
+        ga = self.get_group_address(group_address_id)
+        if entry is None or ga is None:
+            return None
+
+        def participant(db_id: int, device: Device, obj: ComObject) -> LinkParticipant:
+            return LinkParticipant(
+                db_id,
+                device.node_id,
+                device.individual_address,
+                device.display_name,
+                com_object_display_name(obj),
+            )
+
+        linked_ids = [link.com_object_id for link in self.get_assignments_for_ga(ga.id)]
+        participants = {
+            db_id: participant(db_id, *objects[db_id])
+            for db_id in linked_ids
+            if db_id in objects
+        }
+        if missing := set(linked_ids) - participants.keys():
+            for link in self.device_links():
+                if link.group_address_id == ga.id and link.com_object_id in missing:
+                    info = self.get_device_info(link.device_id)
+                    participants[link.com_object_id] = LinkParticipant(
+                        link.com_object_id,
+                        link.device_id,
+                        (info.individual_address or "") if info else "",
+                        (info.name or info.product_name) if info else "",
+                        "",
+                    )
+
+        obj = entry[1]
+        token = obj.dpt.token
+        majority = None
+        if token and self.group_address_style is GroupAddressStyle.THREE_LEVEL:
+            siblings = Counter(
+                sibling.datapoint_type
+                for sibling in self.group_addresses
+                if sibling.id != ga.id
+                and sibling.raw >> 8 == ga.raw >> 8
+                and sibling.datapoint_type
+            )
+            if siblings:
+                common, count = siblings.most_common(1)[0]
+                if (
+                    common
+                    and token not in common.split()
+                    and count * 2 > siblings.total()
+                ):
+                    majority = common
+        return LinkPreview(
+            ga.address,
+            ga.name,
+            participant(com_object_id, *entry),
+            com_object_id in linked_ids,
+            token,
+            ga.datapoint_type,
+            datapoint_effect(token, ga.datapoint_type, obj.object_size),
+            majority,
+            tuple(participants[db_id] for db_id in linked_ids if db_id in participants),
+        )
+
     def link_com_object_to_ga(
         self,
         com_object_id: int,
@@ -366,7 +445,13 @@ class ComObjectsMixin(Declared):
             if error is not None:
                 refuse(error)
                 return None
-            derive = self._dpt_to_derive_on_link(com_object_id, ga)
+            entry = self._objects_by_id().get(com_object_id)
+            obj = entry[1] if entry else None
+            token = obj.dpt.token if obj else None
+            effect = datapoint_effect(
+                token, ga.datapoint_type, obj.object_size if obj else ""
+            )
+            derive = token if effect == "adopt_dpt" else None
             step = functools.partial(
                 self._svc.link_com_object,
                 self._pid,
@@ -384,6 +469,15 @@ class ComObjectsMixin(Declared):
             except GroupAddressSecurityError:
                 refuse(S.GA_SECURE_LINK_REFUSED)
                 return None
+            if effect in ("same_size", "different_size", "unknown_size"):
+                self._report_link_dpt(com_object_id, ga)
+            elif derive:
+                self._log.info(
+                    S.LINK_DPT_ADOPTED.format(
+                        address=format_ga(ga.address, self.group_address_style),
+                        dpt=link_dpt_name(derive),
+                    )
+                )
         self._bump(structural=False)
         return link_id
 
@@ -426,9 +520,8 @@ class ComObjectsMixin(Declared):
             )
             if self._step_blocked(step):
                 return False
-            # A type that differs is told, as on linking. The address keeps the one it has.
-            self._dpt_to_derive_on_link(com_object_id, ga)
             step()
+            self._report_link_dpt(com_object_id, ga)
         self._bump(structural=False)
         return True
 
@@ -452,32 +545,26 @@ class ComObjectsMixin(Declared):
         entry = self._objects_by_id().get(co_db_id)
         return object_history_target(*entry) if entry else ""
 
-    def _com_object_dpt_token(self, co_db_id: int) -> str | None:
-        """The ETS DPT token of a com-object (resolved via the cached device view-models)."""
-        entry = self._objects_by_id().get(co_db_id)
-        return entry[1].dpt.token if entry else None
-
-    def _dpt_to_derive_on_link(
-        self, com_object_id: int, ga: "LinkAddress"
-    ) -> str | None:
-        """DPT token to type the group address with on link, or ``None`` to leave it.
-
-        Only an empty group-address DPT is filled; a differing existing one is kept (and logged),
-        never overwritten.
-        """
-        token = self._com_object_dpt_token(com_object_id)
-        if not token:
-            return None
-        if not ga.datapoint_type:
-            return token
-        if ga.datapoint_type != token:
-            self._warn_of_edit(
-                "linked com-object DPT differs from group address DPT; keeping existing",
-                group_address=format_ga(ga.address, self.group_address_style),
-                existing=ga.datapoint_type,
-                com_object=token,
+    def _report_link_dpt(self, com_object_id: int, ga: "LinkAddress") -> None:
+        entry = self._objects_by_id().get(com_object_id)
+        if entry is None:
+            return
+        device, obj = entry
+        if datapoint_effect(obj.dpt.token, ga.datapoint_type, obj.object_size) not in (
+            "same_size",
+            "different_size",
+            "unknown_size",
+        ):
+            return
+        self._warn_of_edit(
+            S.LINK_DPT_KEPT.format(
+                address=format_ga(ga.address, self.group_address_style),
+                address_dpt=link_dpt_name(ga.datapoint_type),
+                device=device.display_name,
+                object=com_object_display_name(obj),
+                object_dpt=link_dpt_name(obj.dpt.token),
             )
-        return None
+        )
 
     def unlink_com_object_from_ga(
         self,

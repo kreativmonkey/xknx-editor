@@ -231,6 +231,47 @@ msgstr "Noch keine Gruppenadressen."
 msgid "No group objects are linked to this address."
 msgstr "Mit dieser Adresse sind keine Gruppenobjekte verknüpft."
 
+msgid "No available group objects match the filter."
+msgstr "Kein verfügbares Gruppenobjekt entspricht dem Filter."
+
+msgid "Open Device"
+msgstr "Gerät öffnen"
+
+msgid "Already linked"
+msgstr "Bereits verknüpft"
+
+msgid "The address will take the object's type {dpt}"
+msgstr "Die Adresse übernimmt den Objekttyp {dpt}"
+
+msgid "Object is {object_dpt}, address is {address_dpt}"
+msgstr "Das Objekt verwendet {object_dpt}, die Adresse {address_dpt}"
+
+msgid "The payload sizes differ."
+msgstr "Die Nutzdaten sind unterschiedlich lang."
+
+msgid "Most typed addresses in this middle group use {dpt}"
+msgstr "Die meisten Adressen mit Datentyp in dieser Mittelgruppe verwenden {dpt}"
+
+msgid "Also linked:"
+msgstr "Auch verknüpft:"
+
+msgid "{address} linked to {device}: {object}"
+msgstr "{address} mit {device}: {object} verknüpft"
+
+msgid "Link Object…"
+msgstr "Objekt verbinden…"
+
+msgid "Link Object"
+msgstr "Objekt verbinden"
+
+msgid "Filter group objects…"
+msgstr "Kommunikationsobjekte filtern…"
+
+msgid "and {count} more object"
+msgid_plural "and {count} more objects"
+msgstr[0] "und {count} weiteres Objekt"
+msgstr[1] "und {count} weitere Objekte"
+
 msgid "No middle groups yet."
 msgstr "Noch keine Mittelgruppen."
 

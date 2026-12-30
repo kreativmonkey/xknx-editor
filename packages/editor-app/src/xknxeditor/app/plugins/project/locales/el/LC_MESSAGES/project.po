@@ -3125,6 +3125,15 @@ msgstr "Δεν υπάρχει πλέον ελεύθερη διεύθυνση ο�
 msgid "The project has no such group object."
 msgstr "Το έργο δεν έχει αυτό το αντικείμενο επικοινωνίας."
 
+msgid "No data type"
+msgstr "Χωρίς τύπο δεδομένων"
+
+msgid "{address} keeps {address_dpt}. The linked object {device}: {object} uses {object_dpt}."
+msgstr "Η {address} διατηρεί τον τύπο {address_dpt}. Το συνδεδεμένο αντικείμενο {device}: {object} χρησιμοποιεί {object_dpt}."
+
+msgid "{address} is now {dpt}"
+msgstr "Η {address} χρησιμοποιεί τώρα {dpt}"
+
 msgid "{count} link was not made:"
 msgid_plural "{count} links were not made:"
 msgstr[0] "{count} σύνδεση δεν δημιουργήθηκε:"

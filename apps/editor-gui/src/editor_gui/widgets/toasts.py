@@ -11,6 +11,7 @@ from itertools import count
 
 from imgui_bundle import imgui
 
+from editor_gui.strings import S as APP
 from editor_gui.theme import status_color
 from editor_gui.widgets.dpi import px
 from editor_gui.widgets.strings import S
@@ -23,12 +24,19 @@ _keys = count()
 
 
 @dataclass
+class ToastAction:
+    available: Callable[[], bool]
+    run: Callable[[], bool]
+
+
+@dataclass
 class Toast:
     text: str
     # "success", "working", "warning", "error" or "critical".
     level: str
     expires: float
     key: int = field(default_factory=lambda: next(_keys))
+    undo: ToastAction | None = None
 
 
 def log_toast(
@@ -61,10 +69,13 @@ class Toasts:
     def __init__(self, clock: Callable[[], float] = time.time) -> None:
         self._clock = clock
         self._items: list[Toast] = []
+        self.foreground = False
 
-    def add(self, text: str, level: str, seconds: float) -> Toast:
+    def add(
+        self, text: str, level: str, seconds: float, *, undo: ToastAction | None = None
+    ) -> Toast:
         """Show ``text`` for ``seconds``."""
-        toast = Toast(text, level, self._clock() + seconds)
+        toast = Toast(text, level, self._clock() + seconds, undo=undo)
         self._items.append(toast)
         return toast
 
@@ -108,8 +119,19 @@ class Toasts:
         )
         wrap = max(px(120.0), min(px(_WRAP), room))
         if imgui.begin("##toasts", None, flags)[0]:
+            if self.foreground:
+                # The shell's docked window fills the viewport, including the toast area.
+                imgui.internal.bring_window_to_display_front(
+                    imgui.internal.get_current_window()
+                )
             for toast in self._items[-_SHOWN:]:
-                if self._render_one(toast, wrap):
+                undo = toast.undo
+                dismissed = self._render_one(toast, wrap)
+                if not dismissed and undo is not None and undo.available():
+                    imgui.push_id(toast.key)
+                    dismissed = imgui.button(APP.MENU_UNDO) and undo.run()
+                    imgui.pop_id()
+                if dismissed:
                     self._items.remove(toast)
         imgui.end()
 

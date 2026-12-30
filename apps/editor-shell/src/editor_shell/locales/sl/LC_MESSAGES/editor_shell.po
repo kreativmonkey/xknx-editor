@@ -232,6 +232,49 @@ msgstr "Skupinskih naslovov še ni."
 msgid "No group objects are linked to this address."
 msgstr "S tem naslovom ni povezan noben skupinski objekt."
 
+msgid "No available group objects match the filter."
+msgstr "Noben razpoložljiv skupinski objekt ne ustreza filtru."
+
+msgid "Open Device"
+msgstr "Odpri napravo"
+
+msgid "Already linked"
+msgstr "Že povezano"
+
+msgid "The address will take the object's type {dpt}"
+msgstr "Naslov bo prevzel tip objekta {dpt}"
+
+msgid "Object is {object_dpt}, address is {address_dpt}"
+msgstr "Objekt uporablja {object_dpt}, naslov uporablja {address_dpt}"
+
+msgid "The payload sizes differ."
+msgstr "Velikosti podatkov se razlikujeta."
+
+msgid "Most typed addresses in this middle group use {dpt}"
+msgstr "Večina naslovov z določenim tipom v tej srednji skupini uporablja {dpt}"
+
+msgid "Also linked:"
+msgstr "Povezano tudi:"
+
+msgid "{address} linked to {device}: {object}"
+msgstr "{address} je povezan z {device}: {object}"
+
+msgid "Link Object…"
+msgstr "Poveži objekt…"
+
+msgid "Link Object"
+msgstr "Poveži objekt"
+
+msgid "Filter group objects…"
+msgstr "Filtriraj komunikacijske objekte…"
+
+msgid "and {count} more object"
+msgid_plural "and {count} more objects"
+msgstr[0] "in še {count} objekt"
+msgstr[1] "in še {count} objekta"
+msgstr[2] "in še {count} objekti"
+msgstr[3] "in še {count} objektov"
+
 msgid "No middle groups yet."
 msgstr "Srednjih skupin še ni."
 

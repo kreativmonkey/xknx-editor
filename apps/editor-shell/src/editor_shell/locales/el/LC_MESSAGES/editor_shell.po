@@ -231,6 +231,47 @@ msgstr "Δεν υπάρχουν ακόμη διευθύνσεις ομάδας."
 msgid "No group objects are linked to this address."
 msgstr "Δεν υπάρχουν αντικείμενα ομάδας συνδεδεμένα με αυτή τη διεύθυνση."
 
+msgid "No available group objects match the filter."
+msgstr "Κανένα διαθέσιμο αντικείμενο ομάδας δεν ταιριάζει στο φίλτρο."
+
+msgid "Open Device"
+msgstr "Άνοιγμα συσκευής"
+
+msgid "Already linked"
+msgstr "Ήδη συνδεδεμένο"
+
+msgid "The address will take the object's type {dpt}"
+msgstr "Η διεύθυνση θα πάρει τον τύπο {dpt} του αντικειμένου"
+
+msgid "Object is {object_dpt}, address is {address_dpt}"
+msgstr "Το αντικείμενο χρησιμοποιεί {object_dpt}, η διεύθυνση {address_dpt}"
+
+msgid "The payload sizes differ."
+msgstr "Τα μεγέθη των δεδομένων διαφέρουν."
+
+msgid "Most typed addresses in this middle group use {dpt}"
+msgstr "Οι περισσότερες διευθύνσεις με τύπο σε αυτήν την ενδιάμεση ομάδα χρησιμοποιούν {dpt}"
+
+msgid "Also linked:"
+msgstr "Επίσης συνδεδεμένα:"
+
+msgid "{address} linked to {device}: {object}"
+msgstr "Η {address} συνδέθηκε με {device}: {object}"
+
+msgid "Link Object…"
+msgstr "Σύνδεση αντικειμένου…"
+
+msgid "Link Object"
+msgstr "Σύνδεση αντικειμένου"
+
+msgid "Filter group objects…"
+msgstr "Φιλτράρισμα αντικειμένων επικοινωνίας…"
+
+msgid "and {count} more object"
+msgid_plural "and {count} more objects"
+msgstr[0] "και {count} ακόμη αντικείμενο"
+msgstr[1] "και {count} ακόμη αντικείμενα"
+
 msgid "No middle groups yet."
 msgstr "Δεν υπάρχουν ακόμη μεσαίες ομάδες."
 

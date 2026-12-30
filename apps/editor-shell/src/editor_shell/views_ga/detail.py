@@ -19,8 +19,10 @@ from editor_gui.widgets.tables import (
     row_selectable,
 )
 from editor_gui.widgets.text_util import fit_text, text_clipped_tooltip
+from editor_gui.widgets.x_button import x_button
 from editor_shell.layout import form as shell_form
 from editor_shell.views_ga.editing import create_address, validate
+from editor_shell.views_ga.link_picker import LinkPicker
 from editor_shell.views_ga.strings import S
 from editor_shell.widgets.inline_rename import (
     RenameKind,
@@ -134,13 +136,24 @@ def _primary_button(label: str, width: float) -> bool:
     return clicked
 
 
-def _link_button(label: str, id: str) -> bool:
+def _linked_name(label: str, id: str, suffix: str = "") -> bool:
+    """Content-sized button so ImGui can fit the table column to its full label."""
     imgui.push_style_var(imgui.StyleVar_.button_text_align, imgui.ImVec2(0, 0.5))
     imgui.push_style_var(imgui.StyleVar_.frame_border_size, 0)
-    imgui.push_style_color(imgui.Col_.text, color("accent.link"))
     imgui.push_style_color(imgui.Col_.button, color("bg.surface"))
-    clicked = literal_text_button(id, label, imgui.ImVec2(-1, 0))
-    imgui.pop_style_color(2)
+    width = (
+        imgui.calc_text_size(label + suffix).x + 2 * imgui.get_style().frame_padding.x
+    )
+    available = min(width, max(1.0, imgui.get_content_region_avail().x))
+    start = imgui.get_cursor_screen_pos()
+    clicked = literal_text_button(
+        id, label, imgui.ImVec2(available, 0), suffix=(suffix, color("text.secondary"))
+    )
+    if available < width:
+        imgui.set_item_tooltip(label + suffix)
+        imgui.set_cursor_screen_pos(start)
+        imgui.dummy(imgui.ImVec2(width, imgui.get_frame_height()))
+    imgui.pop_style_color()
     imgui.pop_style_var(2)
     return clicked
 
@@ -192,6 +205,7 @@ class GroupAddressDetail:
         self._notify = notify
         self._dpt_names = dpt_names
         self._link_drop = link_drop
+        self._picker = LinkPicker(project, link_drop)
         self._group_reads = group_reads
         self._latest_value = latest_value
         self._rename_id = f"ga_detail_{id(self)}"
@@ -497,16 +511,18 @@ class GroupAddressDetail:
             self._error = S.GA_RENUMBER_FAILED
 
     def _links(self, shell: ViewHost, row: Row, names: Mapping[str, str]) -> None:
+        ga_id = row.key[1]
         links = [
             link
             for link in self._project.device_links()
-            if link.group_address_id == row.key[1]
+            if link.group_address_id == ga_id
         ]
         _section(f"{S.GA_DETAIL_LINKS} ({len(links)})")
+        self._picker.render(ga_id, row.title, row.datapoint_type, names)
         title = f"{S.ML_COL_OBJECT}{_LINK}"
         if not links:
             _caption(S.GA_DETAIL_NO_LINKS)
-        elif (chosen := self._link_table(shell, links, names)) is not None:
+        elif (chosen := self._link_table(shell, ga_id, links, names)) is not None:
             self._link_object = chosen
             imgui.open_popup(title)
         with use_density(Density.COMFORTABLE), touch_frame_padding():
@@ -515,69 +531,147 @@ class GroupAddressDetail:
                     (link for link in links if link.com_object_id == self._link_object),
                     None,
                 )
-                if link is None or self._link_detail(link, names):
+                if link is None or self._link_detail(shell, link, names):
                     imgui.close_current_popup()
                     self._link_object = None
                 end_dialog()
 
     def _link_table(
-        self, shell: ViewHost, links: Sequence[DeviceLinkInfo], names: Mapping[str, str]
+        self,
+        shell: ViewHost,
+        ga_id: int,
+        links: Sequence[DeviceLinkInfo],
+        names: Mapping[str, str],
     ) -> int | None:
-        columns = [(S.GA_COL_DEVICE, 0.0), (S.GA_COL_OBJECT, 0.0)]
-        wide = imgui.get_content_region_avail().x >= space(8) * 16
+        columns = [S.GA_COL_DEVICE, S.GA_COL_OBJECT]
+        width = imgui.get_content_region_avail().x
+        wide = width >= space(8) * 16
         if wide:
-            columns += [
-                (S.GA_DATA_TYPE, space(8) * 4),
-                (S.GA_DETAIL_FLAGS, space(8) * 2),
-            ]
-        if not _table("##linked_objects", columns, len(links)):
+            columns += [S.GA_DATA_TYPE, S.GA_DETAIL_FLAGS]
+        # A stable table ID shares widths between addresses and persists in the ImGui settings.
+        internal.push_override_id(internal.im_hash_str("shell_linked_group_objects"))
+        row_height = imgui.get_frame_height() + 2 * imgui.get_style().cell_padding.y
+        height = min(
+            (len(links) + 2) * row_height,
+            max(4 * row_height, imgui.get_content_region_avail().y),
+        )
+        shown = begin_data_table(
+            "##linked_group_objects" if wide else "##linked_group_objects_narrow",
+            len(columns) + 1,
+            imgui.TableFlags_.borders_inner_h
+            | imgui.TableFlags_.borders_inner_v
+            | imgui.TableFlags_.resizable
+            | imgui.TableFlags_.sizing_fixed_fit
+            | imgui.TableFlags_.scroll_x
+            | imgui.TableFlags_.scroll_y,
+            imgui.ImVec2(0, height),
+            min_width=0,
+        )
+        if not shown:
+            imgui.pop_id()
             return None
+        side = imgui.get_frame_height()
+        imgui.table_setup_column(
+            "",
+            imgui.TableColumnFlags_.width_fixed | imgui.TableColumnFlags_.no_resize,
+            side,
+        )
+        imgui.table_setup_scroll_freeze(1, 1)
+        for label in columns:
+            narrow_width = max(
+                imgui.calc_text_size(label).x,
+                (width - side - 8 * imgui.get_style().cell_padding.x) / 2,
+            )
+            imgui.table_setup_column(
+                label, imgui.TableColumnFlags_.width_fixed, 0 if wide else narrow_width
+            )
+        with push_type(TypeStyle.label):
+            data_table_headers()
         chosen = None
-        clipper = imgui.ListClipper()
-        clipper.begin(len(links))
-        while clipper.step():
-            for index in range(clipper.display_start, clipper.display_end):
-                link = links[index]
-                device, obj = link_target(self._project, link)
-                imgui.table_next_row()
-                imgui.table_set_column_index(0)
-                if device is not None:
-                    if _link_button(
-                        device_label(device), f"linked_device_{link.com_object_id}"
-                    ):
-                        shell.host.select("device", str(device.node_id))
-                        self._project.focus_editor()
-                else:
-                    imgui.align_text_to_frame_padding()
-                    imgui.text_unformatted("\u2013")
-                imgui.table_set_column_index(1)
-                label = (
-                    com_object_display_name(obj)
-                    if obj is not None
-                    else S.CONFIGURE_IP_UNKNOWN
+        unlink = None
+        for link in links:
+            device, obj = link_target(self._project, link)
+            imgui.push_id(link.com_object_id)
+            imgui.table_next_row()
+            imgui.table_set_column_index(0)
+            top = imgui.get_cursor_screen_pos().y
+            if x_button(f"unlink_{link.com_object_id}", imgui.ImVec2(side, side)):
+                unlink = link.com_object_id
+            imgui.set_item_tooltip(S.SPACES_UNASSIGN)
+            imgui.table_set_column_index(1)
+            if device is not None:
+                description = device.description.strip().splitlines()
+                name = device_label(device)
+                product = device.product_name or (device.app.name if device.app else "")
+                if description:
+                    name = f"{device.individual_address}  {description[0]}".strip()
+                suffix = (
+                    f"  ·  {product}"
+                    if product and (description or product != device.display_name)
+                    else ""
                 )
-                if _link_button(
-                    label or S.ML_COL_OBJECT, f"linked_object_{link.com_object_id}"
-                ):
-                    chosen = link.com_object_id
-                if wide:
-                    imgui.table_set_column_index(2)
-                    imgui.align_text_to_frame_padding()
-                    text_clipped_tooltip(
-                        dpt_label(obj.dpt.token, names)
-                        if obj is not None
-                        else "\u2013",
-                    )
-                    imgui.table_set_column_index(3)
-                    imgui.align_text_to_frame_padding()
-                    imgui.text_unformatted(
-                        " ".join(letter for letter, _, active in _flags(link) if active)
-                        or "\u2013"
-                    )
+                if _linked_name(name, f"linked_device_{link.com_object_id}", suffix):
+                    self._open_device(shell, link)
+            else:
+                imgui.align_text_to_frame_padding()
+                imgui.text_unformatted("\u2013")
+            imgui.table_set_column_index(2)
+            label = com_object_display_name(obj) if obj else ""
+            if _linked_name(
+                label or S.ML_COL_OBJECT, f"linked_object_{link.com_object_id}"
+            ):
+                chosen = link.com_object_id
+            if wide:
+                imgui.table_set_column_index(3)
+                imgui.align_text_to_frame_padding()
+                text_clipped_tooltip(
+                    dpt_label(obj.dpt.token, names) if obj else "\u2013"
+                )
+                imgui.table_set_column_index(4)
+                imgui.align_text_to_frame_padding()
+                imgui.text_unformatted(
+                    " ".join(letter for letter, _, active in _flags(link) if active)
+                    or "\u2013"
+                )
+            left = imgui.get_window_pos().x
+            if (
+                imgui.is_mouse_released(imgui.MouseButton_.right)
+                and imgui.is_window_hovered()
+                and imgui.is_mouse_hovering_rect(
+                    imgui.ImVec2(left, top),
+                    imgui.ImVec2(left + width, top + side),
+                    clip=False,
+                )
+            ):
+                imgui.open_popup("##linked_object_actions")
+            if imgui.begin_popup("##linked_object_actions"):
+                if imgui.menu_item(S.SPACES_UNASSIGN, "", False)[0]:
+                    unlink = link.com_object_id
+                if imgui.menu_item(
+                    S.GA_LINK_OPEN_DEVICE, "", False, device is not None
+                )[0]:
+                    self._open_device(shell, link)
+                imgui.end_popup()
+            imgui.pop_id()
         imgui.end_table()
+        imgui.pop_id()
+        if unlink is not None:
+            self._unlink(ga_id, unlink)
         return chosen
 
-    def _link_detail(self, link: DeviceLinkInfo, names: Mapping[str, str]) -> bool:
+    def _open_device(self, shell: ViewHost, link: DeviceLinkInfo) -> None:
+        shell.host.select("device", str(link.device_id))
+        self._project.focus_editor()
+
+    def _unlink(self, ga_id: int, co_id: int) -> None:
+        for assignment in self._project.get_assignments_for_ga(ga_id):
+            if assignment.com_object_id == co_id:
+                self._project.unlink_com_object_from_ga(assignment.id, co_id)
+                return
+
+    def _link_detail(
+        self, shell: ViewHost, link: DeviceLinkInfo, names: Mapping[str, str]
+    ) -> bool:
         device, obj = link_target(self._project, link)
         with push_type(TypeStyle.body_strong):
             imgui.text_wrapped(
@@ -603,6 +697,12 @@ class GroupAddressDetail:
                 else WIDGETS.PARAM_OFF
             )
             imgui.text_wrapped(f"{label} · {status}")
+        if device is not None and imgui.button(S.GA_LINK_OPEN_DEVICE):
+            self._open_device(shell, link)
+            return True
+        if imgui.button(S.SPACES_UNASSIGN):
+            self._unlink(link.group_address_id, link.com_object_id)
+            return True
         return dialog_buttons(S.BTN_CLOSE) == 0
 
     def _range_kind(self, row: Row) -> str:

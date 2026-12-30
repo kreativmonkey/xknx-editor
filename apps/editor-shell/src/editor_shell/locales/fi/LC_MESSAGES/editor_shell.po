@@ -231,6 +231,47 @@ msgstr "Ei vielä ryhmäosoitteita."
 msgid "No group objects are linked to this address."
 msgstr "Tähän osoitteeseen ei ole linkitetty ryhmäobjekteja."
 
+msgid "No available group objects match the filter."
+msgstr "Yksikään käytettävissä oleva ryhmäobjekti ei vastaa suodatinta."
+
+msgid "Open Device"
+msgstr "Avaa laite"
+
+msgid "Already linked"
+msgstr "Jo linkitetty"
+
+msgid "The address will take the object's type {dpt}"
+msgstr "Osoite ottaa käyttöön objektin tyypin {dpt}"
+
+msgid "Object is {object_dpt}, address is {address_dpt}"
+msgstr "Objektin tyyppi on {object_dpt}, osoitteen tyyppi on {address_dpt}"
+
+msgid "The payload sizes differ."
+msgstr "Tietojen pituudet eroavat."
+
+msgid "Most typed addresses in this middle group use {dpt}"
+msgstr "Useimmat tämän keskiryhmän tyypitetyistä osoitteista käyttävät tyyppiä {dpt}"
+
+msgid "Also linked:"
+msgstr "Myös linkitetty:"
+
+msgid "{address} linked to {device}: {object}"
+msgstr "{address} linkitettiin kohteeseen {device}: {object}"
+
+msgid "Link Object…"
+msgstr "Linkitä objekti…"
+
+msgid "Link Object"
+msgstr "Linkitä objekti"
+
+msgid "Filter group objects…"
+msgstr "Suodata ryhmäobjekteja…"
+
+msgid "and {count} more object"
+msgid_plural "and {count} more objects"
+msgstr[0] "ja {count} muu objekti"
+msgstr[1] "ja {count} muuta objektia"
+
 msgid "No middle groups yet."
 msgstr "Ei vielä keskiryhmiä."
 

@@ -72,6 +72,7 @@ from xknxeditor.app.plugins.project.code_page import code_page_text
 from xknxeditor.app.plugins.project.element_status import usage_label, usage_options
 from xknxeditor.app.plugins.project.local_copy import Choice, LocalCopyConflict
 from xknxeditor.app.plugins.project.messages import S as PROJECT_S
+from xknxeditor.app.plugins.project.object_linking import datapoint_effect
 from xknxeditor.app.plugins.project.paste import PasteTarget
 from xknxeditor.app.plugins.project.plugin_export import binary_data_for_export
 from xknxeditor.app.plugins.project.schema_products import devices_of_manufacturers
@@ -1023,6 +1024,8 @@ def _link_annotations(
     is_sending: bool = False,
     existing: Collection[Any] = (),
     group_address_id: int | None = None,
+    *,
+    object_size: str = "",
 ) -> dict[str, Any]:
     """Feedback a link should surface but the service only logs: a DPT mismatch (the GA keeps its
     own DPT, so a differing com-object DPT is a real wiring issue) and, for a sending link, the
@@ -1030,7 +1033,12 @@ def _link_annotations(
     addresses: the new link takes over). DPTs are compared as tokens (reliable) but reported
     dotted, as everywhere else."""
     out: dict[str, Any] = {}
-    if co_dpt_token and ga_dpt_token and co_dpt_token != ga_dpt_token:
+    if (
+        co_dpt_token
+        and ga_dpt_token
+        and datapoint_effect(co_dpt_token, ga_dpt_token, object_size)
+        in ("same_size", "different_size", "unknown_size")
+    ):
         out["dpt_mismatch"] = {
             "com_object": co_dpt_code or _dotted_dpt(co_dpt_token),
             "group_address": _dotted_dpt(ga_dpt_token),
@@ -1072,17 +1080,22 @@ def perform_link(
     dup = next((a for a in existing if a.group_address_id == group_address_id), None)
     # A linked group object always sends on one of its group addresses: its first link sends.
     is_sending = bool(is_sending) or not any(link.is_sending for link in existing)
-    co_dpt = getattr(co, "dpt", None)
-    ga_dpt_before = project.group_address_dpt(group_address_id)
+    preview = project.preview_com_object_link(co.db_id, group_address_id)
+    if preview is None:
+        return None
     # An existing link keeps its sending marker; only a new link takes over sending.
     annotations = _link_annotations(
-        getattr(co_dpt, "token", None),
-        getattr(co_dpt, "code", None),
-        ga_dpt_before,
+        preview.object_dpt,
+        co.dpt.code,
+        preview.address_dpt,
         is_sending and dup is None,
         existing,
         group_address_id,
+        object_size=co.object_size,
     )
+    annotations["datapoint_effect"] = preview.datapoint_effect
+    if preview.middle_group_dpt:
+        annotations["middle_group_dpt"] = preview.middle_group_dpt
     base: dict[str, Any] = {
         "node_id": node_id,
         "com_object_ref_id": com_object_ref_id,
@@ -1109,6 +1122,8 @@ def perform_link(
             raise ValueError(reasons[0])
         return None
     annotations.update(unsecured_ids(unsecured))
+    if preview.adopted_dpt:
+        annotations["adopted_dpt"] = preview.adopted_dpt
     return {
         **base,
         "link_id": link_id,
@@ -6285,6 +6300,42 @@ def register(mcp: FastMCP, ctx: McpContext) -> None:
 
         return ctx.run_locked(_link, timeout=300.0)
 
+    @tool("read")
+    def project_preview_com_object_link(
+        com_object_ref_id: str,
+        node_id: int | None = None,
+        device_address: str | None = None,
+        group_address_id: int | None = None,
+        group_address: str | None = None,
+    ) -> dict[str, Any]:
+        """Preview a link without editing. Identify the device by node_id OR device_address,
+        and the address by group_address_id OR its printed group_address. Use a linkable
+        ref_id from project_list_com_objects for com_object_ref_id.
+
+        Reports the source, address and existing participants, whether the pair is already
+        linked, the current object and address DPT tokens, and datapoint_effect (same_dpt,
+        same_size, different_size, unknown_size, adopt_dpt or unknown). adopted_dpt is the
+        type a new link would assign, and middle_group_dpt is a different type used by a
+        majority of the other typed addresses in the same middle group, when there is one.
+        DPT differences are advisory. A link can still be refused by the normal edit checks.
+        """
+        require_project(ctx)
+
+        def _preview() -> dict[str, Any]:
+            device = _require_device(node_id, device_address)
+            ga_id = _require_group_address_id(group_address_id, group_address)
+            co = device.find_com_object(com_object_ref_id)
+            if co is None:
+                raise ToolError(no_com_object(device, com_object_ref_id))
+            if co.db_id is None:
+                raise ToolError("The group object must be instantiated to link it.")
+            preview = project.preview_com_object_link(co.db_id, ga_id)
+            if preview is None:
+                raise ToolError("The group address or group object no longer exists.")
+            return {**asdict(preview), "adopted_dpt": preview.adopted_dpt}
+
+        return ctx.run_locked(_preview)
+
     @tool("write", edits_project=True)
     def project_link_com_object(
         com_object_ref_id: str,
@@ -6312,6 +6363,8 @@ def register(mcp: FastMCP, ctx: McpContext) -> None:
         relevant, ``dpt_mismatch`` ({com_object, group_address} — the GA keeps its own DPT, so the
         DPT metadata differs; verify compatibility) and ``replaced_sending_group_address_ids``
         (the group addresses the object sent to before the new sending link took over),
+        ``datapoint_effect`` (as in project_preview_com_object_link), ``adopted_dpt`` when the address
+        takes the object's type, ``middle_group_dpt`` when the middle group mostly uses another type,
         ``unsecured_group_address_ids`` (the group addresses KNX Data Secure secured automatically
         that communicate in the clear because of the link, as it brings a device that is not
         commissioned securely to them: tell the user, project_undo secures them again), and

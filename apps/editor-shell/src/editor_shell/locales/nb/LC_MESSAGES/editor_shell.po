@@ -231,6 +231,47 @@ msgstr "Ingen gruppeadresser ennå."
 msgid "No group objects are linked to this address."
 msgstr "Ingen gruppeobjekter er knyttet til denne adressen."
 
+msgid "No available group objects match the filter."
+msgstr "Ingen tilgjengelige gruppeobjekter samsvarer med filteret."
+
+msgid "Open Device"
+msgstr "Åpne enhet"
+
+msgid "Already linked"
+msgstr "Allerede tilknyttet"
+
+msgid "The address will take the object's type {dpt}"
+msgstr "Adressen overtar objektets type {dpt}"
+
+msgid "Object is {object_dpt}, address is {address_dpt}"
+msgstr "Objektet bruker {object_dpt}, adressen bruker {address_dpt}"
+
+msgid "The payload sizes differ."
+msgstr "Datastørrelsene er forskjellige."
+
+msgid "Most typed addresses in this middle group use {dpt}"
+msgstr "De fleste adresser med type i denne mellomgruppen bruker {dpt}"
+
+msgid "Also linked:"
+msgstr "Også tilknyttet:"
+
+msgid "{address} linked to {device}: {object}"
+msgstr "{address} knyttet til {device}: {object}"
+
+msgid "Link Object…"
+msgstr "Koble objekt…"
+
+msgid "Link Object"
+msgstr "Koble objekt"
+
+msgid "Filter group objects…"
+msgstr "Filtrer gruppeobjekter…"
+
+msgid "and {count} more object"
+msgid_plural "and {count} more objects"
+msgstr[0] "og {count} annet objekt"
+msgstr[1] "og {count} andre objekter"
+
 msgid "No middle groups yet."
 msgstr "Ingen mellomgrupper ennå."
 

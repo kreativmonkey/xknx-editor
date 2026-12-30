@@ -2399,6 +2399,20 @@ class ProjectMessages:
         return _("The project has no such group object.")
 
     @property
+    def LINK_DPT_UNSPECIFIED(self) -> str:
+        return _("No data type")
+
+    @property
+    def LINK_DPT_KEPT(self) -> str:
+        return _(
+            "{address} keeps {address_dpt}. The linked object {device}: {object} uses {object_dpt}."
+        )
+
+    @property
+    def LINK_DPT_ADOPTED(self) -> str:
+        return _("{address} is now {dpt}")
+
+    @property
     def GA_SECURITY(self) -> str:
         return _("Security")
 

@@ -231,6 +231,47 @@ msgstr "Még nincsenek csoportcímek."
 msgid "No group objects are linked to this address."
 msgstr "Ehhez a címhez nincs csoportobjektum kapcsolva."
 
+msgid "No available group objects match the filter."
+msgstr "Nincs a szűrőnek megfelelő elérhető csoportobjektum."
+
+msgid "Open Device"
+msgstr "Eszköz megnyitása"
+
+msgid "Already linked"
+msgstr "Már kapcsolva"
+
+msgid "The address will take the object's type {dpt}"
+msgstr "A cím átveszi az objektum {dpt} típusát"
+
+msgid "Object is {object_dpt}, address is {address_dpt}"
+msgstr "Az objektum típusa {object_dpt}, a címé {address_dpt}"
+
+msgid "The payload sizes differ."
+msgstr "Az adatméretek eltérnek."
+
+msgid "Most typed addresses in this middle group use {dpt}"
+msgstr "A középcsoport típusos címeinek többsége a(z) {dpt} típust használja"
+
+msgid "Also linked:"
+msgstr "További kapcsolatok:"
+
+msgid "{address} linked to {device}: {object}"
+msgstr "{address} összekapcsolva ezzel: {device}: {object}"
+
+msgid "Link Object…"
+msgstr "Objektum összekapcsolása…"
+
+msgid "Link Object"
+msgstr "Objektum összekapcsolása"
+
+msgid "Filter group objects…"
+msgstr "Kommunikációs objektumok szűrése…"
+
+msgid "and {count} more object"
+msgid_plural "and {count} more objects"
+msgstr[0] "és még {count} objektum"
+msgstr[1] "és még {count} objektum"
+
 msgid "No middle groups yet."
 msgstr "Még nincsenek középcsoportok."
 

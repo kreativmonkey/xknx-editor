@@ -3151,6 +3151,15 @@ msgstr "Ekkert laust hópvistfang er eftir."
 msgid "The project has no such group object."
 msgstr "Verkefnið hefur ekki þennan samskiptahlut."
 
+msgid "No data type"
+msgstr "Engin gagnategund"
+
+msgid "{address} keeps {address_dpt}. The linked object {device}: {object} uses {object_dpt}."
+msgstr "{address} heldur tegundinni {address_dpt}. Tengdi hluturinn {device}: {object} notar {object_dpt}."
+
+msgid "{address} is now {dpt}"
+msgstr "{address} notar nú {dpt}"
+
 msgid "{count} link was not made:"
 msgid_plural "{count} links were not made:"
 msgstr[0] "{count} tenging var ekki búin til:"

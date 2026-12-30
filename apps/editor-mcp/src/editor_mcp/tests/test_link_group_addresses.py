@@ -137,3 +137,34 @@ async def test_refused_link_leaves_the_other_link(
         assert [a.group_address_id for a in proj.get_links_for_com_object(sender)] == [
             other
         ]
+
+
+async def test_preview_exposes_the_same_datapoint_effect_as_linking(
+    tmp_path: Path,
+) -> None:
+    mcp, project = _server(tmp_path)
+    async with Client(mcp) as client:
+        await _data(client, "project_new", path=str(tmp_path / "p.xknx"))
+        node = await _device(client, "1.1.30")
+        ga = project.create_group_address("1/1/1", "Reserve")
+        device = project.find_device_by_node_id(node)
+        assert ga is not None and device is not None
+        obj = next(
+            co for co in device.get_visible_com_objects() if co.db_id is not None
+        )
+        pair = dict(
+            device_address="1.1.30", com_object_ref_id=obj.id, group_address="1/1/1"
+        )
+        cursor = project.cursor
+        preview = await _data(client, "project_preview_com_object_link", **pair)
+        assert preview["datapoint_effect"] == "adopt_dpt"
+        assert preview["adopted_dpt"] == obj.dpt.token
+        assert preview["participants"] == []
+        assert project.cursor == cursor
+        result = await _data(client, "project_link_com_object", **pair)
+        assert result["datapoint_effect"] == preview["datapoint_effect"]
+        assert result["adopted_dpt"] == preview["adopted_dpt"]
+        linked = await _data(client, "project_preview_com_object_link", **pair)
+        assert linked["already_linked"]
+        assert linked["participants"][0]["device_address"] == "1.1.30"
+        assert linked["participants"][0]["com_object_id"] == obj.db_id

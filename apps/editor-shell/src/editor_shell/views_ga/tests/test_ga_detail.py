@@ -815,3 +815,47 @@ def test_loading_resumes_inspector_field(detail: Detail, address: bool) -> None:
             detail.project.get_group_range_tree()[-1].children[0].description
             == "Floor 5"
         )
+
+
+def test_link_and_unlink_from_an_address(
+    detail: Detail, linked_demo: tuple[list[int], int]
+) -> None:
+    nodes, ga = linked_demo
+    project = detail.project
+    device = project.find_device_by_node_id(nodes[0])
+    assert device is not None
+    existing = {link.com_object_id for link in project.get_assignments_for_ga(ga)}
+    obj = next(
+        co
+        for co in device.get_visible_com_objects()
+        if co.db_id is not None and co.db_id not in existing
+    )
+    detail.open("ga", ga)
+    cursor = project.cursor
+    detail.press("Link Object…")
+    detail.press(f"pick_object_{obj.db_id}")
+    detail.press("Link Object")
+    assert project.cursor == cursor + 1
+    assert {link.com_object_id for link in project.get_assignments_for_ga(ga)} == (
+        existing | {obj.db_id}
+    )
+
+    click(
+        detail.shell,
+        detail.buttons[f"linked_object_{obj.db_id}"],
+        detail.width,
+        button=1,
+    )
+    detail.draw()
+    click(detail.shell, detail.menu_items["Unlink"], detail.width)
+    detail.draw()
+    assert project.cursor == cursor + 2
+    assert {
+        link.com_object_id for link in project.get_assignments_for_ga(ga)
+    } == existing
+    assert project.undo()
+    detail.draw()
+    detail.press(f"##unlink_{obj.db_id}")
+    assert {
+        link.com_object_id for link in project.get_assignments_for_ga(ga)
+    } == existing

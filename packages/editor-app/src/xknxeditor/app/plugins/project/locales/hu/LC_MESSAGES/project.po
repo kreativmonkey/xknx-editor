@@ -3152,6 +3152,15 @@ msgstr "Nincs több szabad csoportcím."
 msgid "The project has no such group object."
 msgstr "A projektben nincs ilyen kommunikációs objektum."
 
+msgid "No data type"
+msgstr "Nincs adattípus"
+
+msgid "{address} keeps {address_dpt}. The linked object {device}: {object} uses {object_dpt}."
+msgstr "{address} megtartja a(z) {address_dpt} típust. A kapcsolt objektum ({device}: {object}) típusa {object_dpt}."
+
+msgid "{address} is now {dpt}"
+msgstr "{address} új típusa {dpt}"
+
 msgid "{count} link was not made:"
 msgid_plural "{count} links were not made:"
 msgstr[0] "{count} kapcsolat nem jött létre:"

@@ -232,6 +232,48 @@ msgstr "Групповых адресов пока нет."
 msgid "No group objects are linked to this address."
 msgstr "С этим адресом не связан ни один групповой объект."
 
+msgid "No available group objects match the filter."
+msgstr "Нет доступных групповых объектов, подходящих под фильтр."
+
+msgid "Open Device"
+msgstr "Открыть устройство"
+
+msgid "Already linked"
+msgstr "Уже связан"
+
+msgid "The address will take the object's type {dpt}"
+msgstr "Адрес получит тип объекта {dpt}"
+
+msgid "Object is {object_dpt}, address is {address_dpt}"
+msgstr "Объект использует {object_dpt}, адрес — {address_dpt}"
+
+msgid "The payload sizes differ."
+msgstr "Размеры данных различаются."
+
+msgid "Most typed addresses in this middle group use {dpt}"
+msgstr "Большинство адресов с заданным типом в этой средней группе используют {dpt}"
+
+msgid "Also linked:"
+msgstr "Также связаны:"
+
+msgid "{address} linked to {device}: {object}"
+msgstr "{address} связан с {device}: {object}"
+
+msgid "Link Object…"
+msgstr "Связать объект…"
+
+msgid "Link Object"
+msgstr "Связать объект"
+
+msgid "Filter group objects…"
+msgstr "Фильтр групповых объектов…"
+
+msgid "and {count} more object"
+msgid_plural "and {count} more objects"
+msgstr[0] "и ещё {count} объект"
+msgstr[1] "и ещё {count} объекта"
+msgstr[2] "и ещё {count} объектов"
+
 msgid "No middle groups yet."
 msgstr "Средних групп пока нет."
 

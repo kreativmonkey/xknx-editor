@@ -232,6 +232,48 @@ msgstr "Nu există încă adrese de grup."
 msgid "No group objects are linked to this address."
 msgstr "Niciun obiect de grup nu este asociat acestei adrese."
 
+msgid "No available group objects match the filter."
+msgstr "Niciun obiect de grup disponibil nu corespunde filtrului."
+
+msgid "Open Device"
+msgstr "Deschide dispozitivul"
+
+msgid "Already linked"
+msgstr "Deja asociat"
+
+msgid "The address will take the object's type {dpt}"
+msgstr "Adresa va prelua tipul {dpt} al obiectului"
+
+msgid "Object is {object_dpt}, address is {address_dpt}"
+msgstr "Obiectul folosește {object_dpt}, iar adresa {address_dpt}"
+
+msgid "The payload sizes differ."
+msgstr "Dimensiunile datelor diferă."
+
+msgid "Most typed addresses in this middle group use {dpt}"
+msgstr "Majoritatea adreselor cu tip din acest grup intermediar folosesc {dpt}"
+
+msgid "Also linked:"
+msgstr "Asociate și:"
+
+msgid "{address} linked to {device}: {object}"
+msgstr "{address} asociată cu {device}: {object}"
+
+msgid "Link Object…"
+msgstr "Legare obiect…"
+
+msgid "Link Object"
+msgstr "Legare obiect"
+
+msgid "Filter group objects…"
+msgstr "Filtrare obiecte de comunicare…"
+
+msgid "and {count} more object"
+msgid_plural "and {count} more objects"
+msgstr[0] "și încă {count} obiect"
+msgstr[1] "și încă {count} obiecte"
+msgstr[2] "și încă {count} de obiecte"
+
 msgid "No middle groups yet."
 msgstr "Nu există încă grupuri mediane."
 

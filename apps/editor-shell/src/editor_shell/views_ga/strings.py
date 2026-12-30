@@ -122,6 +122,57 @@ class AddressStrings(ProjectStrings, ProjectMessages):
         return _("No group objects are linked to this address.")
 
     @property
+    def GA_LINK_PICKER(self) -> str:
+        return _("Link Object…")
+
+    @property
+    def GA_LINK_CONFIRM(self) -> str:
+        return _("Link Object")
+
+    @property
+    def GA_LINK_SEARCH(self) -> str:
+        return _("Filter group objects…")
+
+    @property
+    def GA_LINK_NO_MATCH(self) -> str:
+        return _("No available group objects match the filter.")
+
+    @property
+    def GA_LINK_OPEN_DEVICE(self) -> str:
+        return _("Open Device")
+
+    @property
+    def GA_LINK_ALREADY(self) -> str:
+        return _("Already linked")
+
+    @property
+    def GA_LINK_ADOPTS(self) -> str:
+        return _("The address will take the object's type {dpt}")
+
+    @property
+    def GA_LINK_MISMATCH(self) -> str:
+        return _("Object is {object_dpt}, address is {address_dpt}")
+
+    @property
+    def GA_LINK_SIZE(self) -> str:
+        return _("The payload sizes differ.")
+
+    @property
+    def GA_LINK_MIDDLE(self) -> str:
+        return _("Most typed addresses in this middle group use {dpt}")
+
+    @property
+    def GA_LINK_PARTICIPANTS(self) -> str:
+        return _("Also linked:")
+
+    def GA_LINK_MORE(self, count: int) -> str:
+        return _.plural("and {count} more object", "and {count} more objects", count)
+
+    @property
+    def GA_LINK_SUCCESS(self) -> str:
+        return _("{address} linked to {device}: {object}")
+
+    @property
     def GA_DETAIL_RANGE(self) -> str:
         return _("Address Range")
 
