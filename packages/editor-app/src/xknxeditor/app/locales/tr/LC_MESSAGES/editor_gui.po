@@ -1592,6 +1592,15 @@ msgstr "Arnavutça"
 msgid "Preferred Product Language"
 msgstr "Tercih Edilen Ürün Dili"
 
+msgid "Device Label Order"
+msgstr "Cihaz etiketi sırası"
+
+msgid "Description first"
+msgstr "Önce açıklama"
+
+msgid "Name first"
+msgstr "Önce ad"
+
 msgid "Hungarian"
 msgstr "Macarca"
 

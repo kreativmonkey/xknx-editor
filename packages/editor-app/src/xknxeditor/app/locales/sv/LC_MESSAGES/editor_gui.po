@@ -1592,6 +1592,15 @@ msgstr "Albanska"
 msgid "Preferred Product Language"
 msgstr "Önskat produktspråk"
 
+msgid "Device Label Order"
+msgstr "Ordning för enhetsetiketter"
+
+msgid "Description first"
+msgstr "Beskrivning först"
+
+msgid "Name first"
+msgstr "Namn först"
+
 msgid "Hungarian"
 msgstr "Ungerska"
 

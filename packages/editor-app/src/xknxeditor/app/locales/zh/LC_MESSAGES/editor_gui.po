@@ -1587,6 +1587,15 @@ msgstr "阿尔巴尼亚语"
 msgid "Preferred Product Language"
 msgstr "首选的产品语言"
 
+msgid "Device Label Order"
+msgstr "设备标签顺序"
+
+msgid "Description first"
+msgstr "描述在前"
+
+msgid "Name first"
+msgstr "名称在前"
+
 msgid "Hungarian"
 msgstr "匈牙利语"
 

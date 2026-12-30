@@ -1664,6 +1664,15 @@ msgstr "Albanska"
 msgid "Preferred Product Language"
 msgstr "Valið tungumál vara"
 
+msgid "Device Label Order"
+msgstr "Röð merkingar tækis"
+
+msgid "Description first"
+msgstr "Lýsing fyrst"
+
+msgid "Name first"
+msgstr "Heiti fyrst"
+
 msgid "Hungarian"
 msgstr "Ungverska"
 

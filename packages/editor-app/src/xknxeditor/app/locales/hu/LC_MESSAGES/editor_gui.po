@@ -1664,6 +1664,15 @@ msgstr "Albán"
 msgid "Preferred Product Language"
 msgstr "Előnyben részesített terméknyelv"
 
+msgid "Device Label Order"
+msgstr "Eszközcímke sorrendje"
+
+msgid "Description first"
+msgstr "Leírás elöl"
+
+msgid "Name first"
+msgstr "Név elöl"
+
 msgid "Hungarian"
 msgstr "Magyar"
 

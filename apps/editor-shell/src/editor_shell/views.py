@@ -18,6 +18,8 @@ from editor_shell.strings import S
 from xknxeditor.app.plugins.project.messages import S as PROJECT_M
 
 if TYPE_CHECKING:
+    from editor_gui.widgets.device_rows import DeviceLabels
+
     from editor_shell.host import DirectAction, MenuAction, PanelDefinition, ShellHost
     from editor_shell.navigation import Selection
     from editor_shell.views_ga.expansion import TreeLocation
@@ -130,6 +132,7 @@ def group_addresses_view(
     link_notify: Callable[[str], None] | None = None,
     link_drop: LinkDrop | None = None,
     group_reads: GroupValueReads | None = None,
+    device_labels: DeviceLabels | None = None,
     latest_value: Callable[[str, str | None], tuple[str, str, float] | None]
     | None = None,
 ) -> NativeView:
@@ -142,6 +145,7 @@ def group_addresses_view(
         link_notify=link_notify,
         link_drop=link_drop,
         group_reads=group_reads,
+        device_labels=device_labels,
         latest_value=latest_value,
     )
     tab_tree = GroupAddressTree(
@@ -152,6 +156,7 @@ def group_addresses_view(
         link_drop=link_drop,
         rows=tree.rows.fork(),
         group_reads=group_reads,
+        device_labels=device_labels,
     )
     return NativeView(
         GROUP_ADDRESSES,

@@ -1592,6 +1592,15 @@ msgstr "Shqip"
 msgid "Preferred Product Language"
 msgstr "Gjuha e preferuar e produkteve"
 
+msgid "Device Label Order"
+msgstr "Rendi i etiketës së pajisjes"
+
+msgid "Description first"
+msgstr "Përshkrimi i pari"
+
+msgid "Name first"
+msgstr "Emri i pari"
+
 msgid "Hungarian"
 msgstr "Hungarisht"
 

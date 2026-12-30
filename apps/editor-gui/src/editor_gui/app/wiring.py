@@ -48,6 +48,7 @@ from editor_gui.theme import (
 from editor_gui.web import wake_frame
 from editor_gui.web.wake import TelegramWake
 from editor_gui.widgets.description import set_pending_downloads, set_secure_devices
+from editor_gui.widgets.device_rows import DeviceLabels
 from editor_gui.widgets.parameter_widgets import set_highlight_changes
 from editor_gui.widgets.password_form import NewPasswordForm
 from editor_gui.widgets.text_selection import TextSelection
@@ -598,6 +599,7 @@ class WiringMixin(Declared):
             read_log=rt.monitor.read_group_log,
             is_recording=rt.monitor.is_group_recording,
         )
+        self._device_labels = DeviceLabels(shell=not self.docked_panels)
         self._project_plugin = ProjectPlugin(
             self._plugin_api,
             get_selected_node_ids=lambda: [],
@@ -618,6 +620,7 @@ class WiringMixin(Declared):
                 for c in rt.connection_session.configured_connections
             ],
             health=self._health_plugin.service,
+            device_labels=self._device_labels,
         )
         self._project_plugin.show_context_help = bool(
             load_settings("app").get("show_context_help", True)

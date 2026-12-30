@@ -286,9 +286,9 @@ class Shell:
                 and tab.key.removeprefix(_TREE_PREFIX) not in self._views
             ):
                 self.groups.close_tab(tab.key)
-        self._refresh_tab_titles()
+        self.refresh_tab_titles()
 
-    def _refresh_tab_titles(self) -> None:
+    def refresh_tab_titles(self) -> None:
         for group in self.groups.leaves():
             for tab in group.strip.tabs:
                 title = self._tab_title(tab.key, tab.title)
@@ -1747,7 +1747,7 @@ class Shell:
             first_revision = self._revision is None
             self._revision = revision
             self._close_missing_tabs()
-            self._refresh_tab_titles()
+            self.refresh_tab_titles()
             if first_revision and self._persist_groups and self.tabs.active is not None:
                 self._activated(self.tabs.active, remember=False)
         if edited and active is not None and self.tabs.active == active:
@@ -3019,6 +3019,13 @@ class Shell:
             with push_type(TypeStyle.caption):
                 imgui.text_wrapped(S.SHELL_INSPECTOR_EMPTY)
             return
+        if (
+            binding is not None
+            and binding[0] == "device"
+            and (title := self._host.selection_title(*binding))
+        ):
+            with push_type(TypeStyle.body_strong):
+                imgui.text_wrapped(title)
         if len(pages) > 1:
             gap = imgui.get_style().item_spacing.x
             width = (imgui.get_content_region_avail().x - gap * (len(pages) - 1)) / len(

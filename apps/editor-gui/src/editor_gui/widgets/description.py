@@ -51,17 +51,25 @@ def is_secure_device(node_id: int) -> bool:
 
 
 def render_device_marks(
-    node_id: int, description: str | None, *, show_pending: bool = False
+    node_id: int,
+    description: str | None,
+    *,
+    show_pending: bool = False,
+    right: float | None = None,
 ) -> bool:
-    """Append security, pending download and description markers. Return whether one is hovered."""
-    secure_hovered = is_secure_device(node_id) and secure_icon()
+    """Draw device markers inline or in two fixed slots ending at screen position ``right``.
+    Return whether one of the markers is hovered.
+    """
+    secure_x = None if right is None else right - device_marks_width()
+    pending_x = None if right is None else right - imgui.calc_text_size(ICON_DOWNLOAD).x
+    secure_hovered = is_secure_device(node_id) and secure_icon(x=secure_x)
     pending_hovered = False
     if (
         show_pending
         and _pending_download is not None
         and (text := _pending_download(node_id))
     ):
-        pending_hovered = _hover_icon(ICON_DOWNLOAD, None, status_color("warning"))
+        pending_hovered = _hover_icon(ICON_DOWNLOAD, pending_x, status_color("warning"))
         popup = f"##pending_download_{node_id}"
         if pending_hovered:
             wrapped_tooltip(text)
@@ -89,6 +97,10 @@ def row_details_wanted() -> bool:
 def secure_tooltip() -> str:
     """What the shield shows while hovered."""
     return _secure_tooltip()
+
+
+def device_marks_width() -> float:
+    return secure_icon_width() + px(8) + imgui.calc_text_size(ICON_DOWNLOAD).x
 
 
 def secure_icon_width() -> float:

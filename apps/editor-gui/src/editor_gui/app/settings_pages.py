@@ -302,6 +302,7 @@ class SettingsPagesMixin(SettingsValuesMixin):
                 bounds=(font_scale.MIN, font_scale.MAX),
                 render=font_scale.render,
             ),
+            self._device_labels.setting(),
             Setting(
                 "status_fps",
                 lambda: S.SETTING_STATUS_FPS,

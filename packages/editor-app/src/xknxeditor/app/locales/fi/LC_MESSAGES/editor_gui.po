@@ -1592,6 +1592,15 @@ msgstr "Albania"
 msgid "Preferred Product Language"
 msgstr "Ensisijainen Tuotekieli"
 
+msgid "Device Label Order"
+msgstr "Laitteen tunnisteen järjestys"
+
+msgid "Description first"
+msgstr "Kuvaus ensin"
+
+msgid "Name first"
+msgstr "Nimi ensin"
+
 msgid "Hungarian"
 msgstr "Unkari"
 

@@ -30,6 +30,7 @@ if TYPE_CHECKING:
     from editor_gui.portal_save import PortalSaveDialog
     from editor_gui.settings_window import SettingsWindow
     from editor_gui.theme import ThemeWindow
+    from editor_gui.widgets.device_rows import DeviceLabels
     from editor_gui.widgets.password_form import NewPasswordForm
     from editor_gui.widgets.text_selection import TextSelection
     from editor_gui.widgets.toasts import Toasts
@@ -85,6 +86,7 @@ class Declared:
         _connection_session: ConnectionSession
         _connection_service: ConnectionService
         _copy_conflict: tuple[LocalCopyConflict, Callable[[Choice], None]] | None
+        _device_labels: DeviceLabels
         _dongle_steps_wrapped: tuple[tuple[str, float], str]
         _editor_requests: collections.deque[dict[str, Any]]
         _elsewhere: tuple[str, list[Instance], str | None, str | None] | None

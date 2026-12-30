@@ -28,6 +28,8 @@ from editor_gui.plugins.project.ui.tunnel_group_addresses import (
     TunnelGroupAddresses,
 )
 from editor_gui.widgets.combo import end_combo
+from editor_gui.widgets.description import wrapped_tooltip
+from editor_gui.widgets.device_rows import DeviceLabels, device_label_for
 from editor_gui.widgets.dpi import label_column_width, px, px_vec2
 from editor_gui.widgets.filter_box import filter_box
 from editor_gui.widgets.finished_edit import finished_edit
@@ -37,6 +39,7 @@ from editor_gui.widgets.icon_button import ICON_COPY, copy_button, icon_button_w
 from editor_gui.widgets.limited_text import limited_input
 from editor_gui.widgets.spinner import loading
 from editor_gui.widgets.tables import begin_data_table, data_table_headers
+from editor_gui.widgets.text_util import fit_text
 from editor_gui.widgets.tree import collapsing_header, tree_node
 from xknxeditor.app import doc_links
 from xknxeditor.app.device import ComObject, Device, device_label
@@ -388,6 +391,8 @@ def _render_loading_application() -> None:
 
 
 class ConfigurePanel:
+    device_labels: DeviceLabels | None = None
+
     def __init__(
         self,
         get_devices: Callable[[], list[Device]],
@@ -926,7 +931,22 @@ class ConfigurePanel:
         """The device label, with the download scope and the programming buttons right-aligned
         beside it, or below it when the panel is too narrow."""
         imgui.align_text_to_frame_padding()
-        imgui.text(device_label(device))
+        labels = self.device_labels
+        if labels is not None and labels.readable_rows:
+            title = device_label_for(
+                device,
+                description_first=labels.description_first,
+                address=(
+                    device.individual_address
+                    or self._get_parked_address(device.node_id)
+                ),
+            ).title
+            shown = fit_text(title, imgui.get_content_region_avail().x)
+            imgui.text_unformatted(shown)
+            if shown != title and imgui.is_item_hovered():
+                wrapped_tooltip(title)
+        else:
+            imgui.text(device_label(device))
         buttons = self._programming_labels()
         if not buttons:
             return

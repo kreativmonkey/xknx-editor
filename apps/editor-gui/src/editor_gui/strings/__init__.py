@@ -2877,6 +2877,18 @@ class _CombinedStrings(BaseStrings, MenuStrings):
         return _("{name} ({native})")
 
     @property
+    def SETTING_DEVICE_LABEL_ORDER(self) -> str:
+        return _("Device Label Order")
+
+    @property
+    def DEVICE_LABEL_DESCRIPTION_FIRST(self) -> str:
+        return _("Description first")
+
+    @property
+    def DEVICE_LABEL_NAME_FIRST(self) -> str:
+        return _("Name first")
+
+    @property
     def SETTING_PRODUCT_LANGUAGE(self) -> str:
         return _("Preferred Product Language")
 

@@ -45,6 +45,11 @@ from editor_gui.widgets.description import (
     render_device_marks,
     row_details_wanted,
 )
+from editor_gui.widgets.device_rows import (
+    DeviceLabels,
+    device_label_for,
+    draw_device_row,
+)
 from editor_gui.widgets.dialog import (
     QUESTION_WIDTH,
     begin_dialog,
@@ -64,6 +69,7 @@ from editor_gui.widgets.tree import (
     begin_tree_area,
     context_menu,
     keyboard_moved_here,
+    label_offset,
     leaf_rows,
     node_label,
     row_chosen,
@@ -750,6 +756,7 @@ class TopologyPanel:
             imgui.tree_pop()
 
     # Observers can distinguish a completed click from the start of a drag.
+    device_labels: DeviceLabels | None = None
     on_device_row: Callable[[int, bool, bool], None] | None = None
 
     def _render_device_node(
@@ -770,20 +777,29 @@ class TopologyPanel:
         takes_keyboard = self._rows.row(row)
         if row_out_of_view(keep=takes_keyboard or device.node_id in self._always_drawn):
             return
-        device_path = self._join_path(path, device.name or self._device_label(device))
+        classic = self._device_label(device)
+        device_path = self._join_path(path, device.name or classic)
+        labels = self.device_labels
+        readable = labels is not None and labels.readable_rows
+        caption = f"##dev{device.node_id}" if readable else classic
+        start = imgui.get_cursor_screen_pos()
+        start.x += label_offset()
         if isinstance(device, UnloadedDevice):
             # Shown like any device, but without an application there is nothing to configure.
             imgui.push_style_color(imgui.Col_.text, status_color("warning"))
-            tree_node(self._device_label(device), leaf(device))
+            tree_node(caption, leaf(device))
             imgui.pop_style_color()
             keyboard_moved_here()
             hovered = row_details_wanted()
             self._render_unloaded_device_context_menu(device, device_path)
-            if self._render_description(device) or not hovered:
-                return
-            imgui.set_tooltip(M.DEVICE_PRODUCT_DATA_MISSING)
+            if readable:
+                self._draw_device_row(
+                    device, start, hovered, M.DEVICE_PRODUCT_DATA_MISSING
+                )
+            elif not self._render_description(device) and hovered:
+                imgui.set_tooltip(M.DEVICE_PRODUCT_DATA_MISSING)
             return
-        tree_node(self._device_label(device), leaf(device))
+        tree_node(caption, leaf(device))
         hovered = row_details_wanted()  # capture before the context menu below
         if named:
             segment = self._get_device_segments().get(device.node_id)
@@ -807,13 +823,42 @@ class TopologyPanel:
             self.on_device_row(device.node_id, clicked, keyboard)
         self._render_device_context_menu(device, device_path)
         self._render_device_drag_source(device)
-        # A note/security/pending marker takes the hover (it has its own tooltip).
-        if self._render_description(device):
-            hovered = False
-        if hovered:
-            self._device_tooltip(device)
+        if readable:
+            self._draw_device_row(
+                device,
+                start,
+                hovered,
+                self._device_tooltip_text(device) if hovered else "",
+            )
+        elif (
+            not self._render_description(device)
+            and hovered
+            and (details := self._device_tooltip_text(device))
+        ):
+            imgui.set_tooltip(details)
 
-    def _device_tooltip(self, device: Device) -> None:
+    def _draw_device_row(
+        self, device: TreeDevice, start: imgui.ImVec2, hovered: bool, details: str
+    ) -> None:
+        labels = self.device_labels
+        assert labels is not None
+        address = device.individual_address
+        if not address and (line := self._line_text.get(device.node_id)) is not None:
+            address = f"{line}.-"
+        label = device_label_for(
+            device, description_first=labels.description_first, address=address
+        )
+        draw_device_row(
+            device.node_id,
+            label,
+            device.description,
+            start,
+            hovered=hovered,
+            strong=True,
+            details=details,
+        )
+
+    def _device_tooltip_text(self, device: Device) -> str:
         """Show the product data, application version and order number."""
         manufacturer, product, hardware = self._get_device_product(device.node_id)
         lines = [
@@ -825,8 +870,7 @@ class TopologyPanel:
             lines.append(name if version in name else f"{name} V{version}".strip())
         if device.order_number:
             lines.append(device.order_number)
-        if lines:
-            imgui.set_tooltip("\n".join(lines))
+        return "\n".join(lines)
 
     @staticmethod
     def _render_description(device: TreeDevice) -> bool:

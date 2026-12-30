@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 from editor_gui.plugins.project.ui.group_addresses import range_ga_texts
 from editor_gui.strings import S as APP
+from editor_gui.widgets.device_rows import device_label_for
 from editor_gui.widgets.dialog import begin_dialog, dialog_buttons, end_dialog
 from editor_gui.widgets.dpi import px
 from editor_gui.widgets.dpt_select import dpt_combo
@@ -49,6 +50,7 @@ from xknxeditor.proj import GroupAddressSecurityError
 from xknxeditor.proj.core.addressing import GroupAddressStyle, format_ga, parse_ga
 
 if TYPE_CHECKING:
+    from editor_gui.widgets.device_rows import DeviceLabels
     from editor_shell.layout import Form
     from editor_shell.views import ViewHost
     from editor_shell.views_ga.group_value import GroupValueReads
@@ -198,6 +200,7 @@ class GroupAddressDetail:
         *,
         link_drop: LinkDrop,
         group_reads: GroupValueReads | None = None,
+        device_labels: DeviceLabels | None = None,
         latest_value: Callable[[str, str | None], tuple[str, str, float] | None]
         | None = None,
     ) -> None:
@@ -208,6 +211,7 @@ class GroupAddressDetail:
         self._link_drop = link_drop
         self._picker = LinkPicker(project, link_drop)
         self._group_reads = group_reads
+        self._device_labels = device_labels
         self._latest_value = latest_value
         self._rename_id = f"ga_detail_{id(self)}"
         self._name_scope = 0
@@ -606,17 +610,20 @@ class GroupAddressDetail:
             imgui.set_item_tooltip(S.SPACES_UNASSIGN)
             imgui.table_set_column_index(1)
             if device is not None:
-                description = device.description.strip().splitlines()
-                name = device_label(device)
-                product = device.product_name or (device.app.name if device.app else "")
-                if description:
-                    name = f"{device.individual_address}  {description[0]}".strip()
-                suffix = (
-                    f"  ·  {product}"
-                    if product and (description or product != device.display_name)
-                    else ""
+                label = device_label_for(
+                    device,
+                    description_first=(
+                        self._device_labels is None
+                        or self._device_labels.description_first
+                    ),
+                    address=(
+                        device.individual_address
+                        or self._project.parked_address(device.node_id)
+                    ),
                 )
-                if _linked_name(name, f"linked_device_{link.com_object_id}", suffix):
+                if _linked_name(
+                    label.main, f"linked_device_{link.com_object_id}", label.suffix
+                ):
                     self._open_device(shell, link)
             else:
                 imgui.align_text_to_frame_padding()

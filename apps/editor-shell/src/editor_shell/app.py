@@ -29,6 +29,7 @@ from editor_gui.shortcuts import SHORTCUT
 from editor_gui.strings import get_locale
 from editor_gui.theme import FontScaleSlider, apply_start_style
 from editor_gui.widgets.combo import begin_combo, end_combo
+from editor_gui.widgets.device_rows import device_label_for
 from editor_gui.widgets.dpi import px
 from editor_gui.widgets.fonts import load_fonts
 from editor_gui.widgets.tabs import selected_tab_overline
@@ -56,7 +57,6 @@ from editor_shell.widgets.editor_tabs import pin_interval
 from editor_shell.widgets.literal import literal_text_button
 from editor_shell.widgets.search_highlight import mark_matches
 from editor_shell.widgets.tokens import touch_height
-from xknxeditor.app.device import device_label
 from xknxeditor.app.dpt_formats import shown_master_names
 from xknxeditor.app.plugins.base import PanelDefinition as BasePanel
 from xknxeditor.app.plugins.connection.service import ConnectionService, ConnectionState
@@ -141,6 +141,7 @@ class ShellApp(KnxGuiApp):
                     dpt_names,
                     link_drop=links,
                     group_reads=self.group_reads,
+                    device_labels=self._device_labels,
                     latest_value=self._monitor_plugin.service.latest_text,
                 ),
             ),
@@ -166,7 +167,13 @@ class ShellApp(KnxGuiApp):
                 settings[index] = replace(
                     setting, get=lambda: self._shell_theme, choices=theme.choices
                 )
+            elif setting.key == "device_label_order":
+                settings[index] = replace(setting, set=self._set_device_label_order)
         return [*settings, expansion_setting()]
+
+    def _set_device_label_order(self, order: object) -> None:
+        self._device_labels.set_order(order)
+        self.shell.refresh_tab_titles()
 
     def _render_view_menu(self) -> None:
         current = FontScaleSlider.get()
@@ -690,7 +697,13 @@ class ShellApp(KnxGuiApp):
         element_id = int(ref)
         if kind == "device":
             device = project.find_device_by_node_id(element_id)
-            return device_label(device) if device is not None else None
+            if device is None:
+                return None
+            return device_label_for(
+                device,
+                description_first=self._device_labels.description_first,
+                address=device.individual_address or project.parked_address(element_id),
+            ).title
         if kind == "space":
             space = project.find_space(element_id)
             return space.name if space is not None else None

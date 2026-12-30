@@ -1652,6 +1652,15 @@ msgstr "Albanees"
 msgid "Preferred Product Language"
 msgstr "Voorkeur Producttaal"
 
+msgid "Device Label Order"
+msgstr "Volgorde van apparaatlabels"
+
+msgid "Description first"
+msgstr "Beschrijving eerst"
+
+msgid "Name first"
+msgstr "Naam eerst"
+
 msgid "Hungarian"
 msgstr "Hongaars"
 

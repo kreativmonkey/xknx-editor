@@ -56,6 +56,11 @@ from editor_gui.widgets.description import (
     render_device_marks,
     row_details_wanted,
 )
+from editor_gui.widgets.device_rows import (
+    DeviceLabels,
+    device_label_parts,
+    draw_device_row,
+)
 from editor_gui.widgets.dialog import (
     QUESTION_WIDTH,
     begin_dialog,
@@ -187,6 +192,8 @@ class SpacesPanel:
 
     # A host with preview tabs handles completed gestures itself.
     on_device_row: Callable[[int, bool, bool], None] | None = None
+
+    device_labels: DeviceLabels | None = None
 
     def __init__(
         self,
@@ -1149,8 +1156,6 @@ class SpacesPanel:
         trade_id: int | None = None,
         path: str = "",
     ) -> None:
-        detail = device.description
-        leaf = self._device_label(device)
         # A building part, trade, function or another element selected after the device takes
         # the highlight (the device stays the one the editor shows).
         selected = (
@@ -1180,7 +1185,12 @@ class SpacesPanel:
                     else None
                 ),
             )
-        chosen = row_selectable(f"{leaf}##spdev{where}{device.id}", selected)[0]
+        labels = self.device_labels
+        readable = labels is not None and labels.readable_rows
+        start = imgui.get_cursor_screen_pos()
+        leaf = self._device_label(device)
+        caption = "" if readable else leaf
+        chosen = row_selectable(f"{caption}##spdev{where}{device.id}", selected)[0]
         keyboard = not chosen and keyboard_moved_here()
         if chosen or keyboard:
             self._clear_selection()
@@ -1277,24 +1287,43 @@ class SpacesPanel:
                 self._ask_delete_device(device)
             imgui.end_popup()
         imgui.push_id(f"spdev{where}{device.id}")
-        if render_device_marks(device.id, detail, show_pending=True):
-            hovered = False
+        if labels is not None and readable:
+            label = device_label_parts(
+                device.individual_address or self._get_parked_address(device.id) or "",
+                device.name,
+                device.description,
+                device.product_name or device.hardware_name,
+                description_first=labels.description_first,
+            )
+            draw_device_row(
+                device.id,
+                label,
+                device.description,
+                start,
+                hovered=hovered,
+                details=self._device_tooltip_text(device) if hovered else "",
+            )
+        elif (
+            not render_device_marks(device.id, device.description, show_pending=True)
+            and hovered
+            and (tooltip := self._device_tooltip_text(device))
+        ):
+            imgui.set_tooltip(tooltip)
         imgui.pop_id()
-        if hovered:
-            parts = [
-                p
-                for p in (
-                    device.manufacturer_name,
-                    device.product_name,
-                    device.hardware_name,
-                )
-                if p
-            ]
-            version = self._get_app_version(device.id)
-            if version:
-                parts.append(f"V{version}")
-            if parts:
-                imgui.set_tooltip("\n".join(parts))
+
+    def _device_tooltip_text(self, device: "SpaceDeviceInfo") -> str:
+        parts = [
+            p
+            for p in (
+                device.manufacturer_name,
+                device.product_name,
+                device.hardware_name,
+            )
+            if p
+        ]
+        if version := self._get_app_version(device.id):
+            parts.append(f"V{version}")
+        return "\n".join(parts)
 
     # -- trades -----------------------------------------------------------------------------
 

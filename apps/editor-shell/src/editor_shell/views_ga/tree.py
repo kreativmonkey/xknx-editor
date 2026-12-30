@@ -58,6 +58,7 @@ from xknxeditor.proj.core.addressing import GroupAddressStyle
 from xknxeditor.proj.core.paste import PasteOptions
 
 if TYPE_CHECKING:
+    from editor_gui.widgets.device_rows import DeviceLabels
     from editor_shell.views import ViewHost
     from editor_shell.views_ga.group_value import GroupValueReads
     from editor_shell.widgets.address_tree_row import RowArea
@@ -81,6 +82,7 @@ class GroupAddressTree:
         link_drop: LinkDrop | None = None,
         rows: TreeRows | None = None,
         group_reads: GroupValueReads | None = None,
+        device_labels: DeviceLabels | None = None,
         latest_value: Callable[[str, str | None], tuple[str, str, float] | None]
         | None = None,
     ) -> None:
@@ -114,6 +116,7 @@ class GroupAddressTree:
             dpt_names,
             link_drop=self._link_drop,
             group_reads=group_reads,
+            device_labels=device_labels,
             latest_value=latest_value,
         )
         self._details: dict[int, GroupAddressDetail] = {}

@@ -151,6 +151,7 @@ if TYPE_CHECKING:
     from editor_gui.plugins.project.ui.tunnel_group_addresses import (
         SuggestGroupAddresses,
     )
+    from editor_gui.widgets.device_rows import DeviceLabels
     from xknxeditor.app.device import ComObject, Device, UnloadedDevice
     from xknxeditor.app.plugins.project.preflight_names import TestedProject
     from xknxeditor.app.programming_dali import GatewayTables
@@ -191,6 +192,7 @@ class ProjectPlugin(ParamEdits):
         get_interfaces: Callable[[], list[tuple[str, str, int, str]]] = list,
         get_configured_interfaces: Callable[[], list[tuple[str, str]]] = list,
         health: HealthService | None = None,
+        device_labels: "DeviceLabels | None" = None,
     ) -> None:
         """``get_interfaces`` lists the KNXnet/IP interfaces found on the network, each as
         (name, IP address, port, individual address); ``get_configured_interfaces`` the
@@ -661,6 +663,11 @@ class ProjectPlugin(ParamEdits):
                 ),
             ),
         )
+
+        self._topology_panel.device_labels = device_labels
+        self._spaces_panel.device_labels = device_labels
+        self._configure_panel.device_labels = device_labels
+        self._group_addresses_panel.device_labels = device_labels
 
         self._project_info_panel = ProjectInfoPanel(
             get_project_info=api.project.get_project_metadata,

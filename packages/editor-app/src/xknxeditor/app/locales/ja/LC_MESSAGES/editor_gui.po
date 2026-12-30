@@ -1587,6 +1587,15 @@ msgstr "アルバニア語"
 msgid "Preferred Product Language"
 msgstr "製品ご希望の言語"
 
+msgid "Device Label Order"
+msgstr "デバイスラベルの表示順"
+
+msgid "Description first"
+msgstr "説明を先に表示"
+
+msgid "Name first"
+msgstr "名前を先に表示"
+
 msgid "Hungarian"
 msgstr "ハンガリー語"
 

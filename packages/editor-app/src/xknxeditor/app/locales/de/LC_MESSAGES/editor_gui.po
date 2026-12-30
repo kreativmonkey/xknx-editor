@@ -1746,6 +1746,15 @@ msgstr "Albanisch"
 msgid "Preferred Product Language"
 msgstr "Bevorzugte Produktsprache"
 
+msgid "Device Label Order"
+msgstr "Reihenfolge der Gerätebeschriftung"
+
+msgid "Description first"
+msgstr "Beschreibung zuerst"
+
+msgid "Name first"
+msgstr "Name zuerst"
+
 msgid "Hungarian"
 msgstr "Ungarisch"
 

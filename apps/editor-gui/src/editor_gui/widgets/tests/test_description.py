@@ -95,3 +95,45 @@ def test_pending_marker_shows_details_on_click_and_disappears_when_loaded(
     finally:
         set_pending_downloads(None)
         imgui.destroy_context(ctx)
+
+
+def test_device_marks_share_a_right_edge_regardless_of_label_width(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from editor_gui.widgets.description import ICON_SECURE, set_secure_devices
+
+    ctx = imgui.create_context()
+    io = imgui.get_io()
+    io.display_size = imgui.ImVec2(800, 600)
+    io.backend_flags |= imgui.BackendFlags_.renderer_has_textures
+    positions: list[tuple[str, float]] = []
+    real_text = imgui.text_colored
+
+    def record(color: imgui.ImVec4, text: str) -> None:
+        if text in (ICON_DOWNLOAD, ICON_SECURE):
+            positions.append((text, imgui.get_cursor_screen_pos().x))
+        real_text(color, text)
+
+    monkeypatch.setattr(imgui, "text_colored", record)
+    set_pending_downloads(lambda _node: "Download pending")
+    set_secure_devices(lambda: {1, 2}, lambda: "KNX Secure")
+
+    try:
+        imgui.new_frame()
+        imgui.set_next_window_pos(imgui.ImVec2(0, 0))
+        imgui.set_next_window_size(imgui.ImVec2(500, 400))
+        imgui.begin("Status column")
+        for node, name in enumerate(("Short", "Long product name with description"), 1):
+            imgui.selectable(name, False)
+            render_device_marks(node, "", show_pending=True, right=480)
+        assert positions[:2] == positions[2:]
+        assert (
+            positions[0][1] + imgui.calc_text_size(ICON_SECURE).x + 8 == positions[1][1]
+        )
+        assert positions[1][1] + imgui.calc_text_size(ICON_DOWNLOAD).x == 480
+        imgui.end()
+        imgui.end_frame()
+    finally:
+        set_pending_downloads(None)
+        set_secure_devices(frozenset, str)
+        imgui.destroy_context(ctx)

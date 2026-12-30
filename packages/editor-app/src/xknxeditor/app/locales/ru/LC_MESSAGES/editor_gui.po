@@ -1597,6 +1597,15 @@ msgstr "Албанский"
 msgid "Preferred Product Language"
 msgstr "Языковые предпочтения продукта"
 
+msgid "Device Label Order"
+msgstr "Порядок подписи устройства"
+
+msgid "Description first"
+msgstr "Сначала описание"
+
+msgid "Name first"
+msgstr "Сначала имя"
+
 msgid "Hungarian"
 msgstr "Венгерский"
 

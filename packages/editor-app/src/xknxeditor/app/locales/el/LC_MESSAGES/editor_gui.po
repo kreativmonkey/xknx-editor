@@ -1592,6 +1592,15 @@ msgstr "Αλβανικά"
 msgid "Preferred Product Language"
 msgstr "Προτιμώμενη Γλώσσα Προϊόντων"
 
+msgid "Device Label Order"
+msgstr "Σειρά ετικέτας συσκευής"
+
+msgid "Description first"
+msgstr "Πρώτα η περιγραφή"
+
+msgid "Name first"
+msgstr "Πρώτα το όνομα"
+
 msgid "Hungarian"
 msgstr "Ουγγρικά"
 

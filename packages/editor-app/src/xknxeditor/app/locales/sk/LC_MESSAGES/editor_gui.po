@@ -1669,6 +1669,15 @@ msgstr "Albánčina"
 msgid "Preferred Product Language"
 msgstr "Uprednostňovaný jazyk produktov"
 
+msgid "Device Label Order"
+msgstr "Poradie označenia zariadenia"
+
+msgid "Description first"
+msgstr "Najprv popis"
+
+msgid "Name first"
+msgstr "Najprv názov"
+
 msgid "Hungarian"
 msgstr "Maďarčina"
 

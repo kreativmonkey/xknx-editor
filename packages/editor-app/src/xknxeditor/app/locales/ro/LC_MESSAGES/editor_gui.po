@@ -1669,6 +1669,15 @@ msgstr "Albaneză"
 msgid "Preferred Product Language"
 msgstr "Limbă preferată pentru produse"
 
+msgid "Device Label Order"
+msgstr "Ordinea etichetei dispozitivului"
+
+msgid "Description first"
+msgstr "Mai întâi descrierea"
+
+msgid "Name first"
+msgstr "Mai întâi numele"
+
 msgid "Hungarian"
 msgstr "Maghiară"
 
