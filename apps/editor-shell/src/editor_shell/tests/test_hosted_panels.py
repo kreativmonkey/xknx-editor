@@ -482,3 +482,37 @@ def test_edit_target_labels_fit_a_narrow_split(
     imgui.end()
     imgui.render()
     assert 0 < width <= available
+
+
+@pytest.mark.usefixtures("context")
+def test_switching_lists_breaks_device_double_click(
+    app: ShellApp, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from editor_gui.plugins.project.ui import topology
+
+    from editor_shell.tests.support import Rect
+
+    rows: list[Rect] = []
+    node = topology.tree_node
+
+    def tree(label: str, flags: int = 0) -> bool:
+        opened = node(label, flags)
+        if "##dev" in label:
+            low, high = imgui.get_item_rect_min(), imgui.get_item_rect_max()
+            rows.append((low.x, low.y, high.x, high.y))
+        return opened
+
+    monkeypatch.setattr(topology, "tree_node", tree)
+    shell = app.shell
+    app.project_service.selected_device = None
+    for _ in range(3):
+        frame(shell, 1600)
+    click(shell, rows[-1], 1600)
+    frame(shell, 1600)
+    click(shell, shell.rects["left_rail:buildings"], 1600)
+    click(shell, shell.rects["left_rail:devices"], 1600)
+    frame(shell, 1600)
+    click(shell, rows[-1], 1600)
+    frame(shell, 1600)
+    assert len(shell.tabs.tabs) == 1
+    assert not shell.tabs.tabs[0].pinned

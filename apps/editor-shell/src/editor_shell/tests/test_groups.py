@@ -520,3 +520,15 @@ def test_restored_stack_keeps_the_chosen_list_until_folded(context: None) -> Non
     assert restored.state()["current_view"] == "buildings"
     click(restored, restored.rects["left_fold:buildings"], 1600)
     assert restored.state()["current_view"] == "devices"
+
+
+def test_rail_click_breaks_preview_tab_double_click(context: None) -> None:
+    shell = Shell(Host())
+    frame(shell, 1600)
+    key = "panel:editor:device:1"
+    shell.open(key)
+    frame(shell, 1600)
+    click(shell, shell.tabs.geometry[key].body, 1600)
+    click(shell, shell.rects["left_rail:buildings"], 1600)
+    click(shell, shell.tabs.geometry[key].body, 1600)
+    assert not shell.tabs.tabs[0].pinned

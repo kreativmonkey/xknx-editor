@@ -45,6 +45,49 @@ def pin_interval() -> float:
     return max(0.5, imgui.get_io().mouse_double_click_time)
 
 
+class PreviewClicks:
+    """Pair consecutive completed clicks by target across redraws and slow frames."""
+
+    def __init__(self) -> None:
+        self._pressed: tuple[object, float, bool] | None = None
+        self._last: tuple[object, float, float] | None = None
+
+    def reset(self) -> None:
+        self._pressed = self._last = None
+
+    def press(self, target: object) -> None:
+        io = imgui.get_io()
+        now = float(io.mouse_clicked_time[0])
+        last = self._last
+        # On press ImGui still has the preceding release, even if it happened
+        # outside this widget. By the time the button fires it is overwritten.
+        double = (
+            last is not None
+            and last[0] == target
+            and last[2] == io.mouse_released_time[0]
+            and max(io.mouse_clicked_time[1:]) < last[1]
+            and 0 < now - last[1] <= pin_interval()
+        )
+        self._pressed = target, now, double
+        self._last = None
+
+    def release(self, target: object) -> bool | None:
+        """Return whether to pin, or None for a drag or an unmatched release."""
+        io = imgui.get_io()
+        pressed = self._pressed
+        self._pressed = None
+        if (
+            pressed is None
+            or pressed[0] != target
+            or pressed[1] != io.mouse_clicked_time[0]
+            or imgui.internal.is_mouse_drag_past_threshold(0)
+        ):
+            return None
+        if not pressed[2]:
+            self._last = target, pressed[1], float(io.mouse_released_time[0])
+        return pressed[2]
+
+
 def dragged_tab_key() -> str | None:
     """The key carried by the current editor tab drag payload, if any."""
     payload = imgui.get_drag_drop_payload_py_id()
@@ -100,7 +143,9 @@ class EditorTabs:
         default_factory=lambda: {}, init=False, repr=False
     )
     view: tuple[float, float] = field(default=(0.0, 0.0), init=False, repr=False)
-    _last_click: tuple[str, float] | None = field(default=None, init=False, repr=False)
+    _clicks: PreviewClicks = field(
+        default_factory=PreviewClicks, init=False, repr=False, compare=False
+    )
     _tip_until: tuple[str, float] = field(default=("", 0.0), init=False, repr=False)
     _flash: tuple[str, float] = field(default=("", 0.0), init=False, repr=False)
     # Frames left to bring the active tab into view (the scroll limit only grows a frame after
@@ -449,16 +494,11 @@ class EditorTabs:
                 f"##tab_{tab.key}", imgui.ImVec2(body_w, height)
             )
             body_hot = imgui.is_item_hovered()
-            double = False
-            if pressed and imgui.is_mouse_released(0):
-                now = imgui.get_io().mouse_clicked_time[0]
-                last = self._last_click
-                double = (
-                    last is not None
-                    and last[0] == tab.key
-                    and 0 < now - last[1] <= pin_interval()
-                )
-                self._last_click = None if double else (tab.key, now)
+            if imgui.is_item_clicked():
+                self._clicks.press(tab.key)
+            double = (
+                pressed and imgui.is_mouse_released(0) and self._clicks.release(tab.key)
+            )
             if pressed and (not is_active or not focused):
                 events.activated = tab.key
             if imgui.begin_drag_drop_source(
