@@ -3740,3 +3740,176 @@ body {
   color: var(--gold);
   font-weight: 650;
 }
+
+/* Device comparison */
+#knx27 .sameDevices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 1px;
+  background: var(--line);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: auto;
+  max-height: 330px;
+}
+#knx27 :is(.sameDevice, .sameTick, .sameTools, .sameDelta) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#knx27 .sameDevice {
+  background: var(--side);
+  padding: 12px;
+}
+#knx27 .sameDevice:has(input[type="radio"]:checked) {
+  background: var(--mint);
+}
+#knx27 .sameDevice small {
+  margin-left: 27px;
+  color: var(--dim);
+}
+#knx27 .sameTick {
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  min-height: 32px;
+}
+#knx27 .sameTick input:is([type="radio"], [type="checkbox"]) {
+  min-width: 20px;
+  min-height: 20px;
+  accent-color: var(--green);
+  width: 20px;
+  height: 20px;
+  flex: none;
+  padding: 0;
+  margin: 0;
+}
+#knx27 .sameTools {
+  margin-block: 20px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+#knx27 .sameTools input[type="search"] {
+  width: min(320px, 100%);
+}
+#knx27 .sameEditor:not(:empty) {
+  background: var(--soft);
+  border-radius: 12px;
+  padding: 12px 18px;
+  margin-top: 16px;
+}
+#knx27 .sameEditor button.outline {
+  justify-self: start;
+}
+#knx27 .sameList {
+  overflow: auto;
+  container-type: inline-size;
+}
+#knx27 .sameGrid {
+  display: grid;
+  grid-template-columns: 230px;
+  grid-auto-columns: minmax(160px, 1fr);
+  grid-auto-flow: column;
+  align-items: center;
+}
+#knx27 .sameHead {
+  color: var(--dim);
+  font-size: 13px;
+}
+#knx27 .sameGrid > * {
+  padding: 9px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#knx27 .sameGrid > :first-child {
+  position: sticky;
+  left: 0;
+  background: var(--bg);
+}
+#knx27 .sameLine {
+  height: 96px;
+  border-top: 1px solid var(--line);
+}
+#knx27 .sameLine > strong {
+  display: block;
+  line-height: 24px;
+  height: 24px;
+  color: var(--green);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+#knx27 .sameGrid .sameLabel {
+  display: block;
+  text-align: left;
+  color: var(--green);
+  width: 100%;
+  border-radius: 8px;
+  height: 68px;
+  white-space: normal;
+  line-height: 16px;
+}
+#knx27 .sameGrid .sameLabel:hover {
+  background: var(--mint);
+}
+#knx27 .sameLabel small {
+  display: block;
+  color: var(--dim);
+  font-weight: normal;
+}
+#knx27 .sameGrid span small {
+  display: none;
+}
+#knx27 .sameDelta {
+  padding-block: 8px;
+  border-top: 1px solid var(--line);
+  justify-content: space-between;
+  overflow-wrap: anywhere;
+}
+#knx27 .sameLoss {
+  background: var(--warm);
+  color: var(--gold);
+  padding: 10px;
+  border-radius: 8px;
+}
+@container (width < 600px) {
+  #knx27 .sameGrid {
+    display: block;
+  }
+  #knx27 .sameHead {
+    display: none;
+  }
+  #knx27 .sameLine {
+    height: auto;
+  }
+  #knx27 .sameGrid span {
+    display: block;
+    height: 34px;
+    text-align: right;
+    padding: 6px;
+  }
+  #knx27 .sameGrid span small {
+    display: block;
+    float: left;
+    max-width: 53%;
+    text-overflow: ellipsis;
+    overflow: hidden;
+    color: var(--dim);
+  }
+  #knx27 .sameRows .line {
+    padding-bottom: 4px;
+  }
+}
+#knx27 .sameGrid .sameDifferent {
+  background: var(--warm);
+  color: var(--gold);
+  border-radius: 6px;
+  font-weight: 600;
+}
+#knx27 dialog:has(.sameChanges) h3 {
+  margin-block: 16px 6px;
+}
+#knx27 .sameChanges {
+  margin-bottom: 16px;
+}

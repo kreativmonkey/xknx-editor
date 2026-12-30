@@ -217,7 +217,7 @@ export function parameter(ctx, x, options = {}) {
   control.line = () => {
     const open = !draft.hidden
     const here = container.contains(document.activeElement)
-    const asks = open && !latest && (control.failure || control.base !== saved || !here)
+    const asks = open && !latest && (control.failure || control.base !== saved || control.groupBase !== ctx.groupBase || !here)
     if (!asks && incoming.hidden) return null
     status.replaceChildren(el("strong", "", x.label), " · " + (open ? draft : incoming).textContent)
     apply.hidden = discard.hidden = !open
@@ -238,6 +238,7 @@ export function parameter(ctx, x, options = {}) {
   control.look = style
   control.kind = x.kind
   control.base = x.value
+  control.groupBase = ctx.groupBase
   control.binding = { ctx, x, help }
   let saved = x.value
   let latest
@@ -261,6 +262,7 @@ export function parameter(ctx, x, options = {}) {
     draft.hidden = !latest && same()
     if (draft.hidden) {
       control.base = saved
+      control.groupBase = ctx.groupBase
       control.waiting = false
     }
     draft.textContent = draft.hidden
@@ -280,13 +282,13 @@ export function parameter(ctx, x, options = {}) {
     set(saved)
     refresh()
   }
-  function submit(value) {
+  function submit(value, force = false) {
     if (control.closest(".pane")?.querySelector(".unavailable")) {
       control.failure = t("Erneut laden")
       refresh()
       return
     }
-    if (equal(x, value, latest?.value ?? saved)) return
+    if (!force && equal(x, value, latest?.value ?? saved)) return
     const entry = {
       control,
       path: "devices/" + ctx.r.id + "/parameters",
@@ -329,13 +331,13 @@ export function parameter(ctx, x, options = {}) {
       }
       if (!x.decimal && plain(value)) value = String(Number(value))
     }
-    if (control.base === saved) return submit(value)
+    if (control.base === saved && control.groupBase === ctx.groupBase) return submit(value)
     // Keep keyboard entry moving. Only Apply may interrupt it for confirmation.
     if (!explicit) return
     pop(
       t("Projektwert ersetzen?"),
       hint(x.label),
-      hint(t("Im Projekt") + " · " + shown(saved)),
+      hint(t("Im Projekt") + " · " + (ctx.groupValues || shown(saved))),
       hint(t("Entwurf") + " · " + shown(value)),
       row(
         button(t("Abbrechen"), null, close, "outline"),
@@ -386,6 +388,7 @@ export function parameter(ctx, x, options = {}) {
   configure()
   set(saved)
   refresh()
+  if (ctx.groupBase) control.applyCurrent = () => submit(saved, true)
   control.commit = () => save()
   control.finish = () => control.waiting && save()
   container.addEventListener("focusin", () => plan(container))
@@ -494,6 +497,7 @@ export function parameter(ctx, x, options = {}) {
     control.waiting = old.waiting
     old.waiting = false
     control.restore(old.read(), old.base, old.text())
+    control.groupBase = old.groupBase
   }
   return container
 }

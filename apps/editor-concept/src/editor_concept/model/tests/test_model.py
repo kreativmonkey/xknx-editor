@@ -9,6 +9,7 @@ from editor_concept.errors import ApiError
 from editor_concept.model import Model, common
 from editor_concept.model.tests.model_support import (
     APP,
+    FUNCTION,
     PRODUCT,
     loaded,
     request,
@@ -17,8 +18,6 @@ from editor_concept.model.tests.model_support import (
 )
 from xknxeditor.app.runtime import RuntimeHooks, build_runtime
 from xknxeditor.prod import MasterData
-
-FUNCTION = f"{APP}_MD-1_M-100_MI-1_UP-3_R-6"
 
 
 def test_links(model: Model) -> None:

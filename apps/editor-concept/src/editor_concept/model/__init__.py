@@ -33,7 +33,7 @@ from xknxeditor.proj.core.service import (
 )
 from xknxeditor.proj.core.space_rules import SpaceRuleError
 
-from . import adding, building
+from . import adding, building, same
 from .common import busy, missing, page_locale, reason, refused, stale, tr
 from .details import apply_details, described
 from .links import (
@@ -59,6 +59,7 @@ class Model:
         self._stamp: str | None = None
         self._revision = 0
         self._tokens: OrderedDict[str, tuple[int, Plan]] = OrderedDict()
+        self._copies: OrderedDict[str, same.Plan] = OrderedDict()
         self._locale = get_locale()
 
     @property
@@ -182,6 +183,7 @@ class Model:
         info = v.stored.get(id)
         pages = v.menus.get(id, [])
         return c.DeviceView(
+            same_count=len(same.peers(v, id)),
             revision=v.revision,
             card=card,
             space_id=v.building.space_of.get(id),
@@ -518,14 +520,14 @@ class Model:
         return adding.prepare(self.runtime.api.catalog, edit)
 
     def add_devices(self, edit: c.NewDevice, item: adding.Prepared) -> c.AddedResult:
-        with self._addition(edit["revision"]) as v:
+        with self._atomic_edit(edit["revision"]) as v:
             ids, notes = adding.add(v, edit, item)
         result = self._result()
         result["notes"] = notes
         return c.AddedResult(**result, device_ids=ids)
 
     @contextmanager
-    def _addition(self, revision: int) -> Generator[Views]:
+    def _atomic_edit(self, revision: int) -> Generator[Views]:
         with self._edit(revision) as v:
             try:
                 yield v
@@ -538,7 +540,7 @@ class Model:
                 raise
 
     def copy_device(self, id: int, edit: c.DeviceCopy) -> c.AddedResult:
-        with self._addition(edit["revision"]) as v:
+        with self._atomic_edit(edit["revision"]) as v:
             ids, notes = building.copy_device(v, id, edit)
         result = self._result()
         result["notes"] = notes
@@ -547,6 +549,37 @@ class Model:
     def details(self, edit: c.Details) -> c.EditResult:
         with self._edit(edit["revision"]) as v:
             apply_details(v, edit)
+        return self._result()
+
+    def same_devices(self, id: int) -> c.SameView:
+        return same.view(self._view(), id)
+
+    def edit_same(self, id: int, edit: c.SameEdit) -> c.EditResult:
+        with self._atomic_edit(edit["revision"]) as v:
+            same.edit(v, id, edit)
+        return self._result()
+
+    def preview_same(self, id: int, request: c.SameCopy) -> c.SamePreview:
+        with self._edit(request["revision"]) as v:
+            plan = same.preview(v, id, request)
+        token = None
+        if (
+            plan.expected
+            and not any(d["refused"] for d in plan.expected)
+            and any(d["changes"] for d in plan.expected)
+        ):
+            token = token_urlsafe()
+            self._copies[token] = plan
+            if len(self._copies) > 16:
+                self._copies.popitem(last=False)
+        return c.SamePreview(token=token, devices=plan.expected)
+
+    def apply_same(self, token: str) -> c.EditResult:
+        plan = self._copies.pop(token, None)
+        if not plan:
+            stale()
+        with self._atomic_edit(plan.revision):
+            plan.perform(self.p)
         return self._result()
 
     def edit_parameter(self, id: int, edit: c.ParameterEdit) -> c.EditResult:

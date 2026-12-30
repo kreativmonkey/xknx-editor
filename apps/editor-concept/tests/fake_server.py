@@ -791,6 +791,8 @@ class Sample:
                     space_id=room and room["id"],
                     **self.described("device", i),
                 )
+            if parts[2] == "same":
+                return dict(self.data["same"], revision=rev)
             if parts[2] == "help":
                 return dict(text=self.data["texts"][q["page"]])
             if parts[2] == "find":

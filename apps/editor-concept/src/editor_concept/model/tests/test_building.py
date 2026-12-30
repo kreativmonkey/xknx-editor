@@ -12,6 +12,7 @@ from editor_concept.model.tests.model_support import (
     APP,
     PRODUCT,
     add_room,
+    copy_device,
     loaded,
     single,
     token,
@@ -103,12 +104,6 @@ def test_remove(model: Model) -> None:
     m.undo(m.revision)
     loaded(m)
     assert (m.tree()["spaces"], m.group_addresses()) == before
-
-
-def copy_device(m: Model, node: int, count: int = 1, links: bool = False) -> list[int]:
-    return m.copy_device(
-        node, c.DeviceCopy(revision=m.revision, count=count, include_links=links)
-    )["device_ids"]
 
 
 @pytest.mark.parametrize("links", [True, False])

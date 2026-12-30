@@ -543,7 +543,7 @@ function mark() {
 function markNode(b) {
   // While a project opens, the old tree is still there without any pane.
   const { kind, id } = panes[active]?.current ?? {}
-  const kinds = b.target.kind === "device" ? ["device", "parameters", "links"] : ["space"]
+  const kinds = b.target.kind === "device" ? ["device", "parameters", "same", "links"] : ["space"]
   const on = id === b.target.id && kinds.includes(kind)
   b.parentElement.classList.toggle("highlight", on)
   b.ariaCurrent = on ? "page" : null
@@ -860,7 +860,7 @@ function restoreTreePosition(list) {
 }
 function unfoldDevice() {
   const route = panes[active]?.current
-  const id = ["device", "parameters", "links"].includes(route?.kind) ? route.id : null
+  const id = ["device", "parameters", "same", "links"].includes(route?.kind) ? route.id : null
   if (selectedDevice === id) return
   selectedDevice = id
   revealDevice = id
@@ -1140,6 +1140,10 @@ async function render(background = false, loadOnly = false, heading = false) {
     layoutChanged = true
     return
   }
+  const route = panes[active]?.current
+  if (!filesOpen && route?.kind === "same" && state)
+    history.replaceState({ conceptPane: step, sameDevice: route.id, sameRevision: state.revision }, "")
+  else if (history.state?.sameDevice) history.replaceState({ conceptPane: step }, "")
   const previous = [...root.querySelectorAll(".desktop>.pane")]
   const signatures = []
   const unavailable = []
@@ -1268,7 +1272,7 @@ async function render(background = false, loadOnly = false, heading = false) {
     previous.forEach((old, i) => {
       // Work in one pane must not make the other flicker. In the active one,
       // outdated rows must not stay clickable; only forms keep their drafts.
-      const keep = i !== active || ["parameters", "start"].includes(panes[i].current.kind) || (background && views[i] == null)
+      const keep = i !== active || ["parameters", "same", "start"].includes(panes[i].current.kind) || (background && views[i] == null)
       if (current(i) && keep) {
         old.querySelector(".tabs").replaceWith(panels[i].querySelector(".tabs"))
         old.querySelector(".work").dataset.pane = i
@@ -1367,7 +1371,7 @@ async function render(background = false, loadOnly = false, heading = false) {
         if (!error.code) return broken(error)
         if (error.code === "no_project") reload()
         if (refresh && error.code === "refused") {
-          if (p.current.kind === "parameters") unavailable[i] = error.text
+          if (["parameters", "same"].includes(p.current.kind)) unavailable[i] = error.text
           return null
         }
         return [hint(error.text), button(t("Erneut laden"), "undo", () => reload(), "outline")]
@@ -1471,7 +1475,7 @@ async function reload(changed = false) {
   reloadTail = run.catch(() => {})
   return run
 }
-const deviceRoute = (r) => ["device", "parameters", "links"].includes(r.kind)
+const deviceRoute = (r) => ["device", "parameters", "same", "links"].includes(r.kind)
 function repairPane(p, first) {
   const hasSpace = (id) => parents.has(id) || tree.spaces.some((space) => space.id === id)
   if (!treeDevices.has(p.device)) delete p.device
@@ -1551,6 +1555,10 @@ async function refreshProject(changed) {
     selectedDevice = revealDevice = null
     const rows = parents.size + tree.spaces.length + treeDevices.size
     folded = new Set(rows > 50 ? rooms : [])
+  }
+  if (opening && !resume && history.state?.sameRevision === s.revision && treeDevices.has(history.state.sameDevice)) {
+    const id = history.state.sameDevice
+    panes = [{ current: {kind: "same", id}, history: [{kind: "device", id}], future: [], pin: false }]
   }
   if (resume?.panes.length) {
     panes = resume.panes
@@ -1650,7 +1658,7 @@ async function drain() {
     do {
       while (queued.length) {
         const entry = queued.shift()
-        const key = entry.path + "/" + entry.ref
+        const key = JSON.stringify([entry.path, entry.ref, entry.targets])
         if (failed.has(key)) {
           entry.refused(failed.get(key))
           continue
@@ -1672,6 +1680,7 @@ async function drain() {
               ref_id: entry.ref,
               value: entry.value,
               confirm_lost_links: !!entry.confirm,
+              targets: entry.targets,
             }),
           )
         } catch (error) {

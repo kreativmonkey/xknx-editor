@@ -1,3 +1,4 @@
+import { sameDevices } from "./same.js"
 import { addSpace, copyDevice, removeDevice } from "./building.js"
 import { catalog } from "./catalog.js"
 import { loadedParameters, parameterRows } from "./parameters.js"
@@ -515,9 +516,11 @@ async function device(ctx) {
   if (p.noPages) ctx.hideTab("parameters")
   const head = hero(ctx, card, card.product, d.path, "device", d)
   const remove = button(t("Entfernen …"), "trash", () => removeDevice(ctx, d), "outline")
+  const same = d.same_count > 1 && button(d.same_count + " " + t("gleiche Geräte"), "chip", () => go({ kind: "same", id: r.id }), "outline")
   if (!card.loaded)
     return [
       head,
+      same,
       remove,
       title(t("Nicht geladen", true)),
       hint(card.problem),
@@ -535,6 +538,7 @@ async function device(ctx) {
       t("Gerät"),
       button(t("Kopieren …"), "copy", () => copyDevice(ctx, d), "outline"),
       remove,
+      same,
       !p.noPages && button(t("Parameter"), "sl", action("parameters"), "outline"),
       !p.noLinks && button(t("Verbinden"), "wire", action("links"), "primary"),
     ),
@@ -605,6 +609,8 @@ async function groups(ctx) {
 }
 export async function view(ctx) {
   switch (ctx.r.kind) {
+    case "same":
+      return sameDevices(ctx)
     case "start":
       return ctx.start()
     case "space":

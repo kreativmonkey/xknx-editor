@@ -495,6 +495,22 @@ class Server(WebAccess):
                 return m.cards([number(i) for i in ids])
             case "GET", ["devices", i]:
                 return m.device(number(i))
+            case "GET", ["devices", i, "same"]:
+                return m.same_devices(number(i))
+            case "POST", ["devices", i, "same"]:
+                return m.edit_same(
+                    number(i),
+                    TypeAdapter(api.SameEdit).validate_python(data, strict=True),
+                )
+            case "POST", ["devices", i, "preview"]:
+                return m.preview_same(
+                    number(i),
+                    TypeAdapter(api.SameCopy).validate_python(data, strict=True),
+                )
+            case "POST", ["same", "apply"]:
+                return m.apply_same(
+                    TypeAdapter(str).validate_python(data.get("token"), strict=True)
+                )
             case "GET", ["devices", i, "parameters"]:
                 return m.parameters(number(i), q.get("page"))
             case "POST", ["devices", i, "parameters"]:

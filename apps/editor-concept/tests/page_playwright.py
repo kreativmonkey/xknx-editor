@@ -6558,6 +6558,82 @@ def scrollbars(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> 
         page.emulate_media(forced_colors="none")
 
 
+def matching_devices(
+    page: Page, fixture: Fixture, shots: Path | None, theme: str
+) -> None:
+    from fake_server import BLANK
+
+    workshop(page, fixture)
+    devices = fixture.sample.data["devices"]
+    devices[4]["same_count"] = 4
+    fixture.sample.data["same"] = dict(
+        devices=[
+            dict(
+                id=i,
+                name="Klimagateway",
+                room={
+                    4: "Wohnzimmer",
+                    5: "Arbeitszimmer",
+                    8: "Küche",
+                    6: "Schlafzimmer",
+                }[i],
+                address=devices[i]["card"]["address"],
+                problem="",
+            )
+            for i in (4, 5, 8, 6)
+        ],
+        rows=[
+            dict(
+                page="Kanal 1",
+                field=dict(
+                    BLANK,
+                    ref_id=str(i),
+                    label=["Einschaltverzögerung", "Nachlaufzeit", "Sendeintervall"][i]
+                    if i < 3
+                    else "Verzögerung " + str(i),
+                    kind="number",
+                    editable=True,
+                    value="1",
+                    shown="1",
+                    unit="s",
+                ),
+                values=["1", "1", "2" if i < 3 else "1", "1"],
+                shown=["1", "1", "2" if i < 3 else "1", "1"],
+                editable=[True] * 4,
+            )
+            for i in range(150)
+        ],
+    )
+    open_device(page, "Taster Eingang")
+    page.get_by_text("4 gleiche Geräte").click()
+    expect(page.locator(".sameLabel")).to_have_count(3)
+    screen(page, shots, theme, "same")
+    page.reload()
+    expect(page.locator(".sameLabel")).to_have_count(3)
+    page.get_by_label("Nur Unterschiede").uncheck()
+    page.locator(".sameTools input[type=search]").fill("Verzögerung 149")
+    expect(page.locator(".sameLabel")).to_have_count(1)
+    page.locator(".sameLabel").click()
+    field = page.locator(".sameEditor input[type=number]")
+    field.fill("8")
+    page.locator(".sameTools input[type=search]").fill("")
+    expect(field).to_have_value("8")
+    assert page.locator(".sameLabel").count() < 30
+    field.focus()
+    fixture.sample.data["same"]["rows"][149]["values"][1] = "7"
+    fixture.sample.data["same"]["rows"][149]["shown"][1] = "7"
+    fixture.sample.state["revision"] += 1
+    fixture.send("changed")
+    expect(page.locator(".sameEditor button.outline")).to_be_visible()
+    expect(field).to_have_value("8")
+    page.locator(".answer button.outline").click()
+    expect(page.locator("dialog")).to_contain_text("Projektwert ersetzen?")
+    page.keyboard.press("Escape")
+    field.press("Escape")
+    page.locator(".sameDevice input[type=radio]").nth(2).check()
+    expect(page.locator(".sameDevice input[type=radio]").nth(2)).to_be_checked()
+
+
 def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
     from page_parameters import CHECKS  # It uses the helpers above.
 
@@ -6583,6 +6659,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
             ),
         )
         for view in (
+            matching_devices,
             found_rows,
             scrollbars,
             home_page,

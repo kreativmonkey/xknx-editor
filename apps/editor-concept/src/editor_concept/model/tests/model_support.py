@@ -15,6 +15,7 @@ PRODUCT = (
     / "packages/prod/tests/fixtures/gira_2gang_button_interface.knxprod"
 )
 APP = "M-0008_A-7072-21-5CC3-O000A"
+FUNCTION = f"{APP}_MD-1_M-100_MI-1_UP-3_R-6"
 
 
 def loaded(m: Model) -> list[c.Point]:
@@ -81,3 +82,9 @@ def obj(
         db_id=i,
         object_size="1 Bit" if dpt.startswith("1.") else "1 Byte",
     )
+
+
+def copy_device(m: Model, node: int, count: int = 1, links: bool = False) -> list[int]:
+    return m.copy_device(
+        node, c.DeviceCopy(revision=m.revision, count=count, include_links=links)
+    )["device_ids"]

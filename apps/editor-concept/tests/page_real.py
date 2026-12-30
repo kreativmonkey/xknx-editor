@@ -179,6 +179,117 @@ def saved_floor_project(page: Page, url: str, device: int, shots: Path | None) -
     assert [(f["name"], f["open"]) for f in files] == [("house.xknx", True)]
 
 
+def real_same(page: Page, url: str, device: int, shots: Path | None) -> None:
+    from editor_concept.model.tests.model_support import FUNCTION
+
+    endpoint = f"devices/{device}"
+    headers = {"Origin": url.rstrip("/")}
+
+    def read():
+        for _ in range(100):
+            response = page.request.get(url + "api/" + endpoint + "/same")
+            if response.ok:
+                return response.json()
+            page.wait_for_timeout(50)
+        raise AssertionError("Parameters unavailable")
+
+    def post(path: str, **data: object):
+        response = page.request.post(
+            url + "api/" + path,
+            headers=headers,
+            data=dict(revision=read()["revision"], **data),
+        )
+        assert response.ok, response.text()
+        return response.json()
+
+    data = read()
+    target = next(d["id"] for d in data["devices"] if d["id"] != device)
+    number = next(r["field"] for r in data["rows"] if r["field"]["kind"] == "number")
+    text = next(
+        r["field"]["ref_id"] for r in data["rows"] if r["field"]["kind"] == "text"
+    )
+
+    def values(ref: str) -> list[str]:
+        return next(r["values"] for r in read()["rows"] if r["field"]["ref_id"] == ref)
+
+    before = values(number["ref_id"])
+    page.goto(url)
+    expect(page.locator(".tab").first).to_be_visible()
+    page.keyboard.press("Control+k")
+    page.locator("#query").fill("Kitchen switch")
+    page.locator(".results button").first.press("Enter")
+    page.get_by_role(
+        "button", name=re.compile("2 gleiche Geräte|2 matching devices")
+    ).click()
+    page.locator(".sameTools input[type=checkbox]").uncheck()
+    page.locator(".sameLabel").filter(has_text=number["label"]).first.click()
+    field = page.locator(".sameEditor input[type=number]")
+    field.fill("3")
+    with page.expect_response(
+        lambda r: r.url.endswith("/same") and r.request.method == "POST"
+    ) as saved:
+        field.press("Enter")
+    assert saved.value.ok, saved.value.text()
+    assert values(number["ref_id"]) == ["3", "3"]
+    post("undo")
+    assert values(number["ref_id"]) == before
+    refusal = page.request.post(
+        url + "api/" + endpoint + "/same",
+        headers=headers,
+        data=dict(
+            revision=read()["revision"],
+            ref_id=number["ref_id"],
+            targets=[device, target],
+            value="99999",
+            confirm_lost_links=False,
+        ),
+    )
+    assert refusal.status == 422 and values(number["ref_id"]) == before
+    points = page.request.get(url + "api/points").json()
+    objects = [
+        o["id"]
+        for pt in points
+        if pt["device_id"] == target
+        for o in pt["objects"]
+        if o["can_receive"]
+    ]
+    link = post(
+        "links/preview",
+        mode="shared",
+        sources=[],
+        targets=objects[:1],
+        addresses=[dict(kind="suggest")],
+    )
+    post("links/apply", token=link["token"])
+    post(
+        endpoint + "/parameters", ref_id=text, value="Kitchen", confirm_lost_links=False
+    )
+    post(endpoint + "/parameters", ref_id=FUNCTION, value="2", confirm_lost_links=True)
+    page.goto(url)
+    expect(page.locator(".tab").first).to_be_visible()
+    page.keyboard.press("Control+k")
+    page.locator("#query").fill("Kitchen switch")
+    page.locator(".results button").first.press("Enter")
+    page.get_by_role(
+        "button", name=re.compile("2 gleiche Geräte|2 matching devices")
+    ).click()
+    page.locator(".work .heading .primary").click()
+    expect(
+        page.locator("dialog label")
+        .filter(has_text=re.compile("Kitchen$"))
+        .locator("input")
+    ).not_to_be_checked()
+    expect(page.locator("dialog .sameLoss").first).to_be_visible()
+    if shots:
+        page.screenshot(path=shots / "real-same.png")
+    with page.expect_response("**/api/same/apply") as applied:
+        page.locator("dialog .primary").click()
+    assert applied.value.ok, applied.value.text()
+    assert values(FUNCTION) == ["2", "2"] and values(text) == ["Kitchen", ""]
+    post("undo")
+    assert values(FUNCTION) == ["2", "3"]
+
+
 def real_parameters(url: str, device: int, shots: Path | None, archive: Path) -> None:
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
@@ -390,6 +501,7 @@ def real_parameters(url: str, device: int, shots: Path | None, archive: Path) ->
             page.locator(".start input[type=file]").set_input_files(archive)
         assert upload.value.ok, upload.value.text()
         saved_floor_project(page, url, device, shots)
+        real_same(page, url, device, shots)
         browser.close()
 
 

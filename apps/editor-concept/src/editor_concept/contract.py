@@ -22,6 +22,10 @@ POST     api/devices/{id}/copy       DeviceCopy                             Adde
 GET      api/spaces/{id}             ``?cards=0`` skips device cards         SpaceView
 GET      api/cards                   ``?ids=1,2`` (up to 32 devices)         list[DeviceCard]
 GET      api/devices/{id}                                                   DeviceView
+GET      api/devices/{id}/same                                              SameView
+POST     api/devices/{id}/same       SameEdit                               EditResult
+POST     api/devices/{id}/preview    SameCopy                               SamePreview
+POST     api/same/apply              token                                  EditResult
 GET      api/devices/{id}/parameters ``?page=``                             ParameterView
 POST     api/devices/{id}/parameters ParameterEdit                          EditResult
 GET      api/devices/{id}/find       ``?q=``                                list[FoundParameter]
@@ -237,6 +241,7 @@ class Point(TypedDict):
 
 
 class DeviceView(Described):
+    same_count: NotRequired[int]
     revision: int
     card: DeviceCard
     space_id: int | None  # None: in no space.
@@ -669,3 +674,48 @@ class OnlinePage(TypedDict):
     products: list[OnlineProduct]
     total: int
     hidden: int
+
+
+class SameDevice(TypedDict):
+    id: int
+    name: str
+    room: str
+    address: str
+    problem: str
+
+
+class SameRow(TypedDict):
+    page: str
+    field: Parameter
+    values: list[str | None]
+    shown: list[str | None]
+    editable: list[bool]
+
+
+class SameView(TypedDict):
+    other_versions: list[str]
+    revision: int
+    devices: list[SameDevice]
+    rows: list[SameRow]
+
+
+class SameEdit(ParameterEdit):
+    targets: list[int]
+
+
+class SameCopy(TypedDict):
+    revision: int
+    targets: list[int]
+    refs: list[str]
+
+
+class SameChange(TypedDict):
+    id: int
+    changes: list[list[str]]
+    lost: list[str]
+    refused: list[str]
+
+
+class SamePreview(TypedDict):
+    devices: list[SameChange]
+    token: str | None
