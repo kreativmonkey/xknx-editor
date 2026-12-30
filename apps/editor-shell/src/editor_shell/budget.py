@@ -7,6 +7,7 @@ from typing import Literal
 Side = Literal["left", "right"]
 
 LEFT_RAIL = 52.0
+LEFT_RAIL_LABELS = 184.0
 RIGHT_RAIL = 56.0
 LEFT_MIN = 180.0
 LEFT_MAX = 520.0
@@ -15,9 +16,9 @@ RIGHT_MAX = 560.0
 EDITOR_MIN = 520.0
 
 
-def column_room(viewport: float, splitter: float) -> int:
+def column_room(viewport: float, splitter: float, left_rail: float) -> int:
     """The same limit for dragging a splitter and fitting the saved widths."""
-    return floor(viewport - EDITOR_MIN - LEFT_RAIL - RIGHT_RAIL - 2 * splitter)
+    return floor(viewport - EDITOR_MIN - left_rail - RIGHT_RAIL - 2 * splitter)
 
 
 @dataclass(frozen=True)
@@ -34,8 +35,9 @@ def columns(
     priority: Side,
     *,
     splitter: float = 44.0,
+    left_rail: float = LEFT_RAIL,
 ) -> Columns:
-    """Fit requested columns (zero means collapsed) beside the two fixed rails.
+    """Fit requested columns (zero means collapsed) beside the two rails.
 
     Below 1400 px the most recently expanded side wins. At larger widths the other side
     keeps at least its minimum. Splitters and edge strips share their gutters, and the
@@ -43,9 +45,9 @@ def columns(
     """
     if viewport < 1400 and left and right:
         left, right = (left, 0.0) if priority == "left" else (0.0, right)
-    rail_width = LEFT_RAIL + RIGHT_RAIL
+    rail_width = left_rail + RIGHT_RAIL
     handles = 2 * splitter
-    room = column_room(viewport, splitter)
+    room = column_room(viewport, splitter, left_rail)
     if left:
         left = min(max(LEFT_MIN, left), LEFT_MAX, room - (RIGHT_MIN if right else 0))
     if right:

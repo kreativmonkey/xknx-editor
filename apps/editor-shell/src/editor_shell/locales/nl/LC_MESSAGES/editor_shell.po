@@ -207,6 +207,12 @@ msgstr "Verplaatsen naar groep {number}"
 msgid "Navigation"
 msgstr "Navigatie"
 
+msgid "Show Labels"
+msgstr "Labels weergeven"
+
+msgid "Hide Labels"
+msgstr "Labels verbergen"
+
 msgid "New Address"
 msgstr "Nieuw adres"
 

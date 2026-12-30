@@ -207,6 +207,12 @@ msgstr "Áthelyezés ide: {number}. csoport"
 msgid "Navigation"
 msgstr "Navigáció"
 
+msgid "Show Labels"
+msgstr "Feliratok megjelenítése"
+
+msgid "Hide Labels"
+msgstr "Feliratok elrejtése"
+
 msgid "New Address"
 msgstr "Új cím"
 

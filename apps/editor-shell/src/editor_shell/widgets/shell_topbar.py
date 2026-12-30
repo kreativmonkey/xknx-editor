@@ -12,6 +12,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Literal
 
+from editor_gui.plugins.connection.strings import S as Connection
+from editor_gui.shortcuts import shortcut
 from editor_gui.widgets.dpi import px
 from imgui_bundle import imgui
 
@@ -34,6 +36,7 @@ _NAV = ""
 _MENU = ""
 _SEARCH = ""
 _GEAR = ""
+_LOCK = ""
 _WORKSPACE = ""
 _CARET = ""
 _BACK = ""
@@ -52,6 +55,7 @@ class TopbarState:
     status_role: str = (
         "neutral"  # a status role name (success, warning, error, info) or neutral
     )
+    writes_blocked: bool = False
     narrow: bool = False
     navigation: tuple[bool, bool] | None = None
     operations: Sequence[tuple[str, str]] = ()
@@ -94,7 +98,14 @@ def _tip(text: str) -> None:
     if hovered and imgui.is_mouse_clicked(imgui.MouseButton_.right):
         _tip_until[0] = (key, now + 1.5)
     if hovered or (_tip_until[0][0] == key and now < _tip_until[0][1]):
-        imgui.set_tooltip(text)
+        room = imgui.get_io().display_size.x - 2 * space(3)
+        if imgui.calc_text_size(text).x <= room:
+            imgui.set_tooltip(text)
+        elif imgui.begin_tooltip():
+            imgui.push_text_wrap_pos(imgui.get_cursor_pos_x() + room)
+            imgui.text_wrapped(text)
+            imgui.pop_text_wrap_pos()
+            imgui.end_tooltip()
 
 
 def _remember(name: str) -> None:
@@ -210,7 +221,9 @@ class _BarControls:
     pill: float
 
 
-def _controls(state: TopbarState, height: float, pill_inset: float) -> _BarControls:
+def _controls(
+    state: TopbarState, height: float, pill_inset: float, width: float
+) -> _BarControls:
     primary, secondary = "text.primary", "text.secondary"
     menu = [(_MENU, secondary)]
     workspace = [(_WORKSPACE, secondary)]
@@ -221,11 +234,29 @@ def _controls(state: TopbarState, height: float, pill_inset: float) -> _BarContr
         workspace.extend(
             [(fit_text(state.workspace, px(150.0)), primary), (_CARET, secondary)]
         )
+    marker = imgui.calc_text_size(_LOCK).x if state.writes_blocked else px(8)
     pill = max(
         height,
-        2 * pill_inset + px(8.0) + space(1) + imgui.calc_text_size(state.status_word).x,
+        2 * pill_inset
+        + marker
+        + space(1)
+        + imgui.calc_text_size(_status_text(state)).x,
     )
-    return _BarControls([(_NAV, primary)], workspace, menu, [(_GEAR, primary)], pill)
+    gear = [(_GEAR, primary)]
+    if not state.narrow and width >= px(1000):
+        gear.append((S.SHELL_SETTINGS, primary))
+    return _BarControls([(_NAV, primary)], workspace, menu, gear, pill)
+
+
+def _gear_width(controls: _BarControls, height: float) -> float:
+    with push_type(TypeStyle.body):
+        return _button_width(controls.gear, height)
+
+
+def _status_text(state: TopbarState) -> str:
+    return (
+        Connection.STATUS_WRITES_BLOCKED if state.writes_blocked else state.status_word
+    )
 
 
 def topbar(state: TopbarState) -> TopbarEvents:
@@ -239,14 +270,15 @@ def topbar(state: TopbarState) -> TopbarEvents:
     gap = space(1 if state.narrow else 3)
     width = imgui.get_content_region_avail().x
     with push_type(TypeStyle.caption):
-        controls = _controls(state, ctl_h, inset)
+        controls = _controls(state, ctl_h, inset, width)
         required = (
             2 * inset
             + 4 * gap
             + ctl_h
+            + _gear_width(controls, ctl_h)
             + sum(
                 _button_width(parts, ctl_h)
-                for parts in (controls.workspace, controls.menu, controls.gear)
+                for parts in (controls.workspace, controls.menu)
             )
         )
         if state.narrow:
@@ -347,7 +379,7 @@ def _bar(
     style = imgui.get_style()
     inset, gap = style.window_padding.x, style.item_spacing.x
     right_edge = imgui.get_window_width() - inset
-    gear_x = right_edge - _button_width(controls.gear, ctl_h)
+    gear_x = right_edge - _gear_width(controls, ctl_h)
     focus_x = (
         gear_x - gap - _button_width(_focus_parts(), ctl_h) if state.focus else gear_x
     )
@@ -423,8 +455,15 @@ def _bar(
             "focus", _focus_parts(), ctl_h, bordered=False, navigable=True
         )
     imgui.set_cursor_pos(imgui.ImVec2(gear_x, top))
-    if _button("settings", controls.gear, ctl_h, bordered=False, min_width=ctl_h):
-        events.settings = True
+    with push_type(TypeStyle.body):
+        events.settings = _button(
+            "settings",
+            controls.gear,
+            ctl_h,
+            bordered=True,
+            min_width=ctl_h,
+            navigable=True,
+        )
     _tip(S.SHELL_SETTINGS)
 
 
@@ -499,8 +538,8 @@ def _search(width: float, height: float) -> bool:
         imgui.ImVec2(low.x + space(2), y), color_u32("text.secondary"), _SEARCH
     )
     hint_x = low.x + space(2) + imgui.calc_text_size(_SEARCH).x + space(2)
-    shortcut = "Ctrl+K"
-    shortcut_w = imgui.calc_text_size(shortcut).x
+    key = shortcut("K")
+    shortcut_w = imgui.calc_text_size(key).x
     room = high.x - space(2) - hint_x
     if room > shortcut_w + space(3):
         hint = fit_text(S.SEARCH_HINT, room - shortcut_w - space(2))
@@ -508,9 +547,9 @@ def _search(width: float, height: float) -> bool:
         draw.add_text(
             imgui.ImVec2(high.x - space(2) - shortcut_w, y),
             color_u32("text.secondary"),
-            shortcut,
+            key,
         )
-    _tip(S.SEARCH_HINT)
+    _tip(f"{S.SEARCH_HINT} ({key})")
     return pressed
 
 
@@ -536,23 +575,39 @@ def _pill(state: TopbarState, width: float, height: float, inset: float) -> bool
     elif hovered:
         draw.add_rect_filled(low, high, color_u32("bg.hover"), height / 2)
     border = "accent.marker" if focused else "border.control"
+    if state.writes_blocked and not focused:
+        border = "status.warning"
     draw.add_rect(low, high, color_u32(border), height / 2)
-    role = state.status_role if state.status_role in _STATUS_ROLES else None
-    dot = px(8.0)
+    role = "warning" if state.writes_blocked else state.status_role
+    if role not in _STATUS_ROLES:
+        role = None
+    marker = imgui.calc_text_size(_LOCK).x if state.writes_blocked else px(8)
+    marker_x = low.x + min(inset, (width - marker) / 2)
     cy = (low.y + high.y) / 2
-    draw.add_circle_filled(
-        imgui.ImVec2(low.x + inset + dot / 2, cy),
-        dot / 2,
-        color_u32(f"status.{role}" if role else "text.secondary"),
-    )
-    text_x = low.x + inset + dot + space(1)
+    text_role = f"status.{role}.text" if role else "text.secondary"
+    if state.writes_blocked:
+        draw.add_text(
+            imgui.ImVec2(marker_x, cy - imgui.get_text_line_height() / 2),
+            color_u32(text_role),
+            _LOCK,
+        )
+    else:
+        draw.add_circle_filled(
+            imgui.ImVec2(marker_x + marker / 2, cy),
+            marker / 2,
+            color_u32(f"status.{role}" if role else "text.secondary"),
+        )
+    text_x = marker_x + marker + space(1)
     room = high.x - inset - text_x
     if room >= imgui.calc_text_size("…").x:
-        word = fit_text(state.status_word, room)
+        word = fit_text(_status_text(state), room)
         draw.add_text(
             imgui.ImVec2(text_x, cy - imgui.get_text_line_height() / 2),
-            color_u32(f"status.{role}.text" if role else "text.secondary"),
+            color_u32(text_role),
             word,
         )
-    _tip(f"{state.status_word}\n{APP.SETTINGS_PAGE_CONNECTION}…")
+    tip = f"{state.status_word}\n{APP.SETTINGS_PAGE_CONNECTION}…"
+    if state.writes_blocked:
+        tip = f"{tip}\n{Connection.STATUS_WRITES_BLOCKED_HINT}"
+    _tip(tip)
     return pressed or keyboard

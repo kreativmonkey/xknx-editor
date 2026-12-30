@@ -185,6 +185,8 @@ class Shell:
         self._inspector_page: str | None = None
         self._restore_inspector()
         self._legacy_expanded = bool(data.get("shell_sidebar_expanded", True))
+        labels = data.get("shell_rail_labels")
+        self._rail_labels = labels if isinstance(labels, bool) else None
         self.list_width = self._clamp_width(
             float(data.get("shell_list_width", _LIST_WIDTH))
         )
@@ -404,7 +406,25 @@ class Shell:
             (self._resized_right or self.right_width) if self._right.open_keys else 0,
             "left",
             splitter=gutter,
+            left_rail=self._left_rail_width(),
         )
+
+    def _show_rail_labels(self) -> bool:
+        return (
+            self._viewport_width >= 1400
+            if self._rail_labels is None
+            else self._rail_labels
+        )
+
+    def _left_rail_width(self) -> float:
+        return budget.LEFT_RAIL_LABELS if self._show_rail_labels() else budget.LEFT_RAIL
+
+    def _toggle_rail_labels(self) -> None:
+        self._set_rail_labels(not self._show_rail_labels())
+
+    def _set_rail_labels(self, show: bool) -> None:
+        self._rail_labels = show
+        _save("shell_rail_labels", show)
 
     def _both_columns_need_budget(self) -> bool:
         return (
@@ -576,6 +596,7 @@ class Shell:
                 for item in group.items
             ],
             "sidebar_expanded": self.expanded,
+            "rail_labels": self._show_rail_labels(),
             "list_width": self.list_width,
             "right_width": self.right_width,
             "left_stack": self._left.to_json(),
@@ -853,6 +874,7 @@ class Shell:
         left_heights: dict[str, float] | None = None,
         right_heights: dict[str, float] | None = None,
         operations_sheet: bool | None = None,
+        rail_labels: bool | None = None,
     ) -> None:
         """Update the current workspace's columns and the shell-wide width and focus controls."""
         self._sync_project()
@@ -940,12 +962,20 @@ class Shell:
                 self.set_right_width(right_width)
             if focus_mode is not None:
                 self.focus_mode = focus_mode
+            if rail_labels is not None:
+                self._set_rail_labels(rail_labels)
             if operations_sheet is not None and self.form in ("medium", "narrow"):
                 self._show_operations_sheet(operations_sheet)
 
         if any(value is not None for change in changes for value in change[1:]) or any(
             value is not None
-            for value in (list_width, right_width, focus_mode, operations_sheet)
+            for value in (
+                list_width,
+                right_width,
+                focus_mode,
+                operations_sheet,
+                rail_labels,
+            )
         ):
             self._request_navigation(apply)
 
@@ -1659,7 +1689,7 @@ class Shell:
                     )
                 else:
                     self._budget_hint = None
-            self._render_action_menu()
+            self._render_action_menu(origin.y)
             self._pin_with_enter()
         imgui.end_child()
         imgui.pop_clip_rect()
@@ -2083,6 +2113,7 @@ class Shell:
                 workspace=workspaces.workspace(self.workspace).label(),
                 status_word=word,
                 status_role=role,
+                writes_blocked=self._host.connection_service.block_bus_writes,
                 operations=operations,
                 operations_detail=right_sidebar.operation_summary(running, failed),
                 operations_pulse=self._pulse_badge(),
@@ -2174,10 +2205,22 @@ class Shell:
                     imgui.pop_style_color(4)
                 self.rects[name] = _rect()
 
-    def _render_action_menu(self) -> None:
+    def _render_action_menu(self, topbar_bottom: float) -> None:
         if self._pending_menu is not None:
             self._action_menu, self._pending_menu = self._pending_menu, None
             imgui.open_popup(_ACTION_POPUP)
+        if self._action_menu == "connection" and imgui.is_popup_open(_ACTION_POPUP):
+            pos, size = imgui.get_window_pos(), imgui.get_window_size()
+            inset = space(2)
+            top = topbar_bottom + space(1)
+            imgui.set_next_window_size_constraints(
+                imgui.ImVec2(0, 0),
+                imgui.ImVec2(size.x - 2 * inset, max(1, pos.y + size.y - top - inset)),
+            )
+            imgui.set_next_window_pos(
+                imgui.ImVec2(pos.x + size.x - inset, top),
+                pivot=imgui.ImVec2(1, 0),
+            )
         if self._action_menu is not None and imgui.begin_popup(_ACTION_POPUP):
             self._host.render_shell_menu(self._action_menu)
             imgui.end_popup()
@@ -2204,7 +2247,7 @@ class Shell:
         if self.form == "wide":
             self._render_wide(groups, origin, status)
         elif self.form == "medium":
-            self._sidebar(groups, False, drawer=False)
+            self._sidebar(groups, self._show_rail_labels(), drawer=False)
             imgui.same_line(0, 0)
             self._main("list" if self._current_list() is not None else None)
             if (
@@ -2212,7 +2255,9 @@ class Shell:
                 and not self.nav_open
                 and (view := self._current_list()) is not None
             ):
-                rail = sidebar_layout(expanded=False, drawer=False).width
+                rail = sidebar_layout(
+                    expanded=self._show_rail_labels(), drawer=False
+                ).width
                 left = imgui.ImVec2(origin.x + rail, origin.y)
                 width = min(px(self.list_width), avail.x - rail - px(40.0))
                 if self._scrim(left.x + width, origin, avail):
@@ -2265,6 +2310,7 @@ class Shell:
             drawer=drawer,
             disabled=self._disabled_views(groups),
             drawer_toggle=self.form == "medium" and not drawer,
+            toggle_labels=self._toggle_rail_labels if not drawer else None,
         )
         if events.selected is not None:
             view = self._views[events.selected]
@@ -2321,7 +2367,8 @@ class Shell:
         # for the children and their gutters so the full touch target fits between them.
         gutter = calm_gutter_width()
         logical_gutter = gutter / px(1)
-        left_rail_width = floor(px(budget.LEFT_RAIL))
+        logical_left_rail = self._left_rail_width()
+        left_rail_width = floor(px(logical_left_rail))
         right_rail_width = floor(px(budget.RIGHT_RAIL))
         left_rail_start = floor(origin.x)
         left_rail_end = left_rail_start + left_rail_width
@@ -2332,15 +2379,24 @@ class Shell:
         def place(x: int) -> None:
             imgui.set_cursor_screen_pos(imgui.ImVec2(x, origin.y))
 
-        place(left_rail_start)
-        activity_rail(left, left_rail_width, groups, disabled=disabled)
         widths = self._fit_columns(logical_gutter)
+        place(left_rail_start)
+        activity_rail(
+            left,
+            left_rail_width,
+            groups,
+            disabled=disabled,
+            labels=self._show_rail_labels(),
+            toggle_labels=self._toggle_rail_labels,
+        )
         left_width, right_width = floor(px(widths.left)), floor(px(widths.right))
         left_gutter_start = left_rail_end + left_width
         right_gutter_end = right_rail_start - right_width
         editor_start = left_gutter_start + gutter
         editor_end = right_gutter_end - gutter
-        column_room = budget.column_room(self._column_budget_width(), logical_gutter)
+        column_room = budget.column_room(
+            self._column_budget_width(), logical_gutter, logical_left_rail
+        )
 
         if widths.left:
             place(left_rail_end)
@@ -2361,7 +2417,9 @@ class Shell:
             ):
                 self.rects["list"] = self.rects["left_column"]
             place(left_gutter_start)
-            maximum = min(budget.LEFT_MAX, column_room - widths.right)
+            maximum = min(
+                budget.LEFT_MAX, column_room - (budget.RIGHT_MIN if widths.right else 0)
+            )
             resized = splitter(
                 "shell_list",
                 px(widths.left),

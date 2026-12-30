@@ -11,9 +11,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from editor_gui.app.palette_places import tab_items
+from editor_gui.app.palette_search import PaletteSearch
 from editor_gui.classic import _DOCK_LABELS, KnxGuiApp, PaletteItem  # pyright: ignore[reportPrivateUsage]
 from editor_gui.draw_guard import guarded
 from editor_gui.plugins.bus_diagram.strings import S as Diagram
+from editor_gui.plugins.connection.plugin import (
+    SETTINGS_PAGE as CONNECTION_SETTINGS_PAGE,
+)
 from editor_gui.plugins.connection.strings import S as _connection_strings
 from editor_gui.plugins.health.strings import S as Health
 from editor_gui.plugins.health.ui import severity_label
@@ -25,6 +29,8 @@ from editor_gui.shortcuts import SHORTCUT
 from editor_gui.strings import get_locale
 from editor_gui.theme import apply_start_style
 from editor_gui.widgets.combo import begin_combo, end_combo
+from editor_gui.widgets.dpi import px
+from editor_gui.widgets.wrapping import wrap_lines
 from imgui_bundle import hello_imgui, imgui
 from xknx.telegram.apci import GroupValueRead
 
@@ -78,6 +84,7 @@ class ShellApp(KnxGuiApp):
     def __init__(self, catalog_path: Path) -> None:
         self._shell_theme = ""
         super().__init__(catalog_path)
+        self._palette_search = PaletteSearch(tolerant=True)
         self._theme_window.on_theme_selected = self._set_theme
         self._project_plugin._program_queue_panel.draw_device = self._operation_device  # pyright: ignore[reportPrivateUsage]
         self._focus_requests: list[FocusRequest] = []
@@ -85,6 +92,7 @@ class ShellApp(KnxGuiApp):
         self._shell_panels: list[PanelDefinition] = []
         self._pressed_device: tuple[int, float] | None = None
         self._last_device_click: tuple[int, float] | None = None
+        self._project_plugin.topology_panel.compact_filter_hint = True
         self._project_plugin.topology_panel.on_device_row = (
             self._track_device_activation
         )
@@ -179,6 +187,9 @@ class ShellApp(KnxGuiApp):
         apply_start_style()
         if self._shell_theme in theme.THEMES:
             theme.apply_xknx(theme.THEMES[self._shell_theme])
+
+    def _handle_shortcuts(self, *, palette_k: bool = True) -> None:
+        super()._handle_shortcuts(palette_k=palette_k)
 
     def _render_command_palette(self) -> None:
         token = _palette_query.set(lambda: self._palette_query)
@@ -508,6 +519,36 @@ class ShellApp(KnxGuiApp):
 
     def render_shell_menu(self, action: MenuAction) -> None:
         if action == "connection":
+            if self.connection_service.block_bus_writes:
+                style = imgui.get_style()
+                viewport = imgui.get_main_viewport().work_size.x
+                width = min(
+                    px(280), viewport - 2 * (tokens.space(2) + style.window_padding.x)
+                )
+                notice = "\n".join(
+                    wrap_lines(
+                        _connection_strings.STATUS_WRITES_BLOCKED_HINT,
+                        width - 2 * style.frame_padding.x,
+                    )
+                )
+                height = imgui.calc_text_size(notice).y + 2 * style.frame_padding.y
+                imgui.push_style_color(
+                    imgui.Col_.text, tokens.color("status.warning.text")
+                )
+                imgui.push_style_var(
+                    imgui.StyleVar_.button_text_align, imgui.ImVec2(0, 0.5)
+                )
+                clicked = imgui.button(
+                    f"{notice}###bus_write_settings",
+                    imgui.ImVec2(width, max(height, touch_height(0))),
+                )
+                imgui.pop_style_var()
+                imgui.pop_style_color()
+                if clicked:
+                    imgui.close_current_popup()
+                    self._settings_window.open(CONNECTION_SETTINGS_PAGE)
+                    return
+                imgui.separator()
             self._connection_plugin.render_menu()
         elif action == "keyring":
             self._keyring_plugin.render_menu()

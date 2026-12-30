@@ -8,7 +8,7 @@ collapse button: the caller closes it).
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from editor_gui.widgets.dpi import px
@@ -31,6 +31,7 @@ _TOGGLE = "#toggle"
 _COLLAPSE_ICON = ""
 _EXPAND_ICON = ""
 _NAV_ICON = ""
+_LABELS_ICON = ""
 # How long the label of a collapsed row stays after a long press, in seconds.
 _TIP_SECONDS = 1.5
 
@@ -109,6 +110,7 @@ def sidebar(
     drawer: bool,
     disabled: Mapping[str, str] | None = None,
     drawer_toggle: bool = False,
+    toggle_labels: Callable[[], None] | None = None,
 ) -> SidebarEvents:
     """Draw the sidebar at the cursor, full height. ``current`` is the id of the selected row."""
     layout = sidebar_layout(expanded=expanded, drawer=drawer)
@@ -133,7 +135,15 @@ def sidebar(
         if drawer:
             # ImGui can batch child backgrounds into the parent, below earlier siblings.
             draw.add_rect_filled(window, window + size, color_u32("bg.canvas"))
-        _content(groups, current, layout, events, disabled or {}, drawer_toggle)
+        _content(
+            groups,
+            current,
+            layout,
+            events,
+            disabled or {},
+            drawer_toggle,
+            toggle_labels,
+        )
         draw.add_line(
             imgui.ImVec2(window.x + size.x - 1, window.y),
             imgui.ImVec2(window.x + size.x - 1, window.y + size.y),
@@ -152,6 +162,7 @@ def _content(
     events: SidebarEvents,
     disabled: Mapping[str, str],
     drawer_toggle: bool,
+    toggle_labels: Callable[[], None] | None,
 ) -> None:
     row_h = touch_height(24.0)
     for group in groups:
@@ -186,6 +197,8 @@ def _content(
                     imgui.pop_text_wrap_pos()
     if layout.collapse_button:
         free = imgui.get_content_region_avail().y - row_h - space(1)
+        if toggle_labels is not None:
+            free -= row_h
         if free > 0:
             imgui.dummy(imgui.ImVec2(0, free))
         if drawer_toggle:
@@ -195,6 +208,13 @@ def _content(
             icon = _COLLAPSE_ICON if layout.labels else _EXPAND_ICON
         if _row(SidebarItem(_TOGGLE, label, icon), False, layout, row_h, quiet=True):
             events.toggled = True
+        if toggle_labels is not None:
+            label = (
+                S.SHELL_HIDE_RAIL_LABELS if layout.labels else S.SHELL_SHOW_RAIL_LABELS
+            )
+            item = SidebarItem("#labels", label, _LABELS_ICON)
+            if _row(item, False, layout, row_h, quiet=True):
+                toggle_labels()
 
 
 def _row(

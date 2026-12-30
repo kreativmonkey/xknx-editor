@@ -207,6 +207,12 @@ msgstr "移至组 {number}"
 msgid "Navigation"
 msgstr "导航"
 
+msgid "Show Labels"
+msgstr "显示标签"
+
+msgid "Hide Labels"
+msgstr "隐藏标签"
+
 msgid "New Address"
 msgstr "新地址"
 

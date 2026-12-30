@@ -41,3 +41,14 @@ def test_split_keeps_two_tabs_visible_before_offering_quick_actions(
         first.strip.geometry["panel:health"].close[2]
         <= shell.rects[f"group_menu:{first.id}"][0]
     )
+
+
+@pytest.mark.parametrize("rail", [52, 184])
+def test_open_columns_share_the_room_beside_the_rail(rail: int) -> None:
+    for width in range(1400, 1601):
+        fitted = columns(width, 520, 360, "left", left_rail=rail)
+        assert fitted.left >= 280
+        assert fitted.right >= 240
+        assert fitted.editor >= 520
+        assert fitted.left + fitted.right + fitted.editor == width - rail - 56 - 88
+        assert fitted.left == min(520, width - rail - 56 - 88 - 520 - 240)

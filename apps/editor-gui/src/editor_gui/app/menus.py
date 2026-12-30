@@ -96,16 +96,23 @@ def _bar_menu(label: str) -> bool:
 
 
 class MenusMixin(Declared):
-    def _handle_shortcuts(self) -> None:
+    def _handle_shortcuts(self, *, palette_k: bool = False) -> None:
         io = imgui.get_io()
         ctrl = io.key_ctrl or io.key_super
         working = self._progress_in_front()
         dialog = front_dialog()
+        # The web client already maps Cmd to Ctrl and disables native Mac key handling.
+        primary = io.key_super if io.config_mac_osx_behaviors else io.key_ctrl
+        search = (
+            palette_k
+            and primary
+            and not (io.key_alt or io.key_shift)
+            and imgui.is_key_pressed(imgui.Key.k, False)
+        )
         # Command palette opens even from a focused text field (Ctrl+P is not a printable char),
         # but not over a dialog: it would take its place, and what was entered there with it.
         if (
-            ctrl
-            and imgui.is_key_pressed(imgui.Key.p)
+            (search or (ctrl and imgui.is_key_pressed(imgui.Key.p)))
             and dialog is None
             and not working
         ):

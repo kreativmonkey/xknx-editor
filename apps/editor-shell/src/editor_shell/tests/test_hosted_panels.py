@@ -2,12 +2,13 @@
 
 from collections.abc import Callable
 from dataclasses import replace
+from typing import Any
 
 import pytest
 from imgui_bundle import imgui
 
 from editor_shell.app import ShellApp
-from editor_shell.host import PanelDefinition
+from editor_shell.host import MenuAction, PanelDefinition
 from editor_shell.tests.demo import app as app
 from editor_shell.tests.demo import linked_demo as linked_demo
 from editor_shell.tests.support import click, frame
@@ -357,3 +358,57 @@ def test_show_addresses_beside_leaves_the_device_open(
     assert not buttons
     assert shell.state()["left_stack"]["panels"] == ["groupAddresses"]
     assert shell.state()["tabs"] == before
+
+
+@pytest.mark.usefixtures("context")
+@pytest.mark.parametrize("width", [400, 1600])
+def test_connection_popup_is_below_the_top_bar_and_opens_connection_settings(
+    app: ShellApp,
+    monkeypatch: pytest.MonkeyPatch,
+    width: int,
+) -> None:
+    from editor_gui.plugins.connection.strings import S as Connection
+
+    from editor_shell.widgets import shell_topbar
+
+    shell = app.shell
+    button = imgui.button
+    render_menu = app.render_shell_menu
+    popup: list[tuple[float, float]] = []
+    notice: list[tuple[float, float, float, float]] = []
+    pages: list[str] = []
+
+    def record_menu(action: MenuAction) -> None:
+        pos, size = imgui.get_window_pos(), imgui.get_window_size()
+        popup.append((pos.x + size.x, pos.y))
+        render_menu(action)
+
+    def record_button(label: str, *args: Any) -> bool:
+        pressed = button(label, *args)
+        if (
+            " ".join(label.partition("###")[0].split())
+            == Connection.STATUS_WRITES_BLOCKED_HINT
+        ):
+            low, high = imgui.get_item_rect_min(), imgui.get_item_rect_max()
+            notice.append((low.x, low.y, high.x, high.y))
+        return pressed
+
+    monkeypatch.setattr(app, "render_shell_menu", record_menu)
+    monkeypatch.setattr(imgui, "button", record_button)
+    plugin = app._connection_plugin  # pyright: ignore[reportPrivateUsage]
+    monkeypatch.setattr(plugin, "_render_gateway_picker", lambda: None)
+    window = app._settings_window  # pyright: ignore[reportPrivateUsage]
+    monkeypatch.setattr(window, "open", pages.append)
+    app.block_bus_writes_this_start()
+    frame(shell, width)
+    click(shell, shell_topbar.rects()["pill"], width)
+    for _ in range(3):
+        frame(shell, width)
+    right, top = popup[-1]
+    assert width - 12 <= right <= width
+    assert top >= max(rect[3] for rect in shell_topbar.rects().values())
+    assert notice
+    click(shell, notice[-1], width)
+    assert pages == ["connection"]
+    frame(shell, width)
+    assert not imgui.get_current_context().open_popup_stack

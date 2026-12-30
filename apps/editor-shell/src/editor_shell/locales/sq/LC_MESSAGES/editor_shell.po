@@ -207,6 +207,12 @@ msgstr "Zhvendos te grupi {number}"
 msgid "Navigation"
 msgstr "Navigimi"
 
+msgid "Show Labels"
+msgstr "Shfaq etiketat"
+
+msgid "Hide Labels"
+msgstr "Fshih etiketat"
+
 msgid "New Address"
 msgstr "Adresë e re"
 

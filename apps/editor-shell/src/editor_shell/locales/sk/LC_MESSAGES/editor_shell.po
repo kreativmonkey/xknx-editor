@@ -208,6 +208,12 @@ msgstr "Presunúť do skupiny {number}"
 msgid "Navigation"
 msgstr "Navigácia"
 
+msgid "Show Labels"
+msgstr "Zobraziť popisy"
+
+msgid "Hide Labels"
+msgstr "Skryť popisy"
+
 msgid "New Address"
 msgstr "Nová adresa"
 

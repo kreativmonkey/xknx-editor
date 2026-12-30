@@ -242,13 +242,17 @@ async def test_shell_set_layout_uses_persisted_shell_preferences(
     tmp_path: Path, shell: Shell
 ) -> None:
     async with Client(_server(tmp_path, shell)) as client:
-        state = await _data(client, "shell_set_layout", sidebar_expanded=False)
+        state = await _data(
+            client, "shell_set_layout", sidebar_expanded=False, rail_labels=False
+        )
         assert state["sidebar_expanded"] is False and state["list_width"] == 280.0
+        assert state["rail_labels"] is False
         state = await _data(client, "shell_set_layout", list_width=900)
         assert state["sidebar_expanded"] is False and state["list_width"] == 520.0
         assert state == await _data(client, "shell_get")
     restored = Shell(Host())
     assert (restored.expanded, restored.list_width) == (False, 520.0)
+    assert restored.state()["rail_labels"] is False
 
 
 @pytest.mark.usefixtures("context")

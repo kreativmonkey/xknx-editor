@@ -223,7 +223,7 @@ def test_shift_range_follows_topology_rows(
         ],
     )
     monkeypatch.setattr(
-        topology, "filter_box", lambda *_args: "match" if filtered else ""
+        topology, "filter_box", lambda *_args, **_kwargs: "match" if filtered else ""
     )
     target = ""
     last_label = ""

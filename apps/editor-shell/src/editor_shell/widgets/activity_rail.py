@@ -33,6 +33,7 @@ _LEFT = ""
 _RIGHT = ""
 _TARGET = 44.0
 _COLLAPSE = "##collapse"
+_LABELS = ""
 
 
 @dataclass
@@ -71,10 +72,13 @@ def activity_rail(
     *,
     disabled: Mapping[str, str],
     pulse: bool = False,
+    labels: bool = False,
+    toggle_labels: Callable[[], None] | None = None,
 ) -> None:
     """Render a rail with click, modifier-click and the shared touch context gesture."""
     target = px(_TARGET)
-    inset = (width - target) / 2
+    inset = space(1) if labels else (width - target) / 2
+    row_width = width - 2 * inset
     imgui.push_style_color(imgui.Col_.child_bg, color("bg.region.rail"))
     imgui.push_style_var(imgui.StyleVar_.window_padding, imgui.ImVec2(inset, space(1)))
     imgui.push_style_var(imgui.StyleVar_.item_spacing, imgui.ImVec2(0, 0))
@@ -87,32 +91,74 @@ def activity_rail(
     imgui.pop_style_var(2)
     imgui.pop_style_color()
     if shown:
+        if toggle_labels is not None:
+            # Keep both controls visible while a long list scrolls above them.
+            imgui.push_style_var(imgui.StyleVar_.item_spacing, imgui.ImVec2(0, 0))
+            imgui.begin_child(
+                "##rail_entries",
+                imgui.ImVec2(row_width, -2 * target),
+                0,
+                imgui.WindowFlags_.no_scrollbar | imgui.WindowFlags_.no_background,
+            )
         for index, group in enumerate(groups):
             if index:
                 imgui.dummy(imgui.ImVec2(0, space(1)))
             for item in group.items:
-                _rail_entry(column, item, disabled.get(item.id), pulse)
+                _rail_entry(
+                    column, item, disabled.get(item.id), pulse, row_width, labels
+                )
+                if toggle_labels is not None:
+                    imgui.dummy(imgui.ImVec2(0, space(0.5)))
+        if toggle_labels is not None:
+            imgui.end_child()
         # Keep the toggle reachable under short viewports, after the last entry.
         free = imgui.get_content_region_avail().y - target - space(1)
+        if toggle_labels is not None:
+            free -= target
         if free > 0:
             imgui.dummy(imgui.ImVec2(0, free))
         open_ = bool(column.stack.open_keys)
         expand = _RIGHT if column.side == "left" else _LEFT
+        collapse_label = WIDGETS.SHELL_COLLAPSE if open_ else WIDGETS.SHELL_EXPAND
         if _rail_button(
             _COLLAPSE,
             column.collapse_icon if open_ else expand,
             selected=False,
+            width=row_width,
+            label=collapse_label if labels else "",
         ):
             column.toggle()
         column.remember("rail_toggle")
         if imgui.is_item_hovered() or imgui.is_item_focused():
-            imgui.set_tooltip(WIDGETS.SHELL_COLLAPSE if open_ else WIDGETS.SHELL_EXPAND)
+            imgui.set_tooltip(collapse_label)
+        if toggle_labels is not None:
+            label = S.SHELL_HIDE_RAIL_LABELS if labels else S.SHELL_SHOW_RAIL_LABELS
+            if _rail_button(
+                "labels",
+                _LABELS,
+                selected=False,
+                width=row_width,
+                label=label if labels else "",
+            ):
+                toggle_labels()
+            column.remember("rail_labels")
+            if imgui.is_item_hovered() or (
+                imgui.is_item_focused()
+                and imgui.get_current_context().nav_cursor_visible
+            ):
+                imgui.set_tooltip(label)
+            imgui.pop_style_var()
     imgui.end_child()
     column.remember("rail")
 
 
 def _rail_entry(
-    column: ColumnControls, item: SidebarItem, disabled: str | None, pulse: bool
+    column: ColumnControls,
+    item: SidebarItem,
+    disabled: str | None,
+    pulse: bool,
+    width: float,
+    labels: bool,
 ) -> None:
     imgui.begin_disabled(disabled is not None)
     selected = item.id in column.stack.open_keys
@@ -125,6 +171,8 @@ def _rail_entry(
         reverse=column.side == "right",
         item=item,
         pulse=pulse,
+        width=width,
+        label=item.label if labels else "",
     )
     imgui.end_disabled()
     column.remember(f"rail:{item.id}")
@@ -164,6 +212,8 @@ def _rail_button(
     icon: str,
     *,
     selected: bool,
+    width: float,
+    label: str = "",
     marked: bool = False,
     reverse: bool = False,
     item: SidebarItem | None = None,
@@ -171,7 +221,7 @@ def _rail_button(
 ) -> bool:
     target = px(_TARGET)
     pressed = imgui.invisible_button(
-        f"##rail_{key}", imgui.ImVec2(target, target), imgui.ButtonFlags_.enable_nav
+        f"##rail_{key}", imgui.ImVec2(width, target), imgui.ButtonFlags_.enable_nav
     )
     low, high = imgui.get_item_rect_min(), imgui.get_item_rect_max()
     draw = imgui.get_window_draw_list()
@@ -198,6 +248,12 @@ def _rail_button(
             color_u32("accent.link" if selected or marked else "text.secondary"),
             icon,
         )
+        if label:
+            draw.add_text(
+                imgui.ImVec2(low.x + target - space(1), low.y + (target - size.y) / 2),
+                color_u32("text.primary"),
+                fit_text(label, width - target),
+            )
     if badge is not None:
         draw_badge(
             draw,
