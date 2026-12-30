@@ -489,3 +489,39 @@ def test_the_rows_keep_their_height_when_the_names_are_scrolled_away(
     table.frames()
     assert table.names_end < table.view[0]
     assert table.row_height() == height
+
+
+def test_phone_layout_shows_addresses_under_the_object_without_sideways_scroll(
+    table: _Table, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    table.width = 400
+    table.widget.responsive = True
+    table.link(1, _LAMP)
+    labels: list[str] = []
+    checkbox_pos: list[tuple[float, float]] = []
+    button, checkbox = imgui.button, widgets.checkbox
+
+    def track_checkbox(label: str, *args: Any, **kwargs: Any) -> Any:
+        checked = checkbox(label, *args, **kwargs)
+        if label == "##sel_7_O-1":
+            low, high = imgui.get_item_rect_min(), imgui.get_item_rect_max()
+            checkbox_pos.append(((low.x + high.x) / 2, (low.y + high.y) / 2))
+        return checked
+
+    def record(label: str, *args: Any) -> bool:
+        labels.append(label)
+        return button(label, *args)
+
+    monkeypatch.setattr(imgui, "button", record)
+    monkeypatch.setattr(widgets, "checkbox", track_checkbox)
+    table.frames()
+    name = table.text("PB1/2")
+    address = table.text("1/1/0")
+    assert name.column == address.column
+    assert address.top >= name.bottom
+    assert not table.scrolls_sideways
+    assert S.GROUP_OBJECTS_AUTO_CREATE.format(count=0) not in labels
+
+    table.click(checkbox_pos[-1])
+    table.frames()
+    assert S.GROUP_OBJECTS_AUTO_CREATE.format(count=1) in labels

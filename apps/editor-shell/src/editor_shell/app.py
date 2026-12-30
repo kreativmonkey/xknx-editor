@@ -146,6 +146,7 @@ class ShellApp(KnxGuiApp):
             ),
         )
 
+        table.responsive = True
         table.address_list_button = self.shell.address_list_button
         self._mcp.register_tools = self._register_tools
 

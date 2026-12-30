@@ -449,6 +449,7 @@ def _key_looks_for_target(window: internal.Window) -> bool:
 
 class GroupObjectsTable:
     address_list_button: Callable[[], None] | None = None
+    responsive = False
 
     def __init__(
         self,
@@ -646,8 +647,11 @@ class GroupObjectsTable:
         self._checked = self._checked_targets(com_objects)
         if self.address_list_button is not None:
             self.address_list_button()
+        compact = self.responsive and imgui.get_content_region_avail().x < px(480)
+        if self._on_auto_create_gas is not None and self._on_paste_links is not None:
+            self._handle_copy_paste_shortcuts(device, com_objects, get_links)
         # Bulk action: create + link a group address for every selected com-object.
-        if self._on_auto_create_gas is not None:
+        if self._on_auto_create_gas is not None and (not compact or self._selected):
             selected = [c for c in com_objects if c.id in self._selected]
             # Every object is checked (or none) in the table's header; the row goes on in the
             # next line where the panel is narrow.
@@ -658,7 +662,6 @@ class GroupObjectsTable:
             imgui.end_disabled()
             if self._on_paste_links is not None:
                 targets = self._checked_targets(com_objects)
-                self._handle_copy_paste_shortcuts(device, com_objects, get_links)
                 copy = S.GROUP_OBJECTS_COPY_LINKS.format(count=len(targets))
                 same_line_if_fits(button_width(copy))
                 imgui.begin_disabled(not targets)
@@ -693,8 +696,53 @@ class GroupObjectsTable:
         self._object_search = filter_box(
             "##object_search", S.SEARCH_HINT, self._object_search
         )
-        if self._checked_edits is not None and self._on_auto_create_gas is not None:
+        if (
+            self._checked_edits is not None
+            and self._on_auto_create_gas is not None
+            and (not compact or self._selected)
+        ):
             self._render_checked_hint()
+
+        if not self._begin_table(compact):
+            return
+        if self._on_auto_create_gas is not None:
+            self._render_headers(com_objects)
+        else:
+            data_table_headers()
+
+        drop = self.row_drop
+        if drop is not None and not drop.dragging:
+            drop = None
+        tops = self._render_rows(
+            device, com_objects, get_links, get_all_group_addresses
+        )
+        table = internal.get_current_table()
+        if drop is not None:
+            scroll_while_dragging(table.bg2_clip_rect_for_draw_cmd.min.y)
+
+        imgui.end_table()
+        if drop is not None:
+            self._drop_on_row(drop, device, com_objects, table, tops)
+        # The link/create dialog is drawn here (not as a per-row popup) so it survives clicks on
+        # other left-hand tabs and can be docked.
+        self._render_add_window(get_links, get_all_group_addresses)
+        self._render_description_popup()
+
+    def _begin_table(self, compact: bool) -> bool:
+        if compact:
+            flags = (
+                imgui.TableFlags_.borders_inner_h
+                | imgui.TableFlags_.row_bg
+                | imgui.TableFlags_.scroll_y
+                | imgui.TableFlags_.no_saved_settings
+            )
+            if not begin_data_table("##group_objects_compact", 2, flags, min_width=0):
+                return False
+            imgui.table_setup_column("#", imgui.TableColumnFlags_.width_fixed, px(48))
+            imgui.table_setup_column(
+                S.GROUP_OBJECTS_COL_NAME, imgui.TableColumnFlags_.width_stretch
+            )
+            return True
 
         flags = (
             imgui.TableFlags_.borders_inner
@@ -735,7 +783,7 @@ class GroupObjectsTable:
         # One shared layout for every device (not per node id), so a column width the user sets is
         # the default for the whole window, not just the device it was set on.
         if not begin_data_table("##group_objects", n_cols, flags, needed_width=needed):
-            return
+            return False
 
         imgui.table_setup_column("#", imgui.TableColumnFlags_.width_fixed, px(59.0))
         stretch = imgui.TableColumnFlags_.width_stretch
@@ -745,28 +793,7 @@ class GroupObjectsTable:
             imgui.table_setup_column(
                 flag_letter(attr), imgui.TableColumnFlags_.width_fixed, width
             )
-        if self._on_auto_create_gas is not None:
-            self._render_headers(com_objects)
-        else:
-            data_table_headers()
-
-        drop = self.row_drop
-        if drop is not None and not drop.dragging:
-            drop = None
-        tops = self._render_rows(
-            device, com_objects, get_links, get_all_group_addresses
-        )
-        table = internal.get_current_table()
-        if drop is not None:
-            scroll_while_dragging(table.bg2_clip_rect_for_draw_cmd.min.y)
-
-        imgui.end_table()
-        if drop is not None:
-            self._drop_on_row(drop, device, com_objects, table, tops)
-        # The link/create dialog is drawn here (not as a per-row popup) so it survives clicks on
-        # other left-hand tabs and can be docked.
-        self._render_add_window(get_links, get_all_group_addresses)
-        self._render_description_popup()
+        return True
 
     def _render_rows(
         self,
@@ -1291,6 +1318,7 @@ class GroupObjectsTable:
         imgui.text_disabled(str(com_object.number))
         self._end_cell()
 
+        compact = imgui.table_get_column_count() == 2
         imgui.table_set_column_index(1)
         _cell_text(com_object_display_name(com_object), font)
         if self.drag_object is not None:
@@ -1298,29 +1326,30 @@ class GroupObjectsTable:
         # The per-instance @Description (free-text note) has no column of its own; show it on hover.
         if com_object.description and imgui.is_item_hovered():
             imgui.set_tooltip(com_object.description)
-        if self._on_paste_links is not None or self._on_set_description is not None:
-            self._render_row_context_menu(device, com_object, get_links)
-        self._end_cell()
+        if (
+            compact
+            or self._on_paste_links is not None
+            or self._on_set_description is not None
+        ):
+            self._render_row_context_menu(
+                device, com_object, get_links, compact=compact
+            )
+        if not compact:
+            self._end_cell()
+            imgui.table_set_column_index(2)
+            self._render_dpt(device, com_object)
+            self._end_cell()
 
-        imgui.table_set_column_index(2)
-        if self._on_set_dpt is not None and com_object.supported_dpts:
-            self._render_dpt_combo(device, com_object)
-        else:
-            imgui.text_disabled(type_name(com_object.dpt, self._dpt_names()))
-        self._end_cell()
+            imgui.table_set_column_index(3)
+            imgui.text_disabled(object_size_text(com_object.object_size))
+            self._end_cell()
 
-        imgui.table_set_column_index(3)
-        imgui.text_disabled(object_size_text(com_object.object_size))
-        self._end_cell()
+            imgui.table_set_column_index(4)
+            self._render_priority(device, com_object)
+            self._end_cell()
 
-        imgui.table_set_column_index(4)
-        if self._on_set_priority is not None:
-            self._render_priority_combo(device, com_object)
-        else:
-            imgui.text_disabled(priority_text(com_object.priority))
-        self._end_cell()
+            imgui.table_set_column_index(5)
 
-        imgui.table_set_column_index(5)
         db_id = com_object.db_id
         links = get_links(db_id) if db_id is not None else []
         # Sending group address first (accent colour); the rest are receive-only.
@@ -1375,32 +1404,65 @@ class GroupObjectsTable:
         if db_id is not None:
             self._render_add(device, com_object, db_id, links, get_all_group_addresses)
             _end_link_buttons()
-        self._end_cell()
-
-        for col, (attr, _letter, _name) in enumerate(FLAG_LABELS, start=6):
-            full_name = flag_name(attr)
-            imgui.table_set_column_index(col)
-            current = getattr(com_object.flags, attr)
-            is_locked = (
-                getattr(com_object.flags, f"{attr}_locked", False)
-                if attr != "communication"
-                else False
+        if compact:
+            imgui.separator()
+            popup = f"##ctx_{row_id}"
+            if imgui.button(f"…##options_{row_id}"):
+                imgui.open_popup(popup)
+            imgui.set_item_tooltip(
+                S.GROUP_OBJECTS_COL_PRIO + " / " + S.GROUP_OBJECTS_COL_LENGTH
             )
-            if is_locked:
-                imgui.begin_disabled()
-            changed, new_value = checkbox(f"##{row_id}_{attr}", current)
-            if changed and not is_locked:
-                together = self._changed_with(com_object)
-                if together and self._checked_edits is not None:
-                    self._checked_edits.set_flag(device, together, attr, new_value)
-                else:
-                    self._set_flag(device, com_object.id, attr, new_value)
-            if is_locked:
-                imgui.end_disabled()
-            if imgui.is_item_hovered(imgui.HoveredFlags_.allow_when_disabled):
-                imgui.set_tooltip(
-                    S.TOOLTIP_LOCKED.format(name=full_name) if is_locked else full_name
-                )
+            imgui.same_line()
+            self._render_dpt(device, com_object)
+            self._end_cell()
+            return
+        self._end_cell()
+        for col, (attr, _letter, _name) in enumerate(FLAG_LABELS, start=6):
+            imgui.table_set_column_index(col)
+            self._render_flag(device, com_object, row_id, attr)
+
+    def _render_flag(
+        self,
+        device: Device,
+        com_object: ComObject,
+        row_id: str,
+        attr: str,
+        label: str = "",
+    ) -> None:
+        full_name = flag_name(attr)
+        current = getattr(com_object.flags, attr)
+        is_locked = (
+            getattr(com_object.flags, f"{attr}_locked", False)
+            if attr != "communication"
+            else False
+        )
+        if is_locked:
+            imgui.begin_disabled()
+        changed, new_value = checkbox(f"{label}##{row_id}_{attr}", current)
+        if changed and not is_locked:
+            together = self._changed_with(com_object)
+            if together and self._checked_edits is not None:
+                self._checked_edits.set_flag(device, together, attr, new_value)
+            else:
+                self._set_flag(device, com_object.id, attr, new_value)
+        if is_locked:
+            imgui.end_disabled()
+        if imgui.is_item_hovered(imgui.HoveredFlags_.allow_when_disabled):
+            imgui.set_tooltip(
+                S.TOOLTIP_LOCKED.format(name=full_name) if is_locked else full_name
+            )
+
+    def _render_dpt(self, device: Device, com_object: ComObject) -> None:
+        if self._on_set_dpt is not None and com_object.supported_dpts:
+            self._render_dpt_combo(device, com_object)
+        else:
+            imgui.text_disabled(type_name(com_object.dpt, self._dpt_names()))
+
+    def _render_priority(self, device: Device, com_object: ComObject) -> None:
+        if self._on_set_priority is not None:
+            self._render_priority_combo(device, com_object)
+        else:
+            imgui.text_disabled(priority_text(com_object.priority))
 
     def _render_dpt_combo(self, device: Device, com_object: ComObject) -> None:
         """Dropdown to pin the group object's per-instance DatapointType: the object's supported
@@ -1500,7 +1562,12 @@ class GroupObjectsTable:
         end_dialog()
 
     def _render_row_context_menu(
-        self, device: Device, com_object: ComObject, get_links: GroupLinkResolver
+        self,
+        device: Device,
+        com_object: ComObject,
+        get_links: GroupLinkResolver,
+        *,
+        compact: bool = False,
     ) -> None:
         """Right-click menu on a single row: copy/paste this object's links, or copy its assigned
         addresses as plain text to the system clipboard."""
@@ -1508,6 +1575,16 @@ class GroupObjectsTable:
             f"##ctx_{device.node_id}_{com_object.id}"
         ):
             return
+        if compact:
+            imgui.text_unformatted(
+                f"{S.GROUP_OBJECTS_COL_LENGTH}: {object_size_text(com_object.object_size)}"
+            )
+            imgui.text_unformatted(S.GROUP_OBJECTS_COL_PRIO)
+            self._render_priority(device, com_object)
+            row_id = f"{device.node_id}_{com_object.id}"
+            for attr, _letter, _name in FLAG_LABELS:
+                self._render_flag(device, com_object, row_id, attr, flag_name(attr))
+            imgui.separator()
         if self._on_set_description is not None:
             if imgui.menu_item(S.GROUP_OBJECTS_CTX_EDIT_DESCRIPTION, "", False)[0]:
                 self._desc_popup_device = device
