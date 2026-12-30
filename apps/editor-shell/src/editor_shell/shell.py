@@ -2602,7 +2602,9 @@ class Shell:
         size = touch_height(34)
         width = imgui.get_content_region_avail().x - size
         if self.form == "narrow" and len(self.groups.leaves()) == 1 and self.tabs.tabs:
-            events = self.tabs.render(reserve=size, apply_navigation=False)
+            events = self.tabs.render(
+                reserve=size, focused=False, apply_navigation=False
+            )
             if events.activated is not None:
                 self.activate(events.activated)
             if events.closed is not None:

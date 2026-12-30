@@ -866,3 +866,35 @@ def test_open_list_as_tab_from_header_menu(
     assert [(tab.key, tab.pinned) for tab in shell.tabs.tabs] == [
         ("tree:buildings", True)
     ]
+
+
+def test_tapping_the_current_tab_returns_from_the_phone_list(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(web, "_touch", [True])
+    shell = Shell(Host())
+    frame(shell, 400)
+    shell.open("panel:editor:device:1")
+    shell.open("buildings")
+    frame(shell, 400)
+    frame(shell, 400)
+    assert "list" in shell.rects
+    touch = TouchGestures(ImGuiTouchUi(imgui.get_io()))
+    tap(shell, touch, shell.tabs.geometry["panel:editor:device:1"].body, 400)
+    assert "list" not in shell.rects
+    assert "editor" in shell.rects
+
+
+def test_list_hints_follow_the_pointer_after_a_click(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    shell = Shell(Host())
+    tips: list[str] = []
+    monkeypatch.setattr(imgui, "set_tooltip", tips.append)
+    frame(shell, 1600)
+    click(shell, shell.rects["left_rail:buildings"], 1600)
+    assert any(S.SHELL_STACK_HINT in tip for tip in tips)
+    tips.clear()
+    imgui.get_io().add_mouse_pos_event(*center(shell.rects["editor"]))
+    frame(shell, 1600)
+    assert not any(S.SHELL_STACK_HINT in tip for tip in tips)

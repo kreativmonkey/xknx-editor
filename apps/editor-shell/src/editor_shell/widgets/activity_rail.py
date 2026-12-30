@@ -56,6 +56,10 @@ class ColumnControls:
         self.rects[f"{self.side}_{key}"] = (low.x, low.y, high.x, high.y)
 
 
+def _keyboard_focus() -> bool:
+    return imgui.is_item_focused() and imgui.get_current_context().nav_cursor_visible
+
+
 def _menu_row(label: str, key: str) -> bool:
     return imgui.selectable(
         f"{label}##{key}", False, 0, imgui.ImVec2(0, touch_height(0))
@@ -130,7 +134,7 @@ def activity_rail(
         ):
             column.toggle()
         column.remember("rail_toggle")
-        if imgui.is_item_hovered() or imgui.is_item_focused():
+        if imgui.is_item_hovered() or _keyboard_focus():
             imgui.set_tooltip(collapse_label)
         if toggle_labels is not None:
             label = S.SHELL_HIDE_RAIL_LABELS if labels else S.SHELL_SHOW_RAIL_LABELS
@@ -143,10 +147,7 @@ def activity_rail(
             ):
                 toggle_labels()
             column.remember("rail_labels")
-            if imgui.is_item_hovered() or (
-                imgui.is_item_focused()
-                and imgui.get_current_context().nav_cursor_visible
-            ):
+            if imgui.is_item_hovered() or _keyboard_focus():
                 imgui.set_tooltip(label)
             imgui.pop_style_var()
     imgui.end_child()
@@ -182,7 +183,7 @@ def _rail_entry(
         label = f"{label} · {item.tooltip_detail}"
     if (
         imgui.is_item_hovered(imgui.HoveredFlags_.allow_when_disabled)
-        or imgui.is_item_focused()
+        or _keyboard_focus()
     ):
         imgui.set_tooltip(f"{label}\n{disabled or S.SHELL_STACK_HINT}")
     popup = f"##rail_menu_{item.id}"
@@ -381,7 +382,7 @@ def _quiet_button(icon: str, key: str, tip: str) -> bool:
     clicked = imgui.button(f"{icon}##{key}", imgui.ImVec2(size, size))
     imgui.pop_style_var()
     imgui.pop_style_color(2)
-    if imgui.is_item_hovered() or imgui.is_item_focused():
+    if imgui.is_item_hovered() or _keyboard_focus():
         imgui.set_tooltip(tip)
     return clicked
 
