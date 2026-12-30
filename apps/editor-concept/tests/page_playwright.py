@@ -444,7 +444,7 @@ def device_chooser(
     )
     page.reload()
     dialog = links_of(page, 4, 0)
-    picker = page.get_by_label("Ziele", exact=True)
+    picker = page.get_by_role("button", name="Ziele", exact=True)
     picker.click()
     query = dialog.locator("input")
     expect(query).to_be_focused()
@@ -463,7 +463,7 @@ def device_chooser(
     expect(picker).to_have_attribute("value", "6")
     reload_board(page, fixture)
     expect(picker).to_have_attribute("value", "6")
-    page.get_by_label("Quellen", exact=True).click()
+    page.get_by_role("button", name="Quellen", exact=True).click()
     query.fill("1.1.20")
     expect(dialog.locator(".option")).to_be_disabled()
     query.press("Escape")
@@ -1823,7 +1823,7 @@ def typing(page: Page, fixture: Fixture) -> None:
     page.keyboard.press("Control+k")
     write(page.locator("#query"), "Taster")
     dialog.get_by_label("Schließen").click()
-    page.get_by_label("Neues Projekt").last.click()
+    page.get_by_role("button", name="Neues Projekt", exact=True).last.click()
     write(dialog.locator("input"), "Haus")
     page.keyboard.press("Escape")
     page.locator(".hero").get_by_label("Bearbeiten …").click()
@@ -1912,7 +1912,9 @@ def vanished(page: Page, fixture: Fixture) -> None:
     # Nothing is left of the device chosen above the diagram.
     device[6]["points"].clear()
     saves()
-    expect(left.get_by_label("Ziele", exact=True)).to_have_attribute("value", "0")
+    expect(left.get_by_role("button", name="Ziele", exact=True)).to_have_attribute(
+        "value", "0"
+    )
     expect(left.locator(".picked")).to_contain_text("0 Ziele")
 
 
@@ -2920,8 +2922,11 @@ def rows_belong_together(page: Page, fixture: Fixture) -> None:
 
 def reload_board(page: Page, fixture: Fixture) -> None:
     old = page.locator(".board").element_handle()
-    fixture.send("changed")
     assert old
+    # The old board intentionally stays interactive until the new points arrive.
+    with page.expect_response("**/api/points", timeout=10_000) as points:
+        fixture.send("changed")
+    assert points.value.ok, points.value.status
     old.wait_for_element_state("hidden")
     expect(page.locator(".board")).to_be_visible()
 
@@ -3620,7 +3625,7 @@ def table_text(page: Page, fixture: Fixture) -> None:
     page.get_by_label("Tabelle", exact=True).click()
     expect(page.locator(".table")).not_to_contain_text("false")
     page.locator("[data-source]").first.press("Enter")
-    page.get_by_label("Ziel auswählen").press("Enter")
+    page.get_by_role("button", name="Ziel auswählen", exact=True).press("Enter")
     page.locator("dialog").get_by_role(
         "button", name="Anderes Objekt wählen"
     ).first.press("Enter")
@@ -5503,7 +5508,7 @@ def appearance_keys(
 ) -> None:
     fixture.sample.state.update(project=None, file=None, language="de")
     page.goto(fixture.url)
-    page.get_by_label("Darstellung").click()
+    page.get_by_role("button", name="Darstellung", exact=True).click()
     buttons = page.locator("dialog .outline")
     assert buttons.count() == 3
     assert len(set(buttons.evaluate_all("bs=>bs.map(b=>b.offsetTop)"))) == 1
@@ -5592,7 +5597,7 @@ def building_changes(
 
     fixture.sample.state.update(project=None, file=None, language="de")
     page.goto(fixture.url)
-    click(page.get_by_label("Neues Projekt", exact=True))
+    click(page.get_by_role("button", name="Neues Projekt", exact=True))
     dialog = page.locator("dialog[open]")
     dialog.locator("input").press_sequentially("Haus")
     click(dialog.locator(".primary"))
@@ -7052,7 +7057,10 @@ def matching_devices(
     fixture.send("changed")
     expect(page.locator(".sameEditor button.outline")).to_be_visible()
     expect(field).to_have_value("8")
-    page.locator(".answer button.outline").click()
+    # A new notice briefly lets clicks through to the row underneath.
+    apply = page.locator(".answer button.outline")
+    expect(apply).to_have_css("pointer-events", "auto")
+    apply.click()
     expect(page.locator("dialog")).to_contain_text("Projektwert ersetzen?")
     page.keyboard.press("Escape")
     field.press("Escape")

@@ -15,6 +15,7 @@ from editor_concept.contract import DeviceView, ParameterView
 from editor_concept.model.tests.model_support import APP, PRODUCT, loaded, obj
 from editor_concept.server import Server
 from playwright.sync_api import Page, Route, expect, sync_playwright
+from playwright.sync_api import Request as BrowserRequest
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
@@ -301,6 +302,34 @@ def real_same(page: Page, url: str, device: int, shots: Path | None) -> None:
     assert values(FUNCTION) == ["2", "3"]
 
 
+def save_state(page: Page, requests: list[BrowserRequest]) -> str:
+    """Capture the queue and conflicts without waiting for unfinished requests."""
+    state = page.evaluate("""() => ({
+        busy: document.querySelector("#app").ariaBusy,
+        status: document.querySelector(".side .saveStatus")?.textContent,
+        drafts: [...document.querySelectorAll(".draft:not([hidden])")].map(d => {
+            const field = d.closest(".param")?.querySelector("[data-ref-id]")
+            return {ref: field?.dataset.refId, value: field?.value,
+                    waiting: field?.waiting, failure: field?.failure, text: d.textContent}
+        })
+    })""")
+    state["messages"] = page.locator(
+        ".message:visible, .pending:visible, dialog[open], [role=alert]:visible"
+    ).all_inner_texts()
+    state["requests"] = [
+        (
+            request.method,
+            request.url,
+            request.post_data,
+            response.status
+            if (response := request.existing_response)
+            else request.failure or "pending",
+        )
+        for request in requests
+    ]
+    return str(state)
+
+
 def real_parameters(url: str, device: int, shots: Path | None, archive: Path) -> None:
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
@@ -451,9 +480,17 @@ def real_parameters(url: str, device: int, shots: Path | None, archive: Path) ->
             print("dependent", phase, actual, flush=True)
         started = time.monotonic()
         timings = (0, 100, 300, 700, 1500)
+        requests: list[BrowserRequest] = []
+
+        def record(request: BrowserRequest) -> None:
+            if "/api/" in request.url:
+                requests.append(request)
+
+        page.on("request", record)
         # Five rounds per keyboard sequence, each covering all five inter-field delays.
         for repeat in range(10):
             for i, gap in enumerate(timings):
+                requests.clear()
                 n = repeat * len(timings) + i
                 page.set_extra_http_headers({"X-Test-Delay": str(n)})
                 wanted = [
@@ -480,11 +517,23 @@ def real_parameters(url: str, device: int, shots: Path | None, archive: Path) ->
                 keyboard.type(wanted[2])
                 keyboard.press("Shift+Tab")
                 expect(fields.nth(1)).to_be_focused()
-                expect(page.locator(".draft:visible")).to_have_count(0)
-                expect(page.locator("[aria-busy=true]")).to_have_count(0)
-                actual = values()
-                print("trial", n + 1, gap, wanted, actual, flush=True)
-                assert actual == wanted
+                try:
+                    # The drain spans all three serial writes, loading responses
+                    # and the final reload. A rejected edit also ends the drain.
+                    expect(page.locator("[aria-busy=true]")).to_have_count(
+                        0, timeout=20_000
+                    )
+                    expect(page.locator(".draft:visible")).to_have_count(0)
+                    expect(status).to_have_text(saved)
+                    actual = values()
+                    print("trial", n + 1, gap, wanted, actual, flush=True)
+                    assert actual == wanted
+                except Exception as error:
+                    error.add_note(
+                        f"Trial {n + 1}, wanted {wanted}: {save_state(page, requests)}"
+                    )
+                    raise
+        page.remove_listener("request", record)
         print("matrix seconds", round(time.monotonic() - started, 2), flush=True)
         if shots:
             page.screenshot(path=shots / "real-parameters.png")
