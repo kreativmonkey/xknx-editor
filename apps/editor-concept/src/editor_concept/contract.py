@@ -41,6 +41,10 @@ GET      api/catalog/products        ``?q=&manufacturer=&limit=200``        Cata
 POST     api/catalog/import          multipart ``file`` (.knxprod)           CatalogJob
 GET      api/catalog/job                                                    CatalogJob or null
 POST     api/catalog/job/cancel      ``{"id"}``                             CatalogJob
+GET      api/catalog/online                                                  OnlineStatus
+GET      api/catalog/online/products ``?q=&limit=200&hidden=1``              OnlinePage
+POST     api/catalog/online/refresh  ``{}``                                  CatalogJob
+POST     api/catalog/online/download ``{"id"}``                              CatalogJob
 POST     api/interface/classic                                              ``{"text"}``
 WS       api/events                                                         Event
 =======  ==========================  =====================================  ======================
@@ -633,3 +637,27 @@ class NewDevice(ProductRef):
     segment_id: int | None
     name: str
     number: NotRequired[int]
+
+
+class OnlineStatus(TypedDict):
+    manufacturers: int
+    products: int
+    fetched_at: str | None
+    remaining: int
+
+
+class OnlineProduct(TypedDict):
+    id: str
+    name: str
+    order_number: str
+    manufacturer: str
+    version: str
+    application: str
+    blocked: str
+    local: CatalogProduct | None
+
+
+class OnlinePage(TypedDict):
+    products: list[OnlineProduct]
+    total: int
+    hidden: int

@@ -7,7 +7,6 @@ from typing import Any
 
 import pytest
 
-from editor_gui.plugins.catalog.plugin import CatalogPlugin
 from xknxeditor.app.plugins.catalog.online_catalog import OnlineCatalogItem
 from xknxeditor.app.plugins.catalog.service import CatalogService
 from xknxeditor.catalog import ProductSummary
@@ -20,12 +19,11 @@ def _product(own: str, order: str, program: str = _PROGRAM) -> ProductSummary:
 
 
 def _find(item: str, orders: dict[str, str], *products: ProductSummary) -> str | None:
-    catalog = SimpleNamespace(
+    catalog: Any = SimpleNamespace(
         get_products=lambda: list(products),
         online_order_number=lambda item_id: orders.get(item_id, ""),
     )
-    plugin: Any = SimpleNamespace(_api=SimpleNamespace(catalog=catalog))
-    found = CatalogPlugin._local_product_of(plugin, item)  # pyright: ignore[reportPrivateUsage]
+    found = CatalogService.local_product_of(catalog, item)
     return None if found is None else found.name
 
 
@@ -70,3 +68,18 @@ def test_the_order_number_comes_from_the_index_or_the_products_browsed(
     assert catalog.online_order_number("a") == "order a"
     monkeypatch.setattr(client, "cached_index", lambda: {2: [items["b"]]})
     assert catalog.online_order_number("b") == "order b"
+
+
+def test_the_online_item_becomes_the_local_product_it_was_imported_as() -> None:
+    products = [
+        ProductSummary("P1", "M-1_H-1", "Short", None, None, "M-1", None),
+        ProductSummary("P2", "M-1_H-1-2", "Long", None, None, "M-1", None),
+    ]
+    assert _find("M-1_H-1-2_HP-9", {}, *products) == "Long"
+    assert _find("M-2_H-1", {}, *products) is None
+
+
+def test_known_order_skips_the_index() -> None:
+    catalog: Any = SimpleNamespace(get_products=lambda: [WHITE, BLACK])
+    assert CatalogService.local_product_of(catalog, _PROGRAM, "10 b") == BLACK
+    assert CatalogService.local_product_of(catalog, _PROGRAM, "") is None

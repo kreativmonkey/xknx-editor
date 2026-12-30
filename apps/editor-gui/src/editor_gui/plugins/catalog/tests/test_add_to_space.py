@@ -403,20 +403,6 @@ def test_an_online_product_is_added_and_downloaded_first_when_not_local(
     assert downloads[-1] == "other" and len(to_line) == 2 and added == []
 
 
-def test_the_online_item_becomes_the_local_product_it_was_imported_as() -> None:
-    products = [
-        ProductSummary("P1", "M-1_H-1", "Short", None, None, "M-1", None),
-        ProductSummary("P2", "M-1_H-1-2", "Long", None, None, "M-1", None),
-    ]
-    plugin = _plugin(SimpleNamespace(), [])
-    plugin._api.catalog = SimpleNamespace(
-        get_products=lambda: products, online_order_number=lambda _id: ""
-    )  # pyright: ignore[reportPrivateUsage, reportAttributeAccessIssue]
-    found = plugin._local_product_of("M-1_H-1-2_HP-9")  # pyright: ignore[reportPrivateUsage]
-    assert found is not None and found.product_ref_id == "P2"
-    assert plugin._local_product_of("M-2_H-1") is None  # pyright: ignore[reportPrivateUsage]
-
-
 def test_the_catalog_names_a_product_in_the_product_language(
     tmp_path: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:

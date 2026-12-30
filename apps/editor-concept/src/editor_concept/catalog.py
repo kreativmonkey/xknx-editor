@@ -1,4 +1,4 @@
-"""Local catalog reads and the current background import."""
+"""Local and cached online catalog reads, with one shared background job."""
 
 import io
 import logging
@@ -7,7 +7,7 @@ import time
 import zipfile
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 
 from pydantic import TypeAdapter
 from starlette.requests import Request
@@ -17,10 +17,21 @@ from editor_concept.errors import ApiError
 from editor_concept.model.common import busy, missing, refused, tr
 from xknxeditor.app import running_tasks
 from xknxeditor.app.device_info import application_version_text
+from xknxeditor.app.languages import product_language
+from xknxeditor.app.plugins.catalog.filters import OnlineHits
+from xknxeditor.app.plugins.catalog.online_catalog import (
+    BLOCKED_EXTERNAL_SOFTWARE,
+    BLOCKED_NO_MARKET,
+    OnlineCatalogError,
+    OnlineCatalogHTTPError,
+    OnlineCatalogItem,
+    OnlineProductFileError,
+)
 from xknxeditor.app.plugins.catalog.search_words import (
     having_words,
     product_search_text,
 )
+from xknxeditor.app.plugins.catalog.service import match_online_product
 from xknxeditor.app.runtime import Runtime
 from xknxeditor.catalog import ProductSummary
 from xknxeditor.prod.errors import ImportCancelled
@@ -79,8 +90,10 @@ def product(p: ProductSummary) -> api.CatalogProduct:
 class Index:
     def __init__(self, source: list[ProductSummary]) -> None:
         self.source = source
+        self.programs: dict[str, list[ProductSummary]] = {}
         unique: dict[tuple[str, str], ProductSummary] = {}
         for p in source:
+            self.programs.setdefault(p.hardware2program_ref_id, []).append(p)
             unique.setdefault((p.product_ref_id, p.hardware2program_ref_id), p)
         ordered = sorted(
             unique.values(),
@@ -94,6 +107,27 @@ class Index:
         self.rows = [(product_search_text(p), product(p)) for p in ordered]
         names = {row["manufacturer_id"]: row["manufacturer"] for _, row in self.rows}
         self.manufacturers = [api.Choice(value=k, label=v) for k, v in names.items()]
+
+    def online_row(self, item: OnlineCatalogItem, language: str) -> api.OnlineProduct:
+        # Longest program prefix ending on an underscore boundary.
+        program = item.id
+        local = None
+        while program:
+            if candidates := self.programs.get(program):
+                local = match_online_product(candidates, item.id, item.order_number)
+                break
+            program = program.rpartition("_")[0]
+        version = item.application_version
+        return api.OnlineProduct(
+            id=item.id,
+            name=item.name_in(language),
+            order_number=item.order_number,
+            manufacturer=item.manufacturer_name,
+            version="" if version is None else "V" + application_version_text(version),
+            application=item.application_program_name,
+            blocked=blocked(item),
+            local=product(local) if local else None,
+        )
 
     def page(self, query: str, manufacturer: str, limit: int) -> api.CatalogPage:
         hits = having_words(
@@ -121,29 +155,97 @@ class Catalog:
         self.changed = changed
         self._index: Index | None = None
         self._index_lock = threading.Lock()
+        self._search_lock = threading.Lock()
+        self._search_index: dict[int, list[OnlineCatalogItem]] | None = None
+        self._search_key: tuple[str, bool, tuple[str | None, str | None]] | None = None
+        self._hits = OnlineHits([], 0)
         self._lock = threading.Lock()
         self._job: api.CatalogJob | None = None
         self._cancel = threading.Event()
         self._stopping = threading.Event()
 
+    def _local(self) -> Index:
+        source = self.runtime.executor.run(
+            lambda: self.locked(self.runtime.api.catalog.get_products)
+        )
+        with self._index_lock:
+            if self._index is None or self._index.source is not source:
+                self._index = Index(source)
+            return self._index
+
+    def _online(self, query: str, hidden: bool, limit: int) -> api.OnlinePage:
+        if not query:
+            return api.OnlinePage(products=[], total=0, hidden=0)
+        catalog = self.runtime.api.catalog
+        with self._search_lock:
+            index = catalog.online_index()
+            key = (query, hidden, catalog.online_filters.key())
+            if index is not self._search_index or key != self._search_key:
+                self._hits = catalog.search_online_products(
+                    query, limit=None, show_hidden=hidden
+                )
+                self._search_index, self._search_key = index, key
+            hits = self._hits
+        local = self._local()
+        language = product_language()
+        return api.OnlinePage(
+            products=[local.online_row(item, language) for item in hits.items[:limit]],
+            total=hits.total,
+            hidden=hits.hidden.market + hits.hidden.language + hits.hidden.both,
+        )
+
     def handle(self, request: Request, data: dict[str, Any]) -> object:
         q = request.query_params
+        catalog = self.runtime.api.catalog
         match request.method, request.path_params["path"]:
-            case "GET", "catalog/products":
+            case "GET", ("catalog/products" | "catalog/online/products") as path:
                 limit = q.get("limit", "200")
                 if not limit.isdecimal() or int(limit) <= 0:
                     raise ValueError
-                source = self.runtime.executor.run(
-                    lambda: self.locked(self.runtime.api.catalog.get_products)
+                query = q.get("q", "").strip()
+                if path == "catalog/online/products":
+                    return self._online(query, q.get("hidden") == "1", int(limit))
+                return self._local().page(query, q.get("manufacturer", ""), int(limit))
+            case "GET", "catalog/online":
+                status = catalog.online_index_status()
+                return api.OnlineStatus(
+                    manufacturers=status.manufacturers,
+                    products=status.products,
+                    fetched_at=status.fetched_at,
+                    remaining=status.remaining,
                 )
-                with self._index_lock:
-                    if self._index is None or self._index.source is not source:
-                        self._index = Index(source)
-                    index = self._index
-                return index.page(q.get("q", ""), q.get("manufacturer", ""), int(limit))
+            case "POST", "catalog/online/refresh":
+                return self.start(
+                    "index",
+                    tr("Product list", "Produktliste"),
+                    tr("Loading manufacturers…", "Hersteller werden geladen …"),
+                    self._build,
+                )
+            case "POST", "catalog/online/download":
+                item_id = TypeAdapter(str).validate_python(data["id"], strict=True)
+                index = catalog.online_index() or {}
+                item = next(
+                    (i for items in index.values() for i in items if i.id == item_id),
+                    None,
+                )
+                if item is None:
+                    refused(tr("Unknown product.", "Unbekanntes Produkt."))
+                if not item.downloadable:
+                    refused(blocked(item))
+                return self.start(
+                    "download",
+                    item.name_in(product_language()),
+                    tr("Downloading…", "Wird heruntergeladen …"),
+                    lambda job, _: self._download(job, item),
+                )
             case "POST", "catalog/import":
                 validate(data["contents"])
-                return self.start(data["name"], data["contents"])
+                return self.start(
+                    "import",
+                    data["name"],
+                    tr("Reading products…", "Produkte werden gelesen …"),
+                    lambda job, cancel: self._import(job, data["contents"], cancel),
+                )
             case "GET", "catalog/job":
                 with self._lock:
                     return self._job
@@ -174,27 +276,33 @@ class Catalog:
         with self._lock:
             self._available()
 
-    def start(self, name: str, contents: bytes) -> api.CatalogJob:
+    def start(
+        self,
+        kind: Literal["import", "index", "download"],
+        name: str,
+        phase: str,
+        work: Callable[[api.CatalogJob, threading.Event], None],
+    ) -> api.CatalogJob:
         with self._lock:
             self._available()
             cancel = self._cancel = threading.Event()
             job = api.CatalogJob(
                 id=self._job["id"] + 1 if self._job else 1,
-                kind="import",
+                kind=kind,
                 state="running",
                 label=name,
-                phase=tr("Reading products…", "Produkte werden gelesen …"),
+                phase=phase,
                 done=0,
-                total=100,
-                can_cancel=True,
+                total=100 if kind == "import" else 0,
+                can_cancel=kind != "download",
                 error="",
                 result=None,
             )
             running_tasks.start(
                 job["phase"],
-                lambda: self._import(job, contents, cancel),
-                name="catalog-import",
-                cancel=cancel.set,
+                lambda: work(job, cancel),
+                name=f"catalog-{kind}",
+                cancel=cancel.set if job["can_cancel"] else None,
             )
             self._job = job
             return job
@@ -273,3 +381,115 @@ class Catalog:
             )
         with self._lock:
             self._job = final
+
+    def _build(self, job: api.CatalogJob, cancel: threading.Event) -> None:
+        def progress(done: int, total: int) -> None:
+            with self._lock:
+                if self._job:
+                    self._job = {
+                        **self._job,
+                        "done": done,
+                        "total": total,
+                        "phase": tr("Loading products…", "Produkte werden geladen …"),
+                    }
+
+        catalog = self.runtime.api.catalog
+        final = job.copy()
+        final["can_cancel"] = False
+        try:
+            manufacturers = catalog.refresh_online_manufacturers(cancel.is_set)
+            if not cancel.is_set():
+                progress(0, len(manufacturers))
+                status = catalog.build_online_index(progress, cancel.is_set)
+                final.update(
+                    state="done",
+                    phase=tr("List updated", "Liste aktualisiert"),
+                    result=api.CatalogResult(
+                        products=[],
+                        new=0,
+                        failed_manufacturers=status.failed,
+                        refreshed=True,
+                    ),
+                )
+        except Exception as exc:
+            final.update(
+                state="failed",
+                phase=tr("Update failed", "Aktualisierung fehlgeschlagen"),
+                error=online_error(exc),
+            )
+        with self._lock:
+            if self._job:
+                final.update(done=self._job["done"], total=self._job["total"])
+            if cancel.is_set():
+                final.update(
+                    state="cancelled",
+                    phase=tr("Cancelled", "Abgebrochen"),
+                    error="",
+                    result=None,
+                )
+            self._job = final
+
+    def _download(self, job: api.CatalogJob, item: OnlineCatalogItem) -> None:
+        catalog = self.runtime.api.catalog
+        final = job.copy()
+        generation = catalog.generation
+        try:
+            try:
+                added = catalog.download_online_products([item.id])
+            except Exception:
+                if generation != catalog.generation:
+                    self._refresh()
+                raise
+            refreshed = self._refresh()
+            local = catalog.local_product_of(item.id, item.order_number)
+            final.update(
+                state="done",
+                phase=tr("Downloaded", "Heruntergeladen"),
+                result=api.CatalogResult(
+                    products=[product(local)] if local else [],
+                    new=int(local in added),
+                    failed_manufacturers=0,
+                    refreshed=refreshed,
+                ),
+            )
+        except Exception as exc:
+            final.update(
+                state="failed",
+                phase=tr("Download failed", "Download fehlgeschlagen"),
+                error=online_error(exc),
+            )
+        with self._lock:
+            self._job = final
+
+
+def blocked(item: OnlineCatalogItem) -> str:
+    if item.downloadable:
+        return ""
+    reason = item.download_block_reason
+    if reason == BLOCKED_EXTERNAL_SOFTWARE:
+        return tr("Requires external software", "Externe Software erforderlich")
+    if reason == BLOCKED_NO_MARKET:
+        return tr("Not offered in any market", "In keinem Markt angeboten")
+    return reason or tr("Unavailable", "Nicht verfügbar")
+
+
+def online_error(exc: Exception) -> str:
+    if isinstance(exc, OnlineCatalogHTTPError):
+        if exc.not_offered:
+            return tr(
+                "No market offers this product.", "Kein Markt bietet dieses Produkt an."
+            )
+        return tr(
+            "The online catalog refused the request.",
+            "Der Online-Katalog hat die Anfrage abgelehnt.",
+        )
+    if isinstance(exc, (OnlineCatalogError, OSError)) and not isinstance(
+        exc, OnlineProductFileError
+    ):
+        return tr(
+            "Cannot reach the online catalog.",
+            "Der Online-Katalog ist nicht erreichbar.",
+        )
+    return tr(
+        "Cannot read the product file.", "Die Produktdatei kann nicht gelesen werden."
+    )

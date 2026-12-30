@@ -128,6 +128,10 @@ class OnlineCatalogError(Exception):
     """Raised when the online catalog service cannot be reached or returns bad data."""
 
 
+class OnlineProductFileError(OnlineCatalogError):
+    """The service returned a damaged product archive."""
+
+
 class OnlineCatalogHTTPError(OnlineCatalogError):
     """The online catalog service answered with an HTTP error; ``http_status`` is its code."""
 
@@ -363,7 +367,7 @@ def _unwrap_products_knxprod(response: bytes) -> bytes:
                 try:
                     return zf.read(inner)
                 except (zipfile.BadZipFile, zlib.error, EOFError) as exc:
-                    raise OnlineCatalogError(
+                    raise OnlineProductFileError(
                         f"the downloaded product file is damaged: {exc}"
                     ) from exc
     except zipfile.BadZipFile:
@@ -936,10 +940,14 @@ class OnlineCatalogClient:
                 self._manufacturers_loaded = True
             return None if self._manufacturers is None else list(self._manufacturers)
 
-    def refresh_manufacturers(self) -> list[OnlineManufacturer]:
+    def refresh_manufacturers(
+        self, should_cancel: Callable[[], bool] | None = None
+    ) -> list[OnlineManufacturer]:
         """Download the manufacturer list and replace the cache."""
         with self._fetch_lock:
-            manufacturers = self._fetch_manufacturers()
+            manufacturers = self._fetch_manufacturers(should_cancel)
+            if not manufacturers:
+                return []
             self._save_cache(manufacturers)
             return list(manufacturers)
 
@@ -971,10 +979,15 @@ class OnlineCatalogClient:
         )
         return _unwrap_products_knxprod(response)
 
-    def _fetch_manufacturers(self) -> list[OnlineManufacturer]:
+    def _fetch_manufacturers(
+        self, should_cancel: Callable[[], bool] | None
+    ) -> list[OnlineManufacturer]:
         ids = parse_manufacturer_ids(
             _http_get(f"{self._base_url}/Download/Manufacturers")
         )
+        # Looking up names can start a second request for master data.
+        if should_cancel is not None and should_cancel():
+            return []
         names = self._manufacturer_names()
         return [OnlineManufacturer(mid, names.get(mid, f"M-{mid:04d}")) for mid in ids]
 
