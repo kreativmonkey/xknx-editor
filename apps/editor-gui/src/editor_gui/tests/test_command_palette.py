@@ -178,9 +178,9 @@ def _counted(monkeypatch: pytest.MonkeyPatch) -> Iterator[Counter[str]]:
     real: Callable[..., Any] = palette_search._compare  # pyright: ignore[reportPrivateUsage]
     counts: Counter[str] = Counter()
 
-    def compare(words: Any, texts: Any) -> Any:
+    def compare(words: Any, texts: Any, *, tolerant: bool) -> Any:
         counts.update(texts.all)
-        return real(words, texts)
+        return real(words, texts, tolerant=tolerant)
 
     with monkeypatch.context() as patch:
         patch.setattr(palette_search, "_compare", compare)
