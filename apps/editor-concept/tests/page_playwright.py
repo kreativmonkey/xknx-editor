@@ -5783,6 +5783,23 @@ def found_rows(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> 
         expect(row).to_be_in_viewport()
         expect(row).to_have_css("outline-style", "none")
         expect(row).to_have_css("box-shadow", re.compile("inset"))
+        assert row.evaluate("""row => {
+            const frame = row.getBoundingClientRect()
+            const label = row.querySelector(".name:not([hidden]) > span")
+            const entry = row.querySelector(".entry")
+            const control = entry.querySelector(".control")
+            const text = label?.getBoundingClientRect()
+            const previous = row.previousElementSibling?.querySelector(".control")
+            const boxes = () => [entry, control, previous].filter(Boolean)
+                .map(e => e.getBoundingClientRect().toJSON())
+            const before = boxes()
+            row.classList.remove("found")
+            const plain = boxes()
+            row.classList.add("found")
+            return (!text || text.left - frame.left >= 11)
+                && (!previous || previous.getBoundingClientRect().bottom <= frame.top)
+                && JSON.stringify(before) === JSON.stringify(plain)
+        }"""), query
         if query == "Helligkeit":
             screen(page, shots, theme, "found")
         elif query == "K1 · Wert":
@@ -5924,6 +5941,14 @@ def channel_jump(page: Page, fixture: Fixture, shots: Path | None, theme: str) -
     action = pane.get_by_label("Verbinden · Wippe 55", exact=True)
     expect(action).to_be_visible()
     position = work.evaluate("e => e.scrollTop")
+    assert action.evaluate("""button => {
+        const bounds = button.getBoundingClientRect()
+        const range = document.createRange()
+        range.selectNodeContents(button.lastChild)
+        const text = range.getBoundingClientRect()
+        return text.left - bounds.left >= 10 && bounds.right - text.right >= 10
+    }""")
+    screen(page, shots, theme, "channel-actions")
     action.click()
     tile = pane.locator("[data-source].ison")
     expect(tile).to_contain_text("Wippe 55")
@@ -5981,6 +6006,9 @@ def home_page(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> N
         page.locator(".logo").click()
     expect(page.locator(".work .files")).to_be_visible()
     expect(page.locator("dialog[open]")).to_have_count(0)
+    assert page.locator(".work .hint + .primary").first.evaluate(
+        "b => b.getBoundingClientRect().top - b.previousElementSibling.getBoundingClientRect().bottom >= 12"
+    )
     screen(page, shots, theme, "home")
     page.get_by_label("Zurück", exact=True).first.click()
     expect(page.locator("h1")).to_have_text("Taster Eingang")
@@ -6035,6 +6063,10 @@ def scrollbars(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> 
             scroller.evaluate("e => getComputedStyle(e, '::-webkit-scrollbar').width")
             == "12px"
         )
+        assert scroller.evaluate("""e => {
+            const style = getComputedStyle(e, "::-webkit-scrollbar-thumb")
+            return parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth) === 6
+        }""")
         scroller.hover()
         page.mouse.wheel(0, 300)
         expect(scroller).not_to_have_js_property("scrollTop", 0)

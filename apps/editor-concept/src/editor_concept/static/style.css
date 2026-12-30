@@ -57,7 +57,12 @@
    ignores its scrollbar pseudo-elements when standard properties are set. */
 @media (pointer: fine) and (forced-colors: none) {
   #knx27 {
-    --thumb: color-mix(in srgb, var(--dim) 60%, var(--dot));
+    --thumb: #82918b;
+    --thumb-hover: var(--dim);
+  }
+  #knx27.dark {
+    --thumb: #607972;
+    --thumb-hover: #566d67;
   }
   #knx27 .tabstrip {
     scrollbar-width: none;
@@ -74,11 +79,11 @@
     #knx27 ::-webkit-scrollbar-thumb {
       background: var(--thumb);
       background-clip: padding-box;
-      border: 2px solid transparent;
+      border: 3px solid transparent;
       border-radius: 12px;
     }
     #knx27 ::-webkit-scrollbar-thumb:hover {
-      background-color: var(--dim);
+      background-color: var(--thumb-hover);
     }
     #knx27 ::-webkit-scrollbar-thumb:active {
       background-color: var(--green);
@@ -2304,6 +2309,17 @@ body {
 #knx27 .work .inner:has(> .form) {
   padding-bottom: 130px;
 }
+/* Let the frame use the horizontal gutter. Keep the grid columns and row
+   height identical to the surrounding controls, including at the width cap. */
+#knx27 .form > .param.found {
+  box-sizing: content-box;
+  margin-inline: -12px;
+  padding-inline: 12px;
+}
+#knx27 .matrix .param.found {
+  margin-inline: -4px;
+  padding-inline: 4px;
+}
 #knx27 .param.found {
   outline: none;
   background: var(--mint);
@@ -3591,6 +3607,9 @@ body {
   -webkit-line-clamp: 1;
 }
 
+#knx27 .primary:has(+ .shortcuts) {
+  margin-top: 16px;
+}
 #knx27 .shortcuts {
   margin-block: 20px;
   display: flex;
@@ -3604,6 +3623,10 @@ body {
   flex-wrap: wrap;
 }
 
+#knx27 .channelLink {
+  flex: none;
+  white-space: nowrap;
+}
 @container (max-width: 570px) {
   #knx27 .channelLink svg {
     display: none;
