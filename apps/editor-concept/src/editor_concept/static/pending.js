@@ -1,5 +1,5 @@
 import { t } from "./words.js"
-import { el } from "./ui.js"
+import { dialog, el, typed } from "./ui.js"
 
 // Everything about entries that needs a look or an answer stands in one bar over
 // the edge of the pane. It takes no space, so that no control ever moves away
@@ -45,10 +45,11 @@ export function plan(node) {
 
 // Both the project button and the start page reflect the same edits. A drain
 // covers the whole queue, including retries while product data is loading.
-let timer, saving = false, failed = false, currentFile
+let timer, saving = false, rejectedDialog
 const root = document.querySelector("#app")
 export function updateStatus() {
-  const unsaved = !saving && (failed || !!root.querySelector(".draft:not([hidden])"))
+  const rejected = dialog.open && rejectedDialog === dialog.firstElementChild && typed()
+  const unsaved = !saving && (rejected || !!root.querySelector(".draft:not([hidden])"))
   for (const node of root.querySelectorAll(".saveStatus")) {
     const text = saving ? t("Wird gespeichert …") : unsaved ? t("Nicht gespeichert") : node.saved
     if (node.textContent !== text) node.textContent = text
@@ -56,8 +57,6 @@ export function updateStatus() {
   }
 }
 export function saveStatus(state) {
-  if (state.file !== currentFile) failed = false
-  currentFile = state.file
   const node = el("small", "saveStatus")
   node.setAttribute("role", "status")
   node.saved = t(state.mirrored ? "Lokal gespeichert" : "Alle Änderungen gespeichert")
@@ -71,10 +70,13 @@ export function beginSave() {
     updateStatus()
   }, 180)
 }
-export function endSave(refused = false) {
+export function endSave(refusedDialog = null) {
   clearTimeout(timer)
   timer = null
   saving = false
-  failed = refused
+  rejectedDialog = refusedDialog
   updateStatus()
 }
+
+dialog.addEventListener("close", updateStatus)
+dialog.addEventListener("input", updateStatus)

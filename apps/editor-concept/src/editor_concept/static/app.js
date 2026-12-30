@@ -27,7 +27,7 @@ import {
 import { t, language, count } from "./words.js"
 import { addSpace, restoreBuilding } from "./building.js"
 import { view } from "./views.js"
-import { finishEntry, loadedParameters, parameterRef, reconcile, reveal } from "./parameters.js"
+import { carryDrafts, finishEntry, loadedParameters, parameterRef, reconcile, reveal } from "./parameters.js"
 import { beginSave, endSave, raise, saveStatus } from "./pending.js"
 
 const root = document.querySelector("#app")
@@ -1274,6 +1274,7 @@ async function render(background = false, loadOnly = false, heading = false) {
         old.hidden = panels[i].hidden
         panels[i] = old
       } else {
+        if ((background || current(i)) && panels[i] && old.querySelector(draftSelector)) carryDrafts(old, panels[i])
         dispose(old)
         if (panels[i]) old.replaceWith(panels[i])
         else old.remove()
@@ -1731,7 +1732,7 @@ async function edit(path, data, done, text) {
     notify([text ?? result.step, ...result.notes.map((n) => n.text)].join(" · "))
     return result
   } finally {
-    endSave(!saved)
+    endSave(saved ? null : origin)
     writing = false
     flush()
   }

@@ -626,6 +626,38 @@ const above = (node, root) => {
   for (; node !== root; node = node.parentElement) path.unshift(node)
   return path
 }
+function keepDraft(work, old, here) {
+  const item = el(
+    "div",
+    "row draft unsaved",
+    el(
+      "span",
+      "grow",
+      [
+        t("Nicht gespeichert"),
+        old.ariaLabel,
+        old.text(),
+        here && ["number", "text"].includes(old.type) && t("Eingabe unvollständig"),
+        old.failure,
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    ),
+    tool(t("Verwerfen"), "undo", () => {
+      item.remove()
+      updateStatus()
+    }),
+  )
+  raise(work, item)
+}
+// When another session removes the device, the entire parameter page goes
+// away. Keep rejected values available just as for a disappearing field.
+export function carryDrafts(previous, pane) {
+  for (const item of previous.querySelectorAll(".unsaved")) raise(pane, item)
+  for (const control of [...previous.querySelectorAll("[data-ref-id]")].reverse())
+    if (control.closest(".param").querySelector(".draft:not([hidden])"))
+      keepDraft(pane, control, false)
+}
 export function reconcile(work, next) {
   const inner = work.querySelector(".inner")
   const incoming = fields(next)
@@ -650,30 +682,7 @@ export function reconcile(work, next) {
         successor = [...incoming.values()][[...previous.keys()].indexOf(key)]
         paused = successor && (dirty || old.paused)
       }
-      if (dirty) {
-        const item = el(
-          "div",
-          "row draft unsaved",
-          el(
-            "span",
-            "grow",
-            [
-              t("Nicht gespeichert"),
-              old.ariaLabel,
-              old.text(),
-              here && ["number", "text"].includes(old.type) && t("Eingabe unvollständig"),
-              old.failure,
-            ]
-              .filter(Boolean)
-              .join(" · "),
-          ),
-          tool(t("Verwerfen"), "undo", () => {
-            item.remove()
-            updateStatus()
-          }),
-        )
-        raise(work, item)
-      }
+      if (dirty) keepDraft(work, old, here)
       continue
     }
     if (here && old.look === fresh.look) {
