@@ -18,7 +18,8 @@ POST     api/devices/placement       PlacementRequest                       Plac
 POST     api/devices                 NewDevice                              AddedResult
 POST     api/devices/{id}/remove     DeviceRemoval                          EditResult
 POST     api/devices/{id}/copy       DeviceCopy                             AddedResult
-GET      api/spaces/{id}                                                    SpaceView
+GET      api/spaces/{id}             ``?cards=0`` skips device cards         SpaceView
+GET      api/cards                   ``?ids=1,2`` (up to 32 devices)         list[DeviceCard]
 GET      api/devices/{id}                                                   DeviceView
 GET      api/devices/{id}/parameters ``?page=``                             ParameterView
 POST     api/devices/{id}/parameters ParameterEdit                          EditResult

@@ -470,7 +470,14 @@ class Server(WebAccess):
                     TypeAdapter(api.DeviceCopy).validate_python(data, strict=True),
                 )
             case "GET", ["spaces", i]:
-                return m.space(number(i))
+                return m.space(number(i), cards=q.get("cards") != "0")
+            case "GET", ["cards"]:
+                ids = q.get("ids", "").split(",")
+                if len(ids) > 32:
+                    raise ApiError(
+                        422, "refused", tr("Too many devices.", "Zu viele Geräte.")
+                    )
+                return m.cards([number(i) for i in ids])
             case "GET", ["devices", i]:
                 return m.device(number(i))
             case "GET", ["devices", i, "parameters"]:

@@ -709,6 +709,8 @@ class Sample:
         groups: dict[int, Data] = self.data["groups"]
         spaces: list[Data] = self.data["spaces"]
         nodes = self.spaces()
+        if path == "cards":
+            return [devices[int(i)]["card"] for i in q["ids"].split(",")]
         if path == "tree":
             return dict(
                 revision=rev,
@@ -777,7 +779,7 @@ class Sample:
                     devices=[
                         devices[n["id"]]["card"]
                         for n in space["children"]
-                        if n["kind"] == "device"
+                        if q.get("cards") != "0" and n["kind"] == "device"
                     ],
                 )
             if len(parts) == 2:

@@ -148,7 +148,7 @@ class Model:
     def tree(self) -> c.Tree:
         return self._view().building.tree
 
-    def space(self, id: int) -> c.SpaceView:
+    def space(self, id: int, *, cards: bool = True) -> c.SpaceView:
         v = self._view()
         node = v.building.spaces.get(id)
         if not node:
@@ -162,10 +162,16 @@ class Model:
             revision=v.revision,
             path=v.building.paths[id],
             devices=[
-                v.card(n["id"]) for n in node["children"] if n["kind"] == "device"
+                v.card(n["id"])
+                for n in node["children"]
+                if cards and n["kind"] == "device"
             ],
             **described(v, "space", id, v.building.descriptions[id]),
         )
+
+    def cards(self, ids: list[int]) -> list[c.DeviceCard]:
+        view = self._view()
+        return [view.card(id) for id in ids]
 
     def device(self, id: int) -> c.DeviceView:
         v = self._view()

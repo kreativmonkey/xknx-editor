@@ -143,6 +143,8 @@ def test_move_device(model: Model) -> None:
     assert [o["links"] for pt in after["points"] for o in pt["objects"]] == links
     assert m.parameters(id, page["page"])["parameters"] == parameters
     assert [d["name"] for d in m.space(hall)["devices"]] == ["Moved"]
+    assert not m.space(hall, cards=False)["devices"]
+    assert m.cards([id]) == m.space(hall)["devices"]
     assert id not in [n["id"] for n in m.tree()["unplaced"]]
     assert any("Hall" in hit["context"] for hit in m.search("Moved"))
 

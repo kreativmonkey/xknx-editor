@@ -19,7 +19,7 @@ from xknxeditor.app.runtime import RuntimeHooks, build_runtime
 from xknxeditor.home_assistant.host_link import HostLink
 from xknxeditor.prod import MasterData
 
-GET = "state files tree spaces/1 devices/1 devices/1/parameters devices/1/find devices/1/help points group-addresses group-addresses/1 group-ranges search check"
+GET = "state files tree cards?ids=1 spaces/1 devices/1 devices/1/parameters devices/1/find devices/1/help points group-addresses group-addresses/1 group-ranges search check"
 POST = "spaces devices/1/remove devices/1/copy files project/open project/new devices/1/parameters links/candidates links/addresses links/preview links/preview-removal links/apply details undo redo interface/classic"
 ROOT = Path(__file__).resolve().parents[3]
 GET += " catalog/products catalog/job"
@@ -425,6 +425,9 @@ def test_details(client):
     )
     assert changed.status_code == 200, changed.text
     view = client.get(f"api/spaces/{space}").json()
+    assert client.get(f"api/spaces/{space}?cards=0").json()["devices"] == []
+    assert client.get("api/cards?ids=bad").status_code == 422
+    assert client.get("api/cards?ids=" + "1," * 32 + "2").status_code == 422
     assert (view["name"], view["description"]) == ("Süd", "")
     assert (view["comment"], view["comment_formatted"]) == ("eins\nzwei", False)
     stale = client.post("api/details", json={**edit, "name": "Nord"})
