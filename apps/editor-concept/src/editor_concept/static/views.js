@@ -320,7 +320,7 @@ async function space(ctx) {
   }
   const content = [hero(ctx, s, count(total, "Gerät", "Geräte"), s.path, "space", s), ...notes(s)]
   const addSpaceButton = s.child_types.length > 0 && button(
-    t(collected ? "Gebäudestruktur erweitern …" : "Hinzufügen …"), "plus", () => addSpace(ctx, s), "outline",
+    t(collected ? "Gebäudestruktur erweitern …" : "Hinzufügen …"), "plus", () => addSpace(ctx, s), "outline roomAdd",
   )
   if (!collected && addSpaceButton) content.push(title(t("Gebäudestruktur"), addSpaceButton))
   const add = () => button(t("Gerät hinzufügen …"), "plus", () => go({ kind: "catalog", space: s.id }), "outline")
@@ -330,8 +330,10 @@ async function space(ctx) {
         t("Geräte"),
         collected && addSpaceButton,
         s.holds_devices && add(),
-        tool(t("Karten"), "box", () => toggle(false), !r.compact ? "sel" : ""),
-        tool(t("Liste"), "list", () => toggle(true), r.compact ? "sel" : ""),
+        row(
+          tool(t("Karten"), "box", () => toggle(false), !r.compact ? "sel" : ""),
+          tool(t("Liste"), "list", () => toggle(true), r.compact ? "sel" : ""),
+        ),
       ),
     )
     const cards = new Map(s.devices.map((card) => [card.id, card]))
