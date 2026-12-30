@@ -3637,3 +3637,19 @@ body {
     display: none;
   }
 }
+
+#knx27 .files .row {
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+#knx27 .files .option {
+  flex: 1;
+}
+#knx27 .removeConfirm,
+#knx27 .removeFile:hover {
+  color: var(--gold);
+  background: var(--warm);
+}
+#knx27 .removeConfirm.fresh {
+  pointer-events: none;
+}

@@ -232,6 +232,14 @@ const words = {
   "Neues Projekt": "New Project",
   "Projekt öffnen": "Open Project",
   "Kopie zum Ausprobieren": "Try a copy",
+  "Probekopie fortsetzen": "Continue trial copy",
+  "Datei löschen": "Delete file",
+  "Endgültig löschen": "Delete permanently",
+  "Projektdatei löschen?": "Delete project file?",
+  "Das Projekt ist geöffnet. Öffne zuerst ein anderes Projekt.": "This project is open. Open another project first.",
+  "Die Probekopie wird gelöscht. Das Original bleibt unverändert.": "The trial copy will be deleted. The original will stay unchanged.",
+  "Die Originaldatei wird endgültig gelöscht. Das lässt sich nicht rückgängig machen.":
+    "The original file will be permanently deleted. This cannot be undone.",
   "Original öffnen": "Open original",
   "Änderungen werden sofort in der geöffneten Datei gespeichert.":
     "Changes are saved immediately in the open file.",

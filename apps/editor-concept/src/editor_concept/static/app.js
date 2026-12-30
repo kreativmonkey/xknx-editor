@@ -217,6 +217,16 @@ async function start() {
   if (id !== generation) return
   replace(el("main", "pane", el("div", "work", el("div", "inner", ...contents))))
 }
+function fileDetails(file) {
+  const size = file.size < 1024 ** 2 ? Math.ceil(file.size / 1024) + " KB" : (file.size / 1024 ** 2).toFixed(1) + " MB"
+  return new Date(file.modified).toLocaleDateString(document.documentElement.lang) + " · " + size
+}
+async function refreshFiles() {
+  const forms = root.querySelectorAll("form.open")
+  if (!forms.length) return
+  const files = await api("files")
+  for (const form of forms) if (form.isConnected) form.refresh(files)
+}
 async function startPage(pane, live, current) {
   let selected
   const route = pane?.current
@@ -258,6 +268,47 @@ async function startPage(pane, live, current) {
   password.setAttribute("aria-describedby", failure.id)
   let attempt = 0
   const action = el("span", "")
+  function removeFile(file, index) {
+    const cancel = button(t("Abbrechen"), null, close, "outline cancel")
+    const confirm = button(t("Endgültig löschen"), "trash", async () => {
+      confirm.disabled = true
+      try {
+        const { name, size, modified } = file
+        await api("files", { name, size, modified }, "DELETE")
+        if (confirm.isConnected) close()
+        const next = await api("files")
+        if (!form.isConnected) return
+        form.refresh(next)
+        const i = Math.min(index, next.length - 1)
+        const target = list.querySelector(`[data-index="${i}"] .option`)
+        ;(target ?? list.nextElementSibling.querySelector("button")).focus()
+      } catch (error) {
+        if (confirm.isConnected) confirm.disabled = false
+        throw error
+      }
+    }, "outline removeConfirm")
+    // Ignore the second pointer press of a double click, even when the
+    // confirmation appears directly under the original button.
+    confirm.classList.add("fresh")
+    setTimeout(() => confirm.classList.remove("fresh"), 450)
+    confirm.onkeydown = (event) => {
+      if (event.repeat) event.preventDefault()
+    }
+    pop(
+      t("Projektdatei löschen?"),
+      el("b", "", file.name),
+      hint([t(file.trial ? "Probekopie" : "Original"), fileDetails(file)].join(" · ")),
+      file.open
+        ? hint(t("Das Projekt ist geöffnet. Öffne zuerst ein anderes Projekt."))
+        : hint(t(file.trial
+          ? "Die Probekopie wird gelöscht. Das Original bleibt unverändert."
+          : "Die Originaldatei wird endgültig gelöscht. Das lässt sich nicht rückgängig machen.")),
+      row(cancel, !file.open && confirm),
+    )
+    cancel.focus()
+  }
+  const copyLabel = el("label", "radio", copy, t("Kopie zum Ausprobieren"))
+  const originalLabel = el("label", "radio", original, action)
   function choose(name, focus = false) {
     if (name !== selected) {
       attempt++
@@ -269,23 +320,24 @@ async function startPage(pane, live, current) {
     const trial = files.find((f) => f.name === name)?.trial
     original.checked = !!trial
     copy.checked = !trial
-    action.textContent = original.ariaLabel = t(trial ? "Fortsetzen" : "Original öffnen")
+    action.textContent = original.ariaLabel = t(trial ? "Probekopie fortsetzen" : "Original öffnen")
+    if (trial) copyLabel.before(originalLabel)
+    else copyLabel.after(originalLabel)
     dispose(list)
     list.replaceChildren(
-      windowed(files, 76, (f) => {
+      windowed(files, 76, (f, index) => {
         const b = item(
           f.name,
-          new Date(f.modified).toLocaleDateString(document.documentElement.lang) +
-            " · " +
-            Math.ceil(f.size / 1024) +
-            " KB" +
+          fileDetails(f) +
             (f.trial ? " · " + t("Probekopie") : ""),
           f.name === selected ? "check" : "layers",
           () => choose(f.name, true),
         )
         b.ariaPressed = String(f.name === selected)
         if (f.name === selected) b.classList.add("sel")
-        return b
+        const remove = tool(t("Datei löschen") + " · " + f.name, "trash", () => removeFile(f, index), "removeFile")
+        if (f.open) remove.title = t("Das Projekt ist geöffnet. Öffne zuerst ein anderes Projekt.")
+        return row(b, remove)
       }),
     )
     if (list.isConnected) mount(list)
@@ -295,8 +347,8 @@ async function startPage(pane, live, current) {
   const submit = el("button", "primary", pic("right"), t("Projekt öffnen"))
   form.append(
     el("h2", "", t("Projekt öffnen")),
-    el("label", "radio", copy, t("Kopie zum Ausprobieren")),
-    el("label", "radio", original, action),
+    copyLabel,
+    originalLabel,
     hint(t("Änderungen werden sofort in der geöffneten Datei gespeichert.")),
     field(t("Passwort (optional)"), password),
     failure,
@@ -324,9 +376,10 @@ async function startPage(pane, live, current) {
   form.refresh = (next) => {
     submit.disabled = !next.length || !!state.busy
     if (JSON.stringify(files) === JSON.stringify(next)) return
+    const index = files.findIndex((f) => f.name === selected)
     files = next
     const mode = copy.checked
-    if (!files.some((f) => f.name === selected)) return choose(files[0]?.name)
+    if (!files.some((f) => f.name === selected)) return choose(files[Math.min(index, files.length - 1)]?.name ?? files[0]?.name)
     choose(selected)
     copy.checked = mode
     original.checked = !mode
@@ -1675,6 +1728,7 @@ function flush() {
 }
 let refreshTimer
 function handle(event) {
+  if (event.kind === "files") return refreshFiles()
   if (opening && event.kind === "busy" && event.step) return showProgress(event)
   if (writing) {
     pending = event
