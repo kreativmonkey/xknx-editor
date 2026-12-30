@@ -9,7 +9,7 @@ from editor_gui.widgets.text_util import fit_text
 from imgui_bundle import imgui
 from imgui_bundle.imgui import internal
 
-from editor_shell.widgets.tokens import TypeStyle, color_u32, font, push_type, space
+from editor_shell.widgets.tokens import TypeStyle, color_u32, push_type, space
 
 UNLINKED_ICON = ""  # Font Awesome chain-broken
 Highlight = tuple[Literal["address", "name", "metadata"], tuple[tuple[int, int], ...]]
@@ -49,10 +49,10 @@ def address_tree_row(
         marker_end = imgui.ImVec2(start.x + space(0.5), end.y)
         draw.add_rect_filled(start, marker_end, color_u32("accent.marker"))
 
-    def paint(text: str, x: float, style: TypeStyle, role: str, right: float) -> None:
+    def paint(text: str, x: float, role: str, right: float) -> None:
         if not text or x >= right:
             return
-        face, size = font(style)
+        face, size = imgui.get_font(), imgui.get_font_size()
         pos = imgui.ImVec2(x, start.y + (height - size) / 2)
         clip = imgui.ImVec4(start.x, start.y, right, end.y)
         draw.add_text(face, size, pos, color_u32(role), text, cpu_fine_clip_rect=clip)
@@ -69,7 +69,7 @@ def address_tree_row(
                 left = x + imgui.calc_text_size(text[:first]).x
                 end_x = min(right, x + imgui.calc_text_size(text[:last]).x)
                 if end_x > left:
-                    paint(text[first:last], left, style, "accent.link", right)
+                    paint(text[first:last], left, "accent.link", right)
                     draw.add_line(
                         imgui.ImVec2(left, y),
                         imgui.ImVec2(end_x, y),
@@ -79,11 +79,12 @@ def address_tree_row(
     x = start.x + space(2) + min(depth * space(4), width / 4)
     disclosure_end = x + space(4)
     if expanded is not None:
-        paint("" if expanded else "", x, TypeStyle.body, "text.secondary", end.x)
+        with push_type(TypeStyle.body):
+            paint("" if expanded else "", x, "text.secondary", end.x)
     x = disclosure_end
     with push_type(TypeStyle.mono):
         address_width = imgui.calc_text_size(address).x
-    paint(address, x, TypeStyle.mono, "text.secondary", end.x)
+        paint(address, x, "text.secondary", end.x)
     if highlight is not None and highlight[0] == "address":
         mark(address, x, TypeStyle.mono, end.x)
     x += address_width + space(2)
@@ -91,7 +92,8 @@ def address_tree_row(
         if highlight is not None and highlight[0] == "metadata":
             metadata = fit_text(metadata, width * 0.45)
         meta_width = imgui.calc_text_size(metadata).x
-    meta_x = end.x - space(2) - meta_width
+        meta_x = end.x - space(2) - meta_width
+        paint(metadata, meta_x, "text.secondary", end.x)
     name_end = max(x, meta_x - space(2)) if metadata else end.x - space(2)
     if name and x < name_end:
         name_style = TypeStyle.body_strong if depth == 0 else TypeStyle.body
@@ -100,13 +102,12 @@ def address_tree_row(
             bottom_right = imgui.ImVec2(name_end, end.y)
             if highlight is not None and highlight[0] == "name":
                 shown = fit_text(name, name_end - x)
-                paint(shown, x, name_style, "text.primary", name_end)
+                paint(shown, x, "text.primary", name_end)
                 mark(shown, x, name_style, name_end)
             else:
                 internal.render_text_ellipsis(
                     draw, pos, bottom_right, name_end, name, imgui.calc_text_size(name)
                 )
-    paint(metadata, meta_x, TypeStyle.caption, "text.secondary", end.x)
     if highlight is not None and highlight[0] == "metadata":
         mark(metadata, meta_x, TypeStyle.caption, end.x)
     return RowArea(start, end, disclosure_end, x, name_end, clicked)

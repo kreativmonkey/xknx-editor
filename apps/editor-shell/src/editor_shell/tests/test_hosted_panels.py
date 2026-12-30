@@ -412,3 +412,54 @@ def test_connection_popup_is_below_the_top_bar_and_opens_connection_settings(
     assert pages == ["connection"]
     frame(shell, width)
     assert not imgui.get_current_context().open_popup_stack
+
+
+@pytest.mark.usefixtures("context")
+def test_narrow_inspector_keeps_the_device_fields_readable(
+    app: ShellApp, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from editor_gui.plugins.project.ui.configure import ConfigurePanel
+
+    from xknxeditor.app.device import Device
+
+    widths: list[float] = []
+
+    def address(panel: ConfigurePanel, device: Device) -> None:
+        widths.append(imgui.get_content_region_avail().x)
+
+    monkeypatch.setattr(ConfigurePanel, "_address_input", address)
+    render = next(p.render_bound for p in app.panels() if p.name == "device")
+    assert render is not None
+    imgui.get_style().font_size_base = 16
+    imgui.get_style().font_scale_main = 1.25
+    imgui.new_frame()
+    imgui.set_next_window_size(imgui.ImVec2(300, 680))
+    imgui.begin("Inspector")
+    render(("device", str(app.project_service.devices[0].node_id)))
+    imgui.end()
+    imgui.render()
+    assert widths and widths[0] > 260
+
+
+@pytest.mark.usefixtures("context")
+def test_long_programming_scope_stays_inside_a_phone_panel(
+    app: ShellApp, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from editor_gui.plugins.project.ui import configure
+
+    remaining: list[float] = []
+
+    def combo(label: str, current: int, choices: list[str]) -> tuple[bool, int]:
+        remaining.append(imgui.get_content_region_avail().x - imgui.calc_item_width())
+        return False, current
+
+    monkeypatch.setattr(configure.ConfigurePanel, "_scope_combo_width", lambda _: 380.0)
+    monkeypatch.setattr(configure, "combo", combo)
+    imgui.new_frame()
+    imgui.set_next_window_size(imgui.ImVec2(380, 600))
+    imgui.begin("Phone")
+    panel = app._project_plugin._configure_panel  # pyright: ignore[reportPrivateUsage]
+    panel.render_programming(app.project_service.devices[0])
+    imgui.end()
+    imgui.render()
+    assert remaining and min(remaining) >= 0

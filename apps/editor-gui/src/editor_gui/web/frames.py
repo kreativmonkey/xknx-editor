@@ -15,8 +15,8 @@ Every message is one binary WebSocket message: a kind byte, then a zlib-compress
   ``TEX_UPDATE`` carry RGBA pixels of the rectangle, ``TEX_DESTROY`` none, ``TEX_ENCODED`` an
   encoded image (PNG) the browser decodes itself.
 At a browser scale that is not a whole number (a zoom of 125 %, a display at 150 %), every
-glyph and image is moved by less than a pixel so that it starts on a whole pixel of the
-browser's display: text otherwise falls between pixel rows and columns and looks blurred.
+glyph and image starts on a whole row of the browser's display. With fractional font advances
+the horizontal positions stay as drawn, so the gaps between letters survive the trip.
 
 - **Clipboard** (``KIND_CLIPBOARD``): the UTF-8 text the app copied.
 - **Event** (``KIND_EVENT``): a UTF-8 JSON object for the page itself (file dialogs, downloads,
@@ -36,6 +36,8 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 from imgui_bundle import imgui
+
+from editor_gui.widgets import fonts
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -151,7 +153,9 @@ def _encode_list(
         vertices.data_address(), vertices.size() * _VERTEX_SIZE
     )
     if scale != round(scale):
-        vertex_bytes = snap_to_pixels(vertex_bytes, scale)
+        vertex_bytes = snap_to_pixels(
+            vertex_bytes, scale, snap_x=not fonts.fractional_advances_enabled()
+        )
     parts = [
         _LIST_HEADER.pack(vertices.size(), indices.size(), commands.size()),
         vertex_bytes,
@@ -178,10 +182,11 @@ def _encode_list(
     return b"".join(parts)
 
 
-def snap_to_pixels(vertex_bytes: bytes, scale: float) -> bytes:
+def snap_to_pixels(vertex_bytes: bytes, scale: float, *, snap_x: bool = True) -> bytes:
     """Move every glyph and image among the vertices so that its top left corner is on a whole
-    pixel at ``scale`` pixels per unit. A glyph or an image is four vertices in a row that make a
-    rectangle (top left, top right, bottom right, bottom left) on the screen and in the texture.
+    pixel at ``scale`` pixels per unit (only vertically if ``snap_x`` is false). A glyph or an
+    image is four vertices in a row that make a rectangle (top left, top right, bottom right,
+    bottom left) on the screen and in the texture.
     The rest stays where it is: shapes of the white pixel, and the anti-aliased lines and rounded
     corners drawn from the texture, which take no height or no width of it."""
     vertices = np.frombuffer(vertex_bytes, dtype=_VERTEX).copy()
@@ -206,9 +211,18 @@ def snap_to_pixels(vertex_bytes: bytes, scale: float) -> bytes:
         return vertex_bytes
     # Rectangles share no vertices: of overlapping matches, the first one counts.
     first = first[np.concatenate(([True], np.diff(first) >= 4))]
-    for axis in (x, y):
+    for axis in (x, y) if snap_x else (y,):
         start = axis[first]
-        shift = (np.round(start * scale) / scale - start).astype(np.float32)
+        pixels = start * scale
+        # Round half pixels in the same direction for the whole line. Ties
+        # to even move glyphs with odd and even top bearings apart. Allow a
+        # float32 step for the trip from atlas pixels to app units and back.
+        snapped = (
+            np.floor(pixels + 0.5 + np.spacing(np.abs(pixels)))
+            if axis is y
+            else np.round(pixels)
+        )
+        shift = snapped / scale - start
         for corner in range(4):
             axis[first + corner] += shift
     return vertices.tobytes()

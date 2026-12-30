@@ -192,21 +192,23 @@ class TypeStyle(Enum):
     mono = "mono"
 
 
+BODY_SIZE = 16.0
+
 # Style -> (size at 100 %, face).
 _TYPE: dict[TypeStyle, tuple[float, str]] = {
-    TypeStyle.caption: (12.0, "regular"),
-    TypeStyle.body: (14.0, "regular"),
-    TypeStyle.body_strong: (14.0, "bold"),
-    TypeStyle.label: (12.0, "bold"),
-    TypeStyle.title: (16.0, "bold"),
-    TypeStyle.heading: (20.0, "semilight"),
-    TypeStyle.display: (28.0, "semilight"),
-    TypeStyle.mono: (14.0, "mono"),
+    TypeStyle.caption: (14.0, "regular"),
+    TypeStyle.body: (BODY_SIZE, "regular"),
+    TypeStyle.body_strong: (BODY_SIZE, "bold"),
+    TypeStyle.label: (14.0, "bold"),
+    TypeStyle.title: (18.0, "bold"),
+    TypeStyle.heading: (23.0, "semilight"),
+    TypeStyle.display: (32.0, "semilight"),
+    TypeStyle.mono: (BODY_SIZE, "mono"),
 }
 
 
 def font(style: TypeStyle) -> tuple[imgui.ImFont, float]:
-    """The face and the pixel size (scaled) of a type style. A face that is not loaded (before
+    """The face and unscaled base size passed to ImGui. A face that is not loaded (before
     ``load_fonts``, or a variant that failed) falls back to the current font."""
     size, face = _TYPE[style]
     loaded = {
@@ -215,7 +217,8 @@ def font(style: TypeStyle) -> tuple[imgui.ImFont, float]:
         "bold": fonts.bold_font,
         "mono": fonts.monospace_font,
     }[face]()
-    return (loaded if loaded is not None else imgui.get_font()), px(size)
+    # PushFont applies both FontScaleDpi and FontScaleMain. px() here would scale twice.
+    return (loaded if loaded is not None else imgui.get_font()), size
 
 
 @contextmanager

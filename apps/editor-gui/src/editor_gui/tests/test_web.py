@@ -2216,6 +2216,23 @@ def test_web_dialog_opens_on_its_own(context: imgui.IO, hub: WebHub) -> None:
     assert dialog.result() == str(hub.files.root / "q.xknx")
 
 
+@pytest.mark.parametrize(("scale", "origin"), [(1.25, 126), (1.5, 101), (1.1, 965)])
+def test_glyphs_keep_one_baseline_at_half_pixels(scale: float, origin: int) -> None:
+    # Each bitmap starts an integral number of device pixels from the same
+    # origin. Its top bearing must not decide which way a half pixel rounds.
+    vertices = bytearray()
+    for top in range(12):
+        for u, v in ((0, 0), (1, 0), (1, 1), (0, 1)):
+            y = origin + (top + 8 * v) / scale
+            vertices.extend(struct.pack("<ffffI", top * 9 + 8 * u, y, u, v, 0))
+    snapped = frames.snap_to_pixels(bytes(vertices), scale)
+    origins = [
+        struct.unpack_from("<f", snapped, top * 80 + 4)[0] * scale - top
+        for top in range(12)
+    ]
+    assert origins == pytest.approx([int(origin * scale + 0.5)] * 12)
+
+
 def test_glyphs_snap_to_whole_pixels_at_fractional_scales() -> None:
     def vertex(x: float, y: float, u: float, v: float) -> bytes:
         return struct.pack("<ffffI", x, y, u, v, 0xFFFFFFFF)
@@ -2239,6 +2256,9 @@ def test_glyphs_snap_to_whole_pixels_at_fractional_scales() -> None:
     # Its left 10.2 * 1.25 = 12.75 px moves to 13 px, its width kept.
     assert values[3][0] * 1.25 == pytest.approx(13.0)
     assert values[4][0] - values[3][0] == pytest.approx(7.0)
+    # With fractional advances only the baseline snaps.
+    fractional = frames.snap_to_pixels(data, 1.25, snap_x=False)
+    assert struct.unpack_from("<ff", fractional, 3 * 20) == pytest.approx((10.2, 3.2))
     # Nothing textured: unchanged.
     assert frames.snap_to_pixels(b"".join(vertex(*v) for v in shape), 1.25) == (
         b"".join(vertex(*v) for v in shape)

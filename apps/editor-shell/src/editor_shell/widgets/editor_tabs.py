@@ -389,7 +389,7 @@ class EditorTabs:
             imgui.push_id(tab.key)
             if not tab.pinned:
                 italic = styled_font(False, True) or imgui.get_font()
-                imgui.push_font(italic, imgui.get_font_size())
+                imgui.push_font(italic, 0.0)
             room = (
                 imgui.get_content_region_avail().x
                 - row_h
@@ -523,7 +523,7 @@ class EditorTabs:
             else:
                 # A preview tab: the title in italic.
                 italic = styled_font(False, True) or imgui.get_font()
-                imgui.push_font(italic, imgui.get_font_size())
+                imgui.push_font(italic, 0.0)
                 title = fit_text(tab.title, body_w - 2 * space(3))
                 draw.add_text(imgui.ImVec2(title_x, text_y), color_u32(role), title)
                 imgui.pop_font()

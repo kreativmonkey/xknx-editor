@@ -27,9 +27,11 @@ from editor_gui.plugins.monitor.strings import S as Monitor
 from editor_gui.plugins.project.strings import S as Project
 from editor_gui.shortcuts import SHORTCUT
 from editor_gui.strings import get_locale
-from editor_gui.theme import apply_start_style
+from editor_gui.theme import FontScaleSlider, apply_start_style
 from editor_gui.widgets.combo import begin_combo, end_combo
 from editor_gui.widgets.dpi import px
+from editor_gui.widgets.fonts import load_fonts
+from editor_gui.widgets.tabs import selected_tab_overline
 from editor_gui.widgets.wrapping import wrap_lines
 from imgui_bundle import hello_imgui, imgui
 from xknx.telegram.apci import GroupValueRead
@@ -73,6 +75,8 @@ if TYPE_CHECKING:
     from fastmcp import FastMCP
 
 
+_FONT_PRESETS = (90, 100, 110, 125, 150)
+
 # The inherited row renderer is static. Read the current query after the input
 # field has consumed this frame's keystrokes.
 _palette_query = ContextVar[Callable[[], str]]("palette_query", default=lambda: "")
@@ -86,6 +90,7 @@ class ShellApp(KnxGuiApp):
         super().__init__(catalog_path)
         self._palette_search = PaletteSearch(tolerant=True)
         self._theme_window.on_theme_selected = self._set_theme
+        self._project_plugin._configure_panel.stack_narrow_fields = True  # pyright: ignore[reportPrivateUsage]
         self._project_plugin._program_queue_panel.draw_device = self._operation_device  # pyright: ignore[reportPrivateUsage]
         self._focus_requests: list[FocusRequest] = []
         self._shell_panel_source: tuple[str, tuple[BasePanel, ...]] | None = None
@@ -149,6 +154,28 @@ class ShellApp(KnxGuiApp):
                 )
         return [*settings, expansion_setting()]
 
+    def _render_view_menu(self) -> None:
+        current = FontScaleSlider.get()
+        if imgui.begin_menu(f"{S.THEME_FONT_SCALE} ({current} %)"):
+            for percent in _FONT_PRESETS:
+                if imgui.menu_item(f"{percent} %", "", current == percent)[0]:
+                    FontScaleSlider.set(percent)
+            imgui.end_menu()
+        super()._render_view_menu()
+
+    def _palette_commands(self) -> list[PaletteItem]:
+        return [
+            *super()._palette_commands(),
+            *(
+                PaletteItem(
+                    f"{S.THEME_FONT_SCALE} {percent} %",
+                    S.MENU_VIEW,
+                    partial(FontScaleSlider.set, percent),
+                )
+                for percent in _FONT_PRESETS
+            ),
+        ]
+
     def _current_theme(self) -> str:
         return self._shell_theme
 
@@ -185,6 +212,7 @@ class ShellApp(KnxGuiApp):
 
     def _start_style(self) -> None:
         apply_start_style()
+        imgui.get_style().font_size_base = tokens.BODY_SIZE
         if self._shell_theme in theme.THEMES:
             theme.apply_xknx(theme.THEMES[self._shell_theme])
 
@@ -232,6 +260,9 @@ class ShellApp(KnxGuiApp):
     ) -> None:
         self._shell_theme = theme.configure(runner_params)
         runner_params.callbacks.setup_imgui_style = self._start_style
+        runner_params.callbacks.load_additional_fonts = partial(
+            load_fonts, fractional_advances=True
+        )
         runner_params.imgui_window_params.show_menu_bar = False
         window = hello_imgui.DockableWindow()
         window.label = "###shell"
@@ -269,7 +300,8 @@ class ShellApp(KnxGuiApp):
         tokens.set_theme(
             tokens.Theme.LIGHT if bg.x + bg.y + bg.z > 1.5 else tokens.Theme.DARK
         )
-        self.shell.render()
+        with selected_tab_overline():
+            self.shell.render()
 
     def _save_layout_state(self) -> None:
         """Workspace changes are stored when made. Leave the dock settings alone."""

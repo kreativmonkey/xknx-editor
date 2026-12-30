@@ -123,3 +123,71 @@ def test_customize_theme_survives_restart(
     imgui.end()
     imgui.render()
     assert theme.configure(hello_imgui.RunnerParams()) == classic.DARK_THEME.name
+
+
+def test_body_and_captions_follow_the_saved_scale(
+    app: ShellApp, runner: hello_imgui.RunnerParams
+) -> None:
+    classic.set_font_scale(1.25)
+    app._start_style()
+    imgui.new_frame()
+    try:
+        assert imgui.get_font_size() == 20
+        for style in (tokens.TypeStyle.body, tokens.TypeStyle.body_strong):
+            with tokens.push_type(style):
+                assert imgui.get_font_size() == 20
+        for style in (tokens.TypeStyle.caption, tokens.TypeStyle.label):
+            with tokens.push_type(style):
+                assert imgui.get_font_size() == 18
+    finally:
+        imgui.end_frame()
+
+
+def test_view_and_settings_share_the_persisted_font_scale(
+    app: ShellApp, runner: hello_imgui.RunnerParams, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    setting = next(s for s in app._general_settings() if s.key == "font_scale")
+    monkeypatch.setattr(
+        imgui, "begin_menu", lambda label, *_: label.startswith(setting.label())
+    )
+    monkeypatch.setattr(imgui, "end_menu", lambda: None)
+    monkeypatch.setattr(imgui, "separator", lambda: None)
+    monkeypatch.setattr(imgui, "menu_item", lambda label, *_: (label == "125 %", False))
+    app._render_view_menu()
+    assert setting.get is not None
+    assert setting.get() == 125
+    assert classic.saved_font_scale() == 1.25
+    actions = {item.label: item.action for item in app._palette_commands()}
+    actions[f"{setting.label()} 100 %"]()
+    assert setting.get() == 100
+    assert classic.saved_font_scale() == 1.0
+
+
+@pytest.mark.parametrize("palette", list(tokens.Theme))
+def test_hosted_tabs_mark_the_active_one(
+    app: ShellApp,
+    runner: hello_imgui.RunnerParams,
+    monkeypatch: pytest.MonkeyPatch,
+    palette: tokens.Theme,
+) -> None:
+    from editor_gui.widgets.tabs import begin_tab_bar
+
+    def panel() -> None:
+        assert begin_tab_bar("##fixture")
+        for label in ("Parameters", "Group Objects"):
+            if imgui.begin_tab_item(label)[0]:
+                imgui.end_tab_item()
+        imgui.end_tab_bar()
+
+    theme.apply_xknx(palette)
+    monkeypatch.setattr(app.shell, "render", panel)
+    monkeypatch.setattr(app, "poll_frame", lambda: None)
+    for _ in range(2):
+        imgui.new_frame()
+        imgui.set_next_window_size(imgui.ImVec2(480, 200))
+        imgui.begin("Hosted")
+        app.draw_workspace()
+        colors = [v.col for v in imgui.get_window_draw_list().vtx_buffer]
+        imgui.end()
+        imgui.render()
+    assert tokens.color_u32("accent") in colors
