@@ -18,6 +18,7 @@ const paths = {
   home: '<path d="m3 10 9-7 9 7v10H3zM9 20v-7h6v7"/>',
   tree: '<path d="M5 3v15q0 1 1 1h4M5 8h5"/><rect x="10" y="5" width="10" height="6" rx="1"/><rect x="10" y="16" width="10" height="6" rx="1"/>',
   find: '<circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>',
+  book: '<path d="M4 19V5a3 3 0 0 1 3-3h13v15H7a2 2 0 0 0 0 4h13m-1-4v4"/><path d="M11 2v9l2.5-2 2.5 2V2"/>',
   box: '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M3 12h18M12 3v18"/>',
   layers: '<path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/>',
   link: '<path d="M9 15l6-6m-5-3 2-2a5.6 5.6 0 0 1 8 8l-3 3m-3 3-2 2a5.6 5.6 0 0 1-8-8l3-3"/>',

@@ -3373,13 +3373,14 @@ body {
   border-radius: 4px;
   font-size: 10px;
 }
-#knx27 :is(.node, .face, .chooser) svg:is(.device-button, .device-presence, .device-weather) {
+#knx27 .face svg:is(.device-button, .device-presence, .device-weather) {
   color: var(--green);
 }
-#knx27 :is(.node, .face, .chooser) svg:is(.device-switch, .device-dimmer, .device-climate) {
+#knx27 .face svg:is(.device-switch, .device-dimmer, .device-climate) {
   color: var(--gold);
 }
-#knx27 :is(.node, .face, .chooser) svg:is(.device-system, .device-blind, .device-unknown) {
+#knx27 .chooser .option > svg:first-child,
+#knx27 .face svg:is(.device-system, .device-blind, .device-unknown) {
   color: var(--dim);
 }
 #knx27 .face .hardware {

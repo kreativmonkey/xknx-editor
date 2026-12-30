@@ -120,7 +120,7 @@ const styles = {
   links: ["Verbindungen", "wire"],
   groups: ["Gruppenadressen", "layers"],
   check: ["Projekt prüfen", "audit"],
-  catalog: ["Produktkatalog", "box"],
+  catalog: ["Produktkatalog", "book"],
 }
 function replace(...nodes) {
   dispose(root)
@@ -1010,7 +1010,7 @@ function navigation() {
     el(
       "div",
       "tree",
-      button(t("Produktkatalog"), "box", () => jump("catalog")),
+      button(t("Produktkatalog"), styles.catalog[1], () => jump("catalog")),
       button(t("Projekt prüfen"), "audit", () => jump("check")),
       button(t("Neues Projekt"), "plus", create),
     ),
