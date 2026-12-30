@@ -151,7 +151,11 @@ def draw_device_row(
         draw.add_text(pos, imgui.get_color_u32(color), shown)
         x = text_end if shown != visual else x + imgui.calc_text_size(shown).x + px(8)
 
-    paint(icon, imgui.Col_.text_disabled)
+    if icon:
+        icon_slot = 1.5 * imgui.get_font_size()
+        x += (icon_slot - imgui.calc_text_size(icon).x) / 2
+        paint(icon, imgui.Col_.text_disabled)
+        x = start.x + icon_slot + px(8)
     paint(label.address, imgui.Col_.text)
     if strong:
         with bold():

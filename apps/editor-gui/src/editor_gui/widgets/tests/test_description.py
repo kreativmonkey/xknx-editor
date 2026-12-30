@@ -137,3 +137,52 @@ def test_device_marks_share_a_right_edge_regardless_of_label_width(
         set_pending_downloads(None)
         set_secure_devices(frozenset, str)
         imgui.destroy_context(ctx)
+
+
+def test_device_row_centres_icons_in_a_shared_address_column(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from pathlib import Path
+
+    from editor_gui.widgets.device_rows import DeviceLabel, draw_device_row
+    from editor_gui.widgets.tree import row_selectable
+
+    ctx = imgui.create_context()
+    io = imgui.get_io()
+    io.display_size = imgui.ImVec2(800, 600)
+    io.backend_flags |= imgui.BackendFlags_.renderer_has_textures
+    font = Path(__file__).resolve().parents[2] / "assets/fonts/XKNXSans-Regular.ttf"
+    io.fonts.add_font_from_file_ttf(str(font), 14.0)
+    draw_text = imgui.ImDrawList.add_text
+    positions: dict[str, float] = {}
+
+    def record(draw: imgui.ImDrawList, *args: Any) -> None:
+        pos, _color, text = args
+        positions[text] = pos.x
+        draw_text(draw, *args)
+
+    monkeypatch.setattr(imgui.ImDrawList, "add_text", record)
+    try:
+        imgui.new_frame()
+        imgui.set_next_window_size(imgui.ImVec2(400, 300))
+        imgui.begin("Devices")
+        for node, icon in enumerate(("I", "W"), 1):
+            start = imgui.get_cursor_screen_pos()
+            row_selectable(f"##device_{node}", False)
+            draw_device_row(
+                node,
+                DeviceLabel(f"1.1.{node}", "Label"),
+                "",
+                start,
+                hovered=False,
+                icon=icon,
+            )
+        assert imgui.calc_text_size("I").x != imgui.calc_text_size("W").x
+        assert positions["1.1.1"] == positions["1.1.2"]
+        assert positions["I"] + imgui.calc_text_size("I").x / 2 == pytest.approx(
+            positions["W"] + imgui.calc_text_size("W").x / 2
+        )
+        imgui.end()
+        imgui.end_frame()
+    finally:
+        imgui.destroy_context(ctx)
