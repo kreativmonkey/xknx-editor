@@ -405,7 +405,7 @@ async function space(ctx) {
   }
   if (total) {
     const toggle = button(
-      t("Was von hier aus gesteuert wird"),
+      t("Steuerung"),
       controls ? "down" : "right",
       () => set("controls", !controls),
     )
@@ -567,7 +567,7 @@ async function device(ctx) {
     d.points
       .filter((x) => x.kind !== "central")
       .sort((a, b) => Number(b.id === r.point) - Number(a.id === r.point)),
-    card.side === "control" ? "Was dieses Gerät steuert" : "Funktionen",
+    "Funktionen",
   )
   section(
     d.points.filter((x) => x.kind === "central"),

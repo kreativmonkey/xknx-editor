@@ -151,7 +151,7 @@ const words = {
   Deaktiviert: "Disabled",
   "Bitte gib eine Gruppenadresse ein.": "Enter a group address.",
   Probekopie: "Trial copy",
-  "Was von hier aus gesteuert wird": "What Is Controlled from Here",
+  Steuerung: "Controls",
   "Ungültige Antwort": "Invalid response",
   "Feld gewechselt. Eingabe pausiert bis Tab, Eingabetaste oder Klick.":
     "Field changed. Input paused until you press Tab, press Enter or click.",
@@ -357,7 +357,6 @@ const words = {
   Sendet: "Sends",
   Empfängt: "Receives",
   "Ohne Namen": "Unnamed",
-  "Was dieses Gerät steuert": "What This Device Controls",
   Verbindungen: "Connections",
   Verbinden: "Connect",
   "Partner suchen": "Find Partner",

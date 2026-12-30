@@ -98,7 +98,7 @@ def journey(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> Non
     assert fixture.sample.state["is_copy"]
     screen(page, shots, theme, "room")
     page.locator(".deviceInfo, .face").first.click()
-    expect(page.get_by_text("Was dieses Gerät steuert")).to_be_visible()
+    expect(page.get_by_role("heading", name="Funktionen", exact=True)).to_be_visible()
     expect(page.locator(".work .option").first).to_contain_text("Deckenlicht")
     screen(page, shots, theme, "device")
     page.locator(".heading .primary").click()
@@ -2490,7 +2490,7 @@ def room_copy(page: Page, fixture: Fixture) -> None:
     expect(page.locator(".side .saveNote")).to_contain_text(
         "Original bleibt unverändert"
     )
-    expect(page.locator(".work")).to_contain_text("Was von hier aus gesteuert wird")
+    expect(page.locator(".work")).to_contain_text("Steuerung")
 
 
 def port_height(page: Page, fixture: Fixture) -> None:
@@ -4130,7 +4130,7 @@ def large_overview(page: Page, fixture: Fixture) -> None:
         expect(rows.nth(5).locator(".modelName")).not_to_be_empty()
         expect(work).to_have_js_property("scrollTop", 8500)
         expect(rows.nth(5).locator(".deviceInfo")).to_be_focused()
-        toggle = work.get_by_role("button", name="Was von hier aus gesteuert wird")
+        toggle = work.get_by_role("button", name="Steuerung")
         toggle.scroll_into_view_if_needed()
         start = time.perf_counter()
         toggle.click()
@@ -4144,6 +4144,19 @@ def large_overview(page: Page, fixture: Fixture) -> None:
         expect(toggle).to_have_attribute("aria-expanded", "false")
     finally:
         page.remove_listener("request", record)
+
+
+def device_headings(page: Page, fixture: Fixture) -> None:
+    for language, heading in (("de", "Funktionen"), ("en", "Functions")):
+        fixture.sample.state.update(language=language)
+        fixture.sample.open("Haus.xknx", False)
+        page.goto(fixture.url)
+        for name in ("Taster Eingang", "Schaltaktor"):
+            node(page, name).click()
+            expect(page.locator("h1")).to_have_text(name)
+            expect(
+                page.get_by_role("heading", name=heading, exact=True)
+            ).to_be_visible()
 
 
 def space_pages(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> None:
@@ -4179,9 +4192,7 @@ def space_pages(page: Page, fixture: Fixture, shots: Path | None, theme: str) ->
         ]
         page.goto(fixture.url)
         work = page.locator(".work")
-        control = (
-            "What Is Controlled from Here" if en else "Was von hier aus gesteuert wird"
-        )
+        control = "Controls" if en else "Steuerung"
         devices = "Devices" if en else "Geräte"
         add = "Add Device…" if en else "Gerät hinzufügen …"
         child = "Add Space…" if en else "Bereich hinzufügen …"
@@ -6950,6 +6961,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
             view(page, fixture, directory, theme)
         if theme == "light":
             for action in (
+                device_headings,
                 matching_selection,
                 matching_preview,
                 lambda p, f: matching_scroll(p, f, 8),
