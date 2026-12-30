@@ -117,7 +117,69 @@ def real_files(page: Page, url: str, shots: Path | None) -> None:
     page.emulate_media(color_scheme="light")
 
 
-def real_parameters(url: str, device: int, shots: Path | None) -> None:
+def saved_floor_project(page: Page, url: str, device: int, shots: Path | None) -> None:
+    """Save a floor device and delete a different project from the start page."""
+    tree = page.request.get(url + "api/tree").json()
+    parent = tree["spaces"][0]["id"]
+    headers = {"Origin": url.rstrip("/")}
+    revision = tree["revision"]
+    for kind, name in (("Floor", "Upper floor"), ("Room", "Kitchen")):
+        response = page.request.post(
+            url + "api/spaces",
+            headers=headers,
+            data=dict(revision=revision, parent_id=parent, type=kind, name=name),
+        )
+        assert response.ok, response.text()
+        parent = response.json()["space_id"]
+        revision = response.json()["revision"]
+    response = page.request.post(
+        url + "api/details",
+        headers=headers,
+        data=dict(revision=revision, kind="device", id=device, space_id=parent),
+    )
+    assert response.ok, response.text()
+    page.goto(url)
+    floor = page.locator(".side .node").filter(has_text="Upper floor")
+    floor.click()
+    row = page.locator(".deviceRow")
+    expect(row).to_contain_text("Kitchen switch")
+    row.locator(".deviceInfo").click()
+    page.locator('[data-tab="parameters"]').click()
+    general = APP + "_PB-1"
+    page.locator(f'.pages [data-page="{general}"]').click()
+    field = page.locator('.param input[type="number"]').first
+    value = "1" if field.input_value() == "0" else "0"
+    field.fill(value)
+    status = page.locator(".side .saveStatus")
+    expect(status).to_have_text(re.compile("Nicht gespeichert|Unsaved"))
+    endpoint = f"{url}api/devices/{device}/parameters"
+    with page.expect_response(
+        lambda r: r.url == endpoint and r.request.method == "POST"
+    ) as saved:
+        field.press("Control+s")
+    assert saved.value.ok, saved.value.text()
+    expect(status).to_have_text(
+        re.compile("Alle Änderungen gespeichert|All changes saved")
+    )
+    data = page.request.get(endpoint, params={"page": general}).json()
+    assert (
+        next(p["value"] for p in data["parameters"] if p["kind"] == "number") == value
+    )
+    floor.click()
+    expect(page.locator("h1")).to_have_text("Upper floor")
+    expect(row).to_contain_text("Kitchen switch")
+    if shots:
+        page.screenshot(path=shots / "saved-floor.png")
+    page.locator(".logo").click()
+    target = page.locator(".files .row").filter(has_text="Archive.xknx")
+    target.locator(".removeFile").click()
+    page.locator("dialog .removeConfirm").press("Enter")
+    expect(target).to_have_count(0)
+    files = page.request.get(url + "api/files").json()
+    assert [(f["name"], f["open"]) for f in files] == [("house.xknx", True)]
+
+
+def real_parameters(url: str, device: int, shots: Path | None, archive: Path) -> None:
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
         page = browser.new_context(viewport={"width": 1600, "height": 1000}).new_page()
@@ -321,6 +383,13 @@ def real_parameters(url: str, device: int, shots: Path | None) -> None:
         with page.expect_response("**/api/undo"):
             page.keyboard.press("Control+z")
         assert page.request.get(f"{url}api/devices/{added}").status == 404
+        with page.expect_response(
+            lambda r: r.url == url + "api/files" and r.request.method == "POST"
+        ) as upload:
+            page.locator(".logo").click()
+            page.locator(".start input[type=file]").set_input_files(archive)
+        assert upload.value.ok, upload.value.text()
+        saved_floor_project(page, url, device, shots)
         browser.close()
 
 
@@ -427,6 +496,9 @@ def run(root: Path, shots: Path | None) -> None:
         ]
         for name in ("Example.xknx", "Sample.xknx"):
             runtime.project.copy_to(root / name)
+        archive = root / "uploads" / "Archive.xknx"
+        archive.parent.mkdir()
+        runtime.project.copy_to(archive)
         service = Server(runtime, root, HostLink(wake.set))
         loaded(service.model)
         device = runtime.project.devices[0].node_id
@@ -456,7 +528,7 @@ def run(root: Path, shots: Path | None) -> None:
                         break
                     time.sleep(0.01)
                 assert server.started
-                test = pool.submit(real_parameters, url, device, shots)
+                test = pool.submit(real_parameters, url, device, shots, archive)
                 while not test.done():
                     wake.clear()
                     runtime.tick()
