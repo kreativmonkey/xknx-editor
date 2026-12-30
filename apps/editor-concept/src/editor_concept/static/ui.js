@@ -152,7 +152,7 @@ export class TransportError extends Error {
     this.reason = reason
   }
 }
-export async function api(path, body, method = "POST") {
+export async function api(path, body, method = "POST", signal) {
   const upload = body instanceof FormData
   const response = await fetch(
     "api/" + path,
@@ -160,6 +160,7 @@ export async function api(path, body, method = "POST") {
       ? { cache: "no-store" }
       : {
           method,
+          signal,
           headers: upload ? {} : { "Content-Type": "application/json" },
           body: upload ? body : JSON.stringify(body),
         },
@@ -200,8 +201,8 @@ export async function api(path, body, method = "POST") {
 
 // Use intrinsic spacer heights so virtualization works under style-src 'self'.
 // Keep overlapping rows (and their keyboard focus) when the window moves.
-export function windowed(items, rowHeight, render, cls = "", columns = () => 1, draw = null) {
-  if (!items.length) return hint(t("Keine Einträge"))
+export function windowed(source, rowHeight, render, cls = "", columns = () => 1, draw = null) {
+  if (typeof source !== "function" && !source.length) return hint(t("Keine Einträge"))
   const box = el("div", "window")
   const spacer = () => document.createElementNS("http://www.w3.org/2000/svg", "svg")
   const before = spacer(),
@@ -220,6 +221,7 @@ export function windowed(items, rowHeight, render, cls = "", columns = () => 1, 
       const view = scroller.getBoundingClientRect()
       const height = typeof rowHeight === "function" ? rowHeight(rect.width) : rowHeight
       const cols = columns(rect.width)
+      const items = typeof source === "function" ? source(rect.width) : source
       const total = Math.ceil(items.length / cols)
       const start = Math.max(0, Math.min(total - 1, Math.floor((view.top - rect.top) / height) - buffer))
       const end = Math.min(total, Math.max(start + 1, Math.ceil((view.bottom - rect.top) / height) + buffer))

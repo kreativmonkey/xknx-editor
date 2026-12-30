@@ -1,4 +1,5 @@
 const words = {
+  "Erst den Entwurf übernehmen oder verwerfen": "Apply or discard the draft first",
   "Andere Version": "Other version",
   "Nur sichtbare, bearbeitbare Parameter werden übertragen.": "Only visible, editable parameters are copied.",
   "gleiche Geräte": "matching devices",

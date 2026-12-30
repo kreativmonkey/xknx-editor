@@ -6715,9 +6715,7 @@ def scrollbars(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> 
         page.emulate_media(forced_colors="none")
 
 
-def matching_devices(
-    page: Page, fixture: Fixture, shots: Path | None, theme: str
-) -> None:
+def matching_house(page: Page, fixture: Fixture) -> None:
     from fake_server import BLANK
 
     workshop(page, fixture)
@@ -6764,7 +6762,108 @@ def matching_devices(
     open_device(page, "Taster Eingang")
     page.get_by_text("4 gleiche Geräte").click()
     expect(page.locator(".sameLabel")).to_have_count(3)
+
+
+def matching_selection(page: Page, fixture: Fixture) -> None:
+    matching_house(page, fixture)
+    data = fixture.sample.data["same"]
+    data["devices"][3]["problem"] = "Produktdaten fehlen."
+    for row in data["rows"]:
+        row["values"][3] = row["shown"][3] = None
+    data["rows"][3]["values"][1] = data["rows"][3]["shown"][1] = None
+    page.reload()
+    expect(page.locator(".sameLabel")).to_have_count(4)
+    boxes = page.locator(".sameDevice input[type=checkbox]")
+    boxes.nth(2).uncheck()
+    expect(page.locator(".sameLabel")).to_have_count(1)
+    boxes.nth(1).uncheck()
+    expect(page.locator(".sameList")).to_contain_text("Alle Einstellungen sind gleich.")
+
+
+def matching_scroll(page: Page, fixture: Fixture, size: int) -> None:
+    matching_house(page, fixture)
+    data = fixture.sample.data["same"]
+    for i in range(4, size):
+        data["devices"].append(
+            dict(
+                id=i + 100,
+                name="Klimagateway",
+                room=f"Raum {i}",
+                address=f"1.2.{i}",
+                problem="",
+            )
+        )
+    for row in data["rows"]:
+        for key in ("values", "shown", "editable"):
+            row[key].extend([row[key][0]] * (size - 4))
+    page.reload()
+    page.locator(".sameLabel").first.wait_for()
+    table = page.locator(".sameList")
+    before = table.evaluate("e=>e.getBoundingClientRect().left")
+    table.evaluate("e=>e.scrollLeft=e.scrollWidth")
+    assert table.evaluate(
+        "e=>e.scrollLeft>0 && e.closest('.work').scrollWidth<=e.closest('.work').clientWidth"
+    )
+    for selector in (".sameHead b", ".sameLabel"):
+        assert (
+            abs(
+                page.locator(selector).first.evaluate(
+                    "e=>e.getBoundingClientRect().left"
+                )
+                - before
+            )
+            < 2
+        )
+
+
+def matching_preview(page: Page, fixture: Fixture) -> None:
+    matching_house(page, fixture)
+    page.evaluate("""() => {
+      const original=window.fetch
+      window.calls=[]
+      window.fetch=async (path,options)=>{
+        if (!path.endsWith("/preview")) return original(path,options)
+        const n=calls.push(JSON.parse(options.body))
+        if (n===1) await new Promise(resolve=>window.release=resolve)
+        return Response.json({token:String(n),devices:[{id:5,changes:[["Nachlaufzeit","5 s",n+" s"]],lost:["1.1.13 #3 Status → 1/2/5 Heizung"],refused:[]}]})
+      }
+    }""")
+    page.locator(".work .heading .primary").click()
+    page.wait_for_function("calls.length===1")
+    checks = page.locator("dialog .sameTick input")
+    checks.last.uncheck()
+    checks.last.check()
+    checks.last.uncheck()
+    page.wait_for_timeout(350)
+    assert page.evaluate("calls.length") == 1
+    expect(page.locator("dialog .primary")).to_be_disabled()
+    page.evaluate("release()")
+    expect(page.locator(".sameDelta")).to_contain_text("2 s")
+    assert page.evaluate("calls[1].refs") == ["0", "1"]
+    expect(page.locator(".sameChanges h3")).to_contain_text("Arbeitszimmer")
+    expect(page.locator("dialog .sameTick").first).to_contain_text("Arbeitszimmer")
+    checks.last.check()
+    expect(page.locator("dialog .primary")).to_be_disabled()
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(350)
+    assert page.evaluate("calls.length") == 2
+
+
+def matching_devices(
+    page: Page, fixture: Fixture, shots: Path | None, theme: str
+) -> None:
+    matching_house(page, fixture)
     screen(page, shots, theme, "same")
+    if theme.startswith("mobile"):
+        expect(page.locator(".sameGrid span small").first).to_contain_text("Wohnzimmer")
+    else:
+        expect(page.locator(".sameHead")).to_contain_text("Wohnzimmer")
+        assert (
+            page.locator(".sameLabel").first.evaluate(
+                "e=>e.closest('.line').offsetHeight"
+            )
+            <= 60
+        )
     page.reload()
     expect(page.locator(".sameLabel")).to_have_count(3)
     page.get_by_label("Nur Unterschiede").uncheck()
@@ -6774,6 +6873,12 @@ def matching_devices(
     field = page.locator(".sameEditor input[type=number]")
     field.fill("8")
     page.locator(".sameTools input[type=search]").fill("")
+    expect(field).to_have_value("8")
+    page.locator(".sameDevice input[type=checkbox]").first.click()
+    expect(page.locator(".sameEditor")).to_contain_text(
+        "Erst den Entwurf übernehmen oder verwerfen"
+    )
+    page.locator(".sameLabel").first.click()
     expect(field).to_have_value("8")
     assert page.locator(".sameLabel").count() < 30
     field.focus()
@@ -6841,6 +6946,10 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
             view(page, fixture, directory, theme)
         if theme == "light":
             for action in (
+                matching_selection,
+                matching_preview,
+                lambda p, f: matching_scroll(p, f, 8),
+                lambda p, f: matching_scroll(p, f, 40),
                 search_keys,
                 project_keys,
                 select_history,
