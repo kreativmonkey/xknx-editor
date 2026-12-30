@@ -208,7 +208,12 @@ def snap_to_pixels(vertex_bytes: bytes, scale: float) -> bytes:
     first = first[np.concatenate(([True], np.diff(first) >= 4))]
     for axis in (x, y):
         start = axis[first]
-        shift = (np.round(start * scale) / scale - start).astype(np.float32)
+        pixels = start * scale
+        # Round half pixels in the same direction for the whole line. Ties
+        # to even move glyphs with odd and even top bearings apart. Allow a
+        # float32 step for the trip from atlas pixels to app units and back.
+        snapped = np.floor(pixels + 0.5 + np.spacing(np.abs(pixels)))
+        shift = snapped / scale - start
         for corner in range(4):
             axis[first + corner] += shift
     return vertices.tobytes()
