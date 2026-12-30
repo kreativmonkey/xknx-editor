@@ -2355,6 +2355,7 @@ class Shell:
             lambda key, remove: self._edit_stack_panel(side, key, remove=remove),
             self._stack_resized,
             self.rects,
+            self._list_tab_menu if side == "left" else None,
         )
 
     def _render_wide(
@@ -2496,7 +2497,6 @@ class Shell:
         if isinstance(view, (HostedSplit, NativeView)):
             if not self._host.project_open():
                 return
-            self._list_tab_button(view)
             self._list_content(view)
             return
         summary = self._view_summary(key)
@@ -2556,16 +2556,9 @@ class Shell:
             imgui.ChildFlags_.always_use_window_padding,
         )
         imgui.pop_style_color()
-        height = max(
-            1.0,
-            imgui.get_content_region_avail().y
-            - touch_height(28.0)
-            - imgui.get_style().item_spacing.y,
-        )
-        if _begin_flat_child("##list_content", imgui.ImVec2(0, height), None):
-            self._list_content(view)
-        imgui.end_child()
-        self._list_tab_button(view)
+        if drawer:
+            self._list_header(view)
+        self._list_content(view)
         imgui.end_child()
         self.rects["list"] = _rect()
         if drawer:
@@ -2582,14 +2575,55 @@ class Shell:
         self._activated(key)
         return True
 
-    def _list_tab_button(self, view: ListView) -> None:
-        if self._host.project_open():
-            opened = imgui.button(
-                S.SHELL_OPEN_AS_TAB, imgui.ImVec2(0, touch_height(28.0))
+    def _list_tab_menu(self) -> None:
+        if not self._host.project_open():
+            return
+        keys = self._left.open_keys
+        if self.transient_list:
+            keys = (self._list_id,)
+        for key in keys:
+            view = self._views[key]
+            if isinstance(view, (HostedSplit, NativeView)):
+                label = S.SHELL_OPEN_AS_TAB
+                if len(keys) > 1:
+                    label = f"{label} · {view.label}"
+                opened = imgui.selectable(
+                    f"{label}##open_tree:{key}",
+                    False,
+                    0,
+                    imgui.ImVec2(0, touch_height(0)),
+                )[0]
+                self.rects[f"open_tree:{key}"] = _rect()
+                if opened:
+                    self.open(_TREE_PREFIX + key, pin=True)
+
+    def _list_header(self, view: ListView) -> None:
+        """Share the phone tab row with the list menu so a preview cannot move the list."""
+        size = touch_height(34)
+        width = imgui.get_content_region_avail().x - size
+        if self.form == "narrow" and len(self.groups.leaves()) == 1 and self.tabs.tabs:
+            events = self.tabs.render(reserve=size, apply_navigation=False)
+            if events.activated is not None:
+                self.activate(events.activated)
+            if events.closed is not None:
+                self.close(events.closed)
+        else:
+            x, y = imgui.get_cursor_screen_pos()
+            imgui.get_window_draw_list().add_text(
+                imgui.ImVec2(
+                    x + space(2), y + (size - imgui.get_text_line_height()) / 2
+                ),
+                color_u32("text.secondary"),
+                fit_text(view.label, width - space(3)),
             )
-            self.rects[f"open_tree:{view.id}"] = _rect()
-            if opened:
-                self.open(_TREE_PREFIX + view.id, pin=True)
+            imgui.dummy(imgui.ImVec2(width, size))
+        imgui.same_line(0, 0)
+        if imgui.button("##list_menu", imgui.ImVec2(size, size)):
+            imgui.open_popup("##list_actions")
+        self.rects["left_stack_menu"] = _rect()
+        if imgui.begin_popup("##list_actions"):
+            self._list_tab_menu()
+            imgui.end_popup()
 
     def activate_device(self, node_id: int, *, pin: bool) -> None:
         """A completed gesture in either hosted tree targets a specific device."""
@@ -2645,15 +2679,7 @@ class Shell:
             and self._current_list() is not None
         )
         if show_list and (view := self._current_list()) is not None:
-            if len(self.groups.leaves()) == 1:
-                # The first preview must not move the row under the second click.
-                if not self.tabs.tabs:
-                    imgui.dummy(imgui.ImVec2(0, touch_height(34)))
-                events = self.tabs.render(apply_navigation=False)
-                if events.activated is not None:
-                    self.activate(events.activated)
-                if events.closed is not None:
-                    self.close(events.closed)
+            self._list_header(view)
             if not self.stacked:
                 self._list(view, imgui.get_content_region_avail().x, drawer=False)
             imgui.end_child()

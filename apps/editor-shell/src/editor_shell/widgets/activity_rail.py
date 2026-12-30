@@ -45,6 +45,7 @@ class ColumnControls:
     edit_panel: Callable[[str, bool], None]
     resized: Callable[[], None]
     rects: dict[str, Rect]
+    menu: Callable[[], None] | None = None
 
     @property
     def collapse_icon(self) -> str:
@@ -409,6 +410,8 @@ def _column_header(
         imgui.open_popup("##stack_menu")
     column.remember("stack_menu")
     if imgui.begin_popup("##stack_menu"):
+        if column.menu is not None:
+            column.menu()
         for key, name in labels.items():
             reason = disabled.get(key)
             imgui.begin_disabled(reason is not None)

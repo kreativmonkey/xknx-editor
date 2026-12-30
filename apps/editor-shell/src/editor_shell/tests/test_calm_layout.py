@@ -831,3 +831,38 @@ def test_operations_status_is_sampled_once_per_draw(
         calls.clear()
         frame(shell, width)
         assert len(calls) == 1
+
+
+@pytest.mark.parametrize("width", [400, 800, 1600])
+@pytest.mark.parametrize("keyboard", [True, False])
+def test_open_list_as_tab_from_header_menu(
+    width: int, keyboard: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    io = imgui.get_io()
+    io.config_flags |= imgui.ConfigFlags_.nav_enable_keyboard
+    monkeypatch.setattr(web, "_touch", [not keyboard])
+    shell = Shell(Host())
+    frame(shell, width)
+    shell.open("buildings")
+    frame(shell, width)
+    frame(shell, width)
+    assert "open_tree:buildings" not in shell.rects
+    if keyboard:
+        click(shell, shell.rects["left_stack_menu"], width)
+        for _ in range(3):
+            frame(shell, width)
+        for key in (imgui.Key.tab, imgui.Key.enter):
+            io.add_key_event(key, True)
+            frame(shell, width)
+            io.add_key_event(key, False)
+            frame(shell, width)
+            frame(shell, width)
+    else:
+        touch = TouchGestures(ImGuiTouchUi(io))
+        tap(shell, touch, shell.rects["left_stack_menu"], width)
+        target = shell.rects["open_tree:buildings"]
+        assert target[3] - target[1] >= 44
+        tap(shell, touch, target, width)
+    assert [(tab.key, tab.pinned) for tab in shell.tabs.tabs] == [
+        ("tree:buildings", True)
+    ]
