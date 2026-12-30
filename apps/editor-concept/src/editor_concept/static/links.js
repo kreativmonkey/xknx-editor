@@ -183,6 +183,8 @@ export async function board(ctx, hero) {
   const owner = (id) => net.objects.get(id)?.point
   const source = all.filter((p) => usable(p, true).length).sort(centralLast)
   const target = all.filter((p) => usable(p, false).length).sort(centralLast)
+  // Keep the destination until a board actually mounts. A product load can
+  // supersede this request while the compatible objects are being ranked.
   if (!r.sources) {
     r.sources = []
     r.targets = []
@@ -195,12 +197,34 @@ export async function board(ctx, hero) {
       r[r.chosen.source ? "sources" : "targets"] = [r.chosen.id]
       r.shown = owner(r.chosen.id)?.id
     }
-    const point = source.find((p) => p.id === r.point)
+    const point = r.point
+      ? all.find((p) => p.id === r.point)
+      : r.firstFree && (r.left || r.right)
+        ? (r.left ? source : target).find((p) => p.device_id === r.id && !groups(p).length)
+        : null
     if (point) {
-      r.shown = point.id
-      if (main(point, true) != null) r.sources.push(main(point, true))
+      const sends = source.includes(point) && (!target.includes(point) || point.side !== "load")
+      r.left = sends ? r.id : 0
+      r.right = sends ? 0 : r.id
+      r.destination = { id: point.id, sends }
+      if (!sends) {
+        r.expanded = groups(point, false)
+        r.others = true
+      }
+      if (r.point) {
+        r.shown = point.id
+        r.shownSource = sends
+        const id = main(point, sends)
+        if (id != null) r[sends ? "sources" : "targets"].push(id)
+      }
     }
   }
+  // More products can insert whole groups before the focused row.
+  const focused = ctx.refresh && ctx.refresh.querySelector(".port:focus")
+  const destination = r.destination ?? (focused && (focused.point.id === r.point || r.firstFree) && {
+    id: focused.point.id,
+    sends: focused.hasAttribute("data-source"),
+  })
   // What was picked may be gone: an edit in the other pane, an undo or somebody else.
   if ([...r.sources, ...r.targets].some((id) => !net.objects.has(id))) {
     for (const key of ["sources", "targets"]) r[key] = r[key].filter((id) => net.objects.has(id))
@@ -324,6 +348,8 @@ export async function board(ctx, hero) {
     r.order = next
     rank = found
     rebuild()
+    // The selection controls can shrink the work area on a phone.
+    if (next) area.querySelector(".port.ison:focus")?.closest(".line")?.scrollIntoView({ block: "nearest" })
   }
   area.addEventListener("pointerdown", () => {
     pressed = true
@@ -427,6 +453,7 @@ export async function board(ctx, hero) {
       : g.address + " · " + (g.name || t("Ohne Namen"))
     const heading = el("b", "grow clip title", text)
     heading.title = text
+    if (point?.additional_text) heading.append(el("small", "clip additional", point.additional_text))
     const side = point && (next.source ?? (usable(point, true).length ? true : false))
     const chosen = () => (side ? r.sources : r.targets).find((id) => owner(id) === point)
     panel.replaceChildren(
@@ -538,7 +565,8 @@ export async function board(ctx, hero) {
     review.replaceChildren(pic("check"), label)
     review.title = review.ariaLabel = label
     review.disabled = !(sources.length && targets.length)
-    const opposite = sources.length ? "Ziel suchen" : "Quelle suchen"
+    const opposite = r.point && sources.length + targets.length === 1
+      ? "Partner suchen" : sources.length ? "Ziel suchen" : "Quelle suchen"
     const partner = button(t(opposite), "find", () => findPartner(), "outline")
     partner.append(el("kbd", "", "Ctrl K"))
     const focused = picked.contains(document.activeElement) && document.activeElement.ariaLabel
@@ -639,7 +667,7 @@ export async function board(ctx, hero) {
   function port(point, isSource, loose) {
     const key = isSource ? "sources" : "targets"
     const reason = !isSource && loose && roomReason(point, sourceRoom(pendingSources()))
-    const label = [point.label, point.device_name, point.device_address, reason].filter(Boolean).join(" · ")
+    const label = [point.label, point.additional_text, point.device_name, point.device_address, reason].filter(Boolean).join(" · ")
     const b = button(label, null, () => choose(point, key), "port" + (isSource ? "" : " target"), true)
     b.point = point
     const links = loose ? point.objects.flatMap((o) => o.links) : pointAddresses(point, isSource)
@@ -652,6 +680,7 @@ export async function board(ctx, hero) {
         "grow",
         point.kind === "central" && el("strong", "scope", t(scope)),
         el("b", "clamp", point.label),
+        point.additional_text && el("small", "clip additional", point.additional_text),
         el("small", "clip", point.device_name + " · " + (point.device_address || point.space)),
         reason && el("small", "roomReason", reason),
         // Where the middle column doesn't tell it, the tile itself does.
@@ -852,6 +881,30 @@ export async function board(ctx, hero) {
     const { rows, wires, far, sources, targets, ...at } =
       arrange(left, right, !!r.right && !r.left, order, r.expanded, showTargets, ctx.tree.fold_after, sourceRoom(pendingSources()), r.others)
     rest = at.rest
+    if (destination) {
+      const { id, sends } = destination
+      const index = rows.findIndex((x) => (sends ? x.source : x.target)?.id === id)
+      if (index >= 0) {
+        // Start the compatible list alongside a distant free channel.
+        if (order && rows[index].loose && !order.start && index > rest + 1) {
+          r.order.start = index - rest - 1
+          return diagram()
+        }
+        area.reveal = () => {
+          const first = !!r.destination
+          delete r.destination
+          const point = sends ? rows[index].source : rows[index].target
+          const work = area.closest(".work")
+          work.scrollTop += listTop() + (index + 0.5) * lineHeight() - work.clientHeight / 2
+          // windowed mounts the destination only after the scroll position changes.
+          work.dispatchEvent(new Event("scroll"))
+          const tile = [...ports()].find((b) => b.point === point && b.hasAttribute(sends ? "data-source" : "data-target"))
+          tile?.focus({ preventScroll: true })
+          if (first && tile && r.point && main(point, sends) == null)
+            choose(point, sends ? "sources" : "targets")
+        }
+      }
+    }
     const render = (x) =>
       x.central ? el("b", "apart", t("Zentral")) : x.heading
         ? el(
@@ -924,7 +977,7 @@ export async function board(ctx, hero) {
     const key = isSource ? "sources" : "targets"
     const texts = (isSource ? source : target).filter((p) => !ids.some((id) => owner(id) === p)).map((p) => {
       const links = p.objects.flatMap((o) => o.links.map((l) => net.groups.get(l.group_address_id)))
-      const names = [p.label, p.device_name, p.device_address, p.space, ...p.objects.map(what)]
+      const names = [p.label, p.additional_text, p.device_name, p.device_address, p.space, ...p.objects.map(what)]
       return { p, links, preference: preference(p, isSource), text: plain([...names, ...links.flatMap((g) => [g?.address, g?.name])].join(" · ")) }
     })
     const q = input("search", t(isSource ? "Quelle suchen …" : "Ziel suchen …"), old?.value ?? pending.typed)
@@ -1004,6 +1057,7 @@ export async function board(ctx, hero) {
             at = i
             take(p, e.ctrlKey || e.metaKey)
           },
+          p.additional_text,
         )
         if (ids.length) b.append(fitLine({ fit: levels[fit] }))
         shown.push(b)

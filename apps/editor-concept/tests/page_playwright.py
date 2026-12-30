@@ -4053,6 +4053,14 @@ def building_tree(page: Page, fixture: Fixture, shots: Path | None, theme: str) 
     expect(page.locator(".side select option")).to_have_text(
         ["Alle Geräte", "Nur REG", "Nur Raumgeräte"]
     )
+    for selector in (".branch", ".node", ".branch .sq"):
+        expect(page.locator(".tree.scroll " + selector).first).to_have_css(
+            "border-radius", "0px"
+        )
+    assert page.locator(".tree.scroll").evaluate(
+        "e => e.querySelector('.branch').getBoundingClientRect().left"
+        " === e.closest('.side').getBoundingClientRect().left"
+    )
     screen(page, shots, theme, "building")
     edge = page.get_by_role("separator", name="Gebäudestruktur")
     if mobile:
@@ -5701,6 +5709,286 @@ def local_catalog(page: Page, fixture: Fixture, shots: Path | None, theme: str) 
     expect(page.get_by_label("Upload Product File…")).to_be_visible()
 
 
+def found_rows(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> None:
+    import page_parameters
+
+    page_parameters.form(page, fixture)
+    for query in ("Zyklisch senden", "Helligkeit", "K1 · Wert", "Nachlauf"):
+        page.get_by_role("button", name="Parameter suchen …").click()
+        page.locator("dialog input").fill(query)
+        page.locator("dialog .results button").first.press("Enter")
+        row = page.locator(".param.found")
+        expect(row).to_be_in_viewport()
+        expect(row).to_have_css("outline-style", "none")
+        expect(row).to_have_css("box-shadow", re.compile("inset"))
+        if query == "Helligkeit":
+            screen(page, shots, theme, "found")
+        elif query == "K1 · Wert":
+            screen(page, shots, theme, "found-cell")
+
+
+def resize_panes(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    split(page)
+    edge = page.locator(".desktop [role=separator]")
+    for vertical in (True, False):
+        expect(edge).to_have_attribute(
+            "aria-orientation", "vertical" if vertical else "horizontal"
+        )
+        expect(edge).to_have_attribute("aria-valuenow", "50")
+        edge.press("ArrowRight" if vertical else "ArrowDown")
+        assert float(edge.get_attribute("aria-valuenow") or 0) > 50
+        x, y = centre(edge)
+        page.mouse.move(x, y)
+        page.mouse.down()
+        try:
+            page.mouse.move(x + 20, y + 20, steps=4)
+            name = "Villa" if vertical else "Anbau"
+            fixture.sample.data["spaces"][0]["name"] = name
+            fixture.send("changed")
+            expect(node(page, name)).to_be_visible()
+            page.mouse.move(x + 100, y + 100, steps=5)
+        finally:
+            page.mouse.up()
+        expect(edge).to_have_attribute(
+            "aria-valuenow", re.compile(r"^(5[6-9]|[6-9]\d)$")
+        )
+        if not vertical:
+            edge.dblclick()
+            expect(edge).to_have_attribute("aria-valuenow", "50")
+        page.get_by_label("Anordnung ändern …").last.click()
+        page.get_by_role(
+            "button", name="Übereinander" if vertical else "Nebeneinander"
+        ).click()
+    expect(edge).to_have_attribute("aria-orientation", "vertical")
+    assert float(edge.get_attribute("aria-valuenow") or 0) > 55
+    edge.dblclick()
+    page.set_viewport_size(dict(width=400, height=850))
+    expect(edge).not_to_be_visible()
+    page.set_viewport_size(dict(width=1600, height=1000))
+
+
+def dock_position(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> None:
+    workshop(page, fixture)
+    room = fixture.sample.room_of(4)
+    assert room
+    fixture.sample.device(room, 401, "Viele Tasten", "1.1.40", [0] * 80)
+    page.reload()
+    links_of(page)
+    page.locator("[data-source]").first.click()
+
+    def positions(pane: Locator, capture: bool = False) -> None:
+        panel = pane.locator(".partners")
+        expect(panel).to_be_visible()
+        for part in (0, 0.5, 1):
+            pane.locator(".work").evaluate(
+                "(e,p) => e.scrollTop = p*(e.scrollHeight-e.clientHeight)", part
+            )
+            for _ in range(2):
+                folded = panel.get_by_label("Aufklappen").is_visible()
+                if capture and part == 1:
+                    screen(page, shots, theme, "end-folded" if folded else "end-open")
+                panel.get_by_label("Aufklappen" if folded else "Zuklappen").click()
+                assert pane.evaluate("""p => {
+                    const box = p.querySelector('.dock').getBoundingClientRect()
+                    return Math.abs(box.bottom - p.getBoundingClientRect().bottom) < 1
+                      && box.top >= p.querySelector('.work').getBoundingClientRect().top
+                }""")
+
+    positions(page.locator(".pane"))
+    clear(page)
+    banks(page, 0, 6)
+    page.locator("[data-source]").first.click()
+    positions(page.locator(".pane"), True)
+    if theme == "light":
+        split(page)
+        for orientation in ("vertical", "horizontal"):
+            edge = page.locator(".desktop [role=separator]")
+            expect(edge).to_have_attribute("aria-orientation", orientation)
+            edge.press("ArrowRight" if orientation == "vertical" else "ArrowDown")
+            old = page.locator(".pane").last.locator(".board").element_handle()
+            assert old
+            fixture.send("changed")
+            old.wait_for_element_state("hidden")
+            positions(page.locator(".pane").last)
+            edge.dblclick()
+            page.get_by_label("Anordnung ändern …").last.click()
+            page.get_by_role(
+                "button",
+                name="Übereinander" if orientation == "vertical" else "Nebeneinander",
+            ).click()
+
+
+def channel_target(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    room = fixture.sample.room_of(4)
+    assert room
+    fixture.sample.device(room, 402, "Langer Aktor", "1.1.41", [1] * 8 + [0] * 65, True)
+    channels = fixture.sample.data["devices"][402]["points"]
+    for i, channel in enumerate(channels):
+        channel["label"] = f"Ausgang {i + 1}"
+    page.reload()
+    expect(page.locator("h1")).to_have_text("Wohnzimmer")
+    open_device(page, "Langer Aktor")
+    page.get_by_label("Verbinden · Ausgang 4", exact=True).click()
+    expect(page.locator("[data-target].ison")).to_be_focused()
+    expect(page.locator("[data-toggle]")).to_have_attribute("aria-expanded", "true")
+    expect(page.locator(".partners")).to_contain_text("1/0/1")
+    page.keyboard.press("Control+k")
+    expect(page.locator("dialog #query")).to_be_focused()
+    page.keyboard.press("Escape")
+    page.get_by_label("Zurück", exact=True).click()
+    page.locator(".heading .primary").click()
+    free = page.locator("[data-target]").filter(has_text="Ausgang 9")
+    expect(free).to_be_in_viewport()
+    expect(free).to_be_focused()
+    expect(page.locator(".port.ison")).to_have_count(0)
+
+
+def channel_jump(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> None:
+    workshop(page, fixture)
+    room = fixture.sample.room_of(4)
+    assert room
+    fixture.sample.device(room, 401, "Viele Tasten", "1.1.40", [0] * 80)
+    page.reload()
+    expect(page.locator("h1")).to_have_text("Wohnzimmer")
+    open_device(page, "Viele Tasten")
+    if theme == "light":
+        split(page)
+    pane = page.locator(".pane:visible").last
+    work = pane.locator(".work")
+    expect(work.locator(".option").first).to_be_visible()
+    work.evaluate("e => e.scrollTop = 4700")
+    action = pane.get_by_label("Verbinden · Wippe 55", exact=True)
+    expect(action).to_be_visible()
+    position = work.evaluate("e => e.scrollTop")
+    action.click()
+    tile = pane.locator("[data-source].ison")
+    expect(tile).to_contain_text("Wippe 55")
+    expect(tile).to_be_focused()
+    expect(tile).to_be_in_viewport()
+    screen(page, shots, theme, "chosen-channel")
+    reload_board(page, fixture)
+    expect(tile).to_be_in_viewport()
+    expect(tile).to_be_focused()
+    pane.locator(".picked").get_by_label("Partner suchen").press("Enter")
+    expect(page.locator("dialog #query")).to_be_focused()
+    page.keyboard.press("Escape")
+    pane.get_by_label("Zurück", exact=True).click()
+    expect(action).to_be_in_viewport()
+    assert abs(work.evaluate("e => e.scrollTop") - position) < 2
+
+
+def additional_text(
+    page: Page, fixture: Fixture, shots: Path | None, theme: str
+) -> None:
+    workshop(page, fixture)
+    device = fixture.sample.data["devices"][4]
+    note = "Eingang Nord"
+    device["points"][0]["additional_text"] = note
+    device["pages"][0]["additional_text"] = note
+    page.reload()
+    page.locator(".face").first.click()
+    expect(page.locator(".work .option").first).to_contain_text(note)
+    screen(page, shots, theme, "additional-device")
+    page.locator('[data-tab="parameters"]').click()
+    expect(page.locator(".heading")).to_contain_text(note)
+    screen(page, shots, theme, "additional-form")
+    dialog = links_of(page)
+    expect(page.locator("[data-source]").first).to_contain_text(note)
+    screen(page, shots, theme, "additional-links")
+    page.get_by_label("Details · Wippe 1", exact=True).click()
+    expect(dialog).to_contain_text(note)
+    screen(page, shots, theme, "additional-details")
+    page.keyboard.press("Escape")
+    page.locator("[data-target]").first.click()
+    page.locator(".picked").get_by_label("Quelle suchen", exact=True).click()
+    dialog.locator("input").fill(note)
+    expect(dialog.locator(".option").first).to_contain_text(note)
+    screen(page, shots, theme, "additional-search")
+    page.keyboard.press("Escape")
+
+
+def home_page(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> None:
+    workshop(page, fixture)
+    page.locator(".face").first.click()
+    if theme.startswith("mobile"):
+        page.get_by_label("Gebäude", exact=True).last.click()
+        page.locator(".project").click()
+    else:
+        page.locator(".logo").click()
+    expect(page.locator(".work .files")).to_be_visible()
+    expect(page.locator("dialog[open]")).to_have_count(0)
+    screen(page, shots, theme, "home")
+    page.get_by_label("Zurück", exact=True).first.click()
+    expect(page.locator("h1")).to_have_text("Taster Eingang")
+    if not theme.startswith("mobile"):
+        page.locator(".project").click()
+        page.locator(".work").get_by_text("Fortsetzen", exact=True).first.click()
+        expect(page.locator("h1")).to_have_text("Taster Eingang")
+
+
+def home_history(page: Page, fixture: Fixture) -> None:
+    form(page, fixture)
+    delay = page.locator(".param input").last
+    delay.fill("88")
+    page.locator(".logo").click()
+    dialog = page.locator("dialog[open]")
+    expect(dialog).to_contain_text("Entwurf")
+    dialog.get_by_label("Abbrechen").click()
+    expect(delay).to_have_value("88")
+    split(page)
+    first, second = page.locator(".pane").all()
+    page.locator(".logo").press("Enter")
+    expect(second.locator(".files")).to_be_visible()
+    second.locator("form .primary").click()
+    expect(dialog).to_contain_text("Entwurf")
+    page.keyboard.press("Escape")
+    expect(first.locator(".param input").last).to_have_value("88")
+    second.get_by_role("button", name="Projekt prüfen", exact=True).click()
+    expect(second.locator(".findings")).to_be_visible()
+    checks: list[str] = []
+    page.on(
+        "request", lambda r: checks.append(r.url) if r.url.endswith("/check") else None
+    )
+    page.locator(".logo").click()
+    expect(second.locator(".shortcuts")).to_contain_text("Fehler")
+    expect(second.locator(".shortcuts")).to_contain_text("Warnung")
+    assert not checks
+    page.get_by_label("Menü", exact=True).click()
+    expect(dialog).to_contain_text("Klassische Oberfläche")
+    expect(dialog).not_to_contain_text("Projekt öffnen")
+    page.keyboard.press("Escape")
+
+
+def scrollbars(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> None:
+    if theme.startswith("mobile"):
+        return
+    tree = long_tree(page, fixture)
+    expect(tree).to_be_visible()
+    work = page.locator(".work")
+    for scroller in (tree, work):
+        assert scroller.evaluate("e => e.scrollHeight > e.clientHeight")
+        assert (
+            scroller.evaluate("e => getComputedStyle(e, '::-webkit-scrollbar').width")
+            == "12px"
+        )
+        scroller.hover()
+        page.mouse.wheel(0, 300)
+        expect(scroller).not_to_have_js_property("scrollTop", 0)
+    assert tree.evaluate("""e => Math.abs(e.querySelector('.branch').getBoundingClientRect().right
+        - e.getBoundingClientRect().left - e.clientWidth) < 1""")
+    screen(page, shots, theme, "scrollbars")
+    page.emulate_media(forced_colors="active")
+    try:
+        assert (
+            tree.evaluate("e => getComputedStyle(e, '::-webkit-scrollbar').width")
+            != "12px"
+        )
+    finally:
+        page.emulate_media(forced_colors="none")
+
+
 def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
     from page_parameters import CHECKS  # It uses the helpers above.
 
@@ -5726,6 +6014,12 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
             ),
         )
         for view in (
+            found_rows,
+            scrollbars,
+            home_page,
+            additional_text,
+            channel_jump,
+            dock_position,
             building_changes,
             adding_devices,
             local_catalog,
@@ -5889,6 +6183,9 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 tree_click_position,
                 tree_tab_position,
                 tree_resize_refresh,
+                resize_panes,
+                channel_target,
+                home_history,
                 tree_resize_shortcuts,
                 pane_narrow,
                 catalog_poll_retry,

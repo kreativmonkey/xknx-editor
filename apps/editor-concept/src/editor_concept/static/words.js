@@ -1,4 +1,11 @@
 const words = {
+  Startseite: "Home",
+  "Zuletzt verwendet": "Recent Projects",
+  Räume: "Rooms",
+  Fehler: "Error",
+  Fehleranzahl: "Errors",
+  Warnung: "Warning",
+  Warnungen: "Warnings",
   "Kanal benennen": "Name Channel",
   "Für diesen Raum": "For This Room",
   "Noch frei": "Still Available",
@@ -65,6 +72,7 @@ const words = {
   "schon vorhanden": "already present",
   "Bitte öffne das Projekt erneut, um die Produkte zu verwenden.": "Reopen the project to use the products.",
   "Spaltenbreite ändern": "Resize column",
+  "Ansichten vergrößern oder verkleinern": "Resize panes",
   "Die Auswahl wurde nicht übernommen. Bitte wähle das Objekt erneut.":
     "The selection was not applied. Please select the object again.",
   Kompakt: "Compact",
@@ -319,6 +327,7 @@ const words = {
   "Was dieses Gerät steuert": "What This Device Controls",
   Verbindungen: "Connections",
   Verbinden: "Connect",
+  "Partner suchen": "Find Partner",
   Trennen: "Disconnect",
   von: "of",
   belegt: "linked",
@@ -369,7 +378,7 @@ const words = {
   warning: "Warning",
   error: "Error",
 }
-const severity = { info: "Hinweis", warning: "Warnung", error: "Fehler" }
+const severity = { Fehleranzahl: "Fehler", info: "Hinweis", warning: "Warnung", error: "Fehler" }
 export function language(code) {
   document.documentElement.lang = code.toLowerCase().startsWith("de") ? "de" : "en"
 }

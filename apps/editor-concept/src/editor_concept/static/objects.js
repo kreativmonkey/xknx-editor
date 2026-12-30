@@ -218,6 +218,7 @@ function nameChannel(ctx, point, revision) {
 export function pointDetails(ctx, point, remove, connect, choose) {
   const revision = ctx.tree.revision
   const body = [hint(point.device_name), point.kind === "central" && el("p", "notice", t(scope))]
+  if (point.additional_text) body.unshift(hint(point.additional_text))
   const actions = row()
   for (const source of [true, false]) {
     if (!usable(point, source).length) continue

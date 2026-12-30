@@ -217,6 +217,7 @@ class Point(TypedDict):
     room_id: NotRequired[int | None]
     serves: NotRequired[list[RoomEvidence]]
     name_parameter: NotRequired[ChannelName]
+    additional_text: NotRequired[str]
     label: str
     kind: PointKind
     side: Side
@@ -241,6 +242,7 @@ class DeviceView(Described):
 class Page(TypedDict):
     id: str
     label: str
+    additional_text: NotRequired[str]
     children: list["Page"]
 
 

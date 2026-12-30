@@ -6,29 +6,10 @@ from editor_concept import contract as c
 from editor_concept.model.links import conflict
 from editor_concept.model.pages import Pages
 from editor_concept.model.points import group, object_view, role
-from xknxeditor.app.device import ComObject, ComObjectFlags, Device
+from editor_concept.model.tests.model_support import obj
+from xknxeditor.app.device import ComObject, Device
 from xknxeditor.app.device_channels import ComObjectModule
 from xknxeditor.app.dpt import dpt_from_token
-
-
-def obj(
-    i: int, name: str, text: str, dpt: str = "1.001", flags: str = "W"
-) -> ComObject:
-    return ComObject(
-        str(i),
-        name,
-        dpt_from_token(dpt),
-        ComObjectFlags(
-            communication=True,
-            read="R" in flags,
-            transmit="T" in flags,
-            write="W" in flags,
-            update="U" in flags,
-        ),
-        function_text=text,
-        db_id=i,
-        object_size="1 Bit" if dpt.startswith("1.") else "1 Byte",
-    )
 
 
 @pytest.mark.parametrize(
@@ -900,3 +881,36 @@ def test_size_only_explains_check() -> None:
     fit, reason = conflict(a, b)
     assert fit == "check" and "DPT" in reason and "manuell" not in reason
     assert "manually" not in reason
+
+
+@pytest.mark.parametrize(
+    ("caption", "value", "expected"),
+    [
+        ("Zusatztext:", " Nord ", "Nord"),
+        ("Additional text", "North", "North"),
+        ("Additional text", "Default", None),
+        ("Zusatztext", " ", None),
+        ("Zusatztext", "desk", None),
+        ("Zusatztext anzeigen", "North", None),
+        ("Text", "North", None),
+    ],
+)
+def test_additional_text(caption: str, value: str, expected: str | None) -> None:
+    from xknxeditor.prod.parser_v2 import ui
+
+    note = ui.UiParameter("n", caption, value, ui.TextWidget(), "Default")
+    name = ui.UiParameter("c", "Description", "Desk", ui.TextWidget(), "")
+    pages = Pages()
+    pages.visit(
+        [
+            ui.UiTab(
+                (name, ui.UiParameterBlock("p", (note,))), id="a", text="Channel A"
+            ),
+            ui.UiTab((name,), id="b", text="Channel B"),
+            ui.UiTab((note, note), id="c", text="Channel C"),
+        ]
+    )
+    point = points([obj(1, "Kanal A:", "Schalten")], pages=pages)[0]
+    assert point.get("additional_text") == expected
+    assert pages.roots[0].get("additional_text") == expected
+    assert not any(p.get("additional_text") for p in pages.roots[1:])

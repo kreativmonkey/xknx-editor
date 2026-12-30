@@ -18,6 +18,7 @@ from .common import tr
 
 TEXTS = ("info", "heading", "note", "error")
 _HINTS = {"Headline": "heading", "Information": "note", "Error": "error"}
+_ADDITIONAL = re.compile(r"(?:zusatztext|additional text)\s*:?", re.I)
 _NAME = re.compile(
     r"(?:(?:channel|kanal|wippe|rocker|taste|button)[ -]?)?(?:name|bezeichnung|beschriftung|label|description|beschreibung)\s*:?",
     re.I,
@@ -132,6 +133,7 @@ class Pages:
     labels: dict[str, str] = field(default_factory=dict[str, str])
     first_page: dict[str, str] = field(default_factory=dict[str, str])
     names: dict[str, str] = field(default_factory=dict[str, str])
+    additional: dict[str, str] = field(default_factory=dict[str, str])
     name_refs: dict[str, str] = field(default_factory=dict[str, str])
 
     rendered: dict[str, tuple[str, str]] = field(
@@ -191,6 +193,12 @@ class Pages:
                     self.grid(block, key, scope, page["children"])
                 else:
                     self.visit(node.children, key, scope, page["children"])
+                if isinstance(node, ui.UiTab) and (note := self.additional.get(key)):
+                    names = (label, self.names.get(key, ""))
+                    if any(note.casefold() == name.casefold() for name in names):
+                        del self.additional[key]
+                    else:
+                        page["additional_text"] = note
                 if self.rows[key] or page["children"]:
                     if not self.rows[key]:
                         first = page["children"][0]["id"]
@@ -234,6 +242,15 @@ class Pages:
                 elif row["changed"] and node.value.strip():
                     self.names[scope] = node.value.strip()
                 self.fields.add(scope)
+        if (
+            channel
+            and row["kind"] == "text"
+            and _ADDITIONAL.fullmatch(node.label.strip())
+        ):
+            # A second matching caption makes the attribution ambiguous,
+            # even if only one field differs from its default.
+            value = node.value.strip() if row["changed"] else ""
+            self.additional[channel] = "" if channel in self.additional else value
         if row["label"].startswith("_"):
             row["label"] = ""
         if (

@@ -53,6 +53,44 @@
   --brand: #136f5f;
   color-scheme: dark;
 }
+/* Leave touch and high-contrast scrollbars to the platform. Chromium
+   ignores its scrollbar pseudo-elements when standard properties are set. */
+@media (pointer: fine) and (forced-colors: none) {
+  #knx27 {
+    --thumb: color-mix(in srgb, var(--dim) 60%, var(--dot));
+  }
+  #knx27 .tabstrip {
+    scrollbar-width: none;
+  }
+  @supports selector(::-webkit-scrollbar) {
+    #knx27 ::-webkit-scrollbar {
+      background: transparent;
+      width: 12px;
+      height: 12px;
+    }
+    #knx27 ::-webkit-scrollbar-button {
+      display: none;
+    }
+    #knx27 ::-webkit-scrollbar-thumb {
+      background: var(--thumb);
+      background-clip: padding-box;
+      border: 2px solid transparent;
+      border-radius: 12px;
+    }
+    #knx27 ::-webkit-scrollbar-thumb:hover {
+      background-color: var(--dim);
+    }
+    #knx27 ::-webkit-scrollbar-thumb:active {
+      background-color: var(--green);
+    }
+  }
+  @supports not selector(::-webkit-scrollbar) {
+    #knx27 * {
+      scrollbar-width: thin;
+      scrollbar-color: var(--thumb) transparent;
+    }
+  }
+}
 #knx27 * {
   box-sizing: border-box;
 }
@@ -267,15 +305,8 @@
   flex: 1;
   container-type: size;
 }
-#knx27 .pane + .pane {
-  border-left: 3px solid var(--line);
-}
 #knx27 .desktop.stacked {
   flex-direction: column;
-}
-#knx27 .stacked .pane + .pane {
-  border-left: 0;
-  border-top: 3px solid var(--line);
 }
 @media (min-width: 961px) {
   #knx27 .pane.current .tabs {
@@ -301,7 +332,6 @@
   display: flex;
   align-self: stretch;
   overflow: auto;
-  scrollbar-width: none;
   flex: 1;
   min-width: 0;
   gap: 3px;
@@ -330,7 +360,6 @@
   overflow: auto;
   scrollbar-gutter: stable;
   flex: 1;
-  scrollbar-width: thin;
 }
 #knx27 .inner {
   margin: auto;
@@ -885,8 +914,6 @@
 #knx27 .tree .branch {
   display: flex;
   align-items: center;
-  margin: 2px 0;
-  border-radius: 8px;
 }
 #knx27 .tree .branch .node {
   padding: 9px 3px;
@@ -1379,6 +1406,7 @@ body {
   border-bottom: 1px solid var(--line);
 }
 #knx27 .side .grow.scroll {
+  margin-inline: -14px;
   flex: 1 0 145px;
 }
 #knx27 .side > .row:last-of-type {
@@ -1389,7 +1417,7 @@ body {
   transform: scaleX(-1);
 }
 #knx27 .tree .branch {
-  margin: 0;
+  height: 100%;
 }
 #knx27 .depth1 {
   padding-left: 12px;
@@ -1851,7 +1879,6 @@ body {
   margin-top: 24px;
   max-height: calc(100cqh - 130px);
   overflow: auto;
-  scrollbar-width: thin;
   overflow-anchor: none;
   border-right: 1px solid var(--line);
   padding-right: 10px;
@@ -2248,7 +2275,6 @@ body {
   z-index: 4;
   max-height: min(180px, 40cqh);
   overflow: auto;
-  scrollbar-width: thin;
   pointer-events: none;
 }
 #knx27 .pending.up {
@@ -2279,9 +2305,10 @@ body {
   padding-bottom: 130px;
 }
 #knx27 .param.found {
+  outline: none;
   background: var(--mint);
   border-radius: 8px;
-  outline: 6px solid var(--mint);
+  box-shadow: inset 0 0 0 2px var(--green);
 }
 #knx27 .helper {
   color: var(--green);
@@ -2402,7 +2429,6 @@ body {
   overflow: auto;
   overflow-wrap: anywhere;
   padding: 0 10px 12px 0;
-  scrollbar-width: thin;
 }
 #knx27 .helptext > * {
   max-width: 100ch;
@@ -2630,9 +2656,8 @@ body {
 }
 #knx27 .dragging .dropzone {
   display: block;
-  margin-top: 8px;
+  margin-inline: -14px;
   padding: 12px 10px;
-  border-radius: 8px;
 }
 #knx27 .dragging .tree .branch:not(.accepts) {
   opacity: 0.4;
@@ -2732,7 +2757,7 @@ body {
   color: var(--dim);
   border-color: var(--edge);
 }
-#knx27 .hovering .port:not(.on) {
+#knx27 .hovering .port:not(.on, .ison) {
   opacity: 0.45;
 }
 #knx27 .lit .port.on {
@@ -2763,12 +2788,24 @@ body {
 #knx27 .inner:has(.board) .heading {
   margin: 18px 0 0;
 }
+#knx27 .inner:has(> .board) {
+  padding-bottom: 16px;
+}
 #knx27 .dock {
-  position: sticky;
-  bottom: 0;
-  /* Below the menu, which covers the page on a phone. */
-  z-index: 2;
-  margin-top: 16px;
+  width: 100%;
+  max-width: 1180px;
+  margin-inline: auto;
+  padding-inline: clamp(14px, 5.25cqw, 65px);
+  display: flex;
+  flex-direction: column;
+  max-height: 60cqh;
+}
+#knx27 .dock > .picked {
+  max-height: 30cqh;
+  overflow: auto;
+}
+#knx27 .diagram .holder:has(.more) .port {
+  padding-right: 52px;
 }
 #knx27 .picked {
   gap: 6px;
@@ -2877,18 +2914,14 @@ body {
   align-items: center;
 }
 #knx27 .partners {
-  height: min(184px, 36cqh);
+  height: clamp(64px, 36cqh, 184px);
   overflow: auto;
-  scrollbar-width: thin;
   padding: 10px 16px;
   background: var(--bg);
   border: 1px solid var(--edge);
   border-bottom: 0;
   border-radius: 14px 14px 0 0;
   box-shadow: 0 -8px 24px #213c3318;
-}
-#knx27 .board button {
-  scroll-margin-bottom: calc(min(184px, 36cqh) + 76px);
 }
 #knx27 .partners > .row {
   gap: 10px;
@@ -3257,6 +3290,24 @@ body {
 #knx27 .resize:is(:hover, :focus-visible, :active) {
   background: linear-gradient(90deg, transparent 35%, var(--green) 35% 65%, transparent 65%);
 }
+#knx27 .tree .branch button {
+  border-radius: 0;
+  outline-offset: -3px;
+}
+#knx27 .tree .branch:has(.node:hover):not(.highlight) {
+  background: var(--soft);
+}
+#knx27 .tree .highlight button:hover {
+  background: transparent;
+  text-decoration: underline;
+}
+#knx27 .tree .unplaced {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  padding: 0 14px;
+  background: var(--line);
+}
 #knx27 .tree .h34 {
   height: 34px;
 }
@@ -3269,8 +3320,11 @@ body {
   height: 44px;
 }
 #knx27 .tree .level {
+  background-image: linear-gradient(var(--side), var(--side));
+  background-size: 100% 1px;
+  background-repeat: no-repeat;
   font-weight: 750;
-  background: var(--line);
+  background-color: var(--line);
 }
 #knx27 .tree .room {
   font-weight: 600;
@@ -3510,4 +3564,48 @@ body {
 }
 #knx27 .adding .primary {
   margin-top: 12px;
+}
+
+#knx27 .desktop > .resize {
+  background: linear-gradient(var(--line), var(--line)) center / 3px 100% no-repeat;
+}
+#knx27 .stacked > .resize {
+  margin: -5px 0;
+  cursor: row-resize;
+  background-size: 100% 3px;
+}
+#knx27 .desktop > .resize:is(:hover, :focus-visible, :active) {
+  background-image: linear-gradient(var(--green), var(--green));
+}
+
+#knx27 small.additional {
+  display: block;
+  color: var(--dim);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+#knx27 .board .port .grow:has(.additional) b.clamp,
+#knx27 .h88 .option:has(.additional) small {
+  -webkit-line-clamp: 1;
+}
+
+#knx27 .shortcuts {
+  margin-block: 20px;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+#knx27 .start section {
+  min-width: 0;
+}
+#knx27 .start .row {
+  flex-wrap: wrap;
+}
+
+@container (max-width: 570px) {
+  #knx27 .channelLink svg {
+    display: none;
+  }
 }

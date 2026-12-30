@@ -201,7 +201,7 @@ export function hero(ctx, n, meta, path, kind, view) {
   )
 }
 function card(ctx, d) {
-  const open = (kind) => () => ctx.go({ kind, id: d.id })
+  const open = (kind) => () => ctx.go({ kind, id: d.id, firstFree: kind === "links" })
   const face = button(
     d.name || d.address || t("Ohne Namen"),
     null,
@@ -369,10 +369,10 @@ function pageList(ctx, pages) {
 }
 async function parameters(ctx, d) {
   const { r } = ctx
-  const flatten = (pages, parents = []) =>
+  const flatten = (pages, parents = [], additional) =>
     pages.flatMap((page) => [
-      { id: page.id, label: page.label, parents },
-      ...flatten(page.children, [...parents, page.label]),
+      { id: page.id, label: page.label, parents, additional: page.additional_text || additional },
+      ...flatten(page.children, [...parents, page.label], page.additional_text || additional),
     ])
   const pages = flatten(d.pages)
   if (!pages.length) return [hint(t("Keine Einträge"))]
@@ -391,7 +391,7 @@ async function parameters(ctx, d) {
       "div",
       "form",
       ...restoreHelp(ctx, [
-        ...parameterHead(ctx, page, pagePath(shown.parents, shown.label)),
+        ...parameterHead(ctx, page, pagePath(shown.parents, shown.label), shown.additional),
         ...parameterRows(ctx, page),
       ]),
     ),
@@ -428,7 +428,7 @@ async function device(ctx) {
     const rows = await parameters(ctx, d)
     return rows && [head, ...rows]
   }
-  const action = (kind) => () => go({ kind, id: r.id })
+  const action = (kind) => () => go({ kind, id: r.id, firstFree: kind === "links" })
   const contents = [
     head,
     title(
@@ -447,14 +447,20 @@ async function device(ctx) {
     contents.push(
       title(t(label, true)),
       windowed(points, 88, (point) => {
-        const b = item(point.label, functionSummary(point), point.kind === "unit" ? "home" : "chip", () =>
-          details(ctx, point),
+        const b = item(
+          point.label, functionSummary(point), point.kind === "unit" ? "home" : "chip",
+          () => details(ctx, point), point.additional_text,
         )
         if (point.id === r.point) b.classList.add("sel")
         if (!usable(point).length) return b
         const label = t("Mit Gruppenadresse verbinden …") + " · " + point.label
+        const open = button(t("Verbinden"), "wire", () =>
+          go({ kind: "links", id: r.id, point: point.id }), "outline channelLink",
+        )
+        open.ariaLabel = open.title = t("Verbinden") + " · " + point.label
         return row(
           b,
+          open,
           tool(label, "link", () => connect(ctx, point)),
         )
       }),
@@ -499,6 +505,8 @@ async function groups(ctx) {
 }
 export async function view(ctx) {
   switch (ctx.r.kind) {
+    case "start":
+      return ctx.start()
     case "space":
       return space(ctx)
     case "groups":
@@ -513,6 +521,7 @@ export async function view(ctx) {
     }
     case "check": {
       const findings = await api("check")
+      ctx.checked(findings)
       return [title(t("Projekt prüfen")), checkList(ctx, findings)]
     }
     default:
