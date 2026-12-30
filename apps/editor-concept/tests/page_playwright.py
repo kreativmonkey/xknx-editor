@@ -5070,6 +5070,13 @@ def building_changes(
         click(dialog.locator(".primary"))
     assert "number" not in added.value.post_data_json
     expect(page.locator("h1")).to_have_text("Taster Büro")
+    click(page.get_by_label("Verbinden · Wippe 2", exact=True))
+    chosen = page.locator("[data-source].ison")
+    expect(chosen).to_contain_text("Wippe 2")
+    expect(chosen).to_be_focused()
+    page.keyboard.press("Control+z")
+    expect(page.locator("h1")).to_have_text("Büro")
+    expect(page.locator(".board")).to_have_count(0)
 
     fixture.sample.open("Haus.xknx", False)
     page.goto(fixture.url)
@@ -5446,6 +5453,41 @@ def adding_devices(
     sample.state.update(language="de")
 
 
+def catalog_navigation(page: Page, fixture: Fixture) -> None:
+    """A general catalog shortcut and a room's catalog are distinct history entries."""
+    fixture.sample.catalog_size = 501
+    workshop(page, fixture)
+    page.get_by_label("Gerät hinzufügen …", exact=True).click()
+    target = page.locator(".catalog .heading + p")
+    expect(target).to_contain_text("Wohnzimmer")
+    search = page.locator(".catalogSearch")
+    search.fill("Taster 39")
+    expect(page.locator(".catalogProduct").first).to_contain_text("Taster 39")
+    page.locator(".logo").click()
+    shortcuts = page.locator(".shortcuts")
+    shortcuts.get_by_label("Produktkatalog", exact=True).click()
+    expect(search).to_have_value("")
+    expect(target).to_have_count(0)
+    page.keyboard.press("Alt+ArrowLeft")
+    expect(shortcuts).to_be_visible()
+    page.get_by_label("Zurück", exact=True).first.click()
+    expect(target).to_contain_text("Wohnzimmer")
+    expect(search).to_have_value("Taster 39")
+    search.fill("")
+    expect(page.locator(".catalogProduct").first).to_contain_text(MARKUP)
+    expect(search).to_be_focused()
+    work = page.locator(".work")
+    work.hover()
+    page.mouse.wheel(0, 800)
+    expect(work).not_to_have_js_property("scrollTop", 0)
+    expect(search).to_be_focused()
+    assert page.locator(".catalogProduct").first.evaluate(
+        "row => row.parentElement.offsetHeight === 76"
+    )
+    page.keyboard.press("Alt+ArrowLeft")
+    expect(page.locator("h1")).to_have_text("Wohnzimmer")
+
+
 def online_to_device(
     page: Page, fixture: Fixture, shots: Path | None, theme: str
 ) -> None:
@@ -5494,12 +5536,30 @@ def online_to_device(
         expect(target).to_have_count(2)
         expect(target.last).to_contain_text("Wohnzimmer")
         expect(add).to_have_count(2)
+        edge = page.locator(".desktop [role=separator]")
+        x, y = centre(edge)
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x + 240, y, steps=6)
+        page.mouse.up()
+        expect(
+            page.locator(".pane").last.locator(".h132 .onlineProduct").first
+        ).to_be_visible()
+        expect(search.last).to_have_value("Schalter")
     add.last.click()
     form = page.locator("dialog[open] form")
     expect(form).to_contain_text("Taster 1")
     expect(form.get_by_label("Raum", exact=True)).to_have_value("3")
     expect(form.get_by_label("Gerätenummer")).to_have_value("22")
-    form.get_by_label("Name", exact=True).fill("Leselicht")
+    name = form.get_by_label("Name", exact=True)
+    name.fill("Leselicht")
+    if not theme.startswith("mobile"):
+        # The modal owns pointer input. Resize the split through its viewport.
+        page.set_viewport_size(dict(width=1120, height=850))
+        expect(name).to_be_focused()
+        expect(name).to_have_value("Leselicht")
+        expect(form.get_by_label("Raum", exact=True)).to_have_value("3")
+        page.set_viewport_size(dict(width=1600, height=1000))
     with page.expect_request("**/api/devices") as sending:
         form.locator(".primary").click()
     body = sending.value.post_data_json
@@ -5512,6 +5572,8 @@ def online_to_device(
     page.keyboard.press("Control+z")
     expect(page.locator("h1")).to_have_text("Wohnzimmer")
     expect(page.locator(".face")).to_have_count(3)
+    if not theme.startswith("mobile"):
+        page.locator(".desktop [role=separator]").dblclick()
 
 
 def online_catalog(
@@ -6188,6 +6250,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 home_history,
                 tree_resize_shortcuts,
                 pane_narrow,
+                catalog_navigation,
                 catalog_poll_retry,
                 catalog_cancel_press,
                 catalog_filter_focus,
