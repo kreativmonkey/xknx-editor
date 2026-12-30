@@ -196,6 +196,7 @@ def register(
         a view id (any workspace's, see shell_get views; a panel's view id is its name, e.g.
         catalog, editor, monitor), panel:<name>, or the key of an open tab. For Editor, Device,
         and Group Addresses, panel:<name>:<kind>:<id> opens the view for a specific object.
+        Editor without a selected device shows the Devices list.
         The lists ``devices``, ``buildings`` and ``groupAddresses`` open beside the current
         editor without changing its tabs. Use ``ga:<id>`` (from
         project_list_group_addresses) or ``garange:<id>`` (from project_list_group_ranges)

@@ -1130,6 +1130,10 @@ class Shell:
         self, name: str, *, selection: Selection | None = None, pin: bool
     ) -> bool:
         self._sync_project()
+        if name == "editor" and selection is None:
+            selection = self._host.selection()
+            if selection is None or selection[0] != "device":
+                return self._open_view(self._views["devices"])
         if not self._open_panel_tab(self._panels[name], selection, pin=pin):
             return False
         self.stacked = True
@@ -1150,10 +1154,6 @@ class Shell:
     def _open_panel_tab(
         self, panel: PanelDefinition, selection: Selection | None, *, pin: bool
     ) -> bool:
-        if panel.name == "editor" and selection is None:
-            current = self._host.selection()
-            if current is not None and current[0] == "device":
-                selection = current
         key = panel_key(panel.name, selection)
         if not self._tab_available(key):
             return self._show_welcome()
@@ -1319,6 +1319,8 @@ class Shell:
             self._persist_groups = True
 
     def _restore_tab_title(self, key: str, saved: str) -> str | None:
+        if key == panel_key("editor"):
+            return None
         if key.startswith(_TREE_PREFIX):
             return self._tab_title(key, saved)
         _, binding = tab_target(key)

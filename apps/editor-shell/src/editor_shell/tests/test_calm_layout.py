@@ -49,20 +49,20 @@ def test_view_switches_keep_the_wide_frame_in_place() -> None:
 def test_operations_use_the_right_column_without_taking_an_editor_tab() -> None:
     host = Host()
     shell = Shell(host)
-    shell.open("panel:editor", pin=True)
+    shell.open("panel:editor:device:1", pin=True)
     frame(shell)
     host.operations = (1, 2)
     host.requests.append(FocusRequest("operations"))
     frame(shell)
     assert shell.state()["operations"] == {"running": 1, "failed": 2}
-    assert shell.tabs.active == "panel:editor"
+    assert shell.tabs.active == "panel:editor:device:1"
     click(shell, shell.rects["right_rail:operations"])
     assert shell.state()["right_stack"]["panels"] == ["operations"]
     assert shell.state()["left_stack"]["collapsed"]
     assert all(t.key != "panel:operations" for t in shell.tabs.tabs)
     click(shell, shell.rects["left_rail_toggle"])
     assert shell.state()["right_stack"]["collapsed"]
-    assert shell.tabs.active == "panel:editor"
+    assert shell.tabs.active == "panel:editor:device:1"
 
 
 def test_closing_other_column_restores_the_stack_and_width_the_budget_folded() -> None:
@@ -188,7 +188,7 @@ def test_edge_strip_reopens_the_stack_clear_of_the_editor(
 ) -> None:
     monkeypatch.setattr(web, "_touch", [touch_used])
     shell = Shell(Host())
-    shell.open("panel:editor", pin=True)
+    shell.open("panel:editor:device:1", pin=True)
     frame(shell)
     other = "right" if side == "left" else "left"
     shell.set_layout(left_panels=["devices", "catalog"], right_panels=["operations"])

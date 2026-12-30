@@ -21,7 +21,9 @@ def _wrap_panel(
     monkeypatch: pytest.MonkeyPatch,
     wrap: Callable[[PanelDefinition], Callable[[], None]],
 ) -> list[PanelDefinition]:
-    panels = [replace(panel, render=wrap(panel)) for panel in app.panels()]
+    panels = [
+        replace(panel, render=wrap(panel), render_bound=None) for panel in app.panels()
+    ]
     monkeypatch.setattr(app, "panels", lambda: panels)
     return panels
 
@@ -60,6 +62,8 @@ def test_every_panel_balances_the_hosted_id_stack(
         if app.shell.tabs.active:
             app.shell.close(app.shell.tabs.active)
         drawn.clear()
+        if panel.name == "editor":
+            app.project_service.selected_device = app.project_service.devices[0]
         app.shell.open(
             panel.name
         ) if panel.name == "group_addresses" else app.shell.open_panel(panel.name)

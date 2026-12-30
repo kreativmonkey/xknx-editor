@@ -163,13 +163,16 @@ def test_the_focus_router_opens_the_panel_asked_for() -> None:
 def test_a_focus_request_opens_and_activates_its_tab() -> None:
     host = Host()
     shell = Shell(host)
+    host.select("device", "7")
     host.requests = [FocusRequest("editor")]
     frame(shell)
-    assert shell.tabs.active == panel_key("editor")
+    assert shell.tabs.active == panel_key("editor", ("device", "7"))
     host.requests = [FocusRequest("catalog"), FocusRequest("editor")]
     frame(shell)
-    assert [(t.key, t.pinned) for t in shell.tabs.tabs] == [("panel:editor", False)]
-    assert shell.tabs.active == "panel:editor"
+    assert [(t.key, t.pinned) for t in shell.tabs.tabs] == [
+        ("panel:editor:device:7", False)
+    ]
+    assert shell.tabs.active == "panel:editor:device:7"
 
 
 @pytest.mark.usefixtures("context")
@@ -181,10 +184,11 @@ def test_a_kept_preview_survives_the_next_selection(gesture: str) -> None:
     io.config_flags |= imgui.ConfigFlags_.nav_enable_keyboard
     width = 400 if gesture == "double-tap" else 1280
     web._touch[0] = gesture == "double-tap"  # pyright: ignore[reportPrivateUsage]
+    host.select("device", "7")
     host.requests.append(FocusRequest("editor"))
     frame(shell, width)
     frame(shell, width)
-    geometry = shell.tabs.geometry["panel:editor"]
+    geometry = shell.tabs.geometry["panel:editor:device:7"]
     assert not shell.tabs.tabs[0].pinned
     if gesture == "double-tap":
         touch = TouchGestures(ImGuiTouchUi(io))
@@ -208,7 +212,7 @@ def test_a_kept_preview_survives_the_next_selection(gesture: str) -> None:
     host.requests.append(FocusRequest("catalog"))
     frame(shell, width)
     assert [(tab.key, tab.pinned) for tab in shell.tabs.tabs] == [
-        ("panel:editor", True),
+        ("panel:editor:device:7", True),
         ("panel:catalog", False),
     ]
 
@@ -551,7 +555,7 @@ def test_a_hosted_panel_is_drawn_in_a_child_of_the_shell() -> None:
     assert window.startswith("###shell/")
     assert flags & imgui.WindowFlags_.child_window
     # Only the active tab's panel is drawn.
-    shell.open(panel_key("editor"))
+    shell.open(panel_key("editor", ("device", "7")))
     host.drawn.clear()
     frame(shell)
     assert host.drawn[-1][0] == "editor"
@@ -833,9 +837,10 @@ def test_opening_from_empty_routes_editor_focus_after_reset() -> None:
     frame(shell)
     host.is_open = True
     host.project_service.generation += 1
+    host.select("device", "7")
     host.requests.append(FocusRequest("editor"))
     frame(shell)
-    assert shell.tabs.active == "panel:editor"
+    assert shell.tabs.active == "panel:editor:device:7"
     assert host.drawn[-1][0] == "editor"
 
 
@@ -1349,6 +1354,7 @@ def test_legacy_layout_opens_only_real_tabs() -> None:
     host = Host()
     old = GroupLayout()
     old.open("ga_native", "Group Addresses", pin=True)
+    old.open("panel:editor", "Editor", pin=True)
     old.split(1, "right")
     old.open("panel:editor:device:7", "Editor", pin=True)
     settings.save_settings(
@@ -1371,3 +1377,12 @@ def test_alongside_hint_uses_the_browsers_modifier(
 ) -> None:
     monkeypatch.setattr(web, "active_hub", SimpleNamespace(client_mac=True))
     assert S.SHELL_STACK_HINT.startswith("Cmd+")
+
+
+@pytest.mark.usefixtures("context")
+def test_editor_without_a_selection_offers_devices_without_an_empty_tab() -> None:
+    shell = Shell(Host())
+    shell.open("catalog")
+    shell.open("editor")
+    assert [tab.key for tab in shell.tabs.tabs] == ["panel:catalog"]
+    assert shell.state()["left_stack"]["panels"] == ["devices"]

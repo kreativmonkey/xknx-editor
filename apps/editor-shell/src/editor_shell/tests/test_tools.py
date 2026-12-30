@@ -413,16 +413,16 @@ async def test_shell_open_opens_a_view_or_a_tab_and_shell_close_tab_closes_it(
         ]
         state = await _data(client, "shell_open", key="panel:health", pin=True)
         assert state["tabs"][0]["pinned"]
-        state = await _data(client, "shell_open", key="panel:editor", pin=True)
+        state = await _data(client, "shell_open", key="panel:editor:device:1", pin=True)
         assert [(t["key"], t["pinned"]) for t in state["tabs"]] == [
             ("panel:health", True),
-            ("panel:editor", True),
+            ("panel:editor:device:1", True),
         ]
-        assert state["active_tab"] == "panel:editor"
+        assert state["active_tab"] == "panel:editor:device:1"
         state = await _data(client, "shell_open", key="panel:health")
         assert state["active_tab"] == "panel:health"
         state = await _data(client, "shell_close_tab", key="panel:health")
-        assert [t["key"] for t in state["tabs"]] == ["panel:editor"]
+        assert [t["key"] for t in state["tabs"]] == ["panel:editor:device:1"]
         with pytest.raises(Exception, match="no view or tab"):
             await client.call_tool("shell_open", {"key": "fancy"})
         with pytest.raises(Exception, match="no tab"):
