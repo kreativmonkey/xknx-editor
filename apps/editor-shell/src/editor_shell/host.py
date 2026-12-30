@@ -41,16 +41,6 @@ class ShellHost(Protocol):
         """Every translated panel. Keep the sequence identity while its contents stay the same."""
         ...
 
-    @property
-    def topology_activation_revision(self) -> int:
-        """Increments on a completed device click or keyboard selection in Topology."""
-        ...
-
-    @property
-    def topology_double_click_revision(self) -> int:
-        """Increments on a completed device double-click in Topology."""
-        ...
-
     def render_device_programming(self, node_id: int | None = None) -> None: ...
 
     @property

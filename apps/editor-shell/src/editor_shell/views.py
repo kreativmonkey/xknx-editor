@@ -176,7 +176,10 @@ ListView = NativeView | HostedSplit
 
 def opens_tab(view: View) -> bool:
     """Whether activating the view opens a tab."""
-    return not isinstance(view, MenuView) and view.id != "backups"
+    return (
+        not isinstance(view, (MenuView, HostedSplit, NativeView))
+        and view.id != "backups"
+    )
 
 
 # Font Awesome 4 glyphs (the icon font merged into every face), by panel name.
@@ -224,6 +227,11 @@ def registry(
             panel_icon("topology"),
             "topology",
             "editor",
+        )
+    if "buildings" in views and "editor" in views:
+        building = views["buildings"]
+        views["buildings"] = HostedSplit(
+            building.id, building.label, building.icon, building.id, "editor"
         )
     actions = (
         MenuView("connection", S.SETTINGS_PAGE_CONNECTION, ""),

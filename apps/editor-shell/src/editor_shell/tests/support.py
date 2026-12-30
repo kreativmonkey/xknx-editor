@@ -104,14 +104,6 @@ class Host:
     def panels(self) -> list[PanelDefinition]:
         return self._panels
 
-    @property
-    def topology_activation_revision(self) -> int:
-        return 0
-
-    @property
-    def topology_double_click_revision(self) -> int:
-        return 0
-
     def render_device_programming(self, node_id: int | None = None) -> None:
         self.calls.append("programming")
 

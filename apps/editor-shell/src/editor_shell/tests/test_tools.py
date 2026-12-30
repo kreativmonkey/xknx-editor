@@ -334,7 +334,7 @@ async def test_shell_layout_sets_both_stacks_and_focus(
         await _data(client, "shell_set_layout", focus_mode=False, right_collapsed=True)
         await _data(client, "shell_open", key="devices")
         state = await _data(client, "shell_open", key="operations")
-        assert state["active_tab"] == "panel:editor"
+        assert state["active_tab"] is None
         assert state["right_stack"]["panels"] == ["operations"]
 
 
@@ -491,7 +491,6 @@ async def test_mcp_opens_an_editor_preview_for_a_device(
         await _data(client, "shell_open", key=first, pin=True)
         opened = await _data(client, "shell_open", key=second, pin=False)
         assert [(tab["key"], tab["pinned"]) for tab in opened["tabs"]] == [
-            ("panel:editor", True),
             (first, True),
             (second, False),
         ]

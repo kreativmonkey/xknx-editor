@@ -180,7 +180,7 @@ def register(
     @tool("write")
     def shell_navigate(direction: Literal["back", "forward"]) -> dict[str, Any]:
         """Return to the previous (back) or next (forward) location in this project's shell
-        history, restoring the workspace, view, editor group, tab and selection. Returns
+        history, restoring the workspace, editor group, tab and selection while keeping the chosen list. Returns
         the current state as shell_get. If navigation_pending is true, read shell_get again
         after the active edit commits to see the destination."""
 
@@ -196,7 +196,8 @@ def register(
         a view id (any workspace's, see shell_get views; a panel's view id is its name, e.g.
         catalog, editor, monitor), panel:<name>, or the key of an open tab. For Editor, Device,
         and Group Addresses, panel:<name>:<kind>:<id> opens the view for a specific object.
-        The native Group Addresses view is ``groupAddresses``. Use ``ga:<id>`` (from
+        The lists ``devices``, ``buildings`` and ``groupAddresses`` open beside the current
+        editor without changing its tabs. Use ``ga:<id>`` (from
         project_list_group_addresses) or ``garange:<id>`` (from project_list_group_ranges)
         to open one of its objects, and ``panel:group_addresses`` for the Classic panel.
         Use tree:<view-id> to open a list view (for example tree:devices or tree:groupAddresses)

@@ -183,6 +183,9 @@ def _link_function_dialog(function_id: int) -> str:
 
 
 class SpacesPanel:
+    # A host with preview tabs handles completed gestures itself.
+    on_device_row: Callable[[int, bool, bool], None] | None = None
+
     def __init__(
         self,
         get_buildings_view: "Callable[[], BuildingsView]",
@@ -1172,13 +1175,15 @@ class SpacesPanel:
                     else None
                 ),
             )
-        if (
-            row_selectable(f"{leaf}##spdev{where}{device.id}", selected)[0]
-            or keyboard_moved_here()
-        ):
+        chosen = row_selectable(f"{leaf}##spdev{where}{device.id}", selected)[0]
+        keyboard = not chosen and keyboard_moved_here()
+        if chosen or keyboard:
             self._clear_selection()
             self._device_place = place
-            self._on_select_device_id(device.id)
+            if self.on_device_row is None:
+                self._on_select_device_id(device.id)
+        if self.on_device_row is not None:
+            self.on_device_row(device.id, imgui.is_item_clicked(), keyboard)
         hovered = row_details_wanted()  # capture before the context menu below
         drag_source(Dragged("device", (device.id,)), leaf)
         has_menu = (

@@ -44,6 +44,7 @@ from editor_shell.views_ga.expansion import expansion_setting
 from editor_shell.views_ga.group_value import GroupValueReads
 from editor_shell.views_ga.link_drop import LinkDrop
 from editor_shell.widgets import tokens
+from editor_shell.widgets.editor_tabs import pin_interval
 from editor_shell.widgets.literal import literal_text_button
 from editor_shell.widgets.search_highlight import mark_matches
 from editor_shell.widgets.tokens import touch_height
@@ -82,12 +83,12 @@ class ShellApp(KnxGuiApp):
         self._focus_requests: list[FocusRequest] = []
         self._shell_panel_source: tuple[str, tuple[BasePanel, ...]] | None = None
         self._shell_panels: list[PanelDefinition] = []
-        self.topology_activation_revision = 0
-        self.topology_double_click_revision = 0
-        self._double_clicked_device: int | None = None
+        self._pressed_device: tuple[int, float] | None = None
+        self._last_device_click: tuple[int, float] | None = None
         self._project_plugin.topology_panel.on_device_row = (
             self._track_device_activation
         )
+        self._project_plugin._spaces_panel.on_device_row = self._track_device_activation  # pyright: ignore[reportPrivateUsage]
         self._monitor_plugin.set_layout_toggler(
             self._monitor_plugin.toggle_monitor_extended
         )
@@ -290,22 +291,39 @@ class ShellApp(KnxGuiApp):
     def _track_device_activation(
         self, node_id: int, clicked: bool, keyboard: bool
     ) -> None:
+        # A tree leaf selects on press and need not be the deactivated item on
+        # release. Match the press by device even if selection rebuilt the row.
         if clicked:
-            self._double_clicked_device = (
-                node_id if imgui.is_mouse_double_clicked(0) else None
-            )
-        completed_click = (
-            imgui.is_item_deactivated()
-            and imgui.is_item_hovered()
-            and imgui.is_mouse_released(imgui.MouseButton_.left)
-            and not imgui.internal.is_mouse_drag_past_threshold(imgui.MouseButton_.left)
+            self._pressed_device = node_id, imgui.get_io().mouse_clicked_time[0]
+        enter = imgui.is_item_focused() and (
+            imgui.is_key_pressed(imgui.Key.enter, False)
+            or imgui.is_key_pressed(imgui.Key.keypad_enter, False)
         )
-        # Keep selection on press for dragging. The shell navigates on a completed click.
-        if (keyboard or completed_click) and self.project_service.selected_node_ids:
-            self.topology_activation_revision += 1
-            if completed_click and self._double_clicked_device == node_id:
-                self.topology_double_click_revision += 1
-                self._double_clicked_device = None
+        if keyboard or enter:
+            self._last_device_click = None
+            self.shell.activate_device(node_id, pin=enter)
+        elif imgui.is_mouse_released(0) and imgui.is_item_hovered():
+            io = imgui.get_io()
+            pressed = io.mouse_clicked_time[0]
+            if self._pressed_device != (node_id, pressed):
+                return
+            self._pressed_device = None
+            previous = self._last_device_click
+            self._last_device_click = None
+            if (
+                imgui.internal.is_mouse_drag_past_threshold(0)
+                or io.key_ctrl
+                or io.key_shift
+            ):
+                return
+            double = (
+                previous is not None
+                and previous[0] == node_id
+                and 0 < pressed - previous[1] <= pin_interval()
+            )
+            if not double:
+                self._last_device_click = node_id, pressed
+            self.shell.activate_device(node_id, pin=double)
 
     @property
     def project_service(self) -> ProjectService:

@@ -9,7 +9,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
 from editor_shell.strings import S
-from editor_shell.views import HostedPanel, NativeView, View, replacements
+from editor_shell.views import HostedPanel, HostedSplit, NativeView, View, replacements
 from editor_shell.widgets.sidebar import SidebarGroup, SidebarItem
 
 ALL_PANELS = "all_panels"
@@ -113,9 +113,10 @@ def sidebar_groups(ws: Workspace, views: Mapping[str, View]) -> list[SidebarGrou
             (
                 v
                 for v in views.values()
-                if isinstance(v, HostedPanel)
+                if isinstance(v, (HostedPanel, HostedSplit))
                 and v.id != "operations"
-                and (v.panel_name not in replaced or v.panel_name in retain)
+                and v.id != "devices"
+                and (v.id not in replaced or v.id in retain)
             ),
             key=lambda v: v.label.casefold(),
         )

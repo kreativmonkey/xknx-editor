@@ -40,6 +40,11 @@ TAB_PAYLOAD = "XKNX_EDITOR_TAB"
 _dragged: tuple[int, str] | None = None
 
 
+def pin_interval() -> float:
+    """Allow two clicks through slow browser frames, including a preview redraw."""
+    return max(0.5, imgui.get_io().mouse_double_click_time)
+
+
 def dragged_tab_key() -> str | None:
     """The key carried by the current editor tab drag payload, if any."""
     payload = imgui.get_drag_drop_payload_py_id()
@@ -95,6 +100,7 @@ class EditorTabs:
         default_factory=lambda: {}, init=False, repr=False
     )
     view: tuple[float, float] = field(default=(0.0, 0.0), init=False, repr=False)
+    _last_click: tuple[str, float] | None = field(default=None, init=False, repr=False)
     _tip_until: tuple[str, float] = field(default=("", 0.0), init=False, repr=False)
     _flash: tuple[str, float] = field(default=("", 0.0), init=False, repr=False)
     # Frames left to bring the active tab into view (the scroll limit only grows a frame after
@@ -438,8 +444,17 @@ class EditorTabs:
                 f"##tab_{tab.key}", imgui.ImVec2(body_w, height)
             )
             body_hot = imgui.is_item_hovered()
-            double = body_hot and imgui.is_mouse_double_clicked(0)
-            if (pressed or double) and (not is_active or not focused):
+            double = False
+            if pressed and imgui.is_mouse_released(0):
+                now = imgui.get_io().mouse_clicked_time[0]
+                last = self._last_click
+                double = (
+                    last is not None
+                    and last[0] == tab.key
+                    and 0 < now - last[1] <= pin_interval()
+                )
+                self._last_click = None if double else (tab.key, now)
+            if pressed and (not is_active or not focused):
                 events.activated = tab.key
             if imgui.begin_drag_drop_source(
                 imgui.DragDropFlags_.source_no_preview_tooltip

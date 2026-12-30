@@ -51,10 +51,14 @@ def test_every_panel_balances_the_hosted_id_stack(
         app, monkeypatch, lambda panel: lambda: check(panel.name, panel.render)
     )
     app.shell.set_inspector(visible=False)
+    app.project_service.selected_device = None
     frame(app.shell, width)
     for panel in panels:
+        app.shell.set_expanded(False)
         if panel.name == "operations":
             continue
+        if app.shell.tabs.active:
+            app.shell.close(app.shell.tabs.active)
         drawn.clear()
         app.shell.open(
             panel.name
@@ -98,6 +102,13 @@ def test_a_topology_row_selects_the_device_rendered_in_the_editor(
     device = app.project_service.devices[0]
     assert app.project_service.selected_device is device
     assert shell.tabs.active == f"panel:editor:device:{device.node_id}"
+    assert not shell.tabs.tabs[0].pinned
+    io = imgui.get_io()
+    io.add_key_event(imgui.Key.enter, True)
+    frame(shell, width)
+    io.add_key_event(imgui.Key.enter, False)
+    frame(shell, width)
+    assert shell.tabs.tabs[0].pinned
 
 
 @pytest.mark.usefixtures("context")
@@ -216,3 +227,69 @@ def test_operation_button_uses_the_current_project_only(
     imgui.render()
     assert app.selection() == ("device", str(nodes[0]))
     assert app.shell.tabs.active == f"panel:editor:device:{nodes[0]}"
+
+
+@pytest.mark.usefixtures("context")
+@pytest.mark.parametrize("view", ["devices", "buildings"])
+@pytest.mark.parametrize("delay", [0.016, 0.07])
+def test_three_device_double_clicks_keep_three_editors(
+    app: ShellApp,
+    linked_demo: tuple[list[int], int],
+    monkeypatch: pytest.MonkeyPatch,
+    view: str,
+    delay: float,
+) -> None:
+    from editor_gui.plugins.project.ui import spaces, topology
+
+    from editor_shell.tests.support import Rect
+
+    rows: dict[str, Rect] = {}
+
+    def capture(label: str) -> None:
+        if ("##dev" if view == "devices" else "##spdev") in label:
+            low, high = imgui.get_item_rect_min(), imgui.get_item_rect_max()
+            rows[label] = (low.x, low.y, high.x, high.y)
+
+    node, selectable = topology.tree_node, spaces.row_selectable
+
+    def tree(label: str, flags: int = 0) -> bool:
+        opened = node(label, flags)
+        capture(label)
+        return opened
+
+    def space(label: str, selected: bool, flags: int = 0) -> tuple[bool, bool]:
+        result = selectable(label, selected, flags)
+        capture(label)
+        return result
+
+    monkeypatch.setattr(topology, "tree_node", tree)
+    monkeypatch.setattr(spaces, "row_selectable", space)
+    shell = app.shell
+    app.project_service.selected_device = None
+    if view == "buildings":
+        project = app.project_service
+        building = project.create_space(None, "Building", "House")
+        room = project.create_space(building, "Room", "Kitchen")
+        assert room is not None
+        for device in project.devices:
+            project.set_device_space(device.node_id, room)
+    imgui.get_io().delta_time = delay
+    frame(shell, 1600)
+    if view == "buildings":
+        click(shell, shell.rects["left_rail:buildings"], 1600)
+    for _ in range(3):
+        frame(shell, 1600)
+    assert len(rows) == 3
+    for count, label in enumerate(list(rows), 1):
+        click(shell, rows[label], 1600)
+        for _ in range(3):
+            frame(shell, 1600)
+        assert len(shell.tabs.tabs) == count
+        preview = shell.tabs.tabs[-1]
+        assert not preview.pinned and preview.key.startswith("panel:editor:device:")
+        assert preview.title != "Editor"
+        click(shell, rows[label], 1600)
+        for _ in range(3):
+            frame(shell, 1600)
+        assert preview.pinned
+        assert shell.state()["left_stack"]["panels"] == [view]

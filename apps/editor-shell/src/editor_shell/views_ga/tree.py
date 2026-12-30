@@ -33,6 +33,7 @@ from editor_shell.widgets.address_tree_row import (
     address_tree_row,
     row_cursor,
 )
+from editor_shell.widgets.editor_tabs import pin_interval
 from editor_shell.widgets.inline_rename import RenameKind, cancel_rename, inline_rename
 from editor_shell.widgets.tokens import (
     Density,
@@ -474,10 +475,9 @@ class GroupAddressTree:
         last = self._last_click
         double = (
             io.mouse_source != imgui.MouseSource.touch_screen
-            and io.mouse_clicked_last_count[0] == 2
             and last is not None
             and last[0] == row.key
-            and pressed - last[1] <= io.mouse_double_click_time
+            and 0 < pressed - last[1] <= pin_interval()
         )
         self._last_click = None if double else (row.key, pressed)
         if double:
@@ -498,10 +498,7 @@ class GroupAddressTree:
             self._last_click = self._drill = None
         if self._drill is None or self._last_click is None or imgui.is_mouse_down(0):
             return
-        if (
-            imgui.get_time()
-            >= self._last_click[1] + imgui.get_io().mouse_double_click_time
-        ):
+        if imgui.get_time() >= self._last_click[1] + pin_interval():
             row = self.rows.by_key.get(self._drill)
             self._drill = None
             if row is not None and row.key == self._selection and shell.transient_list:

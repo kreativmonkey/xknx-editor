@@ -523,18 +523,17 @@ def test_double_activation_of_sidebar_entry_keeps_its_preview(width: int) -> Non
 
 
 @pytest.mark.usefixtures("context")
-def test_native_sidebar_view_replaces_the_hosted_preview() -> None:
+def test_native_sidebar_view_keeps_the_hosted_preview() -> None:
     shell = Shell(Host(), natives=(_native(),))
     frame(shell)
     click(shell, shell.rects["left_rail:catalog"])
     click(shell, shell.rects["left_rail:ga_native"])
-    assert [(tab.key, tab.pinned) for tab in shell.tabs.tabs] == [("ga_native", False)]
+    assert [(tab.key, tab.pinned) for tab in shell.tabs.tabs] == [
+        ("panel:catalog", False)
+    ]
     frame(shell)
     assert "list" in shell.rects
-    shell.navigate("back")
-    assert shell.tabs.active == "panel:catalog"
-    shell.navigate("forward")
-    assert shell.tabs.active == "ga_native"
+    assert shell.state()["left_stack"]["panels"] == ["ga_native"]
 
 
 @pytest.mark.usefixtures("context")
@@ -546,8 +545,8 @@ def test_a_hosted_panel_is_drawn_in_a_child_of_the_shell() -> None:
     assert shell.tabs.active == "panel:catalog"
     host.drawn.clear()
     frame(shell)
-    assert len(host.drawn) == 1
-    name, window, flags = host.drawn[0]
+    assert [entry[0] for entry in host.drawn] == ["topology", "catalog"]
+    name, window, flags = host.drawn[-1]
     assert name == "catalog"
     assert window.startswith("###shell/")
     assert flags & imgui.WindowFlags_.child_window
@@ -565,7 +564,7 @@ def test_inspector_hosts_device_properties_with_one_page_row(
     host = Host()
     host.select("device", "7")
     shell = Shell(host)
-    shell.open("devices")
+    shell.open("panel:editor:device:7")
     buttons: dict[str, Rect] = {}
     button = imgui.button
 
@@ -592,9 +591,9 @@ def test_inspector_hosts_device_properties_with_one_page_row(
     assert [entry[0] for entry in host.drawn] == ["topology", "editor", "manufacturer"]
 
     shell.set_workspace("commissioning")
-    shell.open("devices")
+    shell.activate_device(7, pin=False)
     frame(shell, 1600)
-    assert shell.tabs.active == "panel:device"
+    assert shell.tabs.active == "panel:device:device:7"
     assert shell.state()["inspector"]["pages"] == ("manufacturer", "comment")
 
 
@@ -1065,7 +1064,7 @@ def test_narrow_drills_down_from_the_list_to_the_editor_and_back() -> None:
     shell.open("ga_native")
     frame(shell, 400)
     assert "list" in shell.rects and not shell.stacked
-    assert "ga_native" in shell.tabs.geometry
+    assert not shell.tabs.geometry
     open_rect = shell.rects["list"]
     io = imgui.get_io()
     # The list's "open" button sits at its top left.
@@ -1305,3 +1304,63 @@ def test_open_project_history_is_baseline_for_preview(loading: bool) -> None:
     project.revision += 1
     shell.state()
     assert not shell.tabs.tabs[-1].pinned
+
+
+@pytest.mark.usefixtures("context")
+def test_lists_and_object_history_are_independent() -> None:
+    shell = Shell(Host(), natives=(_native(),))
+    frame(shell, 1600)
+    shell.open("panel:editor:device:1")
+    click(shell, shell.rects["left_rail:ga_native"], 1600)
+    assert [(t.key, t.pinned) for t in shell.tabs.tabs] == [
+        ("panel:editor:device:1", False)
+    ]
+    shell.open("tree:ga_native", pin=True)
+    shell.open("tree:ga_native", pin=True)
+    assert len(shell.tabs.tabs) == 2
+    shell.open("buildings")
+    shell.activate("panel:editor:device:1")
+    shell.navigate("back")
+    assert shell.tabs.active == "tree:ga_native"
+    assert shell.state()["left_stack"]["panels"] == ["buildings"]
+    shell.navigate("forward")
+    assert shell.tabs.active == "panel:editor:device:1"
+    assert shell.state()["left_stack"]["panels"] == ["buildings"]
+
+
+@pytest.mark.usefixtures("context")
+def test_pin_a_preview_tab_after_a_slow_frame() -> None:
+    shell = Shell(Host())
+    shell.open("panel:editor:device:7")
+    imgui.get_io().delta_time = 0.07
+    frame(shell)
+    tab = shell.tabs.geometry["panel:editor:device:7"]
+    click(shell, tab.body)
+    for _ in range(3):
+        frame(shell)
+    click(shell, tab.body)
+    assert shell.tabs.tabs[0].pinned
+
+
+@pytest.mark.usefixtures("context")
+def test_legacy_layout_opens_only_real_tabs() -> None:
+    from editor_shell.groups import GroupLayout
+
+    host = Host()
+    old = GroupLayout()
+    old.open("ga_native", "Group Addresses", pin=True)
+    old.split(1, "right")
+    old.open("panel:editor:device:7", "Editor", pin=True)
+    settings.save_settings(
+        "app",
+        {
+            "shell_editor_groups": {
+                str(host.project_service.path): {"planning": old.to_json()}
+            },
+            "shell_stacks": {"planning": {"left": {"panels": ["catalog"]}}},
+        },
+    )
+    shell = Shell(host, natives=(_native(),))
+    frame(shell, 1600)
+    assert shell.state()["left_stack"]["panels"] == ["devices"]
+    assert [t.title for g in shell.groups.leaves() for t in g.strip.tabs] == ["7"]

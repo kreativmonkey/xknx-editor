@@ -69,7 +69,7 @@ from editor_shell.widgets.edit_commit import (
     edit_being_stored,
     edit_blocks_transition,
 )
-from editor_shell.widgets.editor_tabs import EditorTabs, Tab
+from editor_shell.widgets.editor_tabs import EditorTabs, Tab, pin_interval
 from editor_shell.widgets.inspector import Inspector
 from editor_shell.widgets.shell_topbar import TopbarState, topbar
 from editor_shell.widgets.sidebar import (
@@ -130,6 +130,7 @@ class _SelectionSwitch:
     # Directed navigation supplies its own object. Tree selection is read at apply time.
     requested_selection: Selection | None = None
     pin: bool = False
+    drill_at: float | None = None
 
 
 @dataclass(frozen=True)
@@ -202,7 +203,7 @@ class Shell:
         self._resized_right: float | None = None
         self._left = PanelStack((), ())
         self._right = PanelStack((), ())
-        self._left_view_before_first_frame: str | None = None
+        self._list_id = ""
         self._stack_workspace = ""
         self._viewport_width = 1600.0
         self._opening_side: Side = "left"
@@ -228,6 +229,7 @@ class Shell:
         self.list_open = False
         self._sidebar_click: tuple[str, float] | None = None
         self._nav_close_at: float | None = None
+        self._drill_at: float | None = None
         # Narrow: the editor is shown instead of the list (the back button returns).
         self.stacked = False
         # Screen rectangles of the shell's own parts drawn last (empty-state buttons, list,
@@ -295,7 +297,7 @@ class Shell:
 
     def _panel_title(self, panel: PanelDefinition, selection: Selection | None) -> str:
         if selection is not None and (title := self._host.selection_title(*selection)):
-            return f"{title} · {panel.label}"
+            return title if panel.name == "editor" else f"{title} · {panel.label}"
         return panel.label
 
     def views(self) -> dict[str, View]:
@@ -332,6 +334,14 @@ class Shell:
         left = tuple(
             item.id for group in self._sidebar_groups() for item in group.items
         )
+        # A list can also be requested from an editor or MCP in another workspace.
+        lists = tuple(
+            key
+            for key, view in self._views.items()
+            if isinstance(view, (HostedSplit, NativeView))
+        )
+        left += tuple(key for key in lists if key not in left)
+        default_list = ("devices",) if "devices" in lists else lists[:1]
         right = tuple(panel.key for panel in self._right_entries())
         if self._stack_workspace == self.workspace:
             if left == self._left.keys and right == self._right.keys:
@@ -355,9 +365,12 @@ class Shell:
         self._left = PanelStack.from_json(
             raw_left,
             left,
-            (self.view,) if self.view in left else left[:1],
+            default_list,
             collapsed=not self._legacy_expanded,
         )
+        # Older layouts could leave just a summary card in the list column.
+        if len(self._left.panels) == 1 and self._left.panels[0] not in lists and lists:
+            self._left.panels = default_list
         self._right = PanelStack.from_json(
             raw_right,
             right,
@@ -449,21 +462,18 @@ class Shell:
         was_open = bool(stack.open_keys)
         if pick == "alongside":
             stack.toggle_extra(key)
-        elif (
-            pick == "only"
-            or double
-            or (side == "left" and self.tabs.active is None and key != self.view)
+        elif side == "left" and (
+            not isinstance(self._views[key], (HostedSplit, NativeView))
+            or not self._host.project_open()
         ):
+            self._open_now(key, pin=double)
+            return
+        elif pick == "only" or double:
             stack.show(key)
         else:
             stack.click(key)
-        if (
-            side == "left"
-            and pick != "alongside"
-            and stack.open_keys
-            and (double or self._marked_view(self._sidebar_groups()) != key)
-        ):
-            self._open_now(key, pin=double)
+        if side == "left" and key in stack.open_keys and pick != "alongside":
+            self.view = self._list_id = key
         self._stack_changed(side, closed=was_open and not stack.open_keys)
 
     def _edit_stack_panel(self, side: Side, key: str, *, remove: bool) -> None:
@@ -476,20 +486,6 @@ class Shell:
             self._save_columns()
 
         self._request_navigation(edit)
-
-    def _sync_left_view(self, key: str) -> None:
-        if self.form is None:
-            self._left_view_before_first_frame = key
-            return
-        if (
-            self.form == "wide"
-            and not self._focus_visible()
-            and not self._left.auto_collapsed
-            and key in self._left.keys
-            and key not in self._left.panels
-        ):
-            self._left.panels = (key,)
-            self._save_columns()
 
     def group_address_tree(self, location: TreeLocation) -> TreeRows:
         """The live rows for one of the two native Group Addresses trees."""
@@ -765,7 +761,7 @@ class Shell:
         return {"kind": "panel"}
 
     def _current_list(self) -> ListView | None:
-        view = self._views.get(self.view)
+        view = self._views.get(self._list_id)
         return view if isinstance(view, (HostedSplit, NativeView)) else None
 
     def _editor_panel(self, view: HostedSplit) -> str:
@@ -794,6 +790,7 @@ class Shell:
             self._save_columns()
         self._save_groups()
         self.workspace = workspace_id
+        self._list_id = ""
         self._restore_inspector()
         _save("shell_workspace", workspace_id)
         self.nav_open = self.list_open = self.stacked = False
@@ -892,8 +889,6 @@ class Shell:
 
         def apply() -> None:
             validate()
-            if left_panels is not None:
-                self._left_view_before_first_frame = None
             priority: Side = "left"
             closed_side: Side | None = None
             for side, keys, collapsed, folded, heights in changes:
@@ -1061,7 +1056,6 @@ class Shell:
         if view.id == "operations":
             self._open_operations()
             return True
-        self._sync_left_view(view.id)
         if isinstance(view, MenuView):
             if reason := self._host.shell_menu_disabled_reason(view.id):
                 raise ValueError(reason)
@@ -1075,11 +1069,11 @@ class Shell:
                 self.view = "monitor"
                 return self._show_panel("monitor", pin=pin)
             return True
-        self.view = view.id
         self.nav_open = False
         if isinstance(view, HostedPanel):
+            self.view = view.id
             return self._show_panel(view.panel_name, selection=selection, pin=pin)
-        if isinstance(view, NativeView) and not self._tab_available(view.id):
+        if not self._host.project_open():
             return self._show_welcome()
         if view.id == GROUP_ADDRESSES and selection is not None:
             selection = (
@@ -1104,15 +1098,13 @@ class Shell:
                 pin=pin,
             )
             return True
-        if isinstance(view, HostedSplit):
-            if not self._show_panel(self._editor_panel(view), pin=pin):
-                return False
-        else:
-            self.groups.open(view.id, view.label, pin=pin)
-        # A view with a list shows it beside the editor, in the drawer or instead of it.
+        self.view = self._list_id = view.id
         self.stacked = False
-        self.list_open = self.form == "medium"
-        self._remember_location()
+        if not self.transient_list:
+            self._left.show(view.id)
+            self._stack_changed("left")
+        else:
+            self.list_open = self.form == "medium"
         return True
 
     def _show_panel(
@@ -1139,6 +1131,10 @@ class Shell:
     def _open_panel_tab(
         self, panel: PanelDefinition, selection: Selection | None, *, pin: bool
     ) -> bool:
+        if panel.name == "editor" and selection is None:
+            current = self._host.selection()
+            if current is not None and current[0] == "device":
+                selection = current
         key = panel_key(panel.name, selection)
         if not self._tab_available(key):
             return self._show_welcome()
@@ -1294,9 +1290,7 @@ class Shell:
         raw = (
             saved.get("shared")
             or saved.get(self.workspace)
-            or next(
-                (value for value in saved.values() if isinstance(value, dict)), None
-            )
+            or next(iter(saved.values()), None)
         )
         if isinstance(raw, dict):
             self._refresh_views()
@@ -1327,8 +1321,6 @@ class Shell:
         if name is not None:
             panel = self._panels.get(name)
             return self._panel_title(panel, binding) if panel is not None else None
-        if isinstance(view := self._views.get(key), NativeView):
-            return view.label
         if binding is not None and any(
             binding[0] in view.kinds for view in self._natives
         ):
@@ -1392,11 +1384,9 @@ class Shell:
             self._host.select(*selection)
         self.tabs.activate(key)
         if not keep_list:
-            native_list = isinstance(self._views.get(key), NativeView)
-            self.stacked = not native_list
-            self.list_open = native_list and self.form == "medium"
+            self.stacked = True
+            self.list_open = False
         self._mark_view(key)
-        self._sync_left_view(self._marked_view(self._sidebar_groups()))
         if remember:
             self._remember_location()
 
@@ -1513,7 +1503,6 @@ class Shell:
             self._restore_columns()
             _save("shell_workspace", location.workspace)
         self.view = location.view
-        self._sync_left_view(self.view)
         self.nav_open = self.list_open = False
         self._nav_close_at = None
         self.stacked = location.stacked
@@ -1553,8 +1542,6 @@ class Shell:
                 self.groups.open(key, view.label, pin=location.pinned)
             else:
                 self.groups.open(key, location.title, pin=False)
-        if key is not None and isinstance(self._views.get(key), NativeView):
-            self.list_open = self.form == "medium"
         self._host.select(*(selection or ("", "")))
         self._save_groups()
         if (
@@ -1578,9 +1565,6 @@ class Shell:
         operations = self._host.operations_status()
         self._sync_project()
         self._refresh_views()
-        if self._left_view_before_first_frame is not None:
-            self._sync_left_view(self._left_view_before_first_frame)
-            self._left_view_before_first_frame = None
         requests = self._host.take_focus_requests()
         if not requests and self._host.project_open():
             self._history.refresh(self._location())
@@ -1918,6 +1902,10 @@ class Shell:
             )
         if target in self._panels:
             self._focus_panel(target, selection=selection, pin=switch.pin)
+            self._drill_at = switch.drill_at
+            if self._drill_at is not None:
+                self.stacked = False
+                self.list_open = self.form == "medium"
 
     def _navigate_with_shortcuts(self) -> None:
         bindings: tuple[tuple[Direction, imgui.Key, imgui.Key], ...] = (
@@ -2189,6 +2177,13 @@ class Shell:
             imgui.end_popup()
 
     def _render_body(self, status: tuple[int, int]) -> None:
+        if self._drill_at is not None:
+            if imgui.is_mouse_clicked(0) or imgui.is_mouse_clicked(1):
+                self._drill_at = None
+            elif imgui.get_time() >= self._drill_at:
+                self.stacked = True
+                self.list_open = False
+                self._drill_at = None
         if (
             self._nav_close_at is not None
             and imgui.get_time() >= self._nav_close_at
@@ -2343,7 +2338,7 @@ class Shell:
 
         if widths.left:
             place(left_rail_end)
-            labels = {item.id: item.label for group in groups for item in group.items}
+            labels = {key: self._views[key].label for key in self._left.keys}
             panel_column(
                 left,
                 left_width,
@@ -2435,6 +2430,8 @@ class Shell:
     def _render_left_panel(self, key: str) -> None:
         view = self._views[key]
         if isinstance(view, (HostedSplit, NativeView)):
+            if not self._host.project_open():
+                return
             self._list_tab_button(view)
             self._list_content(view)
             return
@@ -2530,30 +2527,34 @@ class Shell:
             if opened:
                 self.open(_TREE_PREFIX + view.id, pin=True)
 
+    def activate_device(self, node_id: int, *, pin: bool) -> None:
+        """A completed gesture in either hosted tree targets a specific device."""
+        self._operation_selection = None
+        panel = (
+            "device"
+            if self.workspace == "commissioning" and "device" in self._panels
+            else "editor"
+        )
+        # On a phone or tablet, keep the row reachable for a second mouse
+        # click. Touch and keyboard navigation can drill down immediately.
+        drill_at = None
+        if (
+            self.transient_list
+            and not pin
+            and (self.list_open or not self.stacked)
+            and imgui.is_mouse_released(0)
+            and imgui.get_io().mouse_source != imgui.MouseSource.touch_screen
+        ):
+            drill_at = imgui.get_io().mouse_clicked_time[0] + pin_interval()
+        self._queue_selection(
+            _SelectionSwitch(
+                self.tabs.active, panel, ("device", str(node_id)), pin, drill_at
+            )
+        )
+
     def _list_content(self, view: ListView, *, as_tab: bool = False) -> None:
         if isinstance(view, HostedSplit):
-            revision = self._host.topology_activation_revision
-            editor = self._editor_panel(view)
-            double_click = (
-                self._host.topology_double_click_revision if editor == "device" else 0
-            )
             self._panel_content(self._panels[view.list_panel])
-            if self._host.topology_activation_revision != revision:
-                selection = self._host.selection()
-                pin = (
-                    editor == "device"
-                    and self._host.topology_double_click_revision != double_click
-                )
-                if selection is not None:
-                    self._operation_selection = None
-                    self._queue_selection(
-                        _SelectionSwitch(
-                            self.tabs.active,
-                            "editor" if pin else editor,
-                            requested_selection=selection if pin else None,
-                            pin=pin,
-                        )
-                    )
         else:
             render = (
                 (view.tab_render or view.list_render) if as_tab else view.list_render
@@ -2575,6 +2576,9 @@ class Shell:
         )
         if show_list and (view := self._current_list()) is not None:
             if len(self.groups.leaves()) == 1:
+                # The first preview must not move the row under the second click.
+                if not self.tabs.tabs:
+                    imgui.dummy(imgui.ImVec2(0, touch_height(34)))
                 events = self.tabs.render(apply_navigation=False)
                 if events.activated is not None:
                     self.activate(events.activated)
@@ -2977,7 +2981,6 @@ class Shell:
         if (
             panel.name == "device"
             and self.workspace == "commissioning"
-            and self.view == "devices"
             and (selection := binding or self._host.selection()) is not None
             and selection[0] == "device"
         ):
@@ -2992,7 +2995,6 @@ class Shell:
             monitor,
             None,
         ):
-            self._sync_left_view(self._marked_view(self._sidebar_groups()))
             self._remember_location()
 
     def _panel_content(

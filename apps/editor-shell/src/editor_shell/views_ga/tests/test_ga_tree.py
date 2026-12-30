@@ -754,7 +754,7 @@ def test_single_mouse_click_drills_down_after_double_click_interval(
     render.frame()
     render.frame()
     assert render.rects
-    context.delta_time = context.mouse_double_click_time + 0.01
+    context.delta_time = 0.51
     render.frame()
     render.frame()
     assert not render.rects
@@ -981,3 +981,21 @@ def test_filter_with_matches_has_a_touch_clear_button_beside_new(
     _touch_tap(render, TouchGestures(ImGuiTouchUi(context)), clear[0])
     assert "1/2/4" in render.rects
     assert render.tree.filter == ""
+
+
+def test_slow_frames_between_address_clicks_still_pin(
+    project: ProjectService, monkeypatch: pytest.MonkeyPatch, context: imgui.IO
+) -> None:
+    ga_id = _add_ga(project, "1/2/3", "Kitchen")
+    render = Render(project, monkeypatch)
+    context.delta_time = 0.07
+    render.frame()
+    render.point("1/2/3")
+    for pin in (False, True):
+        context.add_mouse_button_event(0, True)
+        render.frame()
+        context.add_mouse_button_event(0, False)
+        render.frame()
+        assert render.host.opens[-1] == ("ga", str(ga_id), "1/2/3 Kitchen", pin)
+        for _ in range(4):
+            render.frame()
