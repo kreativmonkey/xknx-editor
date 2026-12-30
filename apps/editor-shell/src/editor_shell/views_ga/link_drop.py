@@ -221,11 +221,16 @@ class LinkDrop:
             assert co_id is not None and snapshot is not None
             self._deliver(snapshot, co_id, drop.dragged.ids[0])
 
-    def address_target(self, ga_id: int | None) -> None:
+    def address_target(
+        self,
+        ga_id: int | None,
+        *,
+        area: tuple[imgui.internal.ImRect, int] | None = None,
+    ) -> None:
         co_id = _dragged_object()
         if co_id is None:
             if ga_id is not None:
-                drop_target(lambda _dragged: False)
+                drop_target(lambda _dragged: False, area=area)
             return
         snapshot = _drag
 
@@ -242,7 +247,9 @@ class LinkDrop:
         # painting the opaque selection background over the text.
         background = imgui.Col_.drag_drop_target_bg
         imgui.push_style_color(background, imgui.get_color_u32(background, 0.0))
-        delivered = payload_target(_GROUP_OBJECT, accepts, highlight=self._highlight)
+        delivered = payload_target(
+            _GROUP_OBJECT, accepts, area=area, highlight=self._highlight
+        )
         imgui.pop_style_color()
         if delivered:
             assert ga_id is not None and snapshot is not None

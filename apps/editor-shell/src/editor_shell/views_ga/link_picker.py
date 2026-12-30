@@ -24,8 +24,13 @@ if TYPE_CHECKING:
 
     from editor_shell.views_ga.link_drop import LinkDrop
 
+    from xknxeditor.app.device import ComObject
     from xknxeditor.app.plugins.project.object_linking import LinkPreview
     from xknxeditor.app.plugins.project.service import ProjectService
+
+
+def numbered_object_name(obj: ComObject) -> str:
+    return f"#{obj.number} {com_object_display_name(obj) or S.ML_COL_OBJECT}"
 
 
 @dataclass(frozen=True)
@@ -63,9 +68,7 @@ class LinkPicker:
             for obj in device.get_visible_com_objects():
                 if obj.db_id is None or obj.db_id in linked:
                     continue
-                title = (
-                    com_object_display_name(obj) or f"{S.ML_COL_OBJECT} {obj.number}"
-                )
+                title = numbered_object_name(obj)
                 dpt = dpt_label(obj.dpt.token, names)
                 fields = (device_label(device), location, device.description, dpt)
                 choices.append(

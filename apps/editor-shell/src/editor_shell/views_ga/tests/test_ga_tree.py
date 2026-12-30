@@ -999,3 +999,19 @@ def test_slow_frames_between_address_clicks_still_pin(
         assert render.host.opens[-1] == ("ga", str(ga_id), "1/2/3 Kitchen", pin)
         for _ in range(4):
             render.frame()
+
+
+def test_click_outside_breaks_address_double_click(
+    project: ProjectService, monkeypatch: pytest.MonkeyPatch, context: imgui.IO
+) -> None:
+    ga_id = _add_ga(project, "1/2/3", "Kitchen")
+    render = Render(project, monkeypatch)
+    render.frame()
+    point = render.point("1/2/3")
+    for x, y in (point, (300, 450), point):
+        context.add_mouse_pos_event(x, y)
+        render.frame()
+        for down in (True, False):
+            context.add_mouse_button_event(0, down)
+            render.frame()
+    assert render.host.opens[-1] == ("ga", str(ga_id), "1/2/3 Kitchen", False)

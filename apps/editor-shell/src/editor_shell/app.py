@@ -54,7 +54,7 @@ from editor_shell.views_ga.expansion import expansion_setting
 from editor_shell.views_ga.group_value import GroupValueReads
 from editor_shell.views_ga.link_drop import LinkDrop
 from editor_shell.widgets import tokens
-from editor_shell.widgets.editor_tabs import pin_interval
+from editor_shell.widgets.editor_tabs import PreviewClicks
 from editor_shell.widgets.literal import literal_text_button
 from editor_shell.widgets.search_highlight import mark_matches
 from editor_shell.widgets.tokens import touch_height
@@ -97,8 +97,7 @@ class ShellApp(KnxGuiApp):
         self._focus_requests: list[FocusRequest] = []
         self._shell_panel_source: tuple[str, tuple[BasePanel, ...]] | None = None
         self._shell_panels: list[PanelDefinition] = []
-        self._pressed_device: tuple[int, float] | None = None
-        self._last_device_click: tuple[int, float] | None = None
+        self._device_clicks = PreviewClicks()
         self._project_plugin.topology_panel.compact_filter_hint = True
         self._project_plugin.topology_panel.on_device_row = (
             self._track_device_activation
@@ -366,36 +365,27 @@ class ShellApp(KnxGuiApp):
     ) -> None:
         # A tree leaf selects on press and need not be the deactivated item on
         # release. Match the press by device even if selection rebuilt the row.
-        if clicked:
-            self._pressed_device = node_id, float(imgui.get_io().mouse_clicked_time[0])
         enter = imgui.is_item_focused() and (
             imgui.is_key_pressed(imgui.Key.enter, False)
             or imgui.is_key_pressed(imgui.Key.keypad_enter, False)
         )
         if keyboard or enter:
-            self._last_device_click = None
+            self._device_clicks.reset()
             self.shell.activate_device(node_id, pin=enter)
-        elif imgui.is_mouse_released(0) and imgui.is_item_hovered():
-            io = imgui.get_io()
-            pressed = float(io.mouse_clicked_time[0])
-            if self._pressed_device != (node_id, pressed):
-                return
-            self._pressed_device = None
-            previous = self._last_device_click
-            self._last_device_click = None
-            if (
-                imgui.internal.is_mouse_drag_past_threshold(0)
-                or io.key_ctrl
-                or io.key_shift
-            ):
-                return
-            double = (
-                previous is not None
-                and previous[0] == node_id
-                and 0 < pressed - previous[1] <= pin_interval()
-            )
-            if not double:
-                self._last_device_click = node_id, pressed
+            return
+        if not clicked and not (imgui.is_mouse_released(0) and imgui.is_item_hovered()):
+            return
+        io = imgui.get_io()
+        target = (
+            self.project_service.generation,
+            imgui.internal.get_current_window().id_,
+            node_id,
+        )
+        if io.key_ctrl or io.key_shift:
+            self._device_clicks.reset()
+        elif clicked:
+            self._device_clicks.press(target)
+        elif (double := self._device_clicks.release(target)) is not None:
             self.shell.activate_device(node_id, pin=double)
 
     @property

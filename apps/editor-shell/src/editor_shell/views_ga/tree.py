@@ -33,7 +33,7 @@ from editor_shell.widgets.address_tree_row import (
     address_tree_row,
     row_cursor,
 )
-from editor_shell.widgets.editor_tabs import pin_interval
+from editor_shell.widgets.editor_tabs import PreviewClicks, pin_interval
 from editor_shell.widgets.inline_rename import RenameKind, cancel_rename, inline_rename
 from editor_shell.widgets.tokens import (
     Density,
@@ -96,13 +96,14 @@ class GroupAddressTree:
         self._hover: tuple[tuple[int, int, int, str], str] | None = None
         self._selection: RowKey | None = None
         self._context_pos = imgui.ImVec2()
+        self._context_generation = project.generation
         self._context_row: RowKey | None = None
         self._rename_id = f"native_ga_name_{id(self)}"
         self._rename: RowKey | None = None
         self._start_rename = False
         self._reveal: RowKey | None = None
-        self._last_click: tuple[RowKey, float] | None = None
-        self._drill: RowKey | None = None
+        self._clicks = PreviewClicks()
+        self._drill: tuple[RowKey, float] | None = None
         self._list_frame = -1
         self._dialogs = TreeDialogs(project, self.rows)
         self._link_drop = link_drop or LinkDrop(
@@ -161,7 +162,8 @@ class GroupAddressTree:
         frame = imgui.get_frame_count()
         new_project = self._generation != self._project.generation
         if frame != self._list_frame + 1:
-            self._last_click = self._drill = None
+            self._clicks.reset()
+            self._drill = None
         self._list_frame = frame
         if imgui.is_mouse_clicked(0) or imgui.is_mouse_clicked(1):
             self._drill = None
@@ -169,7 +171,8 @@ class GroupAddressTree:
             self._generation = self._project.generation
             self.filter = ""
             self._selection = self._context_row = self._reveal = None
-            self._last_click = self._drill = None
+            self._clicks.reset()
+            self._drill = None
             self._cancel_rename()
             self._dialogs.reset()
             self._paste.cancel()
@@ -372,6 +375,8 @@ class GroupAddressTree:
             highlight=highlight,
         )
         hovered = imgui.is_item_hovered()
+        if imgui.is_item_clicked():
+            self._clicks.press(row.key)
         focused = imgui.is_item_focused()
         if (
             hovered
@@ -469,24 +474,15 @@ class GroupAddressTree:
         self, shell: ViewHost, row: Row, area: RowArea, *, disclosure: bool
     ) -> None:
         io = imgui.get_io()
-        if io.mouse_drag_max_distance_sqr[0] > io.mouse_drag_threshold**2:
-            self._drill = None
+        double = self._clicks.release(row.key)
+        if double is None:
             return
         x = io.mouse_pos.x
         if disclosure and x < area.disclosure_end:
-            self._last_click = self._drill = None
+            self._clicks.reset()
             self.rows.toggle(row)
             return
-        pressed = io.mouse_clicked_time[0]
-        last = self._last_click
-        double = (
-            io.mouse_source != imgui.MouseSource.touch_screen
-            and last is not None
-            and last[0] == row.key
-            and 0 < pressed - last[1] <= pin_interval()
-        )
-        self._last_click = None if double else (row.key, pressed)
-        if double:
+        if double and io.mouse_source != imgui.MouseSource.touch_screen:
             rename = area.name_start <= x <= area.name_end
             self._open(shell, row, pin=True, keep_list=rename)
             if rename:
@@ -497,15 +493,17 @@ class GroupAddressTree:
                 and io.mouse_source != imgui.MouseSource.touch_screen
             )
             self._open(shell, row, pin=False, keep_list=keep_list)
-            self._drill = row.key if keep_list else None
+            if keep_list:
+                self._drill = row.key, io.mouse_clicked_time[0] + pin_interval()
 
     def _finish_drill(self, shell: ViewHost) -> None:
         if imgui.internal.is_drag_drop_active():
-            self._last_click = self._drill = None
-        if self._drill is None or self._last_click is None or imgui.is_mouse_down(0):
+            self._clicks.reset()
+            self._drill = None
+        if self._drill is None or imgui.is_mouse_down(0):
             return
-        if imgui.get_time() >= self._last_click[1] + pin_interval():
-            row = self.rows.by_key.get(self._drill)
+        if imgui.get_time() >= self._drill[1]:
+            row = self.rows.by_key.get(self._drill[0])
             self._drill = None
             if row is not None and row.key == self._selection and shell.transient_list:
                 self._open(shell, row, pin=False)
@@ -534,8 +532,10 @@ class GroupAddressTree:
         self._start_rename = True
 
     def _open_context(self, row: Row | None) -> None:
-        self._last_click = self._drill = None
+        self._clicks.reset()
+        self._drill = None
         self._context_row = row.key if row is not None else None
+        self._context_generation = self._project.generation
         self._context_pos = imgui.get_mouse_pos()
         imgui.open_popup(_CONTEXT)
 
@@ -544,6 +544,17 @@ class GroupAddressTree:
             return
         imgui.set_next_window_pos(self._context_pos, imgui.Cond_.appearing)
         if not imgui.begin_popup(_CONTEXT):
+            return
+        row = (
+            self.rows.by_key.get(self._context_row)
+            if self._context_row is not None
+            else None
+        )
+        if self._context_generation != self._project.generation or (
+            self._context_row is not None and row is None
+        ):
+            imgui.close_current_popup()
+            imgui.end_popup()
             return
         viewport = imgui.get_main_viewport()
         low, size = viewport.work_pos, viewport.work_size
@@ -560,11 +571,6 @@ class GroupAddressTree:
             if imgui.menu_item(S.GA_TREE_COLLAPSE_ALL, "", False)[0]:
                 self.rows.set_expansion("collapsed")
             imgui.separator()
-        row = (
-            self.rows.by_key.get(self._context_row)
-            if self._context_row is not None
-            else None
-        )
         if row is None:
             self._create_items(None, contextual=False)
         else:

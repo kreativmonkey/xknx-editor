@@ -84,6 +84,7 @@ class Detail:
         self.nav_buttons: dict[str, int] = {}
         button = imgui.button
         input_text = imgui.input_text
+        input_text_with_hint = imgui.input_text_with_hint
         input_multiline = imgui.input_text_multiline
         selectable = imgui.selectable
         menu_item = imgui.menu_item
@@ -106,6 +107,13 @@ class Detail:
 
         def draw_input(label: str, value: str, flags: int = 0) -> tuple[bool, str]:
             result = input_text(label, value, flags)
+            self.fields[label] = rect()
+            return result
+
+        def draw_hinted_input(
+            label: str, hint: str, value: str, flags: int = 0
+        ) -> tuple[bool, str]:
+            result = input_text_with_hint(label, hint, value, flags)
             self.fields[label] = rect()
             return result
 
@@ -155,6 +163,7 @@ class Detail:
         )
         monkeypatch.setattr(imgui, "button", draw_button)
         monkeypatch.setattr(imgui, "input_text", draw_input)
+        monkeypatch.setattr(imgui, "input_text_with_hint", draw_hinted_input)
         monkeypatch.setattr(imgui, "input_text_multiline", draw_multiline)
         monkeypatch.setattr(imgui, "selectable", draw_selectable)
         monkeypatch.setattr(imgui, "menu_item", draw_menu)
@@ -644,7 +653,7 @@ def test_touch_link_detail_reveals_hidden_object_name_dpt_and_flags(
         detail.width,
     )
     detail.draw()
-    assert obj.name in detail.text
+    assert f"#{obj.number} {obj.name}" in detail.text
     assert any("Kitchen switch" in text for text in detail.text)
     assert "Data Type" in detail.text
     assert any(text.startswith("1.001") for text in detail.text)
@@ -711,6 +720,7 @@ def test_link_actions_draw_hashes_as_literal_text(
         for link in detail.project.device_links()
         if link.group_address_id == ga
     }
+    numbered_names = {}
     for node, name in zip(nodes, names, strict=True):
         device = detail.project.find_device_by_node_id(node)
         assert device is not None
@@ -720,6 +730,7 @@ def test_link_actions_draw_hashes_as_literal_text(
         obj.name = name
         obj.function_text = ""
         device.name = name
+        numbered_names[node] = f"#{obj.number} {name}"
     labels: list[str] = []
     add_text = imgui.ImDrawList.add_text
 
@@ -736,12 +747,12 @@ def test_link_actions_draw_hashes_as_literal_text(
     imgui.get_io().add_mouse_pos_event(*center(detail.rows[f"##ga_{ga}"]))
     detail.draw()
     assert any(all(f"  —  {name}" in tip for name in names) for tip in tips)
-    for name in names:
-        assert name in labels
-        assert any(label.endswith(f"  {name}") for label in labels)
     for node, name in zip(nodes, names, strict=True):
+        assert numbered_names[node] in labels
+        assert any(label.endswith(f"  {name}") for label in labels)
+    for node in nodes:
         detail.press(f"linked_object_{links[node].com_object_id}")
-        assert name in detail.text
+        assert numbered_names[node] in detail.text
         sending = WIDGETS.GA_SENDING if links[node].is_sending else WIDGETS.GA_RECEIVING
         assert sending in detail.text
         detail.press("Close")
@@ -860,3 +871,255 @@ def test_link_and_unlink_from_an_address(
     assert {
         link.com_object_id for link in project.get_assignments_for_ga(ga)
     } == existing
+
+
+def test_frozen_link_header_cannot_open_an_unlink_menu(
+    detail: Detail, linked_demo: tuple[list[int], int]
+) -> None:
+    _, ga = linked_demo
+    project = detail.project
+    linked = {link.com_object_id for link in project.get_assignments_for_ga(ga)}
+    for device in project.devices:
+        for obj in device.get_visible_com_objects():
+            if obj.db_id is not None and obj.db_id not in linked:
+                assert project.link_com_object_to_ga(obj.db_id, ga)
+    detail.open("ga", ga, pin=True)
+    for _ in range(3):
+        frame(detail.shell, detail.width, 370)
+    x, y = center(
+        next(
+            rect for key, rect in detail.buttons.items() if key.startswith("##unlink_")
+        )
+    )
+    x += 130
+    io = imgui.get_io()
+    io.add_mouse_pos_event(x, y)
+    frame(detail.shell, detail.width, 370)
+    io.add_mouse_wheel_event(0, -1)
+    for _ in range(4):
+        frame(detail.shell, detail.width, 370)
+    detail.menu_items.clear()
+    click(detail.shell, (x, y - 26, x, y - 26), detail.width, button=1, height=370)
+    frame(detail.shell, detail.width, 370)
+    assert "Size Column to Fit" in detail.menu_items
+    assert "Unlink" not in detail.menu_items
+
+
+def test_link_menu_cannot_retarget_when_another_address_opens(
+    detail: Detail, linked_demo: tuple[list[int], int]
+) -> None:
+    _, first = linked_demo
+    project = detail.project
+    second = detail.add_address("2/2/2", "Second target")
+    obj = project.get_assignments_for_ga(first)[0].com_object_id
+    assert project.link_com_object_to_ga(obj, second)
+    detail.open("ga", first, pin=True)
+    click(detail.shell, detail.buttons[f"##unlink_{obj}"], detail.width, button=1)
+    detail.draw()
+    assert "Unlink" in detail.menu_items
+    detail.open("ga", second, pin=True)
+    if "Unlink" in detail.menu_items:
+        click(detail.shell, detail.menu_items["Unlink"], detail.width)
+    assert project.get_assignments_for_ga(second)
+    assert "Unlink" not in detail.menu_items
+
+
+@pytest.mark.parametrize("modal", [False, True])
+def test_link_actions_cannot_unlink_a_replacement_assignment(
+    detail: Detail, linked_demo: tuple[list[int], int], modal: bool
+) -> None:
+    _, ga = linked_demo
+    project = detail.project
+    original = project.get_assignments_for_ga(ga)[0]
+    detail.open("ga", ga)
+    if modal:
+        detail.press(f"linked_object_{original.com_object_id}")
+        assert "Unlink" in detail.buttons
+        stale = detail.buttons["Unlink"]
+    else:
+        click(
+            detail.shell,
+            detail.buttons[f"##unlink_{original.com_object_id}"],
+            detail.width,
+            button=1,
+        )
+        detail.draw()
+        stale = detail.menu_items["Unlink"]
+
+    project.unlink_com_object_from_ga(original.id)
+    replacement = project.link_com_object_to_ga(original.com_object_id, ga)
+    assert replacement is not None and replacement != original.id
+    detail.draw()
+    assert "Unlink" not in (detail.buttons if modal else detail.menu_items)
+    click(detail.shell, stale, detail.width)
+    assert replacement in {link.id for link in project.get_assignments_for_ga(ga)}
+
+
+def test_picker_distinguishes_and_filters_objects_by_number(
+    detail: Detail, linked_demo: tuple[list[int], int], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from editor_shell.views_ga import link_picker
+
+    nodes, ga = linked_demo
+    project = detail.project
+    device = project.find_device_by_node_id(nodes[0])
+    assert device is not None
+    linked = {link.com_object_id for link in project.get_assignments_for_ga(ga)}
+    first, second = [
+        co
+        for co in device.get_visible_com_objects()
+        if co.db_id is not None and co.db_id not in linked
+    ][:2]
+    first.name = second.name = "Same switch"
+    first.function_text = second.function_text = ""
+    first.dpt = second.dpt
+    labels: dict[str, str] = {}
+    button = link_picker.literal_text_button
+
+    def record(id: str, label: str, size: imgui.ImVec2) -> bool:
+        labels[id] = label
+        return button(id, label, size)
+
+    monkeypatch.setattr(link_picker, "literal_text_button", record)
+    detail.open("ga", ga)
+    detail.press("Link Object…")
+    first_id, second_id = f"pick_object_{first.db_id}", f"pick_object_{second.db_id}"
+    assert labels[first_id].startswith(f"#{first.number} ")
+    assert labels[second_id].startswith(f"#{second.number} ")
+    field = detail.fields["##link_object_filter"]
+    click(detail.shell, field, detail.width)
+    labels.clear()
+    detail.type(f"#{second.number} same switch")
+    assert second_id in labels and first_id not in labels
+
+
+def test_linked_objects_resolve_only_visible_rows(
+    detail: Detail, linked_demo: tuple[list[int], int], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from dataclasses import replace
+
+    from editor_shell.views_ga import detail as view
+
+    from xknxeditor.app.device import ComObject
+    from xknxeditor.app.plugins.project.service import ProjectService
+    from xknxeditor.proj.core.service import DeviceLinkInfo
+
+    _, ga = linked_demo
+    example = next(
+        link for link in detail.project.device_links() if link.group_address_id == ga
+    )
+    links = [replace(example, com_object_id=index) for index in range(1, 241)]
+    monkeypatch.setattr(detail.project, "device_links", lambda: links)
+    calls = 0
+    resolve = view.link_target
+
+    def count(
+        project: ProjectService, link: DeviceLinkInfo
+    ) -> tuple[Device | None, ComObject | None]:
+        nonlocal calls
+        calls += 1
+        return resolve(project, link)
+
+    monkeypatch.setattr(view, "link_target", count)
+    detail.open("ga", ga)
+    for _ in range(3):
+        frame(detail.shell, detail.width, 380)
+    calls = 0
+    frame(detail.shell, detail.width, 380)
+    assert 0 < calls < 25
+
+
+def test_linked_object_column_fits_an_object_below_the_viewport(
+    detail: Detail, linked_demo: tuple[list[int], int], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from editor_shell.views_ga import detail as view
+
+    _, ga = linked_demo
+    project = detail.project
+    linked = {link.com_object_id for link in project.get_assignments_for_ga(ga)}
+    for device in project.devices:
+        for obj in device.get_visible_com_objects():
+            if obj.db_id is not None and obj.db_id not in linked:
+                assert project.link_com_object_to_ga(obj.db_id, ga)
+    last = next(
+        link for link in reversed(project.device_links()) if link.group_address_id == ga
+    )
+    device = project.find_device_by_node_id(last.device_id)
+    assert device is not None
+    obj = next(co for co in device.com_objects if co.db_id == last.com_object_id)
+    obj.name = (
+        "Long group object name used to measure a linked row outside the viewport"
+    )
+    obj.function_text = ""
+
+    header: Rect = (0, 0, 0, 0)
+    draw_headers = view.data_table_headers
+
+    def capture_header() -> None:
+        nonlocal header
+        draw_headers()
+        table = imgui.internal.get_current_table()
+        if (
+            table.columns_count == 5
+            and imgui.internal.table_get_column_name(table, 2) == "Object"
+        ):
+            area = imgui.internal.table_get_cell_bg_rect(table, 2)
+            header = (*area.min, *area.max)
+
+    monkeypatch.setattr(view, "data_table_headers", capture_header)
+    detail.shell.open(f"ga:{ga}")
+    for _ in range(4):
+        frame(detail.shell, detail.width, 370)
+    assert f"linked_object_{obj.db_id}" not in detail.buttons
+    before = header[2] - header[0]
+    click(detail.shell, header, detail.width, button=1, height=370)
+    frame(detail.shell, detail.width, 370)
+    click(
+        detail.shell, detail.menu_items["Size Column to Fit"], detail.width, height=370
+    )
+    for _ in range(4):
+        frame(detail.shell, detail.width, 370)
+    assert header[2] - header[0] > before + 50
+
+
+def test_device_width_is_remeasured_when_label_order_changes(
+    detail: Detail, linked_demo: tuple[list[int], int]
+) -> None:
+    from editor_gui.widgets.device_rows import DeviceLabels
+    from editor_shell.views_ga.detail import GroupAddressDetail
+    from editor_shell.views_ga.link_drop import LinkDrop
+
+    nodes, ga = linked_demo
+    project = detail.project
+    device = project.find_device_by_node_id(nodes[0])
+    assert device is not None
+    device.product_name = device.description = "Switch"
+    device.name = "Long device name for checking the linked column widths"
+    links = [
+        link
+        for link in project.device_links()
+        if link.group_address_id == ga and link.device_id == nodes[0]
+    ]
+    assert len(links) == 1
+    labels = DeviceLabels(shell=True)
+    view = GroupAddressDetail(
+        project,
+        lambda _kind, _parent: "",
+        lambda _text: None,
+        dict,
+        link_drop=LinkDrop(project, None, None),
+        device_labels=labels,
+    )
+    revision = project.revision
+    imgui.get_io().display_size = imgui.ImVec2(800, 600)
+    imgui.new_frame()
+    imgui.begin("Linked objects")
+    try:
+        before = view._linked_column_widths(links, {}, wide=False)[0]  # pyright: ignore[reportPrivateUsage]
+        labels.set_order("name_first")
+        after = view._linked_column_widths(links, {}, wide=False)[0]  # pyright: ignore[reportPrivateUsage]
+        assert project.revision == revision
+        assert after > before
+    finally:
+        imgui.end()
+        imgui.end_frame()

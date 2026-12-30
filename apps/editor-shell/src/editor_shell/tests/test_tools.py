@@ -663,3 +663,17 @@ async def test_mcp_reads_and_changes_building_tree_expansion(app: ShellApp) -> N
                 branch="space:999",
             )
         assert await _data(client, "shell_get_building_tree_expansion") == changed
+
+
+async def test_shell_get_describes_list_tab_keys(tmp_path: Path, shell: Shell) -> None:
+    async with Client(_server(tmp_path, shell)) as client:
+        tools = await client.list_tools()
+        description = next(
+            tool.description for tool in tools if tool.name == "shell_get"
+        )
+        beside = await _data(client, "shell_open", key="buildings")
+        assert beside["left_stack"]["panels"] == ["buildings"]
+        assert beside["tabs"] == []
+        tab = await _data(client, "shell_open", key="tree:buildings")
+        assert tab["active_tab"] == "tree:buildings"
+        assert description and "tree:<view-id>" in description
