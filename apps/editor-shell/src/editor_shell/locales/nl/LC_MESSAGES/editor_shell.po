@@ -225,6 +225,47 @@ msgstr "Er zijn nog geen groepsadressen."
 msgid "No group objects are linked to this address."
 msgstr "Er zijn geen groepsobjecten aan dit adres gekoppeld."
 
+msgid "No available group objects match the filter."
+msgstr "Geen beschikbare groepsobjecten komen overeen met het filter."
+
+msgid "Open Device"
+msgstr "Apparaat openen"
+
+msgid "Already linked"
+msgstr "Al gekoppeld"
+
+msgid "The address will take the object's type {dpt}"
+msgstr "Het adres neemt het type {dpt} van het object over"
+
+msgid "Object is {object_dpt}, address is {address_dpt}"
+msgstr "Het object gebruikt {object_dpt}, het adres gebruikt {address_dpt}"
+
+msgid "The payload sizes differ."
+msgstr "De gegevensgroottes verschillen."
+
+msgid "Most typed addresses in this middle group use {dpt}"
+msgstr "De meeste adressen met een type in deze middengroep gebruiken {dpt}"
+
+msgid "Also linked:"
+msgstr "Ook gekoppeld:"
+
+msgid "{address} linked to {device}: {object}"
+msgstr "{address} gekoppeld aan {device}: {object}"
+
+msgid "Link Object…"
+msgstr "Object koppelen…"
+
+msgid "Link Object"
+msgstr "Object koppelen"
+
+msgid "Filter group objects…"
+msgstr "Groepsobjecten filteren…"
+
+msgid "and {count} more object"
+msgid_plural "and {count} more objects"
+msgstr[0] "en {count} ander object"
+msgstr[1] "en {count} andere objecten"
+
 msgid "No middle groups yet."
 msgstr "Er zijn nog geen middengroepen."
 

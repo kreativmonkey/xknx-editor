@@ -22,6 +22,7 @@ if TYPE_CHECKING:
     from editor_shell.navigation import Selection
     from editor_shell.views_ga.expansion import TreeLocation
     from editor_shell.views_ga.group_value import GroupValueReads
+    from editor_shell.views_ga.link_drop import LinkDrop
     from editor_shell.views_ga.model import TreeRows
     from editor_shell.widgets.inspector import Inspector
     from xknxeditor.app.plugins.project.service import ProjectService
@@ -127,6 +128,7 @@ def group_addresses_view(
     dpt_names: Callable[[], Mapping[str, str]] = dict,
     *,
     link_notify: Callable[[str], None] | None = None,
+    link_drop: LinkDrop | None = None,
     group_reads: GroupValueReads | None = None,
     latest_value: Callable[[str, str | None], tuple[str, str, float] | None]
     | None = None,
@@ -138,6 +140,7 @@ def group_addresses_view(
         notify,
         dpt_names,
         link_notify=link_notify,
+        link_drop=link_drop,
         group_reads=group_reads,
         latest_value=latest_value,
     )
@@ -146,6 +149,7 @@ def group_addresses_view(
         notify,
         dpt_names,
         link_notify=link_notify,
+        link_drop=link_drop,
         rows=tree.rows.fork(),
         group_reads=group_reads,
     )

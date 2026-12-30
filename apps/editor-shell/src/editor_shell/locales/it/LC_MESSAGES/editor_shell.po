@@ -226,6 +226,48 @@ msgstr "Non ci sono ancora indirizzi di gruppo."
 msgid "No group objects are linked to this address."
 msgstr "Nessun oggetto di gruppo è collegato a questo indirizzo."
 
+msgid "No available group objects match the filter."
+msgstr "Nessun oggetto di gruppo disponibile corrisponde al filtro."
+
+msgid "Open Device"
+msgstr "Apri dispositivo"
+
+msgid "Already linked"
+msgstr "Già collegato"
+
+msgid "The address will take the object's type {dpt}"
+msgstr "L’indirizzo adotterà il tipo {dpt} dell’oggetto"
+
+msgid "Object is {object_dpt}, address is {address_dpt}"
+msgstr "L’oggetto usa {object_dpt}, l’indirizzo usa {address_dpt}"
+
+msgid "The payload sizes differ."
+msgstr "Le dimensioni dei dati sono diverse."
+
+msgid "Most typed addresses in this middle group use {dpt}"
+msgstr "La maggior parte degli indirizzi con un tipo in questo gruppo intermedio usa {dpt}"
+
+msgid "Also linked:"
+msgstr "Altri oggetti collegati:"
+
+msgid "{address} linked to {device}: {object}"
+msgstr "{address} collegato a {device}: {object}"
+
+msgid "Link Object…"
+msgstr "Collega oggetto…"
+
+msgid "Link Object"
+msgstr "Collega oggetto"
+
+msgid "Filter group objects…"
+msgstr "Filtra oggetti di comunicazione…"
+
+msgid "and {count} more object"
+msgid_plural "and {count} more objects"
+msgstr[0] "e {count} altro oggetto"
+msgstr[1] "e {count} altri oggetti"
+msgstr[2] "e {count} altri oggetti"
+
 msgid "No middle groups yet."
 msgstr "Non ci sono ancora gruppi intermedi."
 

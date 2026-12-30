@@ -225,6 +225,47 @@ msgstr "Nuk ka ende adresa grupi."
 msgid "No group objects are linked to this address."
 msgstr "Asnjë objekt grupi nuk është i lidhur me këtë adresë."
 
+msgid "No available group objects match the filter."
+msgstr "Asnjë objekt grupi i disponueshëm nuk përputhet me filtrin."
+
+msgid "Open Device"
+msgstr "Hap pajisjen"
+
+msgid "Already linked"
+msgstr "Lidhur tashmë"
+
+msgid "The address will take the object's type {dpt}"
+msgstr "Adresa do të marrë llojin {dpt} të objektit"
+
+msgid "Object is {object_dpt}, address is {address_dpt}"
+msgstr "Objekti përdor {object_dpt}, adresa përdor {address_dpt}"
+
+msgid "The payload sizes differ."
+msgstr "Madhësitë e të dhënave ndryshojnë."
+
+msgid "Most typed addresses in this middle group use {dpt}"
+msgstr "Shumica e adresave me lloj në këtë grup të mesëm përdorin {dpt}"
+
+msgid "Also linked:"
+msgstr "Lidhur gjithashtu:"
+
+msgid "{address} linked to {device}: {object}"
+msgstr "{address} u lidh me {device}: {object}"
+
+msgid "Link Object…"
+msgstr "Lidh objektin…"
+
+msgid "Link Object"
+msgstr "Lidh objektin"
+
+msgid "Filter group objects…"
+msgstr "Filtro objektet e grupit…"
+
+msgid "and {count} more object"
+msgid_plural "and {count} more objects"
+msgstr[0] "dhe {count} objekt tjetër"
+msgstr[1] "dhe {count} objekte të tjera"
+
 msgid "No middle groups yet."
 msgstr "Nuk ka ende grupe të mesme."
 

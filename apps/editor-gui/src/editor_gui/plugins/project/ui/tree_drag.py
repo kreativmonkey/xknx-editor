@@ -50,13 +50,21 @@ class Drop:
 _dragged: Dragged | None = None
 
 
-def drag_source(dragged: Dragged, label: str, flags: int = 0) -> bool:
+def drag_source(
+    dragged: Dragged,
+    label: str,
+    flags: int = 0,
+    *,
+    preview: Callable[[], None] | None = None,
+) -> bool:
     """Make the item just drawn draggable as ``dragged``, ``label`` shown at the pointer."""
     global _dragged
     if imgui.begin_drag_drop_source(flags):
         _dragged = dragged
         imgui.set_drag_drop_payload_py_id(_PAYLOAD, dragged.ids[0])
         imgui.text_unformatted(label)
+        if preview is not None:
+            preview()
         imgui.end_drag_drop_source()
         return True
     return False
@@ -88,6 +96,7 @@ def drop_target(
     accepts_copy: Callable[[Dragged], bool] = lambda _dragged: False,
     *,
     area: tuple[internal.ImRect, int] | None = None,
+    highlight: Callable[[], imgui.ImVec4 | None] | None = None,
 ) -> Drop | None:
     """The item just drawn as a place to drop on: what is let go over it when ``accepts`` takes
     it (``accepts_copy`` while a key that makes a copy is held), else nothing (and the
@@ -102,7 +111,16 @@ def drop_target(
         return None
     drop: Drop | None = None
     if (accepts_copy if copy_held() else accepts)(dragged):
+        tint = highlight() if highlight is not None else None
+        if tint is not None:
+            imgui.push_style_color(imgui.Col_.drag_drop_target, tint)
+            imgui.push_style_color(
+                imgui.Col_.drag_drop_target_bg,
+                imgui.ImVec4(tint.x, tint.y, tint.z, 0.18),
+            )
         payload = imgui.accept_drag_drop_payload_py_id(_PAYLOAD)
+        if tint is not None:
+            imgui.pop_style_color(2)
         if payload is not None:  # pyright: ignore[reportUnnecessaryComparison]
             drop = Drop(dragged, copy_held())
     else:

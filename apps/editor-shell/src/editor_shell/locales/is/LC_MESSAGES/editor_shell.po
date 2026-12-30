@@ -225,6 +225,47 @@ msgstr "Engin hópvistföng enn."
 msgid "No group objects are linked to this address."
 msgstr "Engir hóphlutir eru tengdir þessu vistfangi."
 
+msgid "No available group objects match the filter."
+msgstr "Engir tiltækir hóphlutir passa við síuna."
+
+msgid "Open Device"
+msgstr "Opna tæki"
+
+msgid "Already linked"
+msgstr "Þegar tengt"
+
+msgid "The address will take the object's type {dpt}"
+msgstr "Vistfangið tekur upp tegund hlutarins, {dpt}"
+
+msgid "Object is {object_dpt}, address is {address_dpt}"
+msgstr "Hluturinn notar {object_dpt}, vistfangið notar {address_dpt}"
+
+msgid "The payload sizes differ."
+msgstr "Gagnastærðirnar eru ólíkar."
+
+msgid "Most typed addresses in this middle group use {dpt}"
+msgstr "Flest vistföng með tegund í þessum miðhópi nota {dpt}"
+
+msgid "Also linked:"
+msgstr "Einnig tengt:"
+
+msgid "{address} linked to {device}: {object}"
+msgstr "{address} tengt við {device}: {object}"
+
+msgid "Link Object…"
+msgstr "Tengja hlut…"
+
+msgid "Link Object"
+msgstr "Tengja hlut"
+
+msgid "Filter group objects…"
+msgstr "Sía samskiptahluti…"
+
+msgid "and {count} more object"
+msgid_plural "and {count} more objects"
+msgstr[0] "og {count} annar hlutur"
+msgstr[1] "og {count} aðrir hlutir"
+
 msgid "No middle groups yet."
 msgstr "Engir miðhópar enn."
 

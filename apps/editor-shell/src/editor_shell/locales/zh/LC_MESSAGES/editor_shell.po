@@ -225,6 +225,46 @@ msgstr "尚无组地址。"
 msgid "No group objects are linked to this address."
 msgstr "此地址没有关联任何组对象。"
 
+msgid "No available group objects match the filter."
+msgstr "没有可用的组对象符合筛选条件。"
+
+msgid "Open Device"
+msgstr "打开设备"
+
+msgid "Already linked"
+msgstr "已关联"
+
+msgid "The address will take the object's type {dpt}"
+msgstr "地址将采用对象的数据类型 {dpt}"
+
+msgid "Object is {object_dpt}, address is {address_dpt}"
+msgstr "对象使用 {object_dpt}，地址使用 {address_dpt}"
+
+msgid "The payload sizes differ."
+msgstr "有效载荷大小不同。"
+
+msgid "Most typed addresses in this middle group use {dpt}"
+msgstr "此中间组中已设置数据类型的地址大多使用 {dpt}"
+
+msgid "Also linked:"
+msgstr "还关联了："
+
+msgid "{address} linked to {device}: {object}"
+msgstr "已将 {address} 关联到 {device}：{object}"
+
+msgid "Link Object…"
+msgstr "关联对象…"
+
+msgid "Link Object"
+msgstr "关联对象"
+
+msgid "Filter group objects…"
+msgstr "过滤组对象…"
+
+msgid "and {count} more object"
+msgid_plural "and {count} more objects"
+msgstr[0] "以及另外 {count} 个对象"
+
 msgid "No middle groups yet."
 msgstr "尚无中间组。"
 

@@ -77,6 +77,7 @@ class GroupAddressTree:
         dpt_names: Callable[[], Mapping[str, str]] = dict,
         *,
         link_notify: Callable[[str], None] | None = None,
+        link_drop: LinkDrop | None = None,
         rows: TreeRows | None = None,
         group_reads: GroupValueReads | None = None,
         latest_value: Callable[[str, str | None], tuple[str, str, float] | None]
@@ -101,7 +102,9 @@ class GroupAddressTree:
         self._drill: RowKey | None = None
         self._list_frame = -1
         self._dialogs = TreeDialogs(project, self.rows)
-        self._link_drop = LinkDrop(project, link_notify, notify)
+        self._link_drop = link_drop or LinkDrop(
+            project, link_notify, notify, dpt_names=dpt_names
+        )
         self._make_detail = partial(
             GroupAddressDetail,
             project,
