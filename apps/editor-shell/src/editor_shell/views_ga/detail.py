@@ -72,7 +72,8 @@ _TABLE_FLAGS = (
 
 
 def _section(text: str) -> None:
-    imgui.dummy(imgui.ImVec2(0, space(3)))
+    if imgui.get_content_region_avail().x >= space(8) * 8:
+        imgui.dummy(imgui.ImVec2(0, space(3)))
     with push_type(TypeStyle.body_strong):
         imgui.text_wrapped(text)
 
@@ -577,13 +578,18 @@ class GroupAddressDetail:
             side,
         )
         imgui.table_setup_scroll_freeze(1, 1)
-        for label in columns:
-            narrow_width = max(
-                imgui.calc_text_size(label).x,
-                (width - side - 8 * imgui.get_style().cell_padding.x) / 2,
-            )
+        # A long product description must not push the object out of reach.
+        name_room = (
+            width - side - (len(columns) + 1) * 2 * imgui.get_style().cell_padding.x
+        )
+        for index, label in enumerate(columns):
+            initial = 0.0
+            if index < 2:
+                initial = max(
+                    imgui.calc_text_size(label).x, name_room * (0.38 if wide else 0.5)
+                )
             imgui.table_setup_column(
-                label, imgui.TableColumnFlags_.width_fixed, 0 if wide else narrow_width
+                label, imgui.TableColumnFlags_.width_fixed, initial
             )
         with push_type(TypeStyle.label):
             data_table_headers()

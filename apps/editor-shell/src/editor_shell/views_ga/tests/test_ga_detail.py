@@ -731,6 +731,7 @@ def test_link_actions_draw_hashes_as_literal_text(
     tips: list[str] = []
     monkeypatch.setattr(imgui, "set_tooltip", tips.append)
     monkeypatch.setattr(web, "touch_used", lambda: False)
+    detail.shell.open("groupAddresses")
     detail.open("ga", ga)
     imgui.get_io().add_mouse_pos_event(*center(detail.rows[f"##ga_{ga}"]))
     detail.draw()
