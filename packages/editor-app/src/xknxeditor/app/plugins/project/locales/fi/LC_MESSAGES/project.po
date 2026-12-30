@@ -3125,6 +3125,15 @@ msgstr "Vapaita ryhmäosoitteita ei ole enää jäljellä."
 msgid "The project has no such group object."
 msgstr "Projektissa ei ole tätä ryhmäobjektia."
 
+msgid "No data type"
+msgstr "Ei tietotyyppiä"
+
+msgid "{address} keeps {address_dpt}. The linked object {device}: {object} uses {object_dpt}."
+msgstr "{address} säilyttää tyypin {address_dpt}. Linkitetty objekti {device}: {object} käyttää tyyppiä {object_dpt}."
+
+msgid "{address} is now {dpt}"
+msgstr "{address} käyttää nyt tyyppiä {dpt}"
+
 msgid "{count} link was not made:"
 msgid_plural "{count} links were not made:"
 msgstr[0] "{count} linkkiä ei luotu:"

@@ -3132,6 +3132,15 @@ msgstr "Não resta nenhum endereço de grupo livre."
 msgid "The project has no such group object."
 msgstr "O projeto não tem este objeto de grupo."
 
+msgid "No data type"
+msgstr "Sem tipo de dados"
+
+msgid "{address} keeps {address_dpt}. The linked object {device}: {object} uses {object_dpt}."
+msgstr "{address} mantém {address_dpt}. O objeto associado {device}: {object} usa {object_dpt}."
+
+msgid "{address} is now {dpt}"
+msgstr "{address} usa agora {dpt}"
+
 msgid "{count} link was not made:"
 msgid_plural "{count} links were not made:"
 msgstr[0] "{count} vínculo não foi criado:"

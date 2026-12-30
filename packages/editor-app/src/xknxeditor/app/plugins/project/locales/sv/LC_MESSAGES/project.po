@@ -3125,6 +3125,15 @@ msgstr "Det finns ingen ledig gruppadress kvar."
 msgid "The project has no such group object."
 msgstr "Projektet har inte detta gruppobjekt."
 
+msgid "No data type"
+msgstr "Ingen datatyp"
+
+msgid "{address} keeps {address_dpt}. The linked object {device}: {object} uses {object_dpt}."
+msgstr "{address} behåller {address_dpt}. Det länkade objektet {device}: {object} använder {object_dpt}."
+
+msgid "{address} is now {dpt}"
+msgstr "{address} använder nu {dpt}"
+
 msgid "{count} link was not made:"
 msgid_plural "{count} links were not made:"
 msgstr[0] "{count} koppling skapades inte:"

@@ -3116,6 +3116,15 @@ msgstr "已没有空闲的组地址。"
 msgid "The project has no such group object."
 msgstr "项目中没有此组对象。"
 
+msgid "No data type"
+msgstr "无数据类型"
+
+msgid "{address} keeps {address_dpt}. The linked object {device}: {object} uses {object_dpt}."
+msgstr "{address} 保留 {address_dpt}。已关联的对象 {device}：{object} 使用 {object_dpt}。"
+
+msgid "{address} is now {dpt}"
+msgstr "{address} 现使用 {dpt}"
+
 msgid "{count} link was not made:"
 msgid_plural "{count} links were not made:"
 msgstr[0] "{count} 个链接未创建："

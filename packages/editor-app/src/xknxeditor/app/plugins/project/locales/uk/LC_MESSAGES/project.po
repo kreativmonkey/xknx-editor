@@ -3131,6 +3131,15 @@ msgstr "Вільних групових адрес більше немає."
 msgid "The project has no such group object."
 msgstr "У проєкті немає цього групового об'єкта."
 
+msgid "No data type"
+msgstr "Без типу даних"
+
+msgid "{address} keeps {address_dpt}. The linked object {device}: {object} uses {object_dpt}."
+msgstr "{address} зберігає {address_dpt}. Пов’язаний об’єкт {device}: {object} використовує {object_dpt}."
+
+msgid "{address} is now {dpt}"
+msgstr "{address} тепер використовує {dpt}"
+
 msgid "{count} link was not made:"
 msgid_plural "{count} links were not made:"
 msgstr[0] "{count} зв'язок не створено:"

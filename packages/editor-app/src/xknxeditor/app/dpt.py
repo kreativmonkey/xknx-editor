@@ -1,8 +1,10 @@
+import re
 from dataclasses import dataclass
 from enum import Enum
 from functools import lru_cache
 
 from xknx.dpt.dpt import DPTBase
+from xknx.dpt.payload import DPTBinary
 
 
 @dataclass(frozen=True)
@@ -114,6 +116,21 @@ def transcoder_for(dpt_str: str | None) -> type[DPTBase] | None:
     if parts[0] == "DPT" and len(parts) >= 2:
         return DPTBase.parse_transcoder(f"DPT-{parts[1]}")
     return DPTBase.parse_transcoder(dpt_str)
+
+
+def object_size_bits(size: str) -> int | None:
+    """Bits in a KNX ComObjectSize, when fixed."""
+    match = re.fullmatch(r"(\d+) (Bit|Byte)s?", size)
+    return int(match[1]) * (1 if match[2] == "Bit" else 8) if match else None
+
+
+def dpt_payload_bits(token: str | None) -> int | None:
+    """Bits in the KNX payload, when the type size is known."""
+    transcoder = transcoder_for(token.split()[0]) if token and token.split() else None
+    if transcoder is None:
+        return None
+    length = transcoder.payload_length
+    return length if transcoder.payload_type is DPTBinary else length * 8
 
 
 class DPTMatch(Enum):

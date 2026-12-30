@@ -3154,6 +3154,15 @@ msgstr "Er is geen vrij groepsadres meer."
 msgid "The project has no such group object."
 msgstr "Het project heeft dit groepsobject niet."
 
+msgid "No data type"
+msgstr "Geen gegevenstype"
+
+msgid "{address} keeps {address_dpt}. The linked object {device}: {object} uses {object_dpt}."
+msgstr "{address} behoudt {address_dpt}. Het gekoppelde object {device}: {object} gebruikt {object_dpt}."
+
+msgid "{address} is now {dpt}"
+msgstr "{address} gebruikt nu {dpt}"
+
 msgid "{count} link was not made:"
 msgid_plural "{count} links were not made:"
 msgstr[0] "{count} koppeling is niet gemaakt:"
