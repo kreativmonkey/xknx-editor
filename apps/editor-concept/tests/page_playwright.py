@@ -5925,6 +5925,94 @@ def channel_target(page: Page, fixture: Fixture) -> None:
     expect(page.locator(".port.ison")).to_have_count(0)
 
 
+def distant_channel(page: Page, fixture: Fixture) -> Locator:
+    workshop(page, fixture)
+    room = fixture.sample.room_of(4)
+    assert room
+    fixture.sample.device(room, 401, "Viele Tasten", "1.1.40", [0] * 80)
+    page.reload()
+    expect(page.locator("h1")).to_have_text("Wohnzimmer")
+    open_device(page, "Viele Tasten")
+    work = page.locator(".work")
+    expect(work.locator(".option").first).to_be_visible()
+    work.evaluate("e => e.scrollTop = 4700")
+    action = page.get_by_label("Verbinden · Wippe 55", exact=True)
+    expect(action).to_be_visible()
+    return action
+
+
+def channel_order(page: Page, fixture: Fixture) -> None:
+    distant_channel(page, fixture).click()
+    expect(page.locator(".port.ison")).to_be_focused()
+    page.locator(".work").evaluate("e => e.scrollTop = 0")
+    with page.expect_response("**/links/candidates"):
+        page.locator("[data-source]").first.click()
+    expect(page.locator("[data-target]").first).to_be_in_viewport()
+
+
+def channel_refresh(page: Page, fixture: Fixture) -> None:
+    distant_channel(page, fixture).click()
+    tile = page.locator(".port.ison")
+    expect(tile).to_be_focused()
+    work = page.locator(".work")
+    top = work.evaluate("e => e.scrollTop += 128")
+    reload_board(page, fixture)
+    expect(tile).to_be_focused()
+    expect(work).to_have_js_property("scrollTop", top)
+
+
+def channel_focus(page: Page, fixture: Fixture) -> None:
+    distant_channel(page, fixture).click()
+    expect(page.locator(".port.ison")).to_be_focused()
+    held: list[Route] = []
+    page.route("**/links/candidates", lambda r: held.append(r), times=1)
+    old = page.locator(".board").element_handle()
+    assert old
+    with page.expect_request("**/links/candidates"):
+        fixture.send("changed")
+    page.keyboard.press("Tab")
+    focus = page.evaluate("document.activeElement.ariaLabel")
+    assert focus
+    held[0].continue_()
+    old.wait_for_element_state("hidden")
+    expect(page.locator(":focus")).to_have_attribute("aria-label", focus)
+
+
+def channel_dialog(page: Page, fixture: Fixture) -> None:
+    action = distant_channel(page, fixture)
+    held: list[Route] = []
+    page.route("**/links/candidates", lambda r: held.append(r), times=1)
+    with page.expect_request("**/links/candidates"):
+        action.click()
+    page.keyboard.press("Control+k")
+    expect(page.locator("#query")).to_be_focused()
+    held[0].continue_()
+    expect(page.locator(".board")).to_be_visible()
+    page.keyboard.press("Escape")
+    work = page.locator(".work")
+    work.hover()
+    page.mouse.wheel(0, 200)
+    expect(work).not_to_have_js_property("scrollTop", 0)
+    top = work.evaluate("e => e.scrollTop")
+    reload_board(page, fixture)
+    expect(work).to_have_js_property("scrollTop", top)
+
+
+def channel_direction(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    room = fixture.sample.room_of(4)
+    assert room
+    fixture.sample.device(room, 402, "Aktor Nord", "1.1.41", [0], load=True)
+    point = fixture.sample.data["devices"][402]["points"][0]
+    point.update(side="unknown", main_source_id=point["main_target_id"])
+    point["objects"][0].update(can_send=True)
+    page.reload()
+    expect(page.locator("h1")).to_have_text("Wohnzimmer")
+    open_device(page, "Aktor Nord")
+    page.locator(".heading .primary").click()
+    expect(page.locator("[data-target]:focus")).to_contain_text("Kanal 1")
+
+
 def channel_jump(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> None:
     workshop(page, fixture)
     room = fixture.sample.room_of(4)
@@ -6280,6 +6368,11 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 tree_resize_refresh,
                 resize_panes,
                 channel_target,
+                channel_order,
+                channel_refresh,
+                channel_focus,
+                channel_dialog,
+                channel_direction,
                 home_history,
                 tree_resize_shortcuts,
                 pane_narrow,

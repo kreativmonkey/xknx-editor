@@ -203,7 +203,7 @@ export async function board(ctx, hero) {
         ? (r.left ? source : target).find((p) => p.device_id === r.id && !groups(p).length)
         : null
     if (point) {
-      const sends = source.includes(point) && (!target.includes(point) || point.side !== "load")
+      const sends = r.point ? source.includes(point) && (!target.includes(point) || point.side !== "load") : !!r.left
       r.left = sends ? r.id : 0
       r.right = sends ? 0 : r.id
       r.destination = { id: point.id, sends }
@@ -219,12 +219,6 @@ export async function board(ctx, hero) {
       }
     }
   }
-  // More products can insert whole groups before the focused row.
-  const focused = ctx.refresh && ctx.refresh.querySelector(".port:focus")
-  const destination = r.destination ?? (focused && (focused.point.id === r.point || r.firstFree) && {
-    id: focused.point.id,
-    sends: focused.hasAttribute("data-source"),
-  })
   // What was picked may be gone: an edit in the other pane, an undo or somebody else.
   if ([...r.sources, ...r.targets].some((id) => !net.objects.has(id))) {
     for (const key of ["sources", "targets"]) r[key] = r[key].filter((id) => net.objects.has(id))
@@ -274,6 +268,8 @@ export async function board(ctx, hero) {
   const selection = () => JSON.stringify([r.sources, r.targets, r.mode])
   let pendingSearch
   area.mount = () => {
+    // Even an inactive or obscured board consumes the initial jump.
+    delete r.destination
     const pending = boards.get(r)?.pending()
     boards.set(r, { area, owner, choose, pointById: (id) => all.find((p) => p.id === id), pending: () => pendingSearch })
     const chooser = dialog.open && dialog.querySelector(".chooser")?.state
@@ -881,8 +877,14 @@ export async function board(ctx, hero) {
     const { rows, wires, far, sources, targets, ...at } =
       arrange(left, right, !!r.right && !r.left, order, r.expanded, showTargets, ctx.tree.fold_after, sourceRoom(pendingSources()), r.others)
     rest = at.rest
-    if (destination) {
-      const { id, sends } = destination
+    // Keep a focused tile at the same offset when new groups precede it.
+    area.rowShift = (tile) => {
+      const key = tile.hasAttribute("data-source") ? "source" : "target"
+      const index = rows.findIndex((x) => x[key]?.id === tile.point.id)
+      return index < 0 ? 0 : (index - Number(tile.closest(".line").dataset.index)) * lineHeight()
+    }
+    if (r.destination) {
+      const { id, sends } = r.destination
       const index = rows.findIndex((x) => (sends ? x.source : x.target)?.id === id)
       if (index >= 0) {
         // Start the compatible list alongside a distant free channel.
@@ -891,8 +893,6 @@ export async function board(ctx, hero) {
           return diagram()
         }
         area.reveal = () => {
-          const first = !!r.destination
-          delete r.destination
           const point = sends ? rows[index].source : rows[index].target
           const work = area.closest(".work")
           work.scrollTop += listTop() + (index + 0.5) * lineHeight() - work.clientHeight / 2
@@ -900,7 +900,7 @@ export async function board(ctx, hero) {
           work.dispatchEvent(new Event("scroll"))
           const tile = [...ports()].find((b) => b.point === point && b.hasAttribute(sends ? "data-source" : "data-target"))
           tile?.focus({ preventScroll: true })
-          if (first && tile && r.point && main(point, sends) == null)
+          if (tile && r.point && main(point, sends) == null)
             choose(point, sends ? "sources" : "targets")
         }
       }

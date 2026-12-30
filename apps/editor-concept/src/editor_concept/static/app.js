@@ -1329,7 +1329,11 @@ async function render(background = false, loadOnly = false, heading = false) {
       dispose(work)
       work.replaceChildren(el("div", "inner", ...broken(error)))
     }
-    work.scrollTop = r.scroll || 0
+    const board = work.querySelector(".board")
+    const tile = background && focusedPane === i && focused?.matches(".port") && focused
+    work.scrollTop = (r.scroll || 0) + (tile && board?.rowShift?.(tile) || 0)
+    // Mount the restored virtual rows before looking up the latest focus.
+    if (board && work.scrollTop) work.dispatchEvent(new Event("scroll"))
     if (i === active && !dialog.open && !work.closest("[inert]")) {
       const target =
         focusedPane === i &&
@@ -1357,7 +1361,7 @@ async function render(background = false, loadOnly = false, heading = false) {
         }
       }
       if (r.find) reveal(work, r)
-      work.querySelector(".board")?.reveal?.()
+      board?.reveal?.()
     }
   })
 }
