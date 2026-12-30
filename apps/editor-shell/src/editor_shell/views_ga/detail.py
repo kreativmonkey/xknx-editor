@@ -22,7 +22,7 @@ from editor_gui.widgets.text_util import fit_text, text_clipped_tooltip
 from editor_gui.widgets.x_button import x_button
 from editor_shell.layout import form as shell_form
 from editor_shell.views_ga.editing import create_address, validate
-from editor_shell.views_ga.link_picker import LinkPicker
+from editor_shell.views_ga.link_picker import LinkPicker, numbered_object_name
 from editor_shell.views_ga.strings import S
 from editor_shell.widgets.inline_rename import (
     RenameKind,
@@ -44,7 +44,7 @@ from editor_shell.widgets.tokens import (
 from imgui_bundle import imgui
 from imgui_bundle.imgui import internal
 
-from xknxeditor.app.device import com_object_display_name, device_label
+from xknxeditor.app.device import device_label
 from xknxeditor.proj import GroupAddressSecurityError
 from xknxeditor.proj.core.addressing import GroupAddressStyle, format_ga, parse_ga
 
@@ -666,10 +666,8 @@ class GroupAddressDetail:
                 imgui.align_text_to_frame_padding()
                 imgui.text_unformatted("\u2013")
             imgui.table_set_column_index(2)
-            label = com_object_display_name(obj) if obj else ""
-            if _linked_name(
-                label or S.ML_COL_OBJECT, f"linked_object_{link.com_object_id}"
-            ):
+            label = numbered_object_name(obj) if obj else S.ML_COL_OBJECT
+            if _linked_name(label, f"linked_object_{link.com_object_id}"):
                 chosen = assignment
             if wide:
                 imgui.table_set_column_index(3)
@@ -757,9 +755,7 @@ class GroupAddressDetail:
         device, obj = link_target(self._project, link)
         with push_type(TypeStyle.body_strong):
             imgui.text_wrapped(
-                com_object_display_name(obj)
-                if obj is not None
-                else S.CONFIGURE_IP_UNKNOWN
+                numbered_object_name(obj) if obj is not None else S.CONFIGURE_IP_UNKNOWN
             )
         _section(S.GA_COL_DEVICE)
         imgui.text_wrapped(

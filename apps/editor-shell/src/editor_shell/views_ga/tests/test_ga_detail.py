@@ -84,6 +84,7 @@ class Detail:
         self.nav_buttons: dict[str, int] = {}
         button = imgui.button
         input_text = imgui.input_text
+        input_text_with_hint = imgui.input_text_with_hint
         input_multiline = imgui.input_text_multiline
         selectable = imgui.selectable
         menu_item = imgui.menu_item
@@ -106,6 +107,13 @@ class Detail:
 
         def draw_input(label: str, value: str, flags: int = 0) -> tuple[bool, str]:
             result = input_text(label, value, flags)
+            self.fields[label] = rect()
+            return result
+
+        def draw_hinted_input(
+            label: str, hint: str, value: str, flags: int = 0
+        ) -> tuple[bool, str]:
+            result = input_text_with_hint(label, hint, value, flags)
             self.fields[label] = rect()
             return result
 
@@ -155,6 +163,7 @@ class Detail:
         )
         monkeypatch.setattr(imgui, "button", draw_button)
         monkeypatch.setattr(imgui, "input_text", draw_input)
+        monkeypatch.setattr(imgui, "input_text_with_hint", draw_hinted_input)
         monkeypatch.setattr(imgui, "input_text_multiline", draw_multiline)
         monkeypatch.setattr(imgui, "selectable", draw_selectable)
         monkeypatch.setattr(imgui, "menu_item", draw_menu)
@@ -644,7 +653,7 @@ def test_touch_link_detail_reveals_hidden_object_name_dpt_and_flags(
         detail.width,
     )
     detail.draw()
-    assert obj.name in detail.text
+    assert f"#{obj.number} {obj.name}" in detail.text
     assert any("Kitchen switch" in text for text in detail.text)
     assert "Data Type" in detail.text
     assert any(text.startswith("1.001") for text in detail.text)
@@ -711,6 +720,7 @@ def test_link_actions_draw_hashes_as_literal_text(
         for link in detail.project.device_links()
         if link.group_address_id == ga
     }
+    numbered_names = {}
     for node, name in zip(nodes, names, strict=True):
         device = detail.project.find_device_by_node_id(node)
         assert device is not None
@@ -720,6 +730,7 @@ def test_link_actions_draw_hashes_as_literal_text(
         obj.name = name
         obj.function_text = ""
         device.name = name
+        numbered_names[node] = f"#{obj.number} {name}"
     labels: list[str] = []
     add_text = imgui.ImDrawList.add_text
 
@@ -736,12 +747,12 @@ def test_link_actions_draw_hashes_as_literal_text(
     imgui.get_io().add_mouse_pos_event(*center(detail.rows[f"##ga_{ga}"]))
     detail.draw()
     assert any(all(f"  —  {name}" in tip for name in names) for tip in tips)
-    for name in names:
-        assert name in labels
-        assert any(label.endswith(f"  {name}") for label in labels)
     for node, name in zip(nodes, names, strict=True):
+        assert numbered_names[node] in labels
+        assert any(label.endswith(f"  {name}") for label in labels)
+    for node in nodes:
         detail.press(f"linked_object_{links[node].com_object_id}")
-        assert name in detail.text
+        assert numbered_names[node] in detail.text
         sending = WIDGETS.GA_SENDING if links[node].is_sending else WIDGETS.GA_RECEIVING
         assert sending in detail.text
         detail.press("Close")
@@ -941,3 +952,41 @@ def test_link_actions_cannot_unlink_a_replacement_assignment(
     assert "Unlink" not in (detail.buttons if modal else detail.menu_items)
     click(detail.shell, stale, detail.width)
     assert replacement in {link.id for link in project.get_assignments_for_ga(ga)}
+
+
+def test_picker_distinguishes_and_filters_objects_by_number(
+    detail: Detail, linked_demo: tuple[list[int], int], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from editor_shell.views_ga import link_picker
+
+    nodes, ga = linked_demo
+    project = detail.project
+    device = project.find_device_by_node_id(nodes[0])
+    assert device is not None
+    linked = {link.com_object_id for link in project.get_assignments_for_ga(ga)}
+    first, second = [
+        co
+        for co in device.get_visible_com_objects()
+        if co.db_id is not None and co.db_id not in linked
+    ][:2]
+    first.name = second.name = "Same switch"
+    first.function_text = second.function_text = ""
+    first.dpt = second.dpt
+    labels: dict[str, str] = {}
+    button = link_picker.literal_text_button
+
+    def record(id: str, label: str, size: imgui.ImVec2) -> bool:
+        labels[id] = label
+        return button(id, label, size)
+
+    monkeypatch.setattr(link_picker, "literal_text_button", record)
+    detail.open("ga", ga)
+    detail.press("Link Object…")
+    first_id, second_id = f"pick_object_{first.db_id}", f"pick_object_{second.db_id}"
+    assert labels[first_id].startswith(f"#{first.number} ")
+    assert labels[second_id].startswith(f"#{second.number} ")
+    field = detail.fields["##link_object_filter"]
+    click(detail.shell, field, detail.width)
+    labels.clear()
+    detail.type(f"#{second.number} same switch")
+    assert second_id in labels and first_id not in labels
