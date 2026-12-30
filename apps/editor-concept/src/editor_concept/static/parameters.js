@@ -1,5 +1,5 @@
 import { enterHelp, helper, toggleHelp } from "./help.js"
-import { plan, raise } from "./pending.js"
+import { plan, raise, updateStatus } from "./pending.js"
 import { button, close, dialog, el, hint, input, notify, pic, pop, row, tool } from "./ui.js"
 import { t } from "./words.js"
 
@@ -386,6 +386,7 @@ export function parameter(ctx, x, options = {}) {
   configure()
   set(saved)
   refresh()
+  control.commit = () => save()
   control.finish = () => control.waiting && save()
   container.addEventListener("focusin", () => plan(container))
   container.addEventListener("focusout", (e) => {
@@ -625,6 +626,38 @@ const above = (node, root) => {
   for (; node !== root; node = node.parentElement) path.unshift(node)
   return path
 }
+function keepDraft(work, old, here) {
+  const item = el(
+    "div",
+    "row draft unsaved",
+    el(
+      "span",
+      "grow",
+      [
+        t("Nicht gespeichert"),
+        old.ariaLabel,
+        old.text(),
+        here && ["number", "text"].includes(old.type) && t("Eingabe unvollständig"),
+        old.failure,
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    ),
+    tool(t("Verwerfen"), "undo", () => {
+      item.remove()
+      updateStatus()
+    }),
+  )
+  raise(work, item)
+}
+// When another session removes the device, the entire parameter page goes
+// away. Keep rejected values available just as for a disappearing field.
+export function carryDrafts(previous, pane) {
+  for (const item of previous.querySelectorAll(".unsaved")) raise(pane, item)
+  for (const control of [...previous.querySelectorAll("[data-ref-id]")].reverse())
+    if (control.closest(".param").querySelector(".draft:not([hidden])"))
+      keepDraft(pane, control, false)
+}
 export function reconcile(work, next) {
   const inner = work.querySelector(".inner")
   const incoming = fields(next)
@@ -649,27 +682,7 @@ export function reconcile(work, next) {
         successor = [...incoming.values()][[...previous.keys()].indexOf(key)]
         paused = successor && (dirty || old.paused)
       }
-      if (dirty) {
-        const item = el(
-          "div",
-          "row draft unsaved",
-          el(
-            "span",
-            "grow",
-            [
-              t("Nicht gespeichert"),
-              old.ariaLabel,
-              old.text(),
-              here && ["number", "text"].includes(old.type) && t("Eingabe unvollständig"),
-              old.failure,
-            ]
-              .filter(Boolean)
-              .join(" · "),
-          ),
-          tool(t("Verwerfen"), "undo", () => item.remove()),
-        )
-        raise(work, item)
-      }
+      if (dirty) keepDraft(work, old, here)
       continue
     }
     if (here && old.look === fresh.look) {
@@ -726,3 +739,9 @@ export const parameterRef = (node) =>
 // A choice made with the keys and not yet confirmed is saved before going elsewhere.
 export const finishEntry = () =>
   document.activeElement.closest(".param")?.querySelector("[data-ref-id]")?.finish?.()
+
+document.addEventListener("keydown", (event) => {
+  if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "s") return
+  event.preventDefault()
+  if (!event.repeat && !event.isComposing) event.target.commit?.()
+}, true)

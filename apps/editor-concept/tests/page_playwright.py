@@ -305,7 +305,7 @@ def campus(page: Page, fixture: Fixture) -> None:
 def workshop(page: Page, fixture: Fixture) -> None:
     fixture.sample.state.update(project=None, file=None, language="de")
     page.goto(fixture.url)
-    page.get_by_role("button", name=TRIAL).press("Enter")
+    page.get_by_role("button", name=re.compile("^" + re.escape(TRIAL))).press("Enter")
     page.locator("form .primary").press("Enter")
     expect(page.locator("h1")).to_have_text("Wohnzimmer")
 
@@ -629,7 +629,10 @@ def trial(page: Page, fixture: Fixture) -> None:
     expect(page.locator("form .primary")).to_have_text("Open Project")
     expect(page.locator(".files")).to_contain_text("Trial copy")
     page.get_by_text(TRIAL).click()
-    expect(page.get_by_label("Continue", exact=True)).to_be_checked()
+    expect(page.get_by_label("Continue trial copy", exact=True)).to_be_checked()
+    expect(page.locator(".open input[type=radio]").first).to_be_checked()
+    page.get_by_label("Try a copy", exact=True).check()
+    expect(page.locator(".open input[type=radio]").last).to_be_checked()
     page.get_by_text("Haus Lindenweg.xknx").click()
     expect(page.get_by_label("Try a copy", exact=True)).to_be_checked()
     page.get_by_text(TRIAL).click()
@@ -2482,6 +2485,9 @@ def room_copy(page: Page, fixture: Fixture) -> None:
     expect(page.get_by_label("Kopie zum Ausprobieren")).to_be_checked()
     page.locator("form .primary").click()
     expect(page.locator(".project")).to_contain_text("Probekopie")
+    expect(page.locator(".side .saveNote")).to_contain_text(
+        "Original bleibt unverändert"
+    )
     expect(page.locator(".work")).to_contain_text("Was dieser Raum steuert")
 
 
@@ -3848,6 +3854,61 @@ def slow_posts(page: Page, delay: int = 600) -> None:
     )
 
 
+def refused_status(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    open_device(page, "Taster Eingang")
+    dialog = edit_dialog(page)
+    dialog.get_by_label("Beschreibung").fill("Test")
+    page.route(
+        "**/api/details",
+        lambda route: route.fulfill(
+            status=422, json={"error": {"code": "refused", "text": "Abgelehnt"}}
+        ),
+        times=1,
+    )
+    dialog.locator(".primary").click()
+    expect(page.locator(".message")).to_have_text("Abgelehnt")
+    status = page.locator(".side .saveStatus")
+    expect(status).to_have_text("Nicht gespeichert")
+    page.keyboard.press("Escape")
+    expect(status).to_have_text("Alle Änderungen gespeichert")
+
+
+def lost_queue(page: Page, fixture: Fixture) -> None:
+    form(page, fixture)
+    split(page)
+    pane = page.locator(".pane").last
+    fields = pane.locator(".param input")
+    held: list[Route] = []
+    page.route("**/api/devices/4/parameters", lambda route: held.append(route), times=1)
+    fields.first.fill("88")
+    with page.expect_request("**/api/devices/4/parameters"):
+        fields.first.press("Enter")
+    fields.last.fill("77")
+    fields.last.press("Enter")
+    pane.get_by_label("Teilansicht schließen").click()
+    held[0].abort()
+    status = page.locator(".side .saveStatus")
+    expect(page.locator(".message")).to_have_text("Verbindung unterbrochen")
+    expect(status).to_have_text("Nicht gespeichert")
+    expect(pane.locator(".draft:visible")).to_have_count(2)
+    expect(page.locator(".pane")).to_have_count(2)
+    # A different session removes the device before we can retry.
+    fixture.sample.reply("devices/4/remove", {}, {})
+    fixture.send("changed")
+    expect(page.locator("h1")).to_have_text(["Wohnzimmer", "Wohnzimmer"])
+    expect(status).to_have_text("Nicht gespeichert")
+    expect(pane.locator(".unsaved").first).to_contain_text("88")
+    expect(pane.locator(".unsaved").last).to_contain_text("77")
+    pane.get_by_label("Ansicht fixieren").click()
+    expect(pane.locator(".unsaved")).to_have_count(2)
+    expect(status).to_have_text("Nicht gespeichert")
+    pane.get_by_label("Teilansicht schließen").click()
+    page.locator("dialog[open]").get_by_label("Verwerfen").click()
+    expect(page.locator(".pane")).to_have_count(1)
+    expect(status).to_have_text("Alle Änderungen gespeichert")
+
+
 def edit_during_save(page: Page, fixture: Fixture) -> None:
     """A save that ends closes only the dialog it came from."""
     workshop(page, fixture)
@@ -5075,7 +5136,7 @@ def frame_pane_back(page: Page, fixture: Fixture) -> None:
     page.goto(parent)
     page.set_content(f'<iframe width="1400" height="850" src="{fixture.url}"></iframe>')
     frame = page.frame_locator("iframe")
-    frame.get_by_role("button", name=TRIAL).press("Enter")
+    frame.get_by_role("button", name=re.compile("^" + re.escape(TRIAL))).press("Enter")
     frame.locator("form .primary").press("Enter")
     before = page.evaluate("history.length")
     frame.locator(".face").first.click()
@@ -6684,6 +6745,8 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 named_source,
                 backdrop,
                 details_conflict,
+                refused_status,
+                lost_queue,
                 edit_during_save,
                 typed_details,
                 details_retry,

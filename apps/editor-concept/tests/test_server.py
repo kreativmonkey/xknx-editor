@@ -339,6 +339,7 @@ def test_busy_during_switch(client, server, monkeypatch):
         try:
             assert entered.wait(5)
             assert "3/10" in client.get("api/state").json()["busy"]
+            assert client.request("DELETE", "api/files", json={}).status_code == 423
             with client.websocket_connect("ws://localhost/api/events") as ws:
                 event = ws.receive_json()
                 assert event["step"] == "devices"
@@ -1626,3 +1627,164 @@ def test_online_failures(client, online, monkeypatch):
     _error = knx.OnlineCatalogError("offline")
     client.post(ONLINE + "/refresh", json={}).raise_for_status()
     assert finished(client)["state"] == "failed"
+
+
+def test_delete_file(client, server, tmp_path):
+    root = tmp_path / "files"
+    target = root / "Delete.xknx"
+    target.write_bytes(b"first")
+    file = client.get("api/files").json()[0]
+
+    def delete(data=file, **kwargs):
+        return client.request("DELETE", "api/files", json=data, **kwargs).status_code
+
+    with TestClient(server.app(), base_url="http://localhost") as guest:
+        assert guest.request("DELETE", "api/files", json=file).status_code == 403
+    assert delete(headers={"Origin": "http://foreign"}) == 403
+    (root / "link.xknx").symlink_to(target)
+    (root / ".hidden.xknx").write_bytes(b"first")
+    (root / "empty.xknx").touch()
+    for name in (
+        "../Delete.xknx",
+        "./Delete.xknx",
+        "dir\\Delete.xknx",
+        str(target),
+        ".hidden.xknx",
+        ".xknx-concept-copy-1.part",
+        "Delete.xknx-wal",
+        "link.xknx",
+        "empty.xknx",
+    ):
+        assert delete({**file, "name": name}) in (404, 422)
+    assert delete({"name": file["name"]}) == 422
+    with server._upload:
+        assert delete() == 423
+    assert delete({**file, "size": 1}) == 409
+    assert delete({**file, "modified": "old"}) == 409
+    target.write_bytes(b"replaced")
+    assert delete() == 409
+    assert target.read_bytes() == b"replaced"
+    file = client.get("api/files").json()[0]
+    for suffix in ("-wal", "-shm", "-journal"):
+        side = Path(f"{target}{suffix}")
+        side.write_bytes(b"keep")
+        assert delete(file) == 409
+        assert target.exists() and side.read_bytes() == b"keep"
+        side.unlink()
+    backup = root / "Delete.xknx.zip"
+    backup.write_bytes(b"backup")
+    with client.websocket_connect("ws://localhost/api/events") as ws:
+        assert delete(file) == 200
+        assert ws.receive_json()["kind"] == "files"
+    assert not target.exists() and backup.read_bytes() == b"backup"
+    assert (root / "link.xknx").is_symlink()
+    assert delete(file) == 404
+
+
+def test_delete_open(client):
+    assert client.post("api/project/new", json={"name": "Home"}).is_success
+    file = client.get("api/files").json()[0]
+    assert client.request("DELETE", "api/files", json=file).status_code == 409
+    assert client.get("api/files").json()[0]["open"]
+
+
+@pytest.mark.parametrize("mirror", [False, True])
+def test_saved_before_response(client, server, tmp_path, monkeypatch, mirror):
+    import sqlite3
+    from contextlib import closing
+
+    project = server.runtime.project
+    home = tmp_path / "files" / "Example.xknx"
+    copies = tmp_path / "working"
+    copies.mkdir()
+    assert client.post("api/project/new", json={"name": "Example"}).is_success
+    assert client.post("api/project/new", json={"name": "Interim"}).is_success
+    monkeypatch.setattr(project, "_needs_mirror", lambda path: mirror and path == home)
+    monkeypatch.setattr(project, "_mirror_dir", lambda: copies)
+    state = client.post(
+        "api/project/open", json={"name": home.name, "copy": False}
+    ).json()
+    assert state["mirrored"] == mirror
+    working = project.working_path
+    assert (working != home) == mirror
+    change = {
+        "revision": state["revision"],
+        "parent_id": None,
+        "type": "Building",
+        "name": "Annex",
+    }
+    assert client.post("api/spaces", json=change).is_success
+
+    def saved(path):
+        with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
+            return bool(
+                db.execute("SELECT id FROM spaces WHERE name = 'Annex'").fetchone()
+            )
+
+    assert saved(working)
+    assert saved(home) != mirror
+    assert client.post("api/project/new", json={"name": "Other"}).is_success
+    assert saved(home)
+
+
+def test_delete_does_not_queue(client, server, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+
+    entered = threading.Event()
+    release = threading.Event()
+
+    def hold(request):
+        entered.set()
+        assert release.wait(5)
+
+    monkeypatch.setattr(server.files, "delete", hold)
+    file = {"name": "First.xknx", "size": 1, "modified": "now"}
+    with ThreadPoolExecutor(2) as pool:
+        first = pool.submit(client.request, "DELETE", "api/files", json=file)
+        try:
+            assert entered.wait(5)
+            second = pool.submit(client.request, "DELETE", "api/files", json=file)
+            assert second.result(timeout=2).status_code == 423
+        finally:
+            release.set()
+        assert first.result().is_success
+
+
+def test_delete_after_crash(client, tmp_path):
+    root = tmp_path / "files"
+    target = root / "Crash.xknx"
+    assert client.post("api/project/new", json={"name": "Crash"}).is_success
+    assert client.post("api/project/new", json={"name": "Other"}).is_success
+    # Crash a writer after dirty pages have spilled to the database.
+    script = """
+import os, sqlite3, sys
+db = sqlite3.connect(sys.argv[1])
+db.execute("PRAGMA journal_mode=DELETE")
+db.execute("PRAGMA cache_size=2")
+db.execute("BEGIN IMMEDIATE")
+db.execute("UPDATE spaces SET name = 'unfinished'")
+db.execute("CREATE TABLE scratch (value BLOB)")
+db.execute("INSERT INTO scratch VALUES(zeroblob(1000000))")
+os._exit(0)
+"""
+    subprocess.run([sys.executable, "-c", script, str(target)], check=True)
+    journal = Path(f"{target}-journal")
+    assert journal.stat().st_size > 512
+
+    def delete():
+        entry = next(
+            f for f in client.get("api/files").json() if f["name"] == target.name
+        )
+        return client.request("DELETE", "api/files", json=entry)
+
+    refusal = delete()
+    assert refusal.status_code == 409 and journal.exists()
+    for name in (target.name, "Other.xknx"):
+        assert client.post(
+            "api/project/open", json={"name": name, "copy": False}
+        ).is_success
+        if name == target.name:
+            assert client.get("api/tree").json()["spaces"][0]["name"] != "unfinished"
+    assert not journal.exists()
+    assert delete().is_success and not target.exists()
+    assert "another project" in refusal.json()["error"]["text"]

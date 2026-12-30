@@ -152,14 +152,14 @@ export class TransportError extends Error {
     this.reason = reason
   }
 }
-export async function api(path, body) {
+export async function api(path, body, method = "POST") {
   const upload = body instanceof FormData
   const response = await fetch(
     "api/" + path,
     body === undefined
       ? { cache: "no-store" }
       : {
-          method: "POST",
+          method,
           headers: upload ? {} : { "Content-Type": "application/json" },
           body: upload ? body : JSON.stringify(body),
         },

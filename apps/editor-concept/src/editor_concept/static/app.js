@@ -27,8 +27,8 @@ import {
 import { t, language, count } from "./words.js"
 import { addSpace, restoreBuilding } from "./building.js"
 import { view } from "./views.js"
-import { finishEntry, loadedParameters, parameterRef, reconcile, reveal } from "./parameters.js"
-import { raise } from "./pending.js"
+import { carryDrafts, finishEntry, loadedParameters, parameterRef, reconcile, reveal } from "./parameters.js"
+import { beginSave, endSave, raise, saveStatus } from "./pending.js"
 
 const root = document.querySelector("#app")
 const narrow = matchMedia("(max-width:960px)")
@@ -218,6 +218,19 @@ async function start() {
   if (id !== generation) return
   replace(el("main", "pane", el("div", "work", el("div", "inner", ...contents))))
 }
+function fileDetails(file) {
+  const locale = document.documentElement.lang
+  const size = file.size < 1024 ** 2
+    ? Math.ceil(file.size / 1024) + " KB"
+    : (file.size / 1024 ** 2).toLocaleString(locale, { maximumFractionDigits: 1 }) + " MB"
+  return new Date(file.modified).toLocaleDateString(locale) + " · " + size
+}
+async function refreshFiles() {
+  const forms = root.querySelectorAll("form.open")
+  if (!forms.length) return
+  const files = await api("files")
+  for (const form of forms) if (form.isConnected) form.refresh(files)
+}
 async function startPage(pane, live, current) {
   let selected
   const route = pane?.current
@@ -259,6 +272,49 @@ async function startPage(pane, live, current) {
   password.setAttribute("aria-describedby", failure.id)
   let attempt = 0
   const action = el("span", "")
+  function removeFile(file, index) {
+    const cancel = button(t("Abbrechen"), null, close, "outline cancel")
+    const confirm = button(t("Endgültig löschen"), "trash", async () => {
+      confirm.disabled = true
+      try {
+        const { name, size, modified } = file
+        await api("files", { name, size, modified }, "DELETE")
+        if (confirm.isConnected) close()
+        const next = await api("files")
+        if (!form.isConnected) return
+        form.refresh(next)
+        const i = Math.min(index, next.length - 1)
+        const target = list.querySelector(`[data-index="${i}"] .option`)
+        ;(target ?? list.nextElementSibling.querySelector("button")).focus()
+      } catch (error) {
+        if (confirm.isConnected) close()
+        // The file may have changed since confirmation. Ask again from a fresh list.
+        await refreshFiles()
+        throw error
+      }
+    }, "outline removeConfirm")
+    // Ignore the second pointer press of a double click, even when the
+    // confirmation appears directly under the original button.
+    confirm.classList.add("fresh")
+    setTimeout(() => confirm.classList.remove("fresh"), 450)
+    confirm.onkeydown = (event) => {
+      if (event.repeat) event.preventDefault()
+    }
+    pop(
+      t("Projektdatei löschen?"),
+      el("b", "", file.name),
+      hint([t(file.trial ? "Probekopie" : "Original"), fileDetails(file)].join(" · ")),
+      file.open
+        ? hint(t("Das Projekt ist geöffnet. Öffne zuerst ein anderes Projekt."))
+        : hint(t(file.trial
+          ? "Die Probekopie wird gelöscht. Das Original bleibt unverändert."
+          : "Die Originaldatei wird endgültig gelöscht. Das lässt sich nicht rückgängig machen.")),
+      row(cancel, !file.open && confirm),
+    )
+    cancel.focus()
+  }
+  const copyLabel = el("label", "radio", copy, t("Kopie zum Ausprobieren"))
+  const originalLabel = el("label", "radio", original, action)
   function choose(name, focus = false) {
     if (name !== selected) {
       attempt++
@@ -270,23 +326,23 @@ async function startPage(pane, live, current) {
     const trial = files.find((f) => f.name === name)?.trial
     original.checked = !!trial
     copy.checked = !trial
-    action.textContent = original.ariaLabel = t(trial ? "Fortsetzen" : "Original öffnen")
+    action.textContent = original.ariaLabel = t(trial ? "Probekopie fortsetzen" : "Original öffnen")
+    if (trial) copyLabel.before(originalLabel)
+    else copyLabel.after(originalLabel)
     dispose(list)
     list.replaceChildren(
-      windowed(files, 76, (f) => {
+      windowed(files, 76, (f, index) => {
         const b = item(
           f.name,
-          new Date(f.modified).toLocaleDateString(document.documentElement.lang) +
-            " · " +
-            Math.ceil(f.size / 1024) +
-            " KB" +
-            (f.trial ? " · " + t("Probekopie") : ""),
+          fileDetails(f) + (f.trial ? " · " + t("Probekopie") : ""),
           f.name === selected ? "check" : "layers",
           () => choose(f.name, true),
         )
         b.ariaPressed = String(f.name === selected)
         if (f.name === selected) b.classList.add("sel")
-        return b
+        const remove = tool(t("Datei löschen") + " · " + f.name, "trash", () => removeFile(f, index), "removeFile")
+        if (f.open) remove.title = t("Das Projekt ist geöffnet. Öffne zuerst ein anderes Projekt.")
+        return row(b, remove)
       }),
     )
     if (list.isConnected) mount(list)
@@ -296,9 +352,9 @@ async function startPage(pane, live, current) {
   const submit = el("button", "primary", pic("right"), t("Projekt öffnen"))
   form.append(
     el("h2", "", t("Projekt öffnen")),
-    el("label", "radio", copy, t("Kopie zum Ausprobieren")),
-    el("label", "radio", original, action),
-    hint(t("Änderungen werden sofort in der geöffneten Datei gespeichert.")),
+    copyLabel,
+    originalLabel,
+    hint(t("Änderungen werden automatisch gespeichert.")),
     field(t("Passwort (optional)"), password),
     failure,
     submit,
@@ -325,9 +381,11 @@ async function startPage(pane, live, current) {
   form.refresh = (next) => {
     submit.disabled = !next.length || !!state.busy
     if (JSON.stringify(files) === JSON.stringify(next)) return
+    const index = files.findIndex((f) => f.name === selected)
     files = next
     const mode = copy.checked
-    if (!files.some((f) => f.name === selected)) return choose(files[0]?.name)
+    if (!files.some((f) => f.name === selected))
+      return choose(files[Math.min(index, files.length - 1)]?.name ?? files[0]?.name)
     choose(selected)
     copy.checked = mode
     original.checked = !mode
@@ -371,6 +429,9 @@ function startHeading(pane) {
     const check = checkSummary?.revision === state.revision ? checkSummary.text : ""
     contents.push(
       el("h1", "", state.project),
+      saveStatus(state),
+      state.is_copy && hint(t("Das Original bleibt unverändert.")),
+      state.mirrored && hint(t("Beim Schließen wird die Arbeitskopie auf das Netzlaufwerk übertragen.")),
       hint(summary.join(" · ")),
       button(t("Fortsetzen"), "right", () => pane.history.length ? back(pane) : jump("space"), "primary"),
       el("div", "shortcuts",
@@ -1001,6 +1062,9 @@ function navigation() {
     "aside",
     "side",
     project,
+    saveStatus(state),
+    state.is_copy && el("small", "saveNote", t("Das Original bleibt unverändert.")),
+    state.mirrored && el("small", "saveNote", t("Beim Schließen wird die Arbeitskopie auf das Netzlaufwerk übertragen.")),
     button(t("Suchen …"), "find", search, "search"),
     row(el("div", "sub grow", t("Gebäudestruktur")), tool(t("Schließen"), "close", toggle, "mobile")),
     ...mountingFilter(),
@@ -1211,6 +1275,7 @@ async function render(background = false, loadOnly = false, heading = false) {
         old.hidden = panels[i].hidden
         panels[i] = old
       } else {
+        if ((background || current(i)) && panels[i] && old.querySelector(draftSelector)) carryDrafts(old, panels[i])
         dispose(old)
         if (panels[i]) old.replaceWith(panels[i])
         else old.remove()
@@ -1575,7 +1640,8 @@ function enqueue(entry) {
 async function drain() {
   saving = writing = true
   root.setAttribute("aria-busy", "true")
-  notify(t("Wird gespeichert …"), true)
+  notify("") // Retire the last confirmation before the next queue starts.
+  beginSave()
   let revision = queued[0].revision
   let result, reason, navigateAfterSave
   const committed = new Map()
@@ -1636,6 +1702,7 @@ async function drain() {
     notify(result ? [result.step, ...result.notes.map((n) => n.text)].join(" · ") : reason)
   } finally {
     root.removeAttribute("aria-busy")
+    endSave()
     deferredLeave = null
     saving = writing = false
     if (layoutChanged) redraw()
@@ -1650,6 +1717,8 @@ async function edit(path, data, done, text) {
     return
   }
   writing = true
+  beginSave()
+  let saved = false
   const origin = dialog.firstElementChild
   try {
     const result = await api(
@@ -1657,6 +1726,7 @@ async function edit(path, data, done, text) {
       path === "links/apply" ? { token: data.token } : { revision: state.revision, ...data },
     )
     pending = null
+    saved = true
     own = state.revision = result.revision
     done?.()
     // Another dialog may have been opened meanwhile. It stays, unless it is outdated now.
@@ -1666,6 +1736,7 @@ async function edit(path, data, done, text) {
     notify([text ?? result.step, ...result.notes.map((n) => n.text)].join(" · "))
     return result
   } finally {
+    endSave(saved ? null : origin)
     writing = false
     flush()
   }
@@ -1679,6 +1750,7 @@ function flush() {
 }
 let refreshTimer
 function handle(event) {
+  if (event.kind === "files") return refreshFiles()
   if (opening && event.kind === "busy" && event.step) return showProgress(event)
   if (writing) {
     pending = event
