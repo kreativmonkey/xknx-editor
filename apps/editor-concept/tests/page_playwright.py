@@ -5436,6 +5436,7 @@ def adding_devices(
         assert len(attempts) == 1
         page.unroute("**/api/devices", interrupted)
         expect(form.locator(".primary")).to_be_enabled()
+        expect(form).to_have_js_property("inert", False)
         name.fill("No retry")
 
         def lost_reply(route: Route) -> None:
