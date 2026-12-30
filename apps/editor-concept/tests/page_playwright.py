@@ -6110,6 +6110,43 @@ def home_upload(page: Page, fixture: Fixture) -> None:
             fixture.sample.files.remove(file.name)
 
 
+def scrollbar_edges(page: Page, fixture: Fixture) -> None:
+    tree = long_tree(page, fixture)
+    split(page)
+    work = page.locator(".work").first
+    expect(work.locator(".face").first).to_be_visible()
+    for box in (tree, work):
+        assert box.evaluate("""e => {
+            const rect=e.getBoundingClientRect()
+            return e.scrollHeight > e.clientHeight && Array.from({length:12},(_,i)=>
+                document.elementFromPoint(rect.left+e.clientLeft+e.clientWidth+i,rect.top+50)
+            ).every(n=>n===e)
+        }""")
+        x, y = box.evaluate("""e => {
+            const rect=e.getBoundingClientRect()
+            return [rect.left+e.clientLeft+e.clientWidth+9,rect.top+30]
+        }""")
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x, y + 80, steps=6)
+        page.mouse.up()
+        expect(box).not_to_have_js_property("scrollTop", 0)
+
+
+def forced_found(page: Page, fixture: Fixture) -> None:
+    import page_parameters
+
+    page_parameters.form(page, fixture)
+    page.emulate_media(forced_colors="active")
+    try:
+        page.get_by_role("button", name="Parameter suchen …").click()
+        page.locator("dialog input").fill("Nachlauf")
+        page.locator("dialog .results button").first.press("Enter")
+        expect(page.locator(".param.found")).to_have_css("outline-style", "solid")
+    finally:
+        page.emulate_media(forced_colors="none")
+
+
 def channel_jump(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> None:
     workshop(page, fixture)
     room = fixture.sample.room_of(4)
@@ -6465,6 +6502,8 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 tree_resize_refresh,
                 resize_panes,
                 channel_target,
+                scrollbar_edges,
+                forced_found,
                 home_error,
                 home_live,
                 home_pin,

@@ -2326,6 +2326,12 @@ body {
   border-radius: 8px;
   box-shadow: inset 0 0 0 2px var(--green);
 }
+@media (forced-colors: active) {
+  #knx27 .param.found {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
 #knx27 .helper {
   color: var(--green);
 }
@@ -3299,7 +3305,6 @@ body {
   background: linear-gradient(var(--dot), var(--dot)) center / 3px 36px no-repeat;
   z-index: 1;
   flex: 0 0 10px;
-  margin: 0 -5px;
   cursor: col-resize;
   touch-action: none;
 }
