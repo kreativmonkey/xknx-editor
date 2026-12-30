@@ -296,6 +296,7 @@ const words = {
   "Hinzufügen …": "Add…",
   Typ: "Type",
   Anzahl: "Quantity",
+  "Weitere Aktionen": "More Actions",
   "Kopieren …": "Copy…",
   "Entfernen …": "Remove…",
   "Gerät kopieren": "Copy Device",

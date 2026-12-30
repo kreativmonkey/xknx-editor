@@ -3929,3 +3929,26 @@ body {
 #knx27 .sameChanges {
   margin-bottom: 16px;
 }
+
+#knx27 .deviceActions {
+  margin-bottom: 4px;
+}
+#knx27 .deviceActions + .hint .link {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+#knx27 .deviceMenu .option + .option {
+  margin-top: 8px;
+  border-top: 1px solid var(--line);
+}
+@container (max-width: 470px) {
+  #knx27 .deviceActions + .hint {
+    font-size: 13px;
+  }
+  #knx27 .heading.deviceActions .grow {
+    flex-basis: auto !important;
+  }
+  #knx27 .deviceActions button:not(.sq) svg {
+    display: none;
+  }
+}

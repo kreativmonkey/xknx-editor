@@ -705,6 +705,7 @@ def outage(page: Page, fixture: Fixture) -> None:
     expect(frame.locator("h1")).to_have_text("Neuer Name")
     expect(frame.locator(".work .note")).to_have_text(["Notiz"])
     frame.locator(".deviceInfo, .face").first.click()
+    frame.get_by_label("Weitere Aktionen").click()
     frame.get_by_label("Kopieren …").click()
     frame.get_by_role("spinbutton").fill("3")
     frame.get_by_role("checkbox").check()
@@ -4159,6 +4160,79 @@ def device_headings(page: Page, fixture: Fixture) -> None:
             ).to_be_visible()
 
 
+def device_actions(
+    page: Page, fixture: Fixture, shots: Path | None, theme: str
+) -> None:
+    mobile = theme.startswith("mobile")
+    en = theme.endswith("dark")
+    fixture.sample.state.update(language="en" if en else "de")
+    fixture.sample.open("Haus.xknx", False)
+    device = fixture.sample.data["devices"][4]
+    device["same_count"] = 5
+    label = "More Actions" if en else "Weitere Aktionen"
+    copy = "Copy…" if en else "Kopieren …"
+    remove = "Remove…" if en else "Entfernen …"
+    dialog = page.locator("dialog[open]")
+    page.goto(fixture.url)
+    page.locator(".deviceInfo, .face").first.click()
+    heading = page.locator(".work .heading").first
+    buttons = heading.get_by_role("button")
+    more = heading.get_by_label(label)
+    expect(more).to_have_attribute("title", label)
+    expect(buttons).to_have_text(
+        ["Parameters", "Connect", ""] if en else ["Parameter", "Verbinden", ""]
+    )
+    assert buttons.evaluate_all(
+        "bs => new Set(bs.map(b => Math.round(b.offsetTop + b.offsetHeight / 2))).size === 1"
+    )
+    same = page.get_by_role(
+        "link", name="5 matching devices" if en else "5 gleiche Geräte"
+    )
+    expect(same).to_be_visible()
+    if mobile:
+        assert same.evaluate("e => e.offsetHeight >= 44")
+    screen(page, shots, theme, "device-more")
+    more.press("Space")
+    first = dialog.get_by_label(copy)
+    last = dialog.get_by_label(remove)
+    expect(first).to_be_focused()
+    first.press("ArrowDown")
+    expect(last).to_be_focused()
+    last.press("ArrowUp")
+    expect(first).to_be_focused()
+    screen(page, shots, theme, "device-menu")
+    page.keyboard.press("Escape")
+    expect(more).to_be_focused()
+    more.press("Enter")
+    first.press("Enter")
+    expect(dialog.get_by_role("spinbutton")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(more).to_be_focused()
+    more.click()
+    expect(last).to_be_visible()
+    page.mouse.click(2, 2)
+    expect(dialog).to_have_count(0)
+
+    device.update(points=[], pages=[])
+    device["card"].update(points=0, linked_points=0)
+    for loaded in (True, False):
+        device["card"].update(
+            loaded=loaded, problem=None if loaded else "Produktdaten fehlen"
+        )
+        page.goto(fixture.url)
+        page.locator(".deviceInfo, .face").first.click()
+        expect(buttons).to_have_count(1)
+        more.click()
+        expect(first).to_have_count(int(loaded))
+        expect(last).to_be_visible()
+        last.click()
+        expect(dialog.locator("#popTitle")).to_have_text(
+            "Remove Device?" if en else "Gerät entfernen?"
+        )
+        page.keyboard.press("Escape")
+        expect(more).to_be_focused()
+
+
 def space_pages(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> None:
     """One layout and two shared preferences, including spaces without devices."""
     sample = fixture.sample
@@ -4387,7 +4461,8 @@ def space_overview(
             overview = page.locator(".pane").first
             page.locator(".pane.current .deviceInfo").first.click()
             expect(page.locator(".side .highlight")).to_contain_text("Taster Eingang")
-            page.locator(".pane.current").get_by_label("Entfernen …").click()
+            page.locator(".pane.current").get_by_label("Weitere Aktionen").click()
+            page.get_by_label("Entfernen …").click()
             page.locator("dialog[open] .primary").click()
             expect(overview.locator(".summary")).to_have_text("Gebäude · 12 Geräte")
             page.locator(".rail .undo").click()
@@ -5501,6 +5576,7 @@ def building_changes(
     page.goto(fixture.url)
     page.locator(".deviceInfo, .face").first.click()
     screen(page, shots, theme, "device-actions")
+    click(page.get_by_label("Weitere Aktionen", exact=True))
     click(page.get_by_label("Kopieren …", exact=True))
     links = dialog.get_by_role("checkbox")
     expect(links).not_to_be_checked()
@@ -5514,6 +5590,7 @@ def building_changes(
     expect(page.locator("h1")).to_have_text("Wohnzimmer")
     page.go_back()
     expect(page.locator("h1")).to_have_text("Taster Eingang")
+    click(page.get_by_label("Weitere Aktionen", exact=True))
     click(page.get_by_label("Kopieren …", exact=True))
     copies = dialog.get_by_role("spinbutton")
     copies.fill("3")
@@ -5536,6 +5613,7 @@ def building_changes(
     expect(page.locator("h1")).to_have_text("Wohnzimmer")
     expect(page.locator(".deviceInfo, .face")).to_have_count(6)
     page.locator(".deviceInfo, .face").first.click()
+    click(page.get_by_label("Weitere Aktionen", exact=True))
     click(page.get_by_label("Entfernen …", exact=True))
     expect(dialog).to_contain_text("2 Verbindungen")
     screen(page, shots, theme, "remove")
@@ -5550,7 +5628,9 @@ def removal_panes(page: Page, fixture: Fixture) -> None:
     right = page.locator(".pane").last
     right.locator('[data-tab="parameters"]').click()
     right.locator(".param input").last.fill("88")
-    page.locator(".pane").first.get_by_label("Entfernen …").click()
+    page.locator(".pane").first.get_by_label("Weitere Aktionen").click()
+    expect(page.get_by_label("Entfernen …")).to_be_in_viewport(ratio=1)
+    page.get_by_label("Entfernen …").click()
     dialog = page.locator("dialog[open]")
     expect(dialog).to_contain_text("Entwurf")
     dialog.get_by_label("Verwerfen").click()
@@ -5637,7 +5717,8 @@ def import_during_copy(page: Page, fixture: Fixture) -> None:
     right = page.locator(".pane").last
     right.locator('[data-tab="space"]').click()
     right.locator(".deviceInfo, .face").first.click()
-    right.get_by_label("Kopieren …").click()
+    right.get_by_label("Weitere Aktionen").click()
+    page.get_by_label("Kopieren …").click()
     dialog = page.locator("dialog[open]")
     dialog.get_by_role("checkbox").check()
     copies = dialog.get_by_role("spinbutton")
@@ -5661,6 +5742,7 @@ def key_repeat(page: Page, fixture: Fixture, mouse: bool = False) -> None:
     fixture.sample.open("Haus.xknx", False)
     page.goto(fixture.url)
     page.locator(".deviceInfo, .face").first.click()
+    page.get_by_label("Weitere Aktionen").click()
     page.get_by_label("Entfernen …").click()
     dialog = page.locator("dialog[open]")
     page.route(
@@ -5699,6 +5781,7 @@ def unplaced_copies(page: Page, fixture: Fixture) -> None:
     fixture.sample.details(dict(kind="device", id=4, space_id=None))
     page.goto(fixture.url)
     node(page, "Taster Eingang").click()
+    page.get_by_label("Weitere Aktionen").click()
     page.get_by_label("Kopieren …").click()
     page.get_by_role("spinbutton").fill("2")
     page.locator("dialog .primary").click()
@@ -5712,6 +5795,7 @@ def navigate_during_edit(page: Page, fixture: Fixture, side: bool = False) -> No
         page.locator(".side").get_by_label("Gebäude hinzufügen …").click()
     else:
         page.locator(".deviceInfo, .face").first.click()
+        page.get_by_label("Weitere Aktionen").click()
         page.get_by_label("Kopieren …").click()
     held: list[Route] = []
     page.route("**/api/state", lambda route: held.append(route), times=1)
@@ -6771,7 +6855,7 @@ def matching_house(page: Page, fixture: Fixture) -> None:
         ],
     )
     open_device(page, "Taster Eingang")
-    page.get_by_text("4 gleiche Geräte").click()
+    page.get_by_role("link", name="4 gleiche Geräte").click()
     expect(page.locator(".sameLabel")).to_have_count(3)
 
 
@@ -6944,6 +7028,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
             additional_text,
             channel_jump,
             dock_position,
+            device_actions,
             building_changes,
             adding_devices,
             local_catalog,

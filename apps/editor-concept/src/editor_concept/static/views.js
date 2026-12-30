@@ -508,36 +508,49 @@ async function device(ctx) {
   if (p.noLinks) ctx.hideTab("links")
   if (p.noPages) ctx.hideTab("parameters")
   const head = hero(ctx, card, card.product, d.path, "device", d)
-  const remove = button(t("Entfernen …"), "trash", () => removeDevice(ctx, d), "outline")
-  const same = d.same_count > 1 && button(d.same_count + " " + t("gleiche Geräte"), "chip", () => go({ kind: "same", id: r.id }), "outline")
+  if (card.loaded && r.kind === "parameters" && d.pages.length) {
+    const rows = await parameters(ctx, d)
+    return rows && [head, ...rows]
+  }
+  const action = (kind) => () => go({ kind, id: r.id, firstFree: kind === "links" })
+  const more = tool(t("Weitere Aktionen"), "more", () => {
+    const remove = item(t("Entfernen …"), "", "trash", () => removeDevice(ctx, d))
+    const actions = [remove]
+    if (card.loaded) actions.unshift(item(t("Kopieren …"), "", "copy", () => copyDevice(ctx, d)))
+    const list = el("div", "deviceMenu", ...actions)
+    list.onkeydown = (e) => {
+      if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return
+      e.preventDefault()
+      const next = actions.indexOf(e.target) + (e.key === "ArrowDown" ? 1 : -1)
+      actions[(next + actions.length) % actions.length].focus()
+    }
+    pop(more.title, list)
+    actions[0].focus()
+  })
+  more.ariaHasPopup = "dialog"
+  const heading = title(
+    t("Gerät"),
+    card.loaded && !p.noPages && button(t("Parameter"), "sl", action("parameters"), "outline"),
+    card.loaded && !p.noLinks && button(t("Verbinden"), "wire", action("links"), "primary"),
+    more,
+  )
+  heading.classList.add("deviceActions")
+  const product = hint([card.manufacturer, card.product, card.order_number].filter(Boolean).join(" · "))
+  if (d.same_count > 1) {
+    const same = button(d.same_count + " " + t("gleiche Geräte"), null, action("same"), "link")
+    same.role = "link"
+    product.append(product.textContent ? " · " : "", same)
+  }
+  const contents = [head, heading, product]
   if (!card.loaded)
     return [
-      head,
-      same,
-      remove,
+      ...contents,
       title(t("Nicht geladen", true)),
       hint(card.problem),
       ...notes(d),
       button(t("Erneut laden"), "undo", ctx.redraw, "outline"),
     ]
-  if (r.kind === "parameters" && d.pages.length) {
-    const rows = await parameters(ctx, d)
-    return rows && [head, ...rows]
-  }
-  const action = (kind) => () => go({ kind, id: r.id, firstFree: kind === "links" })
-  const contents = [
-    head,
-    title(
-      t("Gerät"),
-      button(t("Kopieren …"), "copy", () => copyDevice(ctx, d), "outline"),
-      remove,
-      same,
-      !p.noPages && button(t("Parameter"), "sl", action("parameters"), "outline"),
-      !p.noLinks && button(t("Verbinden"), "wire", action("links"), "primary"),
-    ),
-    hint([card.manufacturer, card.product, card.order_number].filter(Boolean).join(" · ")),
-    ...notes(d),
-  ]
+  contents.push(...notes(d))
   if (p.noLinks) return [...contents, hint(t(noObjects))]
   function section(points, label) {
     if (!points.length) return
