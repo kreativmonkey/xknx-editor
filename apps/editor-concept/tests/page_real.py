@@ -566,7 +566,9 @@ def real_details(page: Page, url: str, device: int, shots: Path | None) -> None:
     with page.expect_response("**/api/cards?ids=*") as batch:
         page.locator(".side .node").filter(has_text="House").click()
     assert [card["id"] for card in batch.value.json()] == [device]
-    expect(page.locator(".roomHeading")).to_have_text("Hall")
+    expect(page.locator(".roomHeading")).to_have_accessible_name(
+        re.compile(r"Hall · 1 (Device|Gerät)")
+    )
     expect(page.locator(".deviceRow")).to_contain_text("Kitchen switch")
     page.locator(".rail .undo").click()
     expect(message).to_have_text(re.compile("^(Undone|Rückgängig)"))

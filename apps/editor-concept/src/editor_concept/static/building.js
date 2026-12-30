@@ -73,7 +73,7 @@ function editor(ctx, title, action, fields, path, values, show, after) {
   return form
 }
 
-function spaceIn(spaces, id) {
+export function spaceIn(spaces, id) {
   for (const space of spaces) {
     if (space.kind !== "space") continue
     if (space.id === id) return space
@@ -91,7 +91,7 @@ export function addSpace(ctx, parent = null) {
   const target = hint(parent?.name || ctx.state.project)
   const form = editor(
     ctx,
-    parent ? "Hinzufügen …" : "Gebäude hinzufügen …",
+    parent ? "Bereich hinzufügen …" : "Gebäude hinzufügen …",
     "Hinzufügen",
     [target, field(t("Typ"), type), field(t("Name"), name)],
     "spaces",

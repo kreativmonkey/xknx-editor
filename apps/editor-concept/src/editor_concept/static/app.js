@@ -497,6 +497,9 @@ function go(p, route, heading = false) {
     if (narrow.matches) side = false
     guardBack(true)
     p.future = []
+    const source = document.activeElement
+    if (p.current.kind === "space" && source.closest(".pane")?.route === p.current)
+      p.current.focus = source.ariaLabel
     p.history.push(p.current)
     if (p.history.length > 50) p.history.shift()
     p.current = { ...route }
@@ -808,9 +811,9 @@ function dropArea(aside, list) {
   }
 }
 function unplaced(cls) {
-  const row = el("div", "sub unplaced accepts " + cls, t("Ohne Raum"))
+  const row = el("div", "sub unplaced accepts " + cls, t("Ohne Standort"))
   row.space = null
-  row.label = t("Ohne Raum")
+  row.label = t("Ohne Standort")
   return row
 }
 const symbols = {
@@ -1431,10 +1434,12 @@ async function render(background = false, loadOnly = false, heading = false) {
     const tile = background && focusedPane === i && focused?.matches(".port") && focused
     work.scrollTop = (r.scroll || 0) + (tile && board?.rowShift?.(tile) || 0)
     // Mount the restored virtual rows before looking up the latest focus.
-    if (board && work.scrollTop) work.dispatchEvent(new Event("scroll"))
+    if ((board || r.kind === "space") && work.scrollTop) work.dispatchEvent(new Event("scroll"))
     if (i === active && !dialog.open && !work.closest("[inert]")) {
-      const target =
-        focusedPane === i &&
+      const restored = !current(i) && r.kind === "space" && r.focus
+      const target = restored
+        ? [...work.querySelectorAll("button")].find((b) => b.ariaLabel === restored)
+        : focusedPane === i &&
         (ref != null
           ? [...work.querySelectorAll("[data-ref-id]")].find((x) => x.dataset.refId === ref)
           : focus && [...panels[i].querySelectorAll("button")].find((b) => b.ariaLabel === focus))

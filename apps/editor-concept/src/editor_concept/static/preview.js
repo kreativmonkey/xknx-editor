@@ -703,7 +703,7 @@ export async function addObject(ctx, address) {
   pop(
     t("Objekt hinzufügen"),
     hint(address.address + " · " + (address.name || t("Ohne Namen"))),
-    ...searchable(t("Gerät, Funktion oder Raum"), items, (x) =>
+    ...searchable(t("Gerät, Funktion oder Standort"), items, (x) =>
       candidate(x.name, x.sub, x.candidate, () =>
         preview(
           ctx,

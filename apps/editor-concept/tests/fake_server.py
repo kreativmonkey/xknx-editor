@@ -38,7 +38,7 @@ def node(
         name=name,
         type=kind,
         kind="device" if kind == "Device" else "space",
-        holds_devices=kind in ("Room", "DistributionBoard"),
+        holds_devices=kind in ("Room", "DistributionBoard", "Corridor", "Stairway"),
         children=list(children),
         address=address,
     )
@@ -758,23 +758,48 @@ class Sample:
             i = int(parts[1])
             if parts[0] == "spaces":
                 space = next(s for s in nodes if s["id"] == i)
+                labels = {
+                    "Building": ("Gebäude", "Building"),
+                    "BuildingPart": ("Gebäudeteil", "Building Part"),
+                    "Floor": ("Stockwerk", "Floor"),
+                    "Room": ("Raum", "Room"),
+                    "DistributionBoard": ("Schaltschrank", "Cabinet"),
+                    "Corridor": ("Flur", "Corridor"),
+                    "Stairway": ("Treppenhaus", "Stairway"),
+                }
+                lang = int(self.state["language"] == "en")
+                kind = space["type"]
+                building_types = [
+                    "Floor",
+                    "Room",
+                    "BuildingPart",
+                    "Stairway",
+                    "Corridor",
+                ]
+                children = {
+                    "Building": building_types,
+                    "BuildingPart": building_types,
+                    "Floor": ["Room", "BuildingPart", "Corridor"],
+                    "DistributionBoard": [],
+                }.get(kind, ["DistributionBoard"])
+                path = [space["name"]]
+                current = space
+                while parent := next(
+                    (s for s in nodes if current in s["children"]), None
+                ):
+                    path.insert(0, parent["name"])
+                    current = parent
                 return dict(
                     id=i,
                     revision=rev,
                     name=space["name"],
-                    type=space["type"],
+                    type=kind,
+                    type_label=labels[kind][lang],
                     holds_devices=space["holds_devices"],
-                    child_types={
-                        "Building": [
-                            dict(value="Floor", label="Etage"),
-                            dict(value="Room", label="Raum"),
-                        ],
-                        "Floor": [dict(value="Room", label="Raum")],
-                        "Room": [
-                            dict(value="DistributionBoard", label="Schaltschrank")
-                        ],
-                    }.get(space["type"], []),
-                    path=["Wohnhaus", "Erdgeschoss"] if i > 2 else [],
+                    child_types=[
+                        dict(value=k, label=labels[k][lang]) for k in children
+                    ],
+                    path=path,
                     **self.described("space", i),
                     devices=[
                         devices[n["id"]]["card"]
@@ -863,13 +888,14 @@ class Sample:
                     )
                 return dict(view, parameters=fields)
         if path == "points":
-            allowed = {
-                child["id"]
-                for space in nodes
-                if str(space["id"]) == q.get("space")
-                for child in space["children"]
-                if child["kind"] == "device"
-            }
+            pending = [s for s in nodes if str(s["id"]) == q.get("space")]
+            allowed: set[int] = set()
+            while pending:
+                for child in pending.pop()["children"]:
+                    if child["kind"] == "device":
+                        allowed.add(child["id"])
+                    else:
+                        pending.append(child)
             return [
                 p
                 for d in devices.values()

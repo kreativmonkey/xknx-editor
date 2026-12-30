@@ -64,6 +64,7 @@ def test_space_refusals(
     monkeypatch.setattr("xknxeditor.app.i18n._current_locale", locale)
     m = model
     root = m.tree()["spaces"][0]["id"]
+    assert m.space(add_room(m))["type_label"] == label
     assert c.Choice(value="Room", label=label) in m.space(root)["child_types"]
     before = m.p.history()
     with pytest.raises(ApiError, match=text):
