@@ -249,7 +249,7 @@ def register(
         Left/right_folded replace the folded ids; left/right_heights replace
         saved heights by panel id (minimum 120 logical pixels). Stack preferences are saved
         per workspace. list_width and right_width are saved globally in logical pixels and
-        fitted to keep the editor at least half as wide as the viewport. focus_mode hides
+        fitted to keep the editor at least 520 logical pixels wide. focus_mode hides
         both rails and columns at 1000 px or wider. operations_sheet opens/closes Operations
         below 1000 px.
         Omitted preferences keep their current values. Returns the state as shell_get.

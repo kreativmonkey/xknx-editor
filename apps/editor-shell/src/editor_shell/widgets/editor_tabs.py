@@ -201,6 +201,12 @@ class EditorTabs:
 
     # --- rendering ---
 
+    def preferred_width(self) -> float:
+        """Leave two tabs visible before spending room on quick actions."""
+        return (
+            2 * px(_TAB_WIDTH) + space(0.5) if len(self.tabs) > 1 else px(_TAB_WIDTH)
+        ) + 2 * space(1)
+
     def render(
         self,
         *,
@@ -221,6 +227,8 @@ class EditorTabs:
         width = px(_TAB_WIDTH)
         padding = space(1)
         room = max(1.0, imgui.get_content_region_avail().x - reserve)
+        if len(self.tabs) == 2:
+            width = min(width, max(px(160), (room - gap - 2 * padding) / 2))
         overflow = len(self.tabs) * (width + gap) - gap + 2 * padding > room
         scrollbar = px(12.0 if height > px(34.0) else 6.0)
         imgui.push_style_color(imgui.Col_.child_bg, color("bg.canvas"))

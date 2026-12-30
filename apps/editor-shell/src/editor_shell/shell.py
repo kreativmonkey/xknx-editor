@@ -2365,12 +2365,7 @@ class Shell:
         right_gutter_end = right_rail_start - right_width
         editor_start = left_gutter_start + gutter
         editor_end = right_gutter_end - gutter
-        column_room = (
-            self._column_budget_width() / 2
-            - budget.LEFT_RAIL
-            - budget.RIGHT_RAIL
-            - 2 * logical_gutter
-        )
+        column_room = budget.column_room(self._column_budget_width(), logical_gutter)
 
         if widths.left:
             place(left_rail_end)
@@ -2713,7 +2708,11 @@ class Shell:
             self._lead_button(lead)
             imgui.same_line(0, 0)
         tab = strip.active
-        quick = controls and self.form == "wide" and room >= px(200) + 4 * height
+        quick = (
+            controls
+            and self.form == "wide"
+            and room >= strip.preferred_width() + 4 * height
+        )
         can_split = len(self.groups.leaves()) < GROUP_LIMIT
         split = quick and can_split
         close = quick and multiple
