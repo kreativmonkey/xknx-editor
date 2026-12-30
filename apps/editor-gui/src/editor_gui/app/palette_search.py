@@ -6,6 +6,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from typing import NamedTuple
 
+from xknxeditor.app.tolerant_search import TolerantWords
 from xknxeditor.app.word_search import Words, search_text, search_words
 
 
@@ -42,9 +43,9 @@ class _Texts(NamedTuple):
 
 # Which entries (their indices) are found by each way, the best first: the name is what is typed,
 # every word is in the name, a word only in where it is, or only in the description.
-_EXACT, _NAME, _PLACE, _DESCRIPTION = range(4)
+_EXACT, _NAME, _PLACE, _DESCRIPTION, _TOLERANT = range(5)
 type _Found = tuple[Sequence[int], ...]
-_NOTHING: _Found = ((), (), (), ())
+_NOTHING: _Found = ((), (), (), (), ())
 
 
 def _with_words(words: Words, texts: list[str], those: Sequence[int]) -> Sequence[int]:
@@ -62,7 +63,7 @@ def _without(those: Sequence[int], others: Sequence[int]) -> Sequence[int]:
     return [i for i in those if i not in left_out]
 
 
-def _compare(words: Words, texts: _Texts) -> _Found:
+def _compare(words: Words, texts: _Texts, *, tolerant: bool) -> _Found:
     """Which entries ``words`` find. One pass over all of them, then only over what it found."""
     found = _with_words(words, texts.all, range(len(texts.all)))
     named = _with_words(words, texts.names, found)
@@ -72,7 +73,15 @@ def _compare(words: Words, texts: _Texts) -> _Found:
     name = " ".join(words)
     names = {name, f"{name}…"}
     exact = [i for i in named if texts.names[i] in names]
-    return exact, _without(named, exact), placed, _without(rest, placed)
+    fuzzy: list[int] = []
+    if tolerant:
+        query = TolerantWords(name)
+        fuzzy = [
+            i
+            for i in _without(range(len(texts.all)), found)
+            if query.matches(texts.all[i])
+        ]
+    return exact, _without(named, exact), placed, _without(rest, placed), fuzzy
 
 
 def _shown_texts(item: PaletteItem) -> tuple[str, str, str]:
@@ -82,7 +91,8 @@ def _shown_texts(item: PaletteItem) -> tuple[str, str, str]:
 class _Entries:
     """The entries of one origin, with their texts and what was found of them last."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, tolerant: bool) -> None:
+        self._tolerant = tolerant
         self._items: Sequence[PaletteItem] = ()
         self._texts: _Texts | None = None
         self._words: Words | None = None
@@ -109,7 +119,10 @@ class _Entries:
         if self._texts is None:
             self._texts = _searched(items)
         if self._words != words:
-            self._words, self._found = words, _compare(words, self._texts)
+            self._words, self._found = (
+                words,
+                _compare(words, self._texts, tolerant=self._tolerant),
+            )
         return self._found
 
 
@@ -130,9 +143,9 @@ class PaletteSearch:
     """Finds the entries of the palette. The commands are listed anew in every frame, as what can
     run changes; those of the project come as the same list until it changes."""
 
-    def __init__(self) -> None:
-        self._commands = _Entries()
-        self._project = _Entries()
+    def __init__(self, *, tolerant: bool = False) -> None:
+        self._commands = _Entries(tolerant=tolerant)
+        self._project = _Entries(tolerant=tolerant)
 
     def find(
         self,
@@ -158,6 +171,8 @@ class PaletteSearch:
             (_PLACE, project, others),
             (_DESCRIPTION, commands, own),
             (_DESCRIPTION, project, others),
+            (_TOLERANT, commands, own),
+            (_TOLERANT, project, others),
         ):
             kept.extend((way, items[i]) for i in found[way][: rows - len(kept)])
         kept.sort(key=lambda entry: entry[0])
