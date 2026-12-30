@@ -63,11 +63,11 @@ def test_space_scales_with_px() -> None:
 @pytest.mark.usefixtures("context")
 def test_font_sizes_follow_the_type_scale() -> None:
     sizes = {s: tokens.font(s)[1] for s in TypeStyle}
-    assert sizes[TypeStyle.title] == px(18)
-    assert sizes[TypeStyle.caption] == sizes[TypeStyle.label] == px(14)
-    assert sizes[TypeStyle.body] == sizes[TypeStyle.mono] == px(16)
-    assert sizes[TypeStyle.display] == px(32)
-    assert sizes[TypeStyle.heading] == px(23)
+    assert sizes[TypeStyle.title] == 18
+    assert sizes[TypeStyle.caption] == sizes[TypeStyle.label] == 14
+    assert sizes[TypeStyle.body] == sizes[TypeStyle.mono] == 16
+    assert sizes[TypeStyle.display] == 32
+    assert sizes[TypeStyle.heading] == 23
 
 
 @pytest.mark.usefixtures("context")
@@ -173,3 +173,20 @@ def test_status_text_on_subtle_and_primary_on_hover(theme: Theme) -> None:
     alpha = int(hover[7:9], 16) / 255
     over = _blend(_rgb(hover[:7]), surface, alpha)
     assert _ratio(_rgb(roles["text.primary"]), over) >= 4.5
+
+
+@pytest.mark.usefixtures("context")
+def test_display_dpi_and_user_font_scale_each_apply_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("imgui_bundle.hello_imgui.dpi_window_size_factor", lambda: 1.5)
+    style = imgui.get_style()
+    style.font_scale_dpi = 1.5
+    style.font_scale_main = 1.25
+    imgui.new_frame()
+    try:
+        with tokens.push_type(TypeStyle.body):
+            assert imgui.get_font_size() == 30
+            assert tokens.font(TypeStyle.body)[1] == 16
+    finally:
+        imgui.end_frame()

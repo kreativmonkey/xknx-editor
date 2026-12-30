@@ -304,7 +304,7 @@ class GroupAddressTree:
         imgui.end_child()
 
     def _draw_rows(self, shell: ViewHost, visible: list[Row]) -> None:
-        height = touch_height(24)
+        height = max(touch_height(24), imgui.get_font_size())
         imgui.push_style_var(
             imgui.StyleVar_.item_spacing,
             imgui.ImVec2(imgui.get_style().item_spacing.x, 0),

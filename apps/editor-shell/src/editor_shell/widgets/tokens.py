@@ -208,7 +208,7 @@ _TYPE: dict[TypeStyle, tuple[float, str]] = {
 
 
 def font(style: TypeStyle) -> tuple[imgui.ImFont, float]:
-    """The face and the pixel size (scaled) of a type style. A face that is not loaded (before
+    """The face and unscaled base size passed to ImGui. A face that is not loaded (before
     ``load_fonts``, or a variant that failed) falls back to the current font."""
     size, face = _TYPE[style]
     loaded = {
@@ -217,7 +217,8 @@ def font(style: TypeStyle) -> tuple[imgui.ImFont, float]:
         "bold": fonts.bold_font,
         "mono": fonts.monospace_font,
     }[face]()
-    return (loaded if loaded is not None else imgui.get_font()), px(size)
+    # PushFont applies both FontScaleDpi and FontScaleMain. px() here would scale twice.
+    return (loaded if loaded is not None else imgui.get_font()), size
 
 
 @contextmanager
