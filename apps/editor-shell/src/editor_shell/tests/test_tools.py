@@ -633,3 +633,33 @@ async def test_app_registers_operation_selection_only_for_the_current_project(
         item.generation -= 1
         with pytest.raises(ToolError, match="does not have an Operations entry"):
             await _data(client, "shell_select_operation_device", node_id=device.node_id)
+
+
+async def test_mcp_reads_and_changes_building_tree_expansion(app: ShellApp) -> None:
+    ctx = app._mcp._context()
+    ctx.run_on_ui = lambda fn, **_: fn()
+    ctx.tool_discovery = lambda: "all"
+    project = app.project_service
+    building = project.get_space_tree()[0].id
+    floor = project.create_space(building, "Floor", "Ground floor")
+    assert floor is not None
+    branch = f"space:{floor}"
+    async with Client(build_server(ctx)) as client:
+        before = await _data(client, "shell_get_building_tree_expansion")
+        assert before[branch]
+        collapsed = await _data(
+            client, "shell_set_building_tree_expansion", expanded=False
+        )
+        assert not any(collapsed.values())
+        changed = await _data(
+            client, "shell_set_building_tree_expansion", expanded=True, branch=branch
+        )
+        assert changed[branch] and not changed["buildings"]
+        with pytest.raises(ToolError, match="No building tree branch"):
+            await _data(
+                client,
+                "shell_set_building_tree_expansion",
+                expanded=True,
+                branch="space:999",
+            )
+        assert await _data(client, "shell_get_building_tree_expansion") == changed

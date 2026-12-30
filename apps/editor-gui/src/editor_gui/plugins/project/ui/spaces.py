@@ -19,6 +19,7 @@ from editor_gui.plugins.project.ui.add_dialog import (
     one_row,
     start_add,
 )
+from editor_gui.plugins.project.ui.building_expansion import BuildingExpansion
 from editor_gui.plugins.project.ui.building_search import BuildingSearch, Found
 from editor_gui.plugins.project.ui.config_dialog import DeviceConfigDialog
 from editor_gui.plugins.project.ui.function_suggestions import FunctionSuggestions
@@ -68,8 +69,9 @@ from editor_gui.widgets.dialog import (
     dialog_buttons,
     end_dialog,
 )
-from editor_gui.widgets.dpi import px_vec2
+from editor_gui.widgets.dpi import px, px_vec2
 from editor_gui.widgets.filter_box import filter_box
+from editor_gui.widgets.fonts import bold
 from editor_gui.widgets.project_session import (
     GetSession,
     Reading,
@@ -77,17 +79,21 @@ from editor_gui.widgets.project_session import (
     never_busy,
     one_session,
 )
+from editor_gui.widgets.text_util import fit_text
 from editor_gui.widgets.tree import (
     begin_tree_area,
     context_menu,
     keyboard_moved_here,
+    label_offset,
     leaf_rows,
     node_label,
     row_chosen,
+    row_height,
     row_out_of_view,
     row_selectable,
     tree_node,
 )
+from xknxeditor.app.device_types import device_class
 from xknxeditor.app.plugins.project.element_status import usage_label, usage_options
 from xknxeditor.app.plugins.project.messages import S as M
 from xknxeditor.app.plugins.project.paste import PasteTarget
@@ -105,7 +111,13 @@ from xknxeditor.app.plugins.project.space_text import (
     trade_label,
 )
 from xknxeditor.proj.core.addressing import GroupAddressStyle
-from xknxeditor.proj.core.space_rules import ROOM, child_types, holds_devices
+from xknxeditor.proj.core.space_rules import (
+    CABINET,
+    FLOOR,
+    ROOM,
+    child_types,
+    holds_devices,
+)
 
 if TYPE_CHECKING:
     from xknxeditor.app.plugins.project.service import BuildingsView
@@ -121,6 +133,21 @@ if TYPE_CHECKING:
 def _join_path(*parts: str) -> str:
     """The non-empty ``parts`` joined with "/" (a tree path)."""
     return "/".join(part for part in parts if part)
+
+
+# Font Awesome 4. A generic device stays recognisable when the catalog kind is ambiguous.
+_DEVICE_ICONS = {
+    "button": "",  # mouse-pointer
+    "presence": "",  # eye
+    "switch": "",  # toggle-on
+    "blind": "",  # bars
+    "dimmer": "",  # lightbulb-o
+    "climate": "",  # fire
+    "weather": "",  # cloud
+    "system": "",  # plug
+    "unknown": "",  # cogs
+}
+_CABINET_ICON = ""  # archive
 
 
 # The type the "Add" dialog adds when it adds trades.
@@ -194,6 +221,7 @@ class SpacesPanel:
     on_device_row: Callable[[int, bool, bool], None] | None = None
 
     device_labels: DeviceLabels | None = None
+    expansion: BuildingExpansion | None = None
 
     def __init__(
         self,
@@ -437,14 +465,68 @@ class SpacesPanel:
                 return [space, *below]
         return None
 
+    def expansion_state(self) -> dict[str, bool]:
+        if self.expansion is None:
+            return {}
+        self.expansion.prepare(self._view)
+        return self.expansion.state()
+
+    def set_tree_expansion(self, opened: bool, branch: str | None = None) -> None:
+        if self.expansion is not None:
+            self.expansion.prepare(self._view)
+            self.expansion.set_open(opened, branch)
+
+    def _branch(
+        self, label: str, flags: int, branch: str, *, reveal: bool = False
+    ) -> bool:
+        expansion = self.expansion
+        if expansion is not None:
+            imgui.set_next_item_open(
+                reveal or expansion.opened(branch), imgui.Cond_.always
+            )
+        elif reveal:
+            imgui.set_next_item_open(True, imgui.Cond_.always)
+        opened = tree_node(label, flags)
+        if (
+            expansion is not None
+            and not reveal
+            and self._frame_is_real
+            and imgui.is_item_toggled_open()
+        ):
+            expansion.set_open(opened, branch)
+        return opened
+
+    def _tree_options(self, size: float) -> None:
+        popup = "##building_tree_options"
+        imgui.same_line(0.0, px(4))
+        if imgui.button("##building_tree_options", imgui.ImVec2(size, size)):
+            imgui.open_popup(popup)
+        imgui.set_item_tooltip(
+            f"{S.PLUGIN_PARAMS_EXPAND_ALL} / {S.PLUGIN_PARAMS_COLLAPSE_ALL}"
+        )
+        if imgui.begin_popup(popup):
+            if imgui.menu_item(S.PLUGIN_PARAMS_EXPAND_ALL, "", False)[0]:
+                self.set_tree_expansion(True)
+            if imgui.menu_item(S.PLUGIN_PARAMS_COLLAPSE_ALL, "", False)[0]:
+                self.set_tree_expansion(False)
+            imgui.end_popup()
+
     def _render_frame(self) -> None:
         self._adopt_request()
+        options = imgui.get_frame_height() if self.expansion is not None else 0.0
         self._filter_text = filter_box(
             "##spaces_filter",
             S.ML_FILTER_HINT if self.compact_filter_hint else S.SPACES_FILTER_HINT,
             self._filter_text,
+            reserve=options + px(4) if options else 0.0,
             tooltip=S.SPACES_FILTER_HINT if self.compact_filter_hint else "",
         )
+        if options:
+            imgui.begin_disabled(not self._frame_is_real)
+            self._tree_options(options)
+            imgui.end_disabled()
+            if self._frame_is_real and self.expansion is not None:
+                self.expansion.prepare(self._view)
         if imgui.get_id("##spaces_filter") == internal.get_active_id():
             self._search.prepare(self._view)
         found = self._search.find(self._view, self._filter_text)
@@ -452,7 +534,11 @@ class SpacesPanel:
         self._shortcut_row = None
         self._rows.begin()
         self._forget_deleted()
+        if options:
+            imgui.push_style_var(imgui.StyleVar_.indent_spacing, px(13))
         self._render_tree(self._view.spaces, found)
+        if options:
+            imgui.pop_style_var()
         self._rows.end(real=self._frame_is_real)
         if self._paste_dialog is not None:
             self._paste_dialog.handle_shortcuts(self._shortcut_row, self._rows)
@@ -517,11 +603,13 @@ class SpacesPanel:
         what the filter ``found`` (None: everything)."""
         # "Buildings" holds the buildings, "Trades" the trades: both open by default.
         flags = imgui.TreeNodeFlags_.default_open
-        if self._reveal is not None:
-            imgui.set_next_item_open(True, imgui.Cond_.always)
         self._rows.row(("buildings",))
-        buildings_open = tree_node(
-            node_label(M.SPACES_ROOT_BUILDINGS, "spaces_root"), flags
+        buildings_open = self._branch(
+            node_label(M.SPACES_ROOT_BUILDINGS, "spaces_root"),
+            flags,
+            "buildings",
+            reveal=self._reveal is not None
+            or (self.expansion is not None and found is not None),
         )
         keyboard_moved_here()
         if self._on_create_space is not None and context_menu("##spaces_root_ctx"):
@@ -738,10 +826,9 @@ class SpacesPanel:
         # A space found itself (by its name, number, type or description) shows all its contents;
         # otherwise only the devices and functions found (and child spaces with some).
         show_all = found is None or space.id in found.spaces
-        if found is not None or (
+        reveal = found is not None or (
             self._reveal is not None and space.id in self._reveal_in
-        ):
-            imgui.set_next_item_open(True, imgui.Cond_.always)
+        )
         # A click selects the space (its details show in place of the device's), the arrow and
         # a double click open it.
         flags = (
@@ -769,7 +856,40 @@ class SpacesPanel:
                 ),
             )
         self._rows.row(("space", space.id))
-        open_node = tree_node(node_label(space_label(space), f"sp{space.id}"), flags)
+        caption = space_label(space)
+        if self.expansion is not None and space.space_type == CABINET:
+            caption = f"{_CABINET_ICON}  {caption}"
+        clipped = caption
+        if self.expansion is not None:
+            room = imgui.get_content_region_avail().x - label_offset() - px(3)
+            clipped = fit_text(caption, room) if room > 0 else "…"
+        label = node_label(clipped, f"sp{space.id}")
+        branch = f"space:{space.id}"
+        kind = space.space_type if self.expansion is not None else ""
+        if kind == FLOOR:
+            style = imgui.get_style()
+            tint = style.color_(imgui.Col_.header_hovered)
+            tint = imgui.ImVec4(tint.x, tint.y, tint.z, 0.14)
+            start = imgui.get_cursor_screen_pos()
+            with bold(1.12):
+                end = imgui.ImVec2(
+                    start.x + imgui.get_content_region_avail().x, start.y + row_height()
+                )
+                imgui.get_window_draw_list().add_rect_filled(
+                    start, end, imgui.get_color_u32(tint)
+                )
+                open_node = self._branch(
+                    label,
+                    flags | imgui.TreeNodeFlags_.span_avail_width,
+                    branch,
+                    reveal=reveal,
+                )
+        elif kind == ROOM:
+            with bold():
+                open_node = self._branch(label, flags, branch, reveal=reveal)
+        else:
+            open_node = self._branch(label, flags, branch, reveal=reveal)
+        hovered = clipped != caption and row_details_wanted()
         if self._reveal == ("space", space.id):
             imgui.set_scroll_here_y()
         if self._on_select_space is not None and row_chosen():
@@ -780,7 +900,8 @@ class SpacesPanel:
         self._render_space_context_menu(space, space_path)
         self._drag_and_drop_space(space)
         # A short description shows inline; a longer one shows while its icon is hovered.
-        render_description(space.description)
+        if not render_description(space.description) and hovered:
+            imgui.set_tooltip(space_label(space))
         self._open_if_pending(_delete_space_dialog(space.id))
         self._render_space_delete_confirm(space.id)
         self._open_if_pending(_assign_device_dialog(space.id))
@@ -1125,12 +1246,13 @@ class SpacesPanel:
         # Open while the filter finds something in it, by an id of its own: it is open or closed as
         # before once the filter is cleared.
         ident = "unassigned"
-        if found is not None:
+        if found is not None and self.expansion is None:
             ident = "found##unassigned"
-            imgui.set_next_item_open(True, imgui.Cond_.always)
         title = f"{S.SPACES_UNASSIGNED_TITLE} ({len(devices)})"
         self._rows.row(("unassigned",))
-        opened = tree_node(node_label(title, ident))
+        opened = self._branch(
+            node_label(title, ident), 0, "unassigned", reveal=found is not None
+        )
         keyboard_moved_here()
         if not opened:
             return
@@ -1301,6 +1423,13 @@ class SpacesPanel:
                 device.description,
                 start,
                 hovered=hovered,
+                icon=(
+                    _DEVICE_ICONS[
+                        device_class(device.product_name, device.hardware_name)
+                    ]
+                    if self.expansion is not None
+                    else ""
+                ),
                 details=self._device_tooltip_text(device) if hovered else "",
             )
         elif (
@@ -1331,9 +1460,11 @@ class SpacesPanel:
         """The "Trades" root: the trades, each with its sub-trades and devices."""
         trades = self._view.trades
         self._rows.row(("trades",))
-        open_root = tree_node(
+        open_root = self._branch(
             node_label(M.SPACES_ROOT_TRADES, "trades_root"),
             imgui.TreeNodeFlags_.default_open,
+            "trades",
+            reveal=self.expansion is not None and found is not None,
         )
         keyboard_moved_here()
         if self._on_create_trade is not None and context_menu("##trades_root_ctx"):
@@ -1353,8 +1484,6 @@ class SpacesPanel:
             return
         # As a space: one found itself shows all its devices.
         show_all = found is None or trade.id in found.trades
-        if found is not None:
-            imgui.set_next_item_open(True, imgui.Cond_.always)
         # A click selects the trade (its details show in place of the device's), the arrow and
         # a double click open it.
         flags = (
@@ -1373,7 +1502,12 @@ class SpacesPanel:
             )
         label = trade_label(trade)
         self._rows.row(("trade", trade.id))
-        open_node = tree_node(node_label(label, f"trade{trade.id}"), flags)
+        open_node = self._branch(
+            node_label(label, f"trade{trade.id}"),
+            flags,
+            f"trade:{trade.id}",
+            reveal=found is not None,
+        )
         if row_chosen():
             self._clear_selection()
             self._selected_trade = trade.id
@@ -1594,9 +1728,12 @@ class SpacesPanel:
                 self._render_link_dialog(function.id)
                 imgui.pop_id()
                 return
-            imgui.set_next_item_open(True, imgui.Cond_.always)
         self._rows.row(("function", function.id))
-        open_node = tree_node(row, flags)
+        open_node = (
+            self._branch(row, flags, f"function:{function.id}", reveal=by_link)
+            if function.group_addresses
+            else tree_node(row, flags)
+        )
         if self._reveal == ("function", function.id):
             imgui.set_scroll_here_y()
         if row_chosen():

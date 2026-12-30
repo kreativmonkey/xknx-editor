@@ -20,6 +20,7 @@ from editor_shell.views_ga.group_tree import find_group_range
 from editor_shell.views_ga.strings import S as PROJECT
 
 if TYPE_CHECKING:
+    from editor_gui.plugins.project.ui.spaces import SpacesPanel
     from fastmcp import FastMCP
 
     from editor_shell.shell import Shell
@@ -27,9 +28,17 @@ if TYPE_CHECKING:
 
 
 def register(
-    mcp: FastMCP, ctx: McpContext, target: Shell, reads: GroupValueReads
+    mcp: FastMCP,
+    ctx: McpContext,
+    target: Shell,
+    reads: GroupValueReads,
+    *,
+    buildings: SpacesPanel | None = None,
 ) -> None:
     tool = make_tool(mcp, ctx)
+
+    if buildings is not None:
+        _register_buildings(mcp, ctx, buildings)
 
     @tool("read", open_world=True)
     def monitor_send_range_reads(group_range_id: int) -> dict[str, str | int]:
@@ -389,3 +398,37 @@ def register(
             return target.state()
 
         return ctx.run_on_ui(change)
+
+
+def _register_buildings(mcp: FastMCP, ctx: McpContext, panel: SpacesPanel) -> None:
+    tool = make_tool(mcp, ctx)
+
+    @tool("read")
+    def shell_get_building_tree_expansion() -> dict[str, bool]:
+        """Read the New Buildings tree expansion by branch. Keys are buildings, trades,
+        unassigned, space:<id>, trade:<id> and function:<id>. A true value means expanded.
+        Includes branches under collapsed parents. Search can temporarily reveal matches."""
+
+        def read() -> dict[str, bool]:
+            require_project(ctx)
+            return panel.expansion_state()
+
+        return ctx.run_locked(read)
+
+    @tool("write")
+    def shell_set_building_tree_expansion(
+        expanded: bool, branch: str | None = None
+    ) -> dict[str, bool]:
+        """Expand or collapse a Buildings branch from shell_get_building_tree_expansion.
+        Omit branch to apply to every branch, as Expand All or Collapse All does.
+        Returns the resulting state, saved for this project."""
+
+        def change() -> dict[str, bool]:
+            require_project(ctx)
+            try:
+                panel.set_tree_expansion(expanded, branch)
+            except ValueError as exc:
+                raise ToolError(str(exc)) from exc
+            return panel.expansion_state()
+
+        return ctx.run_locked(change)

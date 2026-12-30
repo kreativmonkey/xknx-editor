@@ -25,6 +25,7 @@ from editor_gui.plugins.home_assistant.plugin import HomeAssistantPlugin
 from editor_gui.plugins.keyring.strings import S as KeyringS
 from editor_gui.plugins.monitor.strings import S as Monitor
 from editor_gui.plugins.project.strings import S as Project
+from editor_gui.plugins.project.ui.building_expansion import BuildingExpansion
 from editor_gui.shortcuts import SHORTCUT
 from editor_gui.strings import get_locale
 from editor_gui.theme import FontScaleSlider, apply_start_style
@@ -104,6 +105,7 @@ class ShellApp(KnxGuiApp):
         )
         spaces = self._project_plugin._spaces_panel  # pyright: ignore[reportPrivateUsage]
         spaces.compact_filter_hint = True
+        spaces.expansion = BuildingExpansion(lambda: self.project_service.path)
         spaces.on_device_row = self._track_device_activation
         self._monitor_plugin.set_layout_toggler(
             self._monitor_plugin.toggle_monitor_extended
@@ -158,7 +160,13 @@ class ShellApp(KnxGuiApp):
     def _register_tools(self, mcp: FastMCP, ctx: McpContext) -> None:
         from editor_shell.tools import register
 
-        register(mcp, ctx, self.shell, self.group_reads)
+        register(
+            mcp,
+            ctx,
+            self.shell,
+            self.group_reads,
+            buildings=self._project_plugin._spaces_panel,  # pyright: ignore[reportPrivateUsage]
+        )
 
     def _general_settings(self) -> list[Setting]:
         settings = super()._general_settings()
