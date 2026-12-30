@@ -3354,15 +3354,20 @@ body {
   min-height: 1.5em;
 }
 
+#knx27 .side:has(+ .resize) {
+  border-right-color: transparent;
+}
 #knx27 .resize {
-  background: linear-gradient(var(--dot), var(--dot)) center / 3px 36px no-repeat;
+  background: var(--side) linear-gradient(var(--dot), var(--dot)) center / 3px 36px no-repeat;
+  box-shadow: inset -1px 0 var(--line);
   z-index: 1;
   flex: 0 0 10px;
   cursor: col-resize;
   touch-action: none;
 }
 #knx27 .resize:is(:hover, :focus-visible, :active) {
-  background: linear-gradient(90deg, transparent 35%, var(--green) 35% 65%, transparent 65%);
+  background-image: linear-gradient(var(--green), var(--green));
+  background-size: 3px 100%;
 }
 #knx27 .tree .branch button {
   border-radius: 0;
@@ -3639,16 +3644,33 @@ body {
   margin-top: 12px;
 }
 
+/* Keep the full drag target beside the scrollbar. Only the paint of the
+   following tab bar extends into it, up to the one-pixel dividing line. */
 #knx27 .desktop > .resize {
-  background: linear-gradient(var(--line), var(--line)) center / 3px 100% no-repeat;
+  background-color: transparent;
+  box-shadow: inset 1px 0 var(--line);
+}
+#knx27 .desktop:not(.stacked) > .resize + .pane .tabs {
+  position: relative;
+}
+#knx27 .desktop:not(.stacked) > .resize + .pane .tabs::before {
+  content: "";
+  position: absolute;
+  inset: 0 100% -1px -9px;
+  pointer-events: none;
+  background: inherit;
+  box-shadow: inherit;
+  border-bottom: inherit;
 }
 #knx27 .stacked > .resize {
   margin: -5px 0;
   cursor: row-resize;
-  background-size: 100% 3px;
+  background: linear-gradient(var(--line), var(--line)) center / 100% 1px no-repeat;
+  box-shadow: none;
 }
-#knx27 .desktop > .resize:is(:hover, :focus-visible, :active) {
+#knx27 .stacked > .resize:is(:hover, :focus-visible, :active) {
   background-image: linear-gradient(var(--green), var(--green));
+  background-size: 100% 3px;
 }
 
 #knx27 small.additional {
