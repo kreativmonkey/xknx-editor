@@ -4233,6 +4233,11 @@ def space_pages(page: Page, fixture: Fixture, shots: Path | None, theme: str) ->
             if total:
                 expect(work.locator(".deviceRow").first).to_be_visible()
                 expect(toggle).to_have_attribute("aria-expanded", "false")
+                expect(
+                    work.get_by_role(
+                        "button", name="Check Project" if en else "Projekt prüfen"
+                    )
+                ).to_be_visible()
             else:
                 expect(work.locator(".deviceRow")).to_have_count(0)
                 expect(

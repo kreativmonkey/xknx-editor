@@ -414,7 +414,7 @@ async function space(ctx) {
         "div",
         "heading",
         el("h2", "grow", toggle),
-        controls && button(t("Projekt prüfen"), "audit", () => go({ kind: "check" }), "outline"),
+        button(t("Projekt prüfen"), "audit", () => go({ kind: "check" }), "outline"),
       ),
     )
     if (controls) {
