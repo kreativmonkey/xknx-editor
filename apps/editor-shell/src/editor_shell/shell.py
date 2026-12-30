@@ -1719,7 +1719,7 @@ class Shell:
                     )
                 else:
                     self._budget_hint = None
-            self._render_action_menu()
+            self._render_action_menu(origin.y)
             self._pin_with_enter()
         imgui.end_child()
         imgui.pop_clip_rect()
@@ -2237,10 +2237,22 @@ class Shell:
                     imgui.pop_style_color(4)
                 self.rects[name] = _rect()
 
-    def _render_action_menu(self) -> None:
+    def _render_action_menu(self, topbar_bottom: float) -> None:
         if self._pending_menu is not None:
             self._action_menu, self._pending_menu = self._pending_menu, None
             imgui.open_popup(_ACTION_POPUP)
+        if self._action_menu == "connection" and imgui.is_popup_open(_ACTION_POPUP):
+            pos, size = imgui.get_window_pos(), imgui.get_window_size()
+            inset = space(2)
+            top = topbar_bottom + space(1)
+            imgui.set_next_window_size_constraints(
+                imgui.ImVec2(0, 0),
+                imgui.ImVec2(size.x - 2 * inset, max(1, pos.y + size.y - top - inset)),
+            )
+            imgui.set_next_window_pos(
+                imgui.ImVec2(pos.x + size.x - inset, top),
+                pivot=imgui.ImVec2(1, 0),
+            )
         if self._action_menu is not None and imgui.begin_popup(_ACTION_POPUP):
             self._host.render_shell_menu(self._action_menu)
             imgui.end_popup()
