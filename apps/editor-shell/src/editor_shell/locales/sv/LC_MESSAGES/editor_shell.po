@@ -106,8 +106,8 @@ msgstr "Skapa mellangrupp {address} och flytta"
 msgid "Create {address}"
 msgstr "Skapa {address}"
 
-msgid "Ctrl+click: open alongside"
-msgstr "Ctrl+klick: öppna bredvid"
+msgid "{key}+click to open alongside"
+msgstr "{key}+klick: öppna bredvid"
 
 msgid "Delete this group address? This can be undone."
 msgstr "Vill du ta bort den här gruppadressen? Åtgärden kan ångras."
@@ -253,6 +253,9 @@ msgstr "Åtgärder ({count})"
 msgid "Organize group addresses and ranges."
 msgstr "Ordna gruppadresser och adressintervall."
 
+msgid "Double-click the tab or the list item to pin the tab."
+msgstr "Dubbelklicka på fliken eller listobjektet för att fästa fliken."
+
 msgid "Pin"
 msgstr "Fäst"
 
@@ -291,6 +294,9 @@ msgstr "Välj ett objekt för att se dess egenskaper."
 
 msgid "Settings"
 msgstr "Inställningar"
+
+msgid "Show Addresses Beside"
+msgstr "Visa adresser bredvid"
 
 msgid "Show Only This Panel"
 msgstr "Visa bara den här panelen"

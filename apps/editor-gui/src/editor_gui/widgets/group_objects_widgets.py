@@ -448,6 +448,8 @@ def _key_looks_for_target(window: internal.Window) -> bool:
 
 
 class GroupObjectsTable:
+    address_list_button: Callable[[], None] | None = None
+
     def __init__(
         self,
         set_flag: Callable[[Device, str, str, bool], None],
@@ -642,6 +644,8 @@ class GroupObjectsTable:
             ]
         self._selected.intersection_update(co.id for co in com_objects)
         self._checked = self._checked_targets(com_objects)
+        if self.address_list_button is not None:
+            self.address_list_button()
         # Bulk action: create + link a group address for every selected com-object.
         if self._on_auto_create_gas is not None:
             selected = [c for c in com_objects if c.id in self._selected]

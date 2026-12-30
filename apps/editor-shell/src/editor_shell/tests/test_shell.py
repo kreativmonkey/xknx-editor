@@ -1364,3 +1364,10 @@ def test_legacy_layout_opens_only_real_tabs() -> None:
     frame(shell, 1600)
     assert shell.state()["left_stack"]["panels"] == ["devices"]
     assert [t.title for g in shell.groups.leaves() for t in g.strip.tabs] == ["7"]
+
+
+def test_alongside_hint_uses_the_browsers_modifier(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(web, "active_hub", SimpleNamespace(client_mac=True))
+    assert S.SHELL_STACK_HINT.startswith("Cmd+")

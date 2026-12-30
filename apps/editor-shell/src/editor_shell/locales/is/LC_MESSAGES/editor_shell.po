@@ -106,8 +106,8 @@ msgstr "Stofna miðhóp {address} og færa"
 msgid "Create {address}"
 msgstr "Búa til {address}"
 
-msgid "Ctrl+click: open alongside"
-msgstr "Ctrl+smellur: opna við hliðina"
+msgid "{key}+click to open alongside"
+msgstr "{key}+smellur: opna við hliðina"
 
 msgid "Delete this group address? This can be undone."
 msgstr "Eyða þessu hópvistfangi? Hægt er að afturkalla aðgerðina."
@@ -253,6 +253,9 @@ msgstr "Aðgerðir ({count})"
 msgid "Organize group addresses and ranges."
 msgstr "Skipuleggðu hópvistföng og vistfangabil."
 
+msgid "Double-click the tab or the list item to pin the tab."
+msgstr "Tvísmelltu á flipann eða atriðið á listanum til að festa flipann."
+
 msgid "Pin"
 msgstr "Festa"
 
@@ -291,6 +294,9 @@ msgstr "Veldu hlut til að sjá eiginleika hans."
 
 msgid "Settings"
 msgstr "Stillingar"
+
+msgid "Show Addresses Beside"
+msgstr "Sýna vistföng til hliðar"
 
 msgid "Show Only This Panel"
 msgstr "Sýna aðeins þetta spjald"

@@ -293,3 +293,49 @@ def test_three_device_double_clicks_keep_three_editors(
             frame(shell, 1600)
         assert preview.pinned
         assert shell.state()["left_stack"]["panels"] == [view]
+
+
+@pytest.mark.usefixtures("context")
+def test_show_addresses_beside_leaves_the_device_open(
+    app: ShellApp, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from typing import Any
+
+    from editor_shell.tests.support import Rect
+
+    shell = app.shell
+    tabs: list[Rect] = []
+    buttons: list[Rect] = []
+    begin_tab, button = imgui.begin_tab_item, imgui.button
+
+    def rect() -> Rect:
+        low, high = imgui.get_item_rect_min(), imgui.get_item_rect_max()
+        return (low.x, low.y, high.x, high.y)
+
+    def record_tab(label: str, *args: Any, **kwargs: Any) -> tuple[bool, bool]:
+        result = begin_tab(label, *args, **kwargs)
+        if label.endswith("###editor_tab_gos"):
+            tabs.append(rect())
+        return result
+
+    def record_button(label: str, *args: Any, **kwargs: Any) -> bool:
+        pressed = button(label, *args, **kwargs)
+        if label == "Show Addresses Beside":
+            buttons.append(rect())
+        return pressed
+
+    monkeypatch.setattr(imgui, "begin_tab_item", record_tab)
+    monkeypatch.setattr(imgui, "button", record_button)
+    shell.open("editor")
+    for _ in range(3):
+        frame(shell, 1600)
+    click(shell, tabs[-1], 1600)
+    frame(shell, 1600)
+    assert buttons
+    before = shell.state()["tabs"]
+    click(shell, buttons[-1], 1600)
+    buttons.clear()
+    frame(shell, 1600)
+    assert not buttons
+    assert shell.state()["left_stack"]["panels"] == ["groupAddresses"]
+    assert shell.state()["tabs"] == before

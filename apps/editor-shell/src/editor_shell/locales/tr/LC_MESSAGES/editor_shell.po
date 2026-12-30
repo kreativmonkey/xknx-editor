@@ -106,8 +106,8 @@ msgstr "{address} Orta Grubunu Oluştur ve Taşı"
 msgid "Create {address}"
 msgstr "{address} Oluştur"
 
-msgid "Ctrl+click: open alongside"
-msgstr "Ctrl+tıklama: yanında aç"
+msgid "{key}+click to open alongside"
+msgstr "{key}+tıklama: yanında aç"
 
 msgid "Delete this group address? This can be undone."
 msgstr "Bu grup adresi silinsin mi? Bu işlem geri alınabilir."
@@ -253,6 +253,9 @@ msgstr "İşlemler ({count})"
 msgid "Organize group addresses and ranges."
 msgstr "Grup adreslerini ve adres aralıklarını düzenleyin."
 
+msgid "Double-click the tab or the list item to pin the tab."
+msgstr "Sekmeyi sabitlemek için sekmeye veya liste öğesine çift tıklayın."
+
 msgid "Pin"
 msgstr "Sabitle"
 
@@ -291,6 +294,9 @@ msgstr "Özelliklerini görmek için bir nesne seçin."
 
 msgid "Settings"
 msgstr "Ayarlar"
+
+msgid "Show Addresses Beside"
+msgstr "Adresleri yanda göster"
 
 msgid "Show Only This Panel"
 msgstr "Yalnızca Bu Paneli Göster"

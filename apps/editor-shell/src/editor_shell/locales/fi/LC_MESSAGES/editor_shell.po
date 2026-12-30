@@ -106,8 +106,8 @@ msgstr "Luo keskiryhmä {address} ja siirrä"
 msgid "Create {address}"
 msgstr "Luo {address}"
 
-msgid "Ctrl+click: open alongside"
-msgstr "Ctrl+napsautus: avaa rinnalle"
+msgid "{key}+click to open alongside"
+msgstr "{key}+napsautus: avaa rinnalle"
 
 msgid "Delete this group address? This can be undone."
 msgstr "Poistetaanko tämä ryhmäosoite? Toiminnon voi kumota."
@@ -253,6 +253,9 @@ msgstr "Toiminnot ({count})"
 msgid "Organize group addresses and ranges."
 msgstr "Järjestä ryhmäosoitteet ja osoitealueet."
 
+msgid "Double-click the tab or the list item to pin the tab."
+msgstr "Kiinnitä välilehti kaksoisnapsauttamalla välilehteä tai luettelon kohdetta."
+
 msgid "Pin"
 msgstr "Kiinnitä"
 
@@ -291,6 +294,9 @@ msgstr "Valitse kohde nähdäksesi sen ominaisuudet."
 
 msgid "Settings"
 msgstr "Asetukset"
+
+msgid "Show Addresses Beside"
+msgstr "Näytä osoitteet vieressä"
 
 msgid "Show Only This Panel"
 msgstr "Näytä vain tämä paneeli"

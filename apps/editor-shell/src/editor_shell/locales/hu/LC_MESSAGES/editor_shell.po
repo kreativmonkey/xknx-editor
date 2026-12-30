@@ -106,8 +106,8 @@ msgstr "A(z) {address} középcsoport létrehozása és áthelyezés"
 msgid "Create {address}"
 msgstr "{address} létrehozása"
 
-msgid "Ctrl+click: open alongside"
-msgstr "Ctrl+kattintás: megnyitás mellé"
+msgid "{key}+click to open alongside"
+msgstr "{key}+kattintás: megnyitás mellé"
 
 msgid "Delete this group address? This can be undone."
 msgstr "Törli ezt a csoportcímet? A művelet visszavonható."
@@ -253,6 +253,9 @@ msgstr "Műveletek ({count})"
 msgid "Organize group addresses and ranges."
 msgstr "Rendezze a csoportcímeket és címtartományokat."
 
+msgid "Double-click the tab or the list item to pin the tab."
+msgstr "A lap rögzítéséhez kattintson duplán a lapra vagy a listaelemre."
+
 msgid "Pin"
 msgstr "Rögzítés"
 
@@ -291,6 +294,9 @@ msgstr "Válasszon egy objektumot a tulajdonságai megtekintéséhez."
 
 msgid "Settings"
 msgstr "Beállítások"
+
+msgid "Show Addresses Beside"
+msgstr "Címek megjelenítése mellette"
 
 msgid "Show Only This Panel"
 msgstr "Csak ennek a panelnek a megjelenítése"

@@ -107,8 +107,8 @@ msgstr "Creează grupul median {address} și mută"
 msgid "Create {address}"
 msgstr "Creează {address}"
 
-msgid "Ctrl+click: open alongside"
-msgstr "Ctrl+clic: deschide alături"
+msgid "{key}+click to open alongside"
+msgstr "{key}+clic: deschide alături"
 
 msgid "Delete this group address? This can be undone."
 msgstr "Ștergi această adresă de grup? Acțiunea poate fi anulată."
@@ -254,6 +254,9 @@ msgstr "Operațiuni ({count})"
 msgid "Organize group addresses and ranges."
 msgstr "Organizează adresele de grup și intervalele de adrese."
 
+msgid "Double-click the tab or the list item to pin the tab."
+msgstr "Fă dublu clic pe filă sau pe elementul din listă pentru a fixa fila."
+
 msgid "Pin"
 msgstr "Fixează"
 
@@ -292,6 +295,9 @@ msgstr "Selectați un obiect pentru a-i vedea proprietățile."
 
 msgid "Settings"
 msgstr "Setări"
+
+msgid "Show Addresses Beside"
+msgstr "Afișează adresele alături"
 
 msgid "Show Only This Panel"
 msgstr "Afișează doar acest panou"

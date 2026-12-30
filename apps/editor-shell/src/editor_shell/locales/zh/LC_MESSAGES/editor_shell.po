@@ -106,8 +106,8 @@ msgstr "创建中间组 {address} 并移动"
 msgid "Create {address}"
 msgstr "创建 {address}"
 
-msgid "Ctrl+click: open alongside"
-msgstr "Ctrl+单击：在旁边打开"
+msgid "{key}+click to open alongside"
+msgstr "{key}+单击：在旁边打开"
 
 msgid "Delete this group address? This can be undone."
 msgstr "删除此组地址？此操作可以撤销。"
@@ -253,6 +253,9 @@ msgstr "操作（{count}）"
 msgid "Organize group addresses and ranges."
 msgstr "整理组地址和地址范围。"
 
+msgid "Double-click the tab or the list item to pin the tab."
+msgstr "双击标签页或列表项即可固定标签页。"
+
 msgid "Pin"
 msgstr "固定"
 
@@ -291,6 +294,9 @@ msgstr "选择对象以查看其属性。"
 
 msgid "Settings"
 msgstr "配置"
+
+msgid "Show Addresses Beside"
+msgstr "在旁边显示地址"
 
 msgid "Show Only This Panel"
 msgstr "仅显示此面板"

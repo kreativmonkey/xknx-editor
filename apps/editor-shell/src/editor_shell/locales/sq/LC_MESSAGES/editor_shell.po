@@ -106,8 +106,8 @@ msgstr "Krijo grupin e mesëm {address} dhe zhvendos"
 msgid "Create {address}"
 msgstr "Krijo {address}"
 
-msgid "Ctrl+click: open alongside"
-msgstr "Ctrl+klikim: hape pranë"
+msgid "{key}+click to open alongside"
+msgstr "{key}+klikim: hape pranë"
 
 msgid "Delete this group address? This can be undone."
 msgstr "Të fshihet kjo adresë grupi? Ky veprim mund të zhbëhet."
@@ -253,6 +253,9 @@ msgstr "Veprimet ({count})"
 msgid "Organize group addresses and ranges."
 msgstr "Organizoni adresat e grupit dhe intervalet e adresave."
 
+msgid "Double-click the tab or the list item to pin the tab."
+msgstr "Klikoni dy herë mbi skedën ose elementin e listës për të fiksuar skedën."
+
 msgid "Pin"
 msgstr "Gozhdo"
 
@@ -291,6 +294,9 @@ msgstr "Zgjidhni një objekt për të parë vetitë e tij."
 
 msgid "Settings"
 msgstr "Cilësimet"
+
+msgid "Show Addresses Beside"
+msgstr "Shfaq adresat anash"
 
 msgid "Show Only This Panel"
 msgstr "Shfaq vetëm këtë panel"

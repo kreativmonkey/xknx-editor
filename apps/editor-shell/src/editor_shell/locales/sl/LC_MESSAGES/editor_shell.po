@@ -107,8 +107,8 @@ msgstr "Ustvari srednjo skupino {address} in premakni"
 msgid "Create {address}"
 msgstr "Ustvari {address}"
 
-msgid "Ctrl+click: open alongside"
-msgstr "Ctrl+klik: odpri zraven"
+msgid "{key}+click to open alongside"
+msgstr "{key}+klik: odpri zraven"
 
 msgid "Delete this group address? This can be undone."
 msgstr "Izbrišem ta skupinski naslov? Dejanje lahko razveljavite."
@@ -254,6 +254,9 @@ msgstr "Opravila ({count})"
 msgid "Organize group addresses and ranges."
 msgstr "Uredite skupinske naslove in obsege naslovov."
 
+msgid "Double-click the tab or the list item to pin the tab."
+msgstr "Zavihek pripnete z dvoklikom na zavihek ali element seznama."
+
 msgid "Pin"
 msgstr "Pripni"
 
@@ -292,6 +295,9 @@ msgstr "Izberite predmet za prikaz njegovih lastnosti."
 
 msgid "Settings"
 msgstr "Nastavitve"
+
+msgid "Show Addresses Beside"
+msgstr "Prikaži naslove ob strani"
 
 msgid "Show Only This Panel"
 msgstr "Prikaži samo to ploščo"

@@ -107,8 +107,8 @@ msgstr "Criar grupo intermédio {address} e mover"
 msgid "Create {address}"
 msgstr "Criar {address}"
 
-msgid "Ctrl+click: open alongside"
-msgstr "Ctrl+clique: abrir ao lado"
+msgid "{key}+click to open alongside"
+msgstr "{key}+clique: abrir ao lado"
 
 msgid "Delete this group address? This can be undone."
 msgstr "Eliminar este endereço de grupo? Esta ação pode ser desfeita."
@@ -254,6 +254,9 @@ msgstr "Operações ({count})"
 msgid "Organize group addresses and ranges."
 msgstr "Organize os endereços de grupo e os intervalos de endereços."
 
+msgid "Double-click the tab or the list item to pin the tab."
+msgstr "Clique duas vezes no separador ou no item da lista para fixar o separador."
+
 msgid "Pin"
 msgstr "Fixar"
 
@@ -292,6 +295,9 @@ msgstr "Selecione um objeto para ver suas propriedades."
 
 msgid "Settings"
 msgstr "Configurações"
+
+msgid "Show Addresses Beside"
+msgstr "Mostrar endereços ao lado"
 
 msgid "Show Only This Panel"
 msgstr "Mostrar só este painel"

@@ -107,8 +107,8 @@ msgstr "Vytvoriť strednú skupinu {address} a presunúť"
 msgid "Create {address}"
 msgstr "Vytvoriť {address}"
 
-msgid "Ctrl+click: open alongside"
-msgstr "Ctrl+kliknutie: otvoriť vedľa"
+msgid "{key}+click to open alongside"
+msgstr "{key}+kliknutie: otvoriť vedľa"
 
 msgid "Delete this group address? This can be undone."
 msgstr "Odstrániť túto skupinovú adresu? Túto akciu možno vrátiť späť."
@@ -254,6 +254,9 @@ msgstr "Operácie ({count})"
 msgid "Organize group addresses and ranges."
 msgstr "Usporiadajte skupinové adresy a rozsahy adries."
 
+msgid "Double-click the tab or the list item to pin the tab."
+msgstr "Kartu pripnete dvojitým kliknutím na kartu alebo položku zoznamu."
+
 msgid "Pin"
 msgstr "Pripnúť"
 
@@ -292,6 +295,9 @@ msgstr "Vyberte objekt, aby sa zobrazili jeho vlastnosti."
 
 msgid "Settings"
 msgstr "Nastavenia"
+
+msgid "Show Addresses Beside"
+msgstr "Zobraziť adresy vedľa"
 
 msgid "Show Only This Panel"
 msgstr "Zobraziť iba tento panel"

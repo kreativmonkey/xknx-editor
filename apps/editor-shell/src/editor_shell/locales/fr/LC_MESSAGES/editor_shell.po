@@ -107,8 +107,8 @@ msgstr "Créer le groupe médian {address} et déplacer"
 msgid "Create {address}"
 msgstr "Créer {address}"
 
-msgid "Ctrl+click: open alongside"
-msgstr "Ctrl+clic : ouvrir à côté"
+msgid "{key}+click to open alongside"
+msgstr "{key}+clic : ouvrir à côté"
 
 msgid "Delete this group address? This can be undone."
 msgstr "Supprimer cette adresse de groupe ? Cette action peut être annulée."
@@ -254,6 +254,9 @@ msgstr "Opérations ({count})"
 msgid "Organize group addresses and ranges."
 msgstr "Organisez les adresses de groupe et leurs plages."
 
+msgid "Double-click the tab or the list item to pin the tab."
+msgstr "Double-cliquez sur l’onglet ou sur l’élément de la liste pour épingler l’onglet."
+
 msgid "Pin"
 msgstr "Épingler"
 
@@ -292,6 +295,9 @@ msgstr "Sélectionnez un objet pour afficher ses propriétés."
 
 msgid "Settings"
 msgstr "Réglages"
+
+msgid "Show Addresses Beside"
+msgstr "Afficher les adresses à côté"
 
 msgid "Show Only This Panel"
 msgstr "Afficher uniquement ce panneau"

@@ -106,8 +106,8 @@ msgstr "Δημιουργία μεσαίας ομάδας {address} και μετ
 msgid "Create {address}"
 msgstr "Δημιουργία {address}"
 
-msgid "Ctrl+click: open alongside"
-msgstr "Ctrl+κλικ: άνοιγμα δίπλα"
+msgid "{key}+click to open alongside"
+msgstr "{key}+κλικ: άνοιγμα δίπλα"
 
 msgid "Delete this group address? This can be undone."
 msgstr "Να διαγραφεί αυτή η διεύθυνση ομάδας; Η ενέργεια μπορεί να αναιρεθεί."
@@ -253,6 +253,9 @@ msgstr "Λειτουργίες ({count})"
 msgid "Organize group addresses and ranges."
 msgstr "Οργανώστε διευθύνσεις ομάδας και εύρη διευθύνσεων."
 
+msgid "Double-click the tab or the list item to pin the tab."
+msgstr "Κάντε διπλό κλικ στην καρτέλα ή στο στοιχείο της λίστας για να καρφιτσώσετε την καρτέλα."
+
 msgid "Pin"
 msgstr "Καρφίτσωμα"
 
@@ -291,6 +294,9 @@ msgstr "Επιλέξτε ένα αντικείμενο για να δείτε τ
 
 msgid "Settings"
 msgstr "Ρυθμίσεις"
+
+msgid "Show Addresses Beside"
+msgstr "Εμφάνιση διευθύνσεων δίπλα"
 
 msgid "Show Only This Panel"
 msgstr "Εμφάνιση μόνο αυτού του πίνακα"

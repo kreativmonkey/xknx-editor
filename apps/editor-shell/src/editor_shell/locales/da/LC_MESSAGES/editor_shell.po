@@ -106,8 +106,8 @@ msgstr "Opret mellemgruppe {address} og flyt"
 msgid "Create {address}"
 msgstr "Opret {address}"
 
-msgid "Ctrl+click: open alongside"
-msgstr "Ctrl+klik: åbn ved siden af"
+msgid "{key}+click to open alongside"
+msgstr "{key}+klik: åbn ved siden af"
 
 msgid "Delete this group address? This can be undone."
 msgstr "Vil du slette denne gruppeadresse? Handlingen kan fortrydes."
@@ -253,6 +253,9 @@ msgstr "Handlinger ({count})"
 msgid "Organize group addresses and ranges."
 msgstr "Organiser gruppeadresser og adresseintervaller."
 
+msgid "Double-click the tab or the list item to pin the tab."
+msgstr "Dobbeltklik på fanen eller listeelementet for at fastgøre fanen."
+
 msgid "Pin"
 msgstr "Fastgør"
 
@@ -291,6 +294,9 @@ msgstr "Vælg et objekt for at se dets egenskaber."
 
 msgid "Settings"
 msgstr "Indstillinger"
+
+msgid "Show Addresses Beside"
+msgstr "Vis adresser ved siden af"
 
 msgid "Show Only This Panel"
 msgstr "Vis kun dette panel"

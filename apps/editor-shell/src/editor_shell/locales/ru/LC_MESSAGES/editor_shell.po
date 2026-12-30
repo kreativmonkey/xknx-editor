@@ -107,8 +107,8 @@ msgstr "Создать среднюю группу {address} и перемест
 msgid "Create {address}"
 msgstr "Создать {address}"
 
-msgid "Ctrl+click: open alongside"
-msgstr "Ctrl+щелчок: открыть рядом"
+msgid "{key}+click to open alongside"
+msgstr "{key}+щелчок: открыть рядом"
 
 msgid "Delete this group address? This can be undone."
 msgstr "Удалить этот групповой адрес? Действие можно отменить."
@@ -254,6 +254,9 @@ msgstr "Операции ({count})"
 msgid "Organize group addresses and ranges."
 msgstr "Упорядочивайте групповые адреса и диапазоны."
 
+msgid "Double-click the tab or the list item to pin the tab."
+msgstr "Дважды щёлкните вкладку или элемент списка, чтобы закрепить вкладку."
+
 msgid "Pin"
 msgstr "Закрепить"
 
@@ -292,6 +295,9 @@ msgstr "Выберите объект, чтобы увидеть его свой
 
 msgid "Settings"
 msgstr "Установки"
+
+msgid "Show Addresses Beside"
+msgstr "Показать адреса рядом"
 
 msgid "Show Only This Panel"
 msgstr "Показать только эту панель"

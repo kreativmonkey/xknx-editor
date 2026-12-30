@@ -95,6 +95,10 @@ async def test_shell_opens_new_group_address_tabs_and_retains_the_classic_panel(
         assert state["tabs"] == [{"key": "ga:1", "title": "1", "pinned": False}]
         state = await _data(client, "shell_open", key="ga:1", pin=True)
         assert state["tabs"][0]["pinned"] is True
+        beside = await _data(client, "shell_open", key="groupAddresses")
+        assert beside["left_stack"]["panels"] == ["groupAddresses"]
+        assert beside["tabs"] == state["tabs"]
+        assert beside["active_tab"] == "ga:1"
         for key in ("ga:2", "garange:1"):
             state = await _data(client, "shell_open", key=key, pin=False)
         assert [tab["key"] for tab in state["tabs"]] == ["ga:1", "garange:1"]

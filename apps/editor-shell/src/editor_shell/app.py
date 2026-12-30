@@ -120,6 +120,7 @@ class ShellApp(KnxGuiApp):
             ),
         )
 
+        table.address_list_button = self.shell.address_list_button
         self._mcp.register_tools = self._register_tools
 
     def _reads_disconnected(self) -> None:

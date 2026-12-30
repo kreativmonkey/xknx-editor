@@ -106,8 +106,8 @@ msgstr "中間グループ {address} を作成して移動"
 msgid "Create {address}"
 msgstr "{address} を作成"
 
-msgid "Ctrl+click: open alongside"
-msgstr "Ctrl+クリックで並べて開く"
+msgid "{key}+click to open alongside"
+msgstr "{key}+クリックで並べて開く"
 
 msgid "Delete this group address? This can be undone."
 msgstr "このグループアドレスを削除しますか？この操作は元に戻せます。"
@@ -253,6 +253,9 @@ msgstr "操作 ({count})"
 msgid "Organize group addresses and ranges."
 msgstr "グループアドレスとアドレス範囲を整理します。"
 
+msgid "Double-click the tab or the list item to pin the tab."
+msgstr "タブまたはリストの項目をダブルクリックすると、タブが固定されます。"
+
 msgid "Pin"
 msgstr "ピン留め"
 
@@ -291,6 +294,9 @@ msgstr "オブジェクトを選択するとプロパティが表示されます
 
 msgid "Settings"
 msgstr "設定"
+
+msgid "Show Addresses Beside"
+msgstr "アドレスを横に表示"
 
 msgid "Show Only This Panel"
 msgstr "このパネルだけを表示"

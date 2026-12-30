@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+from editor_gui.shortcuts import modifier_key
 from editor_gui.strings import _CombinedStrings  # pyright: ignore[reportPrivateUsage]
 from editor_gui.widgets.strings import WidgetStrings
 
@@ -55,7 +56,7 @@ class ShellStrings(_CombinedStrings, WidgetStrings):
 
     @property
     def SHELL_STACK_HINT(self) -> str:
-        return _("Ctrl+click: open alongside")
+        return _("{key}+click to open alongside").format(key=modifier_key())
 
     @property
     def SHELL_STACK_MENU(self) -> str:
@@ -277,6 +278,14 @@ class ShellStrings(_CombinedStrings, WidgetStrings):
     @property
     def SHELL_PIN(self) -> str:
         return _("Pin")
+
+    @property
+    def SHELL_PIN_HINT(self) -> str:
+        return _("Double-click the tab or the list item to pin the tab.")
+
+    @property
+    def SHELL_SHOW_ADDRESSES(self) -> str:
+        return _("Show Addresses Beside")
 
     @property
     def SHELL_CLOSE_TAB(self) -> str:

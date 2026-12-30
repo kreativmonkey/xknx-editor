@@ -487,6 +487,27 @@ class Shell:
 
         self._request_navigation(edit)
 
+    def address_list_button(self) -> None:
+        """Offer the address tree beside the device's Group Objects table."""
+        if self.transient_list:
+            if self.list_open and self._list_id == GROUP_ADDRESSES:
+                return
+        elif not self._focus_visible() and (
+            GROUP_ADDRESSES in self._left.open_keys
+            and (
+                len(self._left.panels) == 1 or GROUP_ADDRESSES not in self._left.folded
+            )
+        ):
+            return
+        if not self.transient_list and any(
+            group.strip.active == _TREE_PREFIX + GROUP_ADDRESSES
+            for group in self.groups.leaves()
+        ):
+            return
+        if imgui.button(S.SHELL_SHOW_ADDRESSES, imgui.ImVec2(0, touch_height(0))):
+            self._set_focus_mode(False)
+            self.open(GROUP_ADDRESSES)
+
     def group_address_tree(self, location: TreeLocation) -> TreeRows:
         """The live rows for one of the two native Group Addresses trees."""
         view = self.views().get(GROUP_ADDRESSES)

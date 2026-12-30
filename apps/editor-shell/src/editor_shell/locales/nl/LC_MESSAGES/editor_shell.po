@@ -106,8 +106,8 @@ msgstr "Middengroep {address} aanmaken en verplaatsen"
 msgid "Create {address}"
 msgstr "{address} maken"
 
-msgid "Ctrl+click: open alongside"
-msgstr "Ctrl+klik: ernaast openen"
+msgid "{key}+click to open alongside"
+msgstr "{key}+klik: ernaast openen"
 
 msgid "Delete this group address? This can be undone."
 msgstr "Dit groepsadres verwijderen? Dit kan ongedaan worden gemaakt."
@@ -253,6 +253,9 @@ msgstr "Bewerkingen ({count})"
 msgid "Organize group addresses and ranges."
 msgstr "Organiseer groepsadressen en adresbereiken."
 
+msgid "Double-click the tab or the list item to pin the tab."
+msgstr "Dubbelklik op het tabblad of het lijstitem om het tabblad vast te zetten."
+
 msgid "Pin"
 msgstr "Vastmaken"
 
@@ -291,6 +294,9 @@ msgstr "Selecteer een object om de eigenschappen te bekijken."
 
 msgid "Settings"
 msgstr "Instellingen"
+
+msgid "Show Addresses Beside"
+msgstr "Adressen ernaast tonen"
 
 msgid "Show Only This Panel"
 msgstr "Alleen dit paneel tonen"

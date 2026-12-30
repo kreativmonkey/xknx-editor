@@ -107,8 +107,8 @@ msgstr "Utwórz grupę pośrednią {address} i przenieś"
 msgid "Create {address}"
 msgstr "Utwórz {address}"
 
-msgid "Ctrl+click: open alongside"
-msgstr "Ctrl+kliknięcie: otwórz obok"
+msgid "{key}+click to open alongside"
+msgstr "{key}+kliknięcie: otwórz obok"
 
 msgid "Delete this group address? This can be undone."
 msgstr "Usunąć ten adres grupowy? Tę operację można cofnąć."
@@ -254,6 +254,9 @@ msgstr "Operacje ({count})"
 msgid "Organize group addresses and ranges."
 msgstr "Porządkuj adresy grupowe i zakresy adresów."
 
+msgid "Double-click the tab or the list item to pin the tab."
+msgstr "Kliknij dwukrotnie kartę lub element listy, aby przypiąć kartę."
+
 msgid "Pin"
 msgstr "Przypnij"
 
@@ -292,6 +295,9 @@ msgstr "Wybierz obiekt, aby zobaczyć jego właściwości."
 
 msgid "Settings"
 msgstr "Ustawienia"
+
+msgid "Show Addresses Beside"
+msgstr "Pokaż adresy obok"
 
 msgid "Show Only This Panel"
 msgstr "Pokaż tylko ten panel"

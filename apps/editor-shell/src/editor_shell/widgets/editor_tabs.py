@@ -478,6 +478,7 @@ class EditorTabs:
                 pin_pressed = imgui.invisible_button(
                     f"##pin_{tab.key}", imgui.ImVec2(pin_w, height)
                 )
+                imgui.set_item_tooltip(S.SHELL_PIN_HINT)
                 pin_hot = imgui.is_item_hovered()
                 pin_rect = (x + body_w, top, x + body_w + pin_w, top + height)
             imgui.set_cursor_screen_pos(imgui.ImVec2(x + body_w + pin_w, top))
