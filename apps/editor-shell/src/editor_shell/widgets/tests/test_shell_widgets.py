@@ -1058,6 +1058,7 @@ def test_locked_connection_pill_explains_the_lock(
     from editor_shell.widgets import shell_topbar
 
     tips = _record_tooltips(monkeypatch)
+    monkeypatch.setattr(imgui, "text_wrapped", tips.append)
     state = _state(writes_blocked=True)
     _frame(lambda: topbar(state))
     imgui.get_io().add_mouse_pos_event(*_center(shell_topbar.rects()["pill"]))

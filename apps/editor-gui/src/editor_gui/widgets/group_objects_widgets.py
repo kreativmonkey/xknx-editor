@@ -717,10 +717,15 @@ class GroupObjectsTable:
         # In the default layout on a screen 1440 wide it does, with the columns up to the group
         # addresses in view, so that no text ends out of sight: also in a language with long
         # labels, which do not widen them.
+        # The shell's larger Length label can borrow space from the wrapping
+        # name without moving the group address out of view.
+        name_weight, length_weight = (
+            (0.296, 0.084) if self.address_list_button is not None else (0.330, 0.050)
+        )
         stretching = [
-            (S.GROUP_OBJECTS_COL_NAME, 0.330, 172.0),
+            (S.GROUP_OBJECTS_COL_NAME, name_weight, 172.0),
             (S.GROUP_OBJECTS_COL_DPT, 0.176, 92.0),
-            (S.GROUP_OBJECTS_COL_LENGTH, 0.050, 26.0),
+            (S.GROUP_OBJECTS_COL_LENGTH, length_weight, 26.0),
             (S.GROUP_OBJECTS_COL_PRIO, 0.092, 48.0),
             (S.GROUP_OBJECTS_COL_GROUP_ADDRESSES, 0.352, 184.0),
         ]

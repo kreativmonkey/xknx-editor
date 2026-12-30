@@ -102,7 +102,9 @@ class ShellApp(KnxGuiApp):
         self._project_plugin.topology_panel.on_device_row = (
             self._track_device_activation
         )
-        self._project_plugin._spaces_panel.on_device_row = self._track_device_activation  # pyright: ignore[reportPrivateUsage]
+        spaces = self._project_plugin._spaces_panel  # pyright: ignore[reportPrivateUsage]
+        spaces.compact_filter_hint = True
+        spaces.on_device_row = self._track_device_activation
         self._monitor_plugin.set_layout_toggler(
             self._monitor_plugin.toggle_monitor_extended
         )

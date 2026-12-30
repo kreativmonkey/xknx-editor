@@ -183,6 +183,8 @@ def _link_function_dialog(function_id: int) -> str:
 
 
 class SpacesPanel:
+    compact_filter_hint = False
+
     # A host with preview tabs handles completed gestures itself.
     on_device_row: Callable[[int, bool, bool], None] | None = None
 
@@ -431,7 +433,10 @@ class SpacesPanel:
     def _render_frame(self) -> None:
         self._adopt_request()
         self._filter_text = filter_box(
-            "##spaces_filter", S.SPACES_FILTER_HINT, self._filter_text
+            "##spaces_filter",
+            S.ML_FILTER_HINT if self.compact_filter_hint else S.SPACES_FILTER_HINT,
+            self._filter_text,
+            tooltip=S.SPACES_FILTER_HINT if self.compact_filter_hint else "",
         )
         if imgui.get_id("##spaces_filter") == internal.get_active_id():
             self._search.prepare(self._view)

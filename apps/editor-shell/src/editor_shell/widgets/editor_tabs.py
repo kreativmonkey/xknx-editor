@@ -233,8 +233,12 @@ class EditorTabs:
         width = px(_TAB_WIDTH)
         padding = space(1)
         room = max(1.0, imgui.get_content_region_avail().x - reserve)
-        if len(self.tabs) == 2:
-            width = min(width, max(px(160), (room - gap - 2 * padding) / 2))
+        if 1 <= len(self.tabs) <= 2:
+            # Give translated pin labels room without hiding the second tab in a split.
+            available = (room - 2 * padding - gap * (len(self.tabs) - 1)) / len(
+                self.tabs
+            )
+            width = min(px(240), max(px(128), available))
         overflow = len(self.tabs) * (width + gap) - gap + 2 * padding > room
         scrollbar = px(12.0 if height > px(34.0) else 6.0)
         imgui.push_style_color(imgui.Col_.child_bg, color("bg.canvas"))
@@ -438,6 +442,7 @@ class EditorTabs:
                     px(44.0) if not small else 0.0,
                 )
             )
+            pin_w = min(pin_w, width - close_w - px(36))
             body_w = width - close_w - pin_w
             imgui.set_cursor_screen_pos(imgui.ImVec2(x, top))
             pressed = imgui.invisible_button(
@@ -527,7 +532,8 @@ class EditorTabs:
                 title = fit_text(tab.title, body_w - 2 * space(3))
                 draw.add_text(imgui.ImVec2(title_x, text_y), color_u32(role), title)
                 imgui.pop_font()
-                pin_x = x + body_w + (pin_w - imgui.calc_text_size(S.SHELL_PIN).x) / 2
+                pin_label = fit_text(S.SHELL_PIN, pin_w - space(1))
+                pin_x = x + body_w + (pin_w - imgui.calc_text_size(pin_label).x) / 2
                 if pin_hot:
                     draw.add_rect_filled(
                         imgui.ImVec2(x + body_w, top + px(3.0)),
@@ -536,7 +542,7 @@ class EditorTabs:
                         px(4.0),
                     )
                 draw.add_text(
-                    imgui.ImVec2(pin_x, text_y), color_u32("accent.link"), S.SHELL_PIN
+                    imgui.ImVec2(pin_x, text_y), color_u32("accent.link"), pin_label
                 )
             self._title_tip(tab, title, body_hot)
             if close_hot:

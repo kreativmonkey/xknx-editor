@@ -211,7 +211,7 @@ msgid "Show Labels"
 msgstr "Beschriftungen anzeigen"
 
 msgid "Hide Labels"
-msgstr "Beschriftungen ausblenden"
+msgstr "Nur Symbole"
 
 msgid "New Address"
 msgstr "Neue Adresse"
