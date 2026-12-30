@@ -1090,7 +1090,6 @@ class Shell:
             return True
         self.nav_open = False
         if isinstance(view, HostedPanel):
-            self.view = view.id
             return self._show_panel(view.panel_name, selection=selection, pin=pin)
         if not self._host.project_open():
             return self._show_welcome()
@@ -1136,6 +1135,8 @@ class Shell:
                 return self._open_view(self._views["devices"])
         if not self._open_panel_tab(self._panels[name], selection, pin=pin):
             return False
+        if self.tabs.active is not None:
+            self._mark_view(self.tabs.active)
         self.stacked = True
         self.list_open = False
         self._remember_location()
@@ -1413,24 +1414,10 @@ class Shell:
 
     def _mark_view(self, key: str) -> None:
         panel, selection = tab_target(key)
-        ids = {item.id for group in self._sidebar_groups() for item in group.items}
-        if key.startswith(_TREE_PREFIX):
-            view_id = key.removeprefix(_TREE_PREFIX)
+        if selection is not None or key.startswith(_TREE_PREFIX):
+            self.view = self._list_id
         elif panel is not None:
-            view_id = panel if panel in ids else self._replacements.get(panel, panel)
-            devices = self._views.get("devices")
-            if (
-                "devices" in ids
-                and isinstance(devices, HostedSplit)
-                and panel in ("editor", self._editor_panel(devices))
-            ):
-                view_id = "devices"
-        elif selection is not None:
-            view_id = next((n.id for n in self._natives if selection[0] in n.kinds), "")
-        else:
-            view_id = key if isinstance(self._views.get(key), NativeView) else ""
-        if view_id in ids or self._current_list() is not None:
-            self.view = view_id
+            self.view = panel
 
     def _location(self) -> Location:
         active = next(
@@ -1443,17 +1430,12 @@ class Shell:
         )
         return Location(
             self.workspace,
-            self.view,
             self.tabs.active,
             binding or self._host.selection(),
             active.title if active is not None else "",
             active.pinned if active is not None else False,
-            self.stacked,
             self._host.monitor_destination
-            if (
-                self.tabs.active == panel_key("monitor")
-                and self.view in ("monitor", "group_monitor", "bus_monitor")
-            )
+            if self.tabs.active == panel_key("monitor")
             else None,
             self.groups.active,
         )
@@ -1521,12 +1503,11 @@ class Shell:
             self._save_groups()
             self.workspace = location.workspace
             self._restore_inspector()
+            self._list_id = ""
             self._restore_columns()
             _save("shell_workspace", location.workspace)
-        self.view = location.view
         self.nav_open = self.list_open = False
         self._nav_close_at = None
-        self.stacked = location.stacked
         owner = self.groups.owner(key) if key is not None else None
         target = owner if owner is not None else location.group
         if any(group.id == target for group in self.groups.leaves()):
@@ -1563,6 +1544,9 @@ class Shell:
                 self.groups.open(key, view.label, pin=location.pinned)
             else:
                 self.groups.open(key, location.title, pin=False)
+        self.stacked = key is not None
+        if key is not None:
+            self._mark_view(key)
         self._host.select(*(selection or ("", "")))
         self._save_groups()
         if (

@@ -17,19 +17,16 @@ _LIMIT = 50
 @dataclass(frozen=True)
 class Location:
     workspace: str
-    view: str
     tab: str | None
     selection: Selection | None
     title: str = field(compare=False)
     pinned: bool = field(compare=False)
-    stacked: bool = field(compare=False)
     monitor: MonitorAction | None = None
     group: int = 1
 
     def same_view(self, other: Location) -> bool:
-        return (self.workspace, self.view, self.tab, self.group) == (
+        return (self.workspace, self.tab, self.group) == (
             other.workspace,
-            other.view,
             other.tab,
             other.group,
         ) and (self.monitor is None or self.monitor == other.monitor)

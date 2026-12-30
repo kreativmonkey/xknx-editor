@@ -1328,9 +1328,11 @@ def test_lists_and_object_history_are_independent() -> None:
     shell.navigate("back")
     assert shell.tabs.active == "tree:ga_native"
     assert shell.state()["left_stack"]["panels"] == ["buildings"]
+    assert shell.state()["current_view"] == "buildings"
     shell.navigate("forward")
     assert shell.tabs.active == "panel:editor:device:1"
     assert shell.state()["left_stack"]["panels"] == ["buildings"]
+    assert shell.state()["current_view"] == "buildings"
 
 
 @pytest.mark.usefixtures("context")

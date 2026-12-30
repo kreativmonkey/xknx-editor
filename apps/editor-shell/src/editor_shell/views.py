@@ -1,7 +1,7 @@
 """The shell's sidebar destinations: native views, hosted panels and existing app actions.
 
 A tab is keyed by what it shows, independently of the workspace: ``panel:<name>`` for a
-panel, the view id for a native list, ``<kind>:<ref>`` for a native object, or
+panel, ``tree:<view-id>`` for a list, ``<kind>:<ref>`` for a native object, or
 ``panel:<name>:<kind>:<ref>`` when a hosted panel was opened for a particular object."""
 
 from __future__ import annotations
