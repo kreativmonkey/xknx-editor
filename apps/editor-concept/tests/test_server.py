@@ -1623,3 +1623,62 @@ def test_online_failures(client, online, monkeypatch):
     _error = knx.OnlineCatalogError("offline")
     client.post(ONLINE + "/refresh", json={}).raise_for_status()
     assert finished(client)["state"] == "failed"
+
+
+def test_delete_file(client, server, tmp_path):
+    root = tmp_path / "files"
+    target = root / "Delete.xknx"
+    target.write_bytes(b"first")
+    file = client.get("api/files").json()[0]
+
+    def delete(data=file, **kwargs):
+        return client.request("DELETE", "api/files", json=data, **kwargs).status_code
+
+    with TestClient(server.app(), base_url="http://localhost") as guest:
+        assert guest.request("DELETE", "api/files", json=file).status_code == 403
+    assert delete(headers={"Origin": "http://foreign"}) == 403
+    (root / "link.xknx").symlink_to(target)
+    (root / ".hidden.xknx").write_bytes(b"first")
+    (root / "empty.xknx").touch()
+    for name in (
+        "../Delete.xknx",
+        "./Delete.xknx",
+        "dir\\Delete.xknx",
+        str(target),
+        ".hidden.xknx",
+        ".xknx-concept-copy-1.part",
+        "Delete.xknx-wal",
+        "link.xknx",
+        "empty.xknx",
+    ):
+        assert delete({**file, "name": name}) in (404, 422)
+    assert delete({"name": file["name"]}) == 422
+    with server._upload:
+        assert delete() == 423
+    assert delete({**file, "size": 1}) == 409
+    assert delete({**file, "modified": "old"}) == 409
+    target.write_bytes(b"replaced")
+    assert delete() == 409
+    assert target.read_bytes() == b"replaced"
+    file = client.get("api/files").json()[0]
+    for suffix in ("-wal", "-shm", "-journal"):
+        side = Path(f"{target}{suffix}")
+        side.write_bytes(b"keep")
+        assert delete(file) == 409
+        assert target.exists() and side.read_bytes() == b"keep"
+        side.unlink()
+    backup = root / "Delete.xknx.zip"
+    backup.write_bytes(b"backup")
+    with client.websocket_connect("ws://localhost/api/events") as ws:
+        assert delete(file) == 200
+        assert ws.receive_json()["kind"] == "files"
+    assert not target.exists() and backup.read_bytes() == b"backup"
+    assert (root / "link.xknx").is_symlink()
+    assert delete(file) == 404
+
+
+def test_delete_open(client):
+    assert client.post("api/project/new", json={"name": "Home"}).is_success
+    file = client.get("api/files").json()[0]
+    assert client.request("DELETE", "api/files", json=file).status_code == 409
+    assert client.get("api/files").json()[0]["open"]

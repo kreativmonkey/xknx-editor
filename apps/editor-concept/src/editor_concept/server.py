@@ -329,20 +329,20 @@ class Server(WebAccess):
                 )
             path = request.path_params["path"]
             data: dict[str, Any] = {}
-            if request.method == "POST":
+            deleting = request.method == "DELETE" and path == "files"
+            if request.method == "POST" or deleting:
                 media = (
                     request.headers.get("content-type", "")
                     .partition(";")[0]
                     .strip()
                     .lower()
                 )
-                if path == "files" and media == "multipart/form-data":
+                if not deleting and path == "files" and media == "multipart/form-data":
                     return await self._receive_file(request)
                 elif path == "catalog/import" and media == "multipart/form-data":
                     data = await self._product(request)
-                elif media == "application/json" and path not in (
-                    "files",
-                    "catalog/import",
+                elif media == "application/json" and (
+                    deleting or path not in ("files", "catalog/import")
                 ):
                     data = TypeAdapter(dict[str, Any]).validate_json(
                         await request.body(), strict=True
@@ -449,6 +449,17 @@ class Server(WebAccess):
             case "GET", ["files"]:
                 with file_errors():
                     return self.files.list_files()
+            case "DELETE", ["files"]:
+                target = TypeAdapter(api.DeleteFile).validate_python(data, strict=True)
+                if not self._upload.acquire(blocking=False):
+                    raise busy()
+                try:
+                    with file_errors():
+                        self.files.delete(target)
+                    self._event = api.Event(kind="files", revision=m.revision)
+                finally:
+                    self._upload.release()
+                return None
             case "GET", ["tree"]:
                 return m.tree()
             case "POST", ["spaces"]:

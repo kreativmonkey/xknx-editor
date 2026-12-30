@@ -9,6 +9,7 @@ again), 409 ``no_project``, 423 ``busy`` while an import or a programming run ho
 =======  ==========================  =====================================  ======================
 GET      api/state                                                          State
 GET      api/files                                                          list[ProjectFile]
+DELETE   api/files                   DeleteFile                             null
 POST     api/files                   multipart ``file`` (.xknx, .knxproj)   ProjectFile
 POST     api/project/open            OpenRequest                            State
 POST     api/project/new             ``{"name"}``                           State
@@ -94,10 +95,13 @@ class State(TypedDict):
     version: str
 
 
-class ProjectFile(TypedDict):
+class DeleteFile(TypedDict):
     name: str
     size: int
     modified: str  # ISO 8601
+
+
+class ProjectFile(DeleteFile):
     open: bool
     trial: bool  # Made as a trial copy, also after a restart; opened again without a new copy.
 
@@ -528,7 +532,7 @@ class Event(TypedDict):
     step: NotRequired[OpeningStep]
     done: NotRequired[int]
     total: NotRequired[int]
-    kind: Literal["changed", "busy", "message", "closed"]
+    kind: Literal["files", "changed", "busy", "message", "closed"]
     revision: int
     text: NotRequired[str]
 

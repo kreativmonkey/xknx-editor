@@ -12,11 +12,11 @@ from pathlib import Path
 from typing import BinaryIO
 
 import psutil
-from editor_gui.web.files import FileFolder, safe_name
+from editor_gui.web.files import DATABASE_SIDE_FILES, FileFolder, safe_name
 from sqlalchemy.exc import SQLAlchemyError
 from xknxproject.exceptions import InvalidPasswordException, XknxProjectException
 
-from editor_concept.contract import OpeningStep, OpenRequest, ProjectFile
+from editor_concept.contract import DeleteFile, OpeningStep, OpenRequest, ProjectFile
 from editor_concept.errors import ApiError
 from editor_concept.model.common import tr
 from xknxeditor.app.plugins.backups.store import BackupError, snapshot
@@ -144,6 +144,54 @@ class Files:
             and f.name == safe_name(f.name)
             and not (self.folder.root / f.name).is_symlink()
         ]
+
+    def delete(self, request: DeleteFile) -> None:
+        name = checked(request["name"])
+        if not any(f["name"] == name for f in self.list_files()):
+            raise ApiError(
+                404,
+                "not_found",
+                tr("Project file not found.", "Projektdatei nicht gefunden."),
+            )
+
+        def guard(path: Path) -> bool:
+            if self.projects.project.is_open_at(path):
+                raise ApiError(
+                    409,
+                    "refused",
+                    tr("The project is open.", "Das Projekt ist geöffnet."),
+                )
+            # A second editor or an interrupted transaction may still need the
+            # database. Never remove its journal or leave one for a new file.
+            if any(
+                os.path.lexists(f"{path}{suffix}") for suffix in DATABASE_SIDE_FILES
+            ):
+                raise ApiError(
+                    409,
+                    "refused",
+                    tr(
+                        "The database still has transaction files. Close other editors first.",
+                        "Es gibt noch Transaktionsdateien. Bitte zuerst andere Editoren schließen.",
+                    ),
+                )
+            stat = path.lstat()
+            if (
+                path.is_symlink()
+                or stat.st_size != request["size"]
+                or datetime.fromtimestamp(stat.st_mtime, UTC).isoformat()
+                != request["modified"]
+            ):
+                raise ApiError(
+                    409,
+                    "refused",
+                    tr(
+                        "The file changed. Check it again.",
+                        "Die Datei wurde geändert. Bitte erneut prüfen.",
+                    ),
+                )
+            return False
+
+        self.folder.delete(name, guard)
 
     @contextmanager
     def _reserve(self, name: str) -> Generator[Path]:
