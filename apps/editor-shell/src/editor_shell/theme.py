@@ -8,6 +8,7 @@ from editor_gui.theme import (
     theme_menu_groups,
 )
 from editor_gui.widgets.choice import set_choice_colors
+from editor_gui.widgets.dpi import px
 from editor_gui.widgets.hint_colors import set_hint_colors
 from imgui_bundle import hello_imgui, imgui
 
@@ -96,12 +97,12 @@ COL_ROLES: dict[imgui.Col_, tuple[str, float]] = {
     imgui.Col_.resize_grip_active: _c("accent.marker"),
     imgui.Col_.input_text_cursor: _c("text.primary"),
     imgui.Col_.tab_hovered: _c("bg.hover"),
-    imgui.Col_.tab: _c("bg.canvas"),
+    imgui.Col_.tab: _c("bg.surface"),
     imgui.Col_.tab_selected: _c("bg.surface"),
     imgui.Col_.tab_selected_overline: _c("accent"),
-    imgui.Col_.tab_dimmed: _c("bg.canvas"),
+    imgui.Col_.tab_dimmed: _c("bg.surface"),
     imgui.Col_.tab_dimmed_selected: _c("bg.surface"),
-    imgui.Col_.tab_dimmed_selected_overline: _c("border.strong"),
+    imgui.Col_.tab_dimmed_selected_overline: _c("accent"),
     imgui.Col_.docking_preview: _c("accent.marker", 0.4),
     imgui.Col_.docking_empty_bg: _c("bg.canvas"),
     imgui.Col_.plot_lines: _c("accent.marker"),
@@ -146,6 +147,7 @@ def apply_xknx(t: tokens.Theme) -> None:
     style.frame_rounding = 4.0
     style.grab_rounding = 4.0
     style.tab_rounding = 4.0
+    style.tab_bar_overline_size = px(2)
     style.scrollbar_rounding = 4.0
     style.window_rounding = 6.0
     style.popup_rounding = 6.0

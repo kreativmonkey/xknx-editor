@@ -161,3 +161,33 @@ def test_view_and_settings_share_the_persisted_font_scale(
     actions[f"{setting.label()} 100 %"]()
     assert setting.get() == 100
     assert classic.saved_font_scale() == 1.0
+
+
+@pytest.mark.parametrize("palette", list(tokens.Theme))
+def test_hosted_tabs_mark_the_active_one(
+    app: ShellApp,
+    runner: hello_imgui.RunnerParams,
+    monkeypatch: pytest.MonkeyPatch,
+    palette: tokens.Theme,
+) -> None:
+    from editor_gui.widgets.tabs import begin_tab_bar
+
+    def panel() -> None:
+        assert begin_tab_bar("##fixture")
+        for label in ("Parameters", "Group Objects"):
+            if imgui.begin_tab_item(label)[0]:
+                imgui.end_tab_item()
+        imgui.end_tab_bar()
+
+    theme.apply_xknx(palette)
+    monkeypatch.setattr(app.shell, "render", panel)
+    monkeypatch.setattr(app, "poll_frame", lambda: None)
+    for _ in range(2):
+        imgui.new_frame()
+        imgui.set_next_window_size(imgui.ImVec2(480, 200))
+        imgui.begin("Hosted")
+        app.draw_workspace()
+        colors = [v.col for v in imgui.get_window_draw_list().vtx_buffer]
+        imgui.end()
+        imgui.render()
+    assert tokens.color_u32("accent") in colors

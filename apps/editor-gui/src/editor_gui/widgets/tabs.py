@@ -6,12 +6,28 @@ a finger, the small arrow buttons that move the tabs are left out: the swipe doe
 
 from __future__ import annotations
 
+from collections.abc import Generator
+from contextlib import contextmanager
+
 from imgui_bundle import imgui
 
 from editor_gui import web
 
 # The ids of the tab bars begun in the current and the previous frame, with the frame.
 _shown: dict[int, int] = {}
+_overline = False
+
+
+@contextmanager
+def selected_tab_overline() -> Generator[None]:
+    """Mark the selected tab in every panel drawn within this scope."""
+    global _overline
+    previous = _overline
+    _overline = True
+    try:
+        yield
+    finally:
+        _overline = previous
 
 
 def begin_tab_bar(str_id: str, flags: int = 0) -> bool:
@@ -21,6 +37,8 @@ def begin_tab_bar(str_id: str, flags: int = 0) -> bool:
     if len(_shown) > 64:
         for tab_bar_id in [i for i, seen in _shown.items() if seen < frame - 1]:
             del _shown[tab_bar_id]
+    if _overline:
+        flags |= imgui.TabBarFlags_.draw_selected_overline
     if web.touch_used():
         flags |= imgui.TabBarFlags_.no_tab_list_scrolling_buttons
     return imgui.begin_tab_bar(str_id, flags)

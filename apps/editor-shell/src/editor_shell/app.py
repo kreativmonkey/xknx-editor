@@ -26,6 +26,7 @@ from editor_gui.strings import get_locale
 from editor_gui.theme import FontScaleSlider, apply_start_style
 from editor_gui.widgets.combo import begin_combo, end_combo
 from editor_gui.widgets.fonts import load_fonts
+from editor_gui.widgets.tabs import selected_tab_overline
 from imgui_bundle import hello_imgui, imgui
 from xknx.telegram.apci import GroupValueRead
 
@@ -285,7 +286,8 @@ class ShellApp(KnxGuiApp):
         tokens.set_theme(
             tokens.Theme.LIGHT if bg.x + bg.y + bg.z > 1.5 else tokens.Theme.DARK
         )
-        self.shell.render()
+        with selected_tab_overline():
+            self.shell.render()
 
     def _save_layout_state(self) -> None:
         """Workspace changes are stored when made. Leave the dock settings alone."""
