@@ -207,6 +207,12 @@ msgstr "Μετακίνηση στην ομάδα {number}"
 msgid "Navigation"
 msgstr "Πλοήγηση"
 
+msgid "Show Labels"
+msgstr "Εμφάνιση ετικετών"
+
+msgid "Hide Labels"
+msgstr "Απόκρυψη ετικετών"
+
 msgid "New Address"
 msgstr "Νέα διεύθυνση"
 

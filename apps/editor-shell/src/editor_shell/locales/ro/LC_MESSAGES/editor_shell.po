@@ -208,6 +208,12 @@ msgstr "Mută în grupul {number}"
 msgid "Navigation"
 msgstr "Navigare"
 
+msgid "Show Labels"
+msgstr "Afișează etichetele"
+
+msgid "Hide Labels"
+msgstr "Ascunde etichetele"
+
 msgid "New Address"
 msgstr "Adresă nouă"
 

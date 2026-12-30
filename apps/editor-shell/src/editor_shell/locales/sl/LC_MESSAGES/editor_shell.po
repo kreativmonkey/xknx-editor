@@ -208,6 +208,12 @@ msgstr "Premakni v skupino {number}"
 msgid "Navigation"
 msgstr "Krmarjenje"
 
+msgid "Show Labels"
+msgstr "Prikaži oznake"
+
+msgid "Hide Labels"
+msgstr "Skrij oznake"
+
 msgid "New Address"
 msgstr "Nov naslov"
 

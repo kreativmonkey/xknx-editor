@@ -207,6 +207,12 @@ msgstr "Flyt til gruppe {number}"
 msgid "Navigation"
 msgstr "Navigation"
 
+msgid "Show Labels"
+msgstr "Vis etiketter"
+
+msgid "Hide Labels"
+msgstr "Skjul etiketter"
+
 msgid "New Address"
 msgstr "Ny adresse"
 

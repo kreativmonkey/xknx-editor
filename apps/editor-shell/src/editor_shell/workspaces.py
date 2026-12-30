@@ -44,7 +44,18 @@ WORKSPACES: tuple[Workspace, ...] = (
         "planning",
         lambda: S.SHELL_WORKSPACE_PLANNING,
         (
-            (_project, ("devices", "group_addresses", "buildings", "bus_diagram")),
+            (
+                _project,
+                (
+                    "devices",
+                    "group_addresses",
+                    "buildings",
+                    "bus_diagram",
+                    "mass_linker",
+                    "cockpit",
+                    "tools",
+                ),
+            ),
             (_catalog, ("catalog",)),
             (_check, ("health", "history")),
         ),
@@ -53,7 +64,7 @@ WORKSPACES: tuple[Workspace, ...] = (
         "commissioning",
         lambda: S.SHELL_WORKSPACE_COMMISSIONING,
         (
-            (_project, ("devices",)),
+            (_project, ("devices", "cockpit")),
             (_bus, ("connection", "group_monitor")),
             (_check, ("health",)),
         ),

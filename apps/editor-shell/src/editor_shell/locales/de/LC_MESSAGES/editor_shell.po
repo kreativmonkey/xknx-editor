@@ -207,6 +207,12 @@ msgstr "In Gruppe {number} verschieben"
 msgid "Navigation"
 msgstr "Navigation"
 
+msgid "Show Labels"
+msgstr "Beschriftungen anzeigen"
+
+msgid "Hide Labels"
+msgstr "Beschriftungen ausblenden"
+
 msgid "New Address"
 msgstr "Neue Adresse"
 

@@ -207,6 +207,12 @@ msgstr "Færa í hóp {number}"
 msgid "Navigation"
 msgstr "Leiðsögn"
 
+msgid "Show Labels"
+msgstr "Sýna merkingar"
+
+msgid "Hide Labels"
+msgstr "Fela merkingar"
+
 msgid "New Address"
 msgstr "Nýtt vistfang"
 

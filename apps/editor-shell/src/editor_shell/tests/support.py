@@ -233,15 +233,22 @@ def tap(shell: Shell, touch: TouchGestures, rect: Rect, width: int) -> None:
         frame(shell, width)
 
 
-def click(shell: Shell, rect: Rect, width: float = 1280, *, button: int = 0) -> None:
+def click(
+    shell: Shell,
+    rect: Rect,
+    width: float = 1280,
+    *,
+    button: int = 0,
+    height: float = 700,
+) -> None:
     """Move to ``rect``, press and release there, a frame for each."""
     io = imgui.get_io()
     io.add_mouse_pos_event(*center(rect))
-    frame(shell, width)
+    frame(shell, width, height)
     io.add_mouse_button_event(button, True)
-    frame(shell, width)
+    frame(shell, width, height)
     io.add_mouse_button_event(button, False)
-    frame(shell, width)
+    frame(shell, width, height)
 
 
 def settle_popup(draw: Callable[[], None]) -> None:

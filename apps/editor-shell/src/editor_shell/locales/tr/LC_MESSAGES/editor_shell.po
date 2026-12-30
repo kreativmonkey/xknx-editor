@@ -207,6 +207,12 @@ msgstr "{number}. Gruba Taşı"
 msgid "Navigation"
 msgstr "Gezinti"
 
+msgid "Show Labels"
+msgstr "Etiketleri Göster"
+
+msgid "Hide Labels"
+msgstr "Etiketleri Gizle"
+
 msgid "New Address"
 msgstr "Yeni Adres"
 

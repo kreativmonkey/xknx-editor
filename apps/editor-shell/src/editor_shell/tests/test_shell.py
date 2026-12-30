@@ -80,12 +80,16 @@ def test_the_workspaces_list_the_views_of_the_spec() -> None:
         "group_addresses",
         "buildings",
         "bus_diagram",
+        "mass_linker",
+        "cockpit",
+        "tools",
         "catalog",
         "health",
         "history",
     ]
     assert items("commissioning") == [
         "devices",
+        "cockpit",
         "connection",
         "group_monitor",
         "health",
@@ -477,10 +481,10 @@ def test_shell_shortcuts_leave_active_text_input_alone(
 def test_sidebar_views_replace_one_preview_and_stay_in_history() -> None:
     shell = Shell(Host())
     shell.set_workspace("all_panels")
-    frame(shell)
+    frame(shell, height=950)
     views = ("logger", "monitor", "health", "comment", "catalog")
     for view in views:
-        click(shell, shell.rects[f"left_rail:{view}"])
+        click(shell, shell.rects[f"left_rail:{view}"], height=950)
         assert [(tab.key, tab.pinned) for tab in shell.tabs.tabs] == [
             (panel_key(view), False)
         ]
@@ -1024,25 +1028,25 @@ def test_list_width_is_clamped_for_drawing_and_saved_only_after_a_drag() -> None
     shell.set_inspector(visible=False)
     shell.open("ga_native")
     shell.set_list_width(520)
-    frame(shell, 1600)
+    frame(shell, 1800)
     frame(shell, 1000)
     left, _, right, _ = shell.rects["list"]
     assert right - left < 520
     assert shell.list_width == settings.load_settings("app")["shell_list_width"] == 520
-    frame(shell, 1600)
+    frame(shell, 1800)
     left, _, right, _ = shell.rects["list"]
     assert right - left == 520
     x, y = center(splitter_module.last_rect())
     io = imgui.get_io()
     io.add_mouse_pos_event(x, y)
-    frame(shell, 1600)
+    frame(shell, 1800)
     io.add_mouse_button_event(0, True)
-    frame(shell, 1600)
+    frame(shell, 1800)
     io.add_mouse_pos_event(x - 40, y)
-    frame(shell, 1600)
+    frame(shell, 1800)
     assert settings.load_settings("app")["shell_list_width"] == 520
     io.add_mouse_button_event(0, False)
-    frame(shell, 1600)
+    frame(shell, 1800)
     assert shell.list_width == settings.load_settings("app")["shell_list_width"] == 480
 
 
@@ -1305,3 +1309,27 @@ def test_open_project_history_is_baseline_for_preview(loading: bool) -> None:
     project.revision += 1
     shell.state()
     assert not shell.tabs.tabs[-1].pinned
+
+
+@pytest.mark.usefixtures("context")
+def test_rail_labels_default_by_width_and_the_override_survives_restart() -> None:
+    shell = Shell(Host())
+
+    def rail_width() -> float:
+        left, _, right, _ = shell.rects["left_rail"]
+        return right - left
+
+    frame(shell, 1399)
+    assert rail_width() == 52
+    frame(shell, 1400)
+    assert rail_width() > 52
+    click(shell, shell.rects["left_rail_labels"], 1400)
+    frame(shell, 1400)
+    assert rail_width() == 52
+    shell = Shell(Host())
+    frame(shell, 1500)
+    assert rail_width() == 52
+    click(shell, shell.rects["left_rail_labels"], 1500)
+    shell = Shell(Host())
+    frame(shell, 1280)
+    assert rail_width() > 52

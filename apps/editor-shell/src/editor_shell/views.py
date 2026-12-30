@@ -182,7 +182,7 @@ def opens_tab(view: View) -> bool:
 # Font Awesome 4 glyphs (the icon font merged into every face), by panel name.
 _ICONS = {
     "topology": "",  # sitemap
-    "buildings": "",  # building
+    "buildings": "",  # home
     "group_addresses": "",  # hashtag
     "editor": "",  # sliders
     "device": "",  # microchip
@@ -230,7 +230,7 @@ def registry(
         MenuView("export_signing", S.SHELL_EXPORT_SIGNING, ""),
         DirectView("backups", S.SETTINGS_PAGE_BACKUPS, ""),
         MenuView("keyring", S.SHELL_KEYRING, ""),
-        MenuView("home_assistant", HA.MENU, ""),
+        MenuView("home_assistant", HA.MENU, ""),  # plug
     )
     views.update((action.id, action) for action in actions)
     if "monitor" in views:

@@ -208,6 +208,12 @@ msgstr "Переместить в группу {number}"
 msgid "Navigation"
 msgstr "Навигация"
 
+msgid "Show Labels"
+msgstr "Показать подписи"
+
+msgid "Hide Labels"
+msgstr "Скрыть подписи"
+
 msgid "New Address"
 msgstr "Новый адрес"
 

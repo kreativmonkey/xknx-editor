@@ -207,6 +207,12 @@ msgstr "グループ {number} に移動"
 msgid "Navigation"
 msgstr "ナビゲーション"
 
+msgid "Show Labels"
+msgstr "ラベルを表示"
+
+msgid "Hide Labels"
+msgstr "ラベルを非表示"
+
 msgid "New Address"
 msgstr "新しいアドレス"
 

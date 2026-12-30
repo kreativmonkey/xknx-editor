@@ -7,6 +7,7 @@ from typing import Literal
 Side = Literal["left", "right"]
 
 LEFT_RAIL = 52.0
+LEFT_RAIL_LABELS = 184.0
 RIGHT_RAIL = 56.0
 LEFT_MIN = 180.0
 LEFT_MAX = 520.0
@@ -28,18 +29,22 @@ def columns(
     priority: Side,
     *,
     splitter: float = 44.0,
+    left_rail: float = LEFT_RAIL,
 ) -> Columns:
-    """Fit requested columns (zero means collapsed) beside the two fixed rails.
+    """Fit requested columns (zero means collapsed) beside the two rails.
 
     Below 1400 px the most recently expanded side wins. At larger widths the other side
-    keeps at least its minimum. Splitters and edge strips share their gutters, and the
-    editor always has half of the viewport.
+    keeps at least its minimum. Splitters and edge strips share their gutters. The editor
+    has half of the viewport when the rails and minimum column widths fit beside it.
     """
     if viewport < 1400 and left and right:
         left, right = (left, 0.0) if priority == "left" else (0.0, right)
-    rail_width = LEFT_RAIL + RIGHT_RAIL
+    rail_width = left_rail + RIGHT_RAIL
     handles = 2 * splitter
-    room = floor(viewport / 2 - rail_width - handles)
+    room = max(
+        floor(viewport / 2 - rail_width - handles),
+        (LEFT_MIN if left else 0) + (RIGHT_MIN if right else 0),
+    )
     if left:
         left = min(max(LEFT_MIN, left), LEFT_MAX, room - (RIGHT_MIN if right else 0))
     if right:

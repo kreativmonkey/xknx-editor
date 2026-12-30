@@ -207,6 +207,12 @@ msgstr "Siirrä ryhmään {number}"
 msgid "Navigation"
 msgstr "Navigointi"
 
+msgid "Show Labels"
+msgstr "Näytä nimet"
+
+msgid "Hide Labels"
+msgstr "Piilota nimet"
+
 msgid "New Address"
 msgstr "Uusi osoite"
 

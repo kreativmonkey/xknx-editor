@@ -76,7 +76,8 @@ def register(
         leaves {id, tabs, active_tab} or splits {id, direction, ratio, children: [first, second]}.
         Ratio is the first pane's share of the space after the splitter. Below 1000 px only the
         active group is shown. can_go_back, can_go_forward (navigation history), form (wide, medium or narrow),
-        sidebar_expanded (the wide left column is expanded), operations: {running, failed},
+        sidebar_expanded (the wide left column is expanded), rail_labels (whether the left rail
+        shows labels where it is visible), operations: {running, failed},
         operations_sheet (whether the responsive sheet is open), right_panels: [{id, label}],
         left_stack and right_stack: {panels, collapsed, auto_collapsed, folded, heights}.
         The panels list is retained when collapsed. auto_collapsed marks a column folded by
@@ -238,6 +239,7 @@ def register(
         left_heights: dict[str, float] | None = None,
         right_heights: dict[str, float] | None = None,
         operations_sheet: bool | None = None,
+        rail_labels: bool | None = None,
     ) -> dict[str, Any]:
         """Update the New shell layout. left_panels/right_panels replace the stack using
         ids from shell_get views/right_panels. An empty list collapses that side. Set
@@ -249,7 +251,9 @@ def register(
         Left/right_folded replace the folded ids; left/right_heights replace
         saved heights by panel id (minimum 120 logical pixels). Stack preferences are saved
         per workspace. list_width and right_width are saved globally in logical pixels and
-        fitted to keep the editor at least half as wide as the viewport. focus_mode hides
+        fitted alongside the rails and editor. rail_labels sets a global preference for showing
+        labels beside the left rail icons. The default before an explicit choice is to show labels
+        from 1400 logical pixels. focus_mode hides
         both rails and columns at 1000 px or wider. operations_sheet opens/closes Operations
         below 1000 px.
         Omitted preferences keep their current values. Returns the state as shell_get.
@@ -273,6 +277,7 @@ def register(
                 left_heights=left_heights,
                 right_heights=right_heights,
                 operations_sheet=operations_sheet,
+                rail_labels=rail_labels,
             )
             return target.state()
 

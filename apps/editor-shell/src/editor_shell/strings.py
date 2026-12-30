@@ -259,6 +259,14 @@ class ShellStrings(_CombinedStrings, WidgetStrings):
         return _("Navigation")
 
     @property
+    def SHELL_SHOW_RAIL_LABELS(self) -> str:
+        return _("Show Labels")
+
+    @property
+    def SHELL_HIDE_RAIL_LABELS(self) -> str:
+        return _("Hide Labels")
+
+    @property
     def SHELL_WORKSPACE(self) -> str:
         return _("Workspace")
 

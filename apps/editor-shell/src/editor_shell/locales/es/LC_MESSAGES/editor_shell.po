@@ -208,6 +208,12 @@ msgstr "Mover al grupo {number}"
 msgid "Navigation"
 msgstr "Navegación"
 
+msgid "Show Labels"
+msgstr "Mostrar etiquetas"
+
+msgid "Hide Labels"
+msgstr "Ocultar etiquetas"
+
 msgid "New Address"
 msgstr "Nueva dirección"
 
