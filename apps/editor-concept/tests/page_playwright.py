@@ -6013,6 +6013,103 @@ def channel_direction(page: Page, fixture: Fixture) -> None:
     expect(page.locator("[data-target]:focus")).to_contain_text("Kanal 1")
 
 
+def home_error(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    page.locator(".logo").click()
+    page.locator("[type=password]").fill("wrong")
+    page.route(
+        "**/project/open",
+        lambda r: r.fulfill(
+            status=422, json={"error": {"code": "refused", "text": "Falsches Passwort"}}
+        ),
+        times=1,
+    )
+    page.locator("form .primary").click()
+    expect(page.locator(".message")).to_contain_text("Falsches Passwort")
+    fixture.sample.data["spaces"][0]["name"] = "Anbau"
+    fixture.send("changed")
+    expect(node(page, "Anbau")).to_be_visible()
+    expect(page.locator("form [role=alert]")).to_have_text("Falsches Passwort")
+
+
+def home_live(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    page.locator(".logo").click()
+    field = page.locator("[type=password]").first
+    field.fill("test value")
+    for _ in range(2):
+        with page.expect_response("**/api/files"):
+            page.locator(".rail").get_by_label("Gebäude", exact=True).click()
+        expect(field).to_have_value("test value")
+    split(page)
+    expect(page.locator(".files")).to_have_count(2)
+    expect(field).to_have_value("test value")
+    expect(page.locator("[type=password]").last).to_have_value("")
+    page.locator(".shortcuts").last.get_by_text("Gebäude", exact=True).click()
+    expect(page.locator(".pane").last.locator("h1")).to_have_text("Wohnzimmer")
+    expect(field).to_have_value("test value")
+    assert page.locator(".pane").first.evaluate(
+        "e => !JSON.stringify(e.route).includes('test value')"
+    )
+
+
+def home_pin(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    split(page)
+    first, second = page.locator(".pane").all()
+    second.get_by_label("Ansicht fixieren").click()
+    page.locator(".logo").click()
+    expect(first.locator(".files")).to_be_visible()
+    expect(second.locator("h1")).to_have_text("Wohnzimmer")
+    first.get_by_label("Zurück", exact=True).click()
+    second.locator("h1").click()
+    page.locator(".project").click()
+    expect(first.locator(".files")).to_be_visible()
+    expect(second.locator("h1")).to_have_text("Wohnzimmer")
+
+
+def home_pending(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    page.locator(".logo").click()
+    held: list[Route] = []
+    page.route("**/api/files", lambda r: held.append(r), times=1)
+    with page.expect_file_chooser() as chooser:
+        page.get_by_role("button", name="Hochladen", exact=True).click()
+    with page.expect_request("**/api/files"):
+        chooser.value.set_files(
+            {
+                "name": "Pending.xknx",
+                "mimeType": "application/octet-stream",
+                "buffer": b"fixture",
+            }
+        )
+    split(page)
+    expect(page.locator(".files")).to_have_count(2)
+    with page.expect_response("**/api/files"):
+        held[0].continue_()
+    expect(page.locator(".files").first.locator(".sel")).to_contain_text("Pending.xknx")
+    fixture.sample.files.remove("Pending.xknx")
+
+
+def home_upload(page: Page, fixture: Fixture) -> None:
+    import tempfile
+
+    workshop(page, fixture)
+    page.locator(".logo").click()
+    with tempfile.TemporaryDirectory(dir=Path.home() / ".cache") as path:
+        file = Path(path) / "Again.xknx"
+        file.write_bytes(b"fixture")
+        for _ in range(2):
+            with page.expect_file_chooser() as chooser:
+                page.get_by_role("button", name="Hochladen", exact=True).click()
+            with page.expect_response(
+                lambda r: r.url.endswith("/files") and r.request.method == "POST"
+            ):
+                chooser.value.set_files(file)
+            expect(page.locator(".files .sel")).to_contain_text(file.name)
+            fixture.sample.files.remove(file.name)
+
+
 def channel_jump(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> None:
     workshop(page, fixture)
     room = fixture.sample.room_of(4)
@@ -6368,6 +6465,11 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 tree_resize_refresh,
                 resize_panes,
                 channel_target,
+                home_error,
+                home_live,
+                home_pin,
+                home_pending,
+                home_upload,
                 channel_order,
                 channel_refresh,
                 channel_focus,

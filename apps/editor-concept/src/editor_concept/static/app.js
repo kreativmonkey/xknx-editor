@@ -203,7 +203,7 @@ async function openProject(path, body) {
 }
 let checkSummary
 function home() {
-  const pane = panes[active]
+  const pane = followPane()
   if (pane.current.kind !== "start") go(pane, { kind: "start" })
   else if (narrow.matches && side) {
     side = false
@@ -217,10 +217,17 @@ async function start() {
   if (id !== generation) return
   replace(el("main", "pane", el("div", "work", el("div", "inner", ...contents))))
 }
-async function startPage(pane) {
+async function startPage(pane, live, current) {
   let selected
   const route = pane?.current
   let files = await api("files")
+  if (current && !current()) return null
+  if (live) {
+    // Keep the actual inputs, error and pending upload in this pane only.
+    live.previousElementSibling.replaceWith(...startHeading(pane))
+    live.querySelector("form").refresh(files)
+    return null
+  }
   const password = input("password", t("Passwort (optional)"))
   const copy = input("radio", t("Kopie zum Ausprobieren")),
     original = input("radio", t("Original öffnen"))
@@ -232,9 +239,10 @@ async function startPage(pane) {
     if (!upload.files.length) return
     const data = new FormData()
     data.append("file", upload.files[0])
+    upload.value = ""
     const file = await api("files", data)
     files = await api("files")
-    if (form.isConnected) choose(file.name, true)
+    if (form.isConnected) choose(file.name, !pane || panes[active] === pane)
   }
   const form = el("form", "sheet open")
   form.selection = () => ({ selected, copy: copy.checked })
@@ -313,6 +321,17 @@ async function startPage(pane) {
     )
   }
   upload.hidden = true
+  form.refresh = (next) => {
+    submit.disabled = !next.length || !!state.busy
+    if (JSON.stringify(files) === JSON.stringify(next)) return
+    files = next
+    const mode = copy.checked
+    if (!files.some((f) => f.name === selected)) return choose(files[0]?.name)
+    choose(selected)
+    copy.checked = mode
+    original.checked = !mode
+    saveSelection()
+  }
   const choice = route ? route.selection : resume?.selection
   if (choice && files.some((f) => f.name === choice.selected)) {
     choose(choice.selected)
@@ -320,6 +339,23 @@ async function startPage(pane) {
     original.checked = !choice.copy
     saveSelection()
   } else choose(selected ?? files[0]?.name)
+  return [
+    ...startHeading(pane),
+    el("div", "start",
+      el("section", "",
+        title(t("Zuletzt verwendet")),
+        list,
+        row(
+          button(t("Neues Projekt"), "plus", create, "outline"),
+          button(t("Hochladen"), "plus", () => upload.click(), "outline"),
+          upload,
+        ),
+      ),
+      form,
+    ),
+  ]
+}
+function startHeading(pane) {
   const contents = []
   if (pane) {
     const rooms = (nodes) => nodes.reduce(
@@ -351,22 +387,8 @@ async function startPage(pane) {
       el("h1", "", t("Projekte")),
     )
   }
-  return [
-    ...contents,
-    state.busy && hint(state.busy),
-    el("div", "start",
-      el("section", "",
-        title(t("Zuletzt verwendet")),
-        list,
-        row(
-          button(t("Neues Projekt"), "plus", create, "outline"),
-          button(t("Hochladen"), "plus", () => upload.click(), "outline"),
-          upload,
-        ),
-      ),
-      form,
-    ),
-  ]
+  if (state.busy) contents.push(hint(state.busy))
+  return pane ? [el("div", "startHeading", ...contents)] : contents
 }
 function remember() {
   for (const [i, node] of root.querySelectorAll(".work[data-pane]").entries()) {
@@ -1178,7 +1200,7 @@ async function render(background = false, loadOnly = false, heading = false) {
     previous.forEach((old, i) => {
       // Work in one pane must not make the other flicker. In the active one,
       // outdated rows must not stay clickable; only forms keep their drafts.
-      const keep = i !== active || panes[i].current.kind === "parameters" || (background && views[i] == null)
+      const keep = i !== active || ["parameters", "start"].includes(panes[i].current.kind) || (background && views[i] == null)
       if (current(i) && keep) {
         old.querySelector(".tabs").replaceWith(panels[i].querySelector(".tabs"))
         old.querySelector(".work").dataset.pane = i
@@ -1210,7 +1232,7 @@ async function render(background = false, loadOnly = false, heading = false) {
       const refresh = current(i) && previous[i].querySelector(".inner")
 
       return view({
-        start: () => startPage(p),
+        start: () => startPage(p, refresh && refresh.querySelector(".start"), () => generation === id),
         checked(findings) {
           if (generation !== id) return
           const errors = findings.filter((x) => x.severity === "error").length
