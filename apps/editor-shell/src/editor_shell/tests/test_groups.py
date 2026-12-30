@@ -470,3 +470,53 @@ def test_split_tabs_follow_workspace_changes(context: None) -> None:
         "panel:catalog",
         "panel:history",
     ]
+
+
+@pytest.mark.parametrize("restore", ["restart", "workspace"])
+def test_split_restore_keeps_the_chosen_list(context: None, restore: str) -> None:
+    host = Host()
+    shell = Shell(host)
+    frame(shell, 1600)
+    shell.open("buildings")
+    shell.open("panel:editor:device:1", pin=True)
+    shell.split_group(1, "right")
+    shell.open("panel:editor:device:2", pin=True)
+    frame(shell, 1600)
+    if restore == "restart":
+        shell = Shell(host)
+    else:
+        shell.set_workspace("handover")
+        shell.open("devices")
+        shell.set_workspace("planning")
+    frame(shell, 1600)
+    assert len(shell.groups.leaves()) == 2
+    assert shell.state()["left_stack"]["panels"] == ["buildings"]
+    assert shell.state()["current_view"] == "buildings"
+    frame(shell, 800)
+    assert "list_button" in shell.rects
+    click(shell, shell.rects["list_button"], 800)
+    frame(shell, 800)
+    assert "buildings" in [name for name, _, _ in host.drawn[-2:]]
+
+
+def test_replacing_the_stack_updates_the_list_for_object_tabs(context: None) -> None:
+    shell = Shell(Host())
+    shell.open("devices")
+    shell.open("panel:editor:device:1", pin=True)
+    shell.set_layout(left_panels=["buildings"])
+    frame(shell, 800)
+    assert shell.state()["current_view"] == "buildings"
+    assert "list_button" in shell.rects
+
+
+def test_restored_stack_keeps_the_chosen_list_until_folded(context: None) -> None:
+    shell = Shell(Host())
+    shell.open("buildings")
+    shell.set_layout(left_panels=["devices", "buildings"])
+    shell.open("panel:editor:device:1", pin=True)
+    frame(shell, 1600)
+    restored = Shell(Host())
+    frame(restored, 1600)
+    assert restored.state()["current_view"] == "buildings"
+    click(restored, restored.rects["left_fold:buildings"], 1600)
+    assert restored.state()["current_view"] == "devices"
