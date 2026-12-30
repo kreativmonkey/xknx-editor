@@ -903,20 +903,32 @@ function separator(desktop = null) {
     } catch {}
   }
   const coordinate = (event) => horizontal ? event.clientY : event.clientX
+  let dragging = false
   edge.onpointerdown = (e) => {
-    if (e.button !== 0) return
-    const start = Number(edge.ariaValueNow)
+    if (e.button !== 0 || dragging) return
+    e.preventDefault()
+    edge.focus({ preventScroll: true })
+    const start = Number(edge.ariaValueNow), origin = coordinate(e)
+    dragging = true
     edge.setPointerCapture(e.pointerId)
-    edge.onpointermove = (event) => resize(start + units(coordinate(event) - coordinate(e)))
-  }
-  // A fast drag can end before the last coalesced move is dispatched.
-  edge.onpointerup = (event) => edge.onpointermove?.(event)
-  edge.onlostpointercapture = () => {
-    edge.onpointermove = null
-    save()
+    const controller = new AbortController()
+    // Keep tracking the same pointer even if capture is lost during a redraw.
+    function track(event) {
+      if (event.pointerId !== e.pointerId) return
+      if (event.type !== "pointercancel") resize(start + units(coordinate(event) - origin))
+      if (event.type !== "pointermove" || !event.buttons) finish()
+    }
+    function finish() {
+      controller.abort()
+      dragging = false
+      save()
+    }
+    for (const type of ["pointermove", "pointerup", "pointercancel"])
+      window.addEventListener(type, track, { signal: controller.signal, capture: true })
+    window.addEventListener("blur", finish, { signal: controller.signal })
   }
   edge.adjust = () => {
-    if (!edge.onpointermove) resize(preferred || null)
+    if (!dragging) resize(preferred || null)
   }
   edge.adjust()
   return edge
