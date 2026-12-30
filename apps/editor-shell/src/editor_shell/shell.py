@@ -125,12 +125,10 @@ _LOGGER = logging.getLogger(__name__)
 @dataclass(frozen=True)
 class _SelectionSwitch:
     source: str | None
-    # Completed row activations specify a destination panel.
+    # Focus requests specify a destination panel.
     panel: str | None = None
     # Directed navigation supplies its own object. Tree selection is read at apply time.
     requested_selection: Selection | None = None
-    pin: bool = False
-    drill_at: float | None = None
 
 
 @dataclass(frozen=True)
@@ -1757,7 +1755,12 @@ class Shell:
     def _follow_hosted_selection(self) -> None:
         """Queue navigation from a hosted tab to the selection on the next idle frame."""
         key = self.tabs.active
-        if key is None or self._navigation or self._host.project_service.loading:
+        if (
+            key is None
+            or self._navigation
+            or self._host.project_service.loading
+            or imgui.is_mouse_down(0)
+        ):
             return
         name, binding = tab_target(key)
         if name is None or binding is None or name not in self._panels:
@@ -1922,11 +1925,7 @@ class Shell:
                 "device",
             )
         if target in self._panels:
-            self._focus_panel(target, selection=selection, pin=switch.pin)
-            self._drill_at = switch.drill_at
-            if self._drill_at is not None:
-                self.stacked = False
-                self.list_open = self.form == "medium"
+            self._focus_panel(target, selection=selection, pin=False)
 
     def _navigate_with_shortcuts(self) -> None:
         bindings: tuple[tuple[Direction, imgui.Key, imgui.Key], ...] = (
@@ -2567,11 +2566,17 @@ class Shell:
             and imgui.get_io().mouse_source != imgui.MouseSource.touch_screen
         ):
             drill_at = imgui.get_io().mouse_clicked_time[0] + pin_interval()
-        self._queue_selection(
-            _SelectionSwitch(
-                self.tabs.active, panel, ("device", str(node_id)), pin, drill_at
-            )
-        )
+
+        def open_device() -> None:
+            self._focus_panel(panel, selection=("device", str(node_id)), pin=pin)
+            self._drill_at = drill_at
+            if drill_at is not None:
+                self.stacked = False
+                self.list_open = self.form == "medium"
+
+        # Completed clicks are separate commands. Coalescing selection changes
+        # until an idle frame loses earlier pins in a batch of browser input.
+        self._request_navigation(open_device)
 
     def _list_content(self, view: ListView, *, as_tab: bool = False) -> None:
         if isinstance(view, HostedSplit):

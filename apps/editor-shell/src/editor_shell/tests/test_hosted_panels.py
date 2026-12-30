@@ -231,7 +231,7 @@ def test_operation_button_uses_the_current_project_only(
 
 @pytest.mark.usefixtures("context")
 @pytest.mark.parametrize("view", ["devices", "buildings"])
-@pytest.mark.parametrize("delay", [0.016, 0.07])
+@pytest.mark.parametrize("delay", [0, 0.016, 0.07])
 def test_three_device_double_clicks_keep_three_editors(
     app: ShellApp,
     linked_demo: tuple[list[int], int],
@@ -273,13 +273,27 @@ def test_three_device_double_clicks_keep_three_editors(
         assert room is not None
         for device in project.devices:
             project.set_device_space(device.node_id, room)
-    imgui.get_io().delta_time = delay
+    imgui.get_io().delta_time = delay or 0.07
     frame(shell, 1600)
     if view == "buildings":
         click(shell, shell.rects["left_rail:buildings"], 1600)
     for _ in range(3):
         frame(shell, 1600)
     assert len(rows) == 3
+    if not delay:
+        # A browser can deliver both presses before the next frame.
+        from editor_shell.tests.support import center
+
+        io = imgui.get_io()
+        for rect in rows.values():
+            io.add_mouse_pos_event(*center(rect))
+            for down in (True, False, True, False):
+                io.add_mouse_button_event(0, down)
+        for _ in range(24):
+            frame(shell, 1600)
+        assert len(shell.tabs.tabs) == 3
+        assert all(tab.pinned for tab in shell.tabs.tabs)
+        return
     for count, label in enumerate(list(rows), 1):
         click(shell, rows[label], 1600)
         for _ in range(3):

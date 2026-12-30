@@ -295,7 +295,7 @@ class ShellApp(KnxGuiApp):
         # A tree leaf selects on press and need not be the deactivated item on
         # release. Match the press by device even if selection rebuilt the row.
         if clicked:
-            self._pressed_device = node_id, imgui.get_io().mouse_clicked_time[0]
+            self._pressed_device = node_id, float(imgui.get_io().mouse_clicked_time[0])
         enter = imgui.is_item_focused() and (
             imgui.is_key_pressed(imgui.Key.enter, False)
             or imgui.is_key_pressed(imgui.Key.keypad_enter, False)
@@ -305,7 +305,7 @@ class ShellApp(KnxGuiApp):
             self.shell.activate_device(node_id, pin=enter)
         elif imgui.is_mouse_released(0) and imgui.is_item_hovered():
             io = imgui.get_io()
-            pressed = io.mouse_clicked_time[0]
+            pressed = float(io.mouse_clicked_time[0])
             if self._pressed_device != (node_id, pressed):
                 return
             self._pressed_device = None
