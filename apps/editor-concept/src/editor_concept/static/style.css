@@ -3933,9 +3933,14 @@ body {
 #knx27 .deviceActions {
   margin-bottom: 4px;
 }
-#knx27 .deviceActions + .hint .link {
-  text-decoration: underline;
-  text-underline-offset: 3px;
+#knx27 .compareDevices {
+  margin-top: 8px;
+  padding-block: 8px;
+  border: 1px solid var(--line);
+}
+#knx27 .compareDevices .tile {
+  background: var(--soft);
+  color: var(--dim);
 }
 #knx27 button:has(+ .actionMenu:popover-open) {
   anchor-name: --menu-trigger;

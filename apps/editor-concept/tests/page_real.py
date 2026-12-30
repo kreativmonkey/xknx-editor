@@ -227,8 +227,8 @@ def real_same(page: Page, url: str, device: int, shots: Path | None) -> None:
         page.keyboard.press("Escape")
         expect(more).to_be_focused()
     page.get_by_role(
-        "link", name=re.compile("2 gleiche Geräte|2 matching devices")
-    ).click()
+        "button", name=re.compile("2 gleiche Geräte|2 matching devices")
+    ).press("Enter")
     page.locator(".sameTools input[type=checkbox]").uncheck()
     page.locator(".sameLabel").filter(has_text=number["label"]).first.click()
     field = page.locator(".sameEditor input[type=number]")
@@ -279,7 +279,7 @@ def real_same(page: Page, url: str, device: int, shots: Path | None) -> None:
     page.locator("#query").fill("Kitchen switch")
     page.locator(".results button").first.press("Enter")
     page.get_by_role(
-        "link", name=re.compile("2 gleiche Geräte|2 matching devices")
+        "button", name=re.compile("2 gleiche Geräte|2 matching devices")
     ).click()
     status = page.locator(".side .saveStatus")
     saved = status.inner_text()

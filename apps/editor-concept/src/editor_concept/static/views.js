@@ -525,12 +525,17 @@ async function device(ctx) {
   )
   heading.classList.add("deviceActions")
   const product = hint([card.manufacturer, card.product, card.order_number].filter(Boolean).join(" · "))
-  if (d.same_count > 1) {
-    const same = button(d.same_count + " " + t("gleiche Geräte"), null, action("same"), "link")
-    same.role = "link"
-    product.append(product.textContent ? " · " : "", same)
-  }
   const contents = [head, heading, product]
+  if (d.same_count > 1) {
+    const same = item(
+      d.same_count + " " + t("gleiche Geräte"),
+      t("Einstellungen vergleichen und gemeinsam ändern"),
+      "layers",
+      action("same"),
+    )
+    same.classList.add("compareDevices")
+    contents.push(same)
+  }
   if (!card.loaded)
     return [
       ...contents,

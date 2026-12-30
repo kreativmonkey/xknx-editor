@@ -2,6 +2,7 @@ const words = {
   "Erst den Entwurf übernehmen oder verwerfen": "Apply or discard the draft first",
   "Andere Version": "Other version",
   "Nur sichtbare, bearbeitbare Parameter werden übertragen.": "Only visible, editable parameters are copied.",
+  "Einstellungen vergleichen und gemeinsam ändern": "Compare settings and change them together",
   "gleiche Geräte": "matching devices",
   "Gleiche Geräte": "Matching Devices",
   Vorlage: "Template",

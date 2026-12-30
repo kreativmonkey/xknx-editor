@@ -340,7 +340,7 @@ def propose(page: Page) -> None:
 
 def banks(page: Page, left: int, right: int) -> None:
     for label, i in [("Quellen", left), ("Ziele", right)]:
-        picker = page.get_by_label(label, exact=True)
+        picker = page.get_by_role("button", name=label, exact=True)
         picker.click()
         if i:
             address = {4: "1.1.12", 6: "1.1.20", 9: "1.1.21"}.get(i, f"1.2.{i}")
@@ -4197,9 +4197,15 @@ def device_actions(
         "bs => new Set(bs.map(b => Math.round(b.offsetTop + b.offsetHeight / 2))).size === 1"
     )
     same = page.get_by_role(
-        "link", name="5 matching devices" if en else "5 gleiche Geräte"
+        "button", name="5 matching devices" if en else "5 gleiche Geräte"
     )
-    expect(same).to_be_visible()
+    expect(same.locator("small")).to_have_text(
+        "Compare settings and change them together"
+        if en
+        else "Einstellungen vergleichen und gemeinsam ändern"
+    )
+    expect(page.locator(".deviceActions + .hint button")).to_have_count(0)
+    expect(page.locator(".work .line").first).to_be_in_viewport()
     if mobile:
         assert same.evaluate("e => e.offsetHeight >= 44")
     screen(page, shots, theme, "device-more")
@@ -4274,12 +4280,14 @@ def device_actions(
     device.update(points=[], pages=[])
     device["card"].update(points=0, linked_points=0)
     for loaded in (True, False):
+        device["same_count"] = 1 if loaded else 5
         device["card"].update(
             loaded=loaded, problem=None if loaded else "Produktdaten fehlen"
         )
         page.goto(fixture.url)
         page.locator(".deviceInfo, .face").first.click()
         expect(buttons).to_have_count(1)
+        expect(page.locator(".compareDevices")).to_have_count(0 if loaded else 1)
         more.click()
         expect(first).to_have_count(int(loaded))
         expect(last).to_be_visible()
@@ -6916,7 +6924,7 @@ def matching_house(page: Page, fixture: Fixture) -> None:
         ],
     )
     open_device(page, "Taster Eingang")
-    page.get_by_role("link", name="4 gleiche Geräte").click()
+    page.get_by_role("button", name="4 gleiche Geräte").click()
     expect(page.locator(".sameLabel")).to_have_count(3)
 
 
