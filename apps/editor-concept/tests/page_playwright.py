@@ -5311,6 +5311,7 @@ def adding_devices(
 ) -> None:
     def click(control: Locator) -> None:
         if theme.endswith("dark"):
+            expect(control).to_be_enabled()
             control.press("Enter")
         else:
             control.click()
