@@ -63,7 +63,9 @@ def _c(role: str, alpha: float = 1.0) -> tuple[str, float]:
 # transparent by default get alpha factors; none keeps a stock value.
 COL_ROLES: dict[imgui.Col_, tuple[str, float]] = {
     imgui.Col_.text: _c("text.primary"),
-    imgui.Col_.text_disabled: _c("text.disabled"),
+    # Hosted labels, table metadata and input hints use TextDisabled.
+    # Disabled controls still use DisabledAlpha or the disabled button style.
+    imgui.Col_.text_disabled: _c("text.secondary"),
     imgui.Col_.window_bg: _c("bg.surface"),
     imgui.Col_.child_bg: _c("bg.surface"),
     imgui.Col_.popup_bg: _c("bg.raised"),
