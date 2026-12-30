@@ -2486,7 +2486,7 @@ def port_height(page: Page, fixture: Fixture) -> None:
     page.set_viewport_size({"width": 1500, "height": 950})
     workshop(page, fixture)
     fixture.sample.data["devices"][4]["points"][0]["label"] = (
-        "Drei lange Zeilen für die Beleuchtung im Eingangsbereich"
+        "Drei lange Zeilen für die Beleuchtung im Eingangsbereich und im Treppenhaus"
     )
     page.locator('[data-tab="links"]').click()
     banks(page, 4, 6)
