@@ -14,6 +14,7 @@ from editor_gui import host, web
 from editor_gui.app import settings_pages
 from editor_gui.classic import KnxGuiApp
 from editor_gui.strings import S
+from editor_gui.widgets.device_rows import DeviceLabels
 from xknxeditor.app import settings
 from xknxeditor.app.settings_model import SettingsModel
 
@@ -32,6 +33,7 @@ def app(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[Any]:
     monkeypatch.setattr(hello_imgui, "get_runner_params", lambda: params)
     app: Any = object.__new__(KnxGuiApp)
     app._settings_page_list = None
+    app._device_labels = DeviceLabels(shell=False)
     app._menu_widths = {}
     app._settings_window = Mock()
     app._project_service = Mock(is_open=True)

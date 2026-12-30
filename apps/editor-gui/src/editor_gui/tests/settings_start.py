@@ -200,6 +200,7 @@ CHANGES: dict[str, Any] = {
     "language": "de",
     "product_language": "fr-FR",
     "font_scale": 130,
+    "device_label_order": "description_first",
     "update_check": False,
     "memory_use": "low",
     "open_last_project": True,

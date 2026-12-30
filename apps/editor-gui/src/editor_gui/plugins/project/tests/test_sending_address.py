@@ -144,7 +144,10 @@ def test_a_different_type_is_told_and_kept(
     warning = Mock()
     monkeypatch.setattr(proj._log, "warning", warning)  # pyright: ignore[reportPrivateUsage]
     assert proj.set_com_object_sending(co_id, two)
-    assert warning.call_args.kwargs["existing"] == "DPST-5-1"
+    warning.assert_called_once()
+    (message,) = warning.call_args.args
+    assert message.startswith("0/0/2 keeps Percent (5.001).")
+    assert message.endswith("uses Switch (1.001).")
     address = proj.get_group_address(two)
     assert address is not None and address.datapoint_type == "DPST-5-1"
     warning.reset_mock()

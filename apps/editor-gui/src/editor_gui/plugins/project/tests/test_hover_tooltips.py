@@ -238,7 +238,7 @@ def test_device_markers_take_the_hover(
     [("Switch", "Switch V2.6"), ("", "V2.6"), ("Switch V2.6", "Switch V2.6")],
 )
 def test_topology_application_version_and_product_fallback(
-    monkeypatch: pytest.MonkeyPatch, name: str, application: str
+    name: str, application: str
 ) -> None:
     def load() -> Application:
         pytest.fail("Hover must not load an application with a parseable id")
@@ -254,13 +254,11 @@ def test_topology_application_version_and_product_fallback(
         visible=[],
     )
     panel = _topology()
-    tips: list[str] = []
-    monkeypatch.setattr(imgui, "set_tooltip", tips.append)
-    panel._device_tooltip(device)
-    assert tips == [f"Maker\nProduct\nHardware\n{application}\n123"]
+    assert panel._device_tooltip_text(device) == (
+        f"Maker\nProduct\nHardware\n{application}\n123"
+    )
     panel._get_device_product = lambda _n: ("", "", "")
-    panel._device_tooltip(device)
-    assert tips[-1] == f"Product\n{application}\n123"
+    assert panel._device_tooltip_text(device) == f"Product\n{application}\n123"
 
 
 def test_product_lookup_includes_devices_without_a_line(tmp_path: Path) -> None:
