@@ -3507,6 +3507,60 @@ def suitable_first(page: Page, fixture: Fixture) -> None:
     page.set_viewport_size(size)
 
 
+def object_rows(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> None:
+    workshop(page, fixture)
+    size = page.viewport_size
+    assert size
+    if theme.startswith("mobile"):
+        page.set_viewport_size(dict(width=360, height=size["height"]))
+    point, obj = fixture.sample.objects()[40]
+    objects = [
+        dict(
+            obj,
+            id=5000 + i,
+            number=i + 1,
+            name="Taster 4",
+            links=obj["links"][:1] if i % 2 else [],
+        )
+        for i in range(8)
+    ]
+    objects[0].update(
+        name="Taster 4 · " + "Treppenhausbeleuchtung" * 3,
+        dpt_name="Langer Datenpunkttyp " * 4 + "Treppenhausbeleuchtungsschaltwert DPT",
+        dpt_from_text=True,
+    )
+    objects[2].update(dpt_name="Langer Datenpunkttyp " * 4, dpt_from_text=True)
+    point.update(
+        label="Taster 4",
+        objects=objects,
+        main_source_id=5000,
+        functions=[dict(label="Licht", objects=[o["id"] for o in objects])],
+    )
+    open_device(page, "Taster Eingang")
+    if theme == "dark":
+        split(page)
+    page.locator(".work .option").first.click()
+    dialog = page.locator("dialog[open]")
+    rows = dialog.locator(".object")
+    expect(rows).to_have_count(8)
+    screen(page, shots, theme, "objects")
+    assert rows.evaluate_all("""rows => rows.every(e => {
+      const button = e.querySelector('[aria-label^="Mit Gruppenadresse verbinden"]').getBoundingClientRect()
+      const box = e.getBoundingClientRect()
+      if (e.scrollWidth > e.clientWidth + 1) return false
+      return [...e.querySelectorAll("b, small, .hint")].every(node => {
+        const r = node.getBoundingClientRect()
+        return (
+          r.left >= box.left - 1 && r.right <= box.right + 1 &&
+          r.top >= box.top && r.bottom <= box.bottom &&
+          (r.right <= button.left || r.left >= button.right ||
+           r.bottom <= button.top || r.top >= button.bottom))
+      })
+    })""")
+    page.keyboard.press("Escape")
+    page.set_viewport_size(size)
+
+
 def one_object(page: Page, fixture: Fixture) -> None:
     """An object by itself: from its tile, a function row, its details and the address."""
     workshop(page, fixture)
@@ -7097,6 +7151,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
             ),
         )
         for view in (
+            object_rows,
             matching_devices,
             space_pages,
             found_rows,

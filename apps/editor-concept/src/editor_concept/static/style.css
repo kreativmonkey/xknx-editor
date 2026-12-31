@@ -1848,6 +1848,9 @@ body {
   padding: 10px 0;
   overflow-wrap: anywhere;
 }
+#knx27 .object > small {
+  display: block;
+}
 #knx27 .object .hint {
   margin: 2px 0;
 }
