@@ -5,7 +5,7 @@ import re
 from typing import Any
 
 from fake_server import MARKUP
-from page_playwright import Fixture, split, workshop
+from page_playwright import Fixture, split, wait_until, workshop
 from playwright.sync_api import Locator, Page, expect
 
 YES_NO = [dict(value="7", label="Nein"), dict(value="3", label="Ja")]
@@ -1025,7 +1025,7 @@ def late_dialogs(page: Page, fixture: Fixture) -> None:
     page.locator(".hero .sq").first.click()
     page.keyboard.press("Control+a")
     page.keyboard.type("Neuer Name")
-    page.wait_for_function("held === 1")
+    wait_until(page, "held === 1")
     page.wait_for_timeout(900)
     expect(dialog.locator("input").first).to_have_value("Neuer Name")
     page.keyboard.press("Escape")

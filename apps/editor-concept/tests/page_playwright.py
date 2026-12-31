@@ -25,6 +25,17 @@ from playwright.sync_api import (
     sync_playwright,
 )
 
+TIMEOUT_MS = 4000
+
+
+def wait_until(page: Page, predicate: str) -> None:
+    """Keep each check in a protocol call. CSP blocks eval on later page polls."""
+    deadline = time.monotonic() + TIMEOUT_MS / 1000
+    while not page.evaluate(predicate):
+        if time.monotonic() >= deadline:
+            raise TimeoutError(f"Timed out waiting for {predicate}")
+        page.evaluate("() => new Promise(requestAnimationFrame)")
+
 
 class Fixture:
     def __init__(self) -> None:
@@ -1031,9 +1042,10 @@ def page_list(page: Page, fixture: Fixture) -> None:
     param = page.locator(".param").first.bounding_box()
     assert side and param and side["x"] + side["width"] <= param["x"]
     page.set_viewport_size({"width": 400, "height": 850})
-    page.wait_for_function(
+    wait_until(
+        page,
         "() => document.querySelector('.pages').getBoundingClientRect().bottom"
-        " <= document.querySelector('.param').getBoundingClientRect().top"
+        " <= document.querySelector('.param').getBoundingClientRect().top",
     )
     assert page.evaluate(
         "() => document.documentElement.scrollWidth <= innerWidth"
@@ -2517,7 +2529,9 @@ def port_height(page: Page, fixture: Fixture) -> None:
         port = page.locator("[data-source]:visible").first
         expect(port).to_contain_text("Drei lange")
         # On resize, the pane and its virtual rows update in separate frames.
-        page.wait_for_function("""()=>{
+        wait_until(
+            page,
+            """()=>{
             const e=[...document.querySelectorAll("[data-source]")].find(node=>node.offsetWidth)
             if (!e || !e.textContent.includes("Drei lange")) return false
             const label=e.querySelector("b"), card=e.getBoundingClientRect()
@@ -2525,7 +2539,8 @@ def port_height(page: Page, fixture: Fixture) -> None:
             return text.top>=card.top && text.bottom<=card.bottom &&
                 card.height<=e.closest(".line").clientHeight &&
                 label.clientHeight>=2.9*parseFloat(getComputedStyle(label).lineHeight)
-        }""")
+        }""",
+        )
     page.set_viewport_size({"width": 1600, "height": 1000})
 
 
@@ -7411,7 +7426,7 @@ def matching_preview(page: Page, fixture: Fixture) -> None:
       }
     }""")
     page.locator(".work .heading .primary").click()
-    page.wait_for_function("calls.length===1")
+    wait_until(page, "calls.length===1")
     checks = page.locator("dialog .sameTick input")
     checks.last.uncheck()
     checks.last.check()
@@ -7499,7 +7514,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
             color_scheme="dark" if theme.endswith("dark") else "light",
             has_touch=mobile,
         )
-        page.set_default_timeout(4000)
+        page.set_default_timeout(TIMEOUT_MS)
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.on(
             "console",
