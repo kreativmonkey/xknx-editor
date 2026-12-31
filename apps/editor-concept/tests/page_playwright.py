@@ -4576,8 +4576,11 @@ def check_menu(page: Page, trigger: Locator, *, above: bool = False) -> None:
     menu = page.get_by_role("menu")
     expect(menu).to_be_in_viewport(ratio=1)
     expect(trigger).to_have_attribute("aria-expanded", "true")
-    a, b = trigger.bounding_box(), menu.bounding_box()
-    assert a and b
+    # A redraw can replace the trigger between locator resolution and measurement.
+    # Read the open menu and its current anchor in the same frame.
+    a, b = menu.evaluate("""m => [m.ariaLabelledByElements[0], m].map(
+        e => e.getBoundingClientRect().toJSON()
+    )""")
     assert abs(a["x"] + a["width"] - b["x"] - b["width"]) < 1
     gap = a["y"] - b["y"] - b["height"] if above else b["y"] - a["y"] - a["height"]
     assert 0 <= gap <= 6, (a, b)
