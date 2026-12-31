@@ -609,10 +609,14 @@ def devices(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> Non
     dialog = page.locator("dialog")
     expect(dialog).to_contain_text("2/0/9")
     expect(dialog).to_contain_text("2/0/10")
-    expect(dialog).to_contain_text("Herstellertext")
+    expect(dialog.locator(".function h3").last).to_have_text("Sonstiges")
+    expect(dialog.locator(".object small").last).to_contain_text(" · #4")
     expect(dialog).to_contain_text("MFG X")
     expect(dialog).to_contain_text("1.011")
-    expect(dialog).to_contain_text("aus Herstellertext")
+    inferred = dialog.locator(".object small").filter(has_text="vermutet")
+    expect(inferred).to_have_attribute(
+        "title", "Datentyp aus der Beschreibung des Herstellers"
+    )
     expect(dialog).to_contain_text("1.001")
     screen(page, shots, theme, "climate")
     page.keyboard.press("Escape")
@@ -3508,6 +3512,34 @@ def suitable_first(page: Page, fixture: Fixture) -> None:
     expect(dialog.locator("h2")).to_have_text("Suche")
     page.keyboard.press("Escape")
     page.set_viewport_size(size)
+
+
+def other_objects(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> None:
+    en = theme.endswith("dark")
+    fixture.sample.state.update(language="en" if en else "de")
+    fixture.sample.open("Haus.xknx", False)
+    point, obj = fixture.sample.objects()[40]
+    obj.update(role="unknown", dpt_from_text=True)
+    point["objects"].append(
+        dict(obj, role="other", id=5001, number=2, links=[], function="Mode")
+    )
+    point["functions"].append(dict(label="Mode", objects=[5001]))
+    page.goto(fixture.url)
+    page.locator(".deviceInfo, .face").first.click()
+    page.locator(".work .option").first.click()
+    dialog = page.locator("dialog[open]")
+    expect(dialog.locator(".object")).to_have_count(2)
+    expect(dialog.locator(".function")).to_have_count(1)
+    expect(dialog.locator("h3")).to_have_count(0)
+    mark = "assumed" if en else "vermutet"
+    expect(dialog.locator(".object small").first).to_contain_text(f"1.001 ({mark})")
+    screen(page, shots, theme, "other-objects")
+    dialog.locator(".outline").first.click()
+    expect(dialog.locator(".choice small")).to_have_count(2)
+    for line in dialog.locator(".choice small").all():
+        expect(line).to_have_text(re.compile("^#.*" + mark))
+        expect(line).to_have_attribute("title", re.compile("manufacturer|Herstellers"))
+    page.keyboard.press("Escape")
 
 
 def object_rows(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> None:
@@ -7355,6 +7387,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
         )
         for view in (
             object_rows,
+            other_objects,
             matching_devices,
             space_pages,
             found_rows,

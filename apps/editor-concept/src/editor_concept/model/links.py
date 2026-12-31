@@ -100,7 +100,8 @@ def conflict(a: c.ObjectView, b: c.ObjectView) -> tuple[c.Fit, str]:
         return missing_subtype()
     if a["dpt_from_text"] or b["dpt_from_text"]:
         return "check", tr(
-            "DPT inferred from manufacturer text.", "DPT nur aus Herstellertext."
+            "Data type inferred from the manufacturer's description.",
+            "Datentyp aus der Beschreibung des Herstellers.",
         )
     if "unknown" in (a["role"], b["role"]):
         return "check", tr("Function unclear.", "Funktion nicht eindeutig.")

@@ -2674,7 +2674,7 @@ body {
 }
 
 /* Dialogs with lists and technical texts need room; short questions do not. */
-#knx27 dialog:has(h3, h4, .choice, .results) {
+#knx27 dialog:has(h3, h4, .function, .choice, .results) {
   width: min(880px, 94%);
 }
 @media (min-width: 760px) {

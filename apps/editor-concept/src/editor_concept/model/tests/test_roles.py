@@ -914,3 +914,13 @@ def test_additional_text(caption: str, value: str, expected: str | None) -> None
     assert point.get("additional_text") == expected
     assert pages.roots[0].get("additional_text") == expected
     assert not any(p.get("additional_text") for p in pages.roots[1:])
+
+
+def test_inferred_type_explains_check() -> None:
+    a = object_view(obj(1, "A", "Switch", "1.001", "T"), [])
+    b = object_view(obj(2, "B", "Switch", "1.001"), [])
+    a["dpt_from_text"] = True
+    assert conflict(a, b) == (
+        "check",
+        "Data type inferred from the manufacturer's description.",
+    )

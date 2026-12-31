@@ -36,8 +36,6 @@ const roleNames = {
   value: "Wert",
   lock: "Sperre",
   service: "Service",
-  other: "Weitere Funktion",
-  unknown: "Herstellertext",
 }
 const fitNames = { fits: "Passt", possible: "Möglich", check: "Prüfen", no: "Nicht möglich" }
 const rank = { fits: 0, possible: 1, check: 2, no: 3 }
@@ -80,16 +78,23 @@ export function fitLine(c) {
   const text = [t(fitNames[c.fit]), c.reason].filter(Boolean).join(" · ")
   return el("span", "row fit " + c.fit, pic(c.fit === "fits" ? "check" : "info"), text)
 }
-function technical(o) {
+function technical(o, withDirection = false) {
   return [
+    withDirection && direction(o),
+    roleNames[o.role] && t(roleNames[o.role]),
     "#" + o.number,
     o.size,
-    o.dpt && "DPT " + o.dpt + (o.dpt_from_text ? " (" + t("aus Herstellertext") + ")" : ""),
+    o.dpt && "DPT " + o.dpt + (o.dpt_from_text ? " (" + t("vermutet") + ")" : ""),
     o.dpt_name,
     o.flags,
   ]
     .filter(Boolean)
     .join(" · ")
+}
+function dataLine(o, withDirection = false) {
+  const line = el("small", "", technical(o, withDirection))
+  if (o.dpt_from_text) line.title = t("Datentyp aus der Beschreibung des Herstellers")
+  return line
 }
 export const manufacturer = (o) => [...new Set([o.name, o.function].filter(Boolean))].join(" · ")
 function direction(o) {
@@ -144,12 +149,13 @@ export function picker(point, source, accept, candidates = new Map()) {
       true,
     )
     const fit = c && fitLine(c)
-    b.ariaLabel = [b.title, recommended && t("Empfohlen"), technical(o), fit?.textContent]
+    const data = dataLine(o)
+    b.ariaLabel = [b.title, recommended && t("Empfohlen"), data.textContent, data.title, fit?.textContent]
       .filter(Boolean)
       .join(" · ")
     b.append(
       el("b", "", b.title, recommended && el("span", "badge", t("Empfohlen"))),
-      el("small", "", t(roleNames[o.role]) + " · " + technical(o)),
+      data,
     )
     if (fit) b.append(fit)
     return b
@@ -245,8 +251,9 @@ export function pointDetails(ctx, point, remove, connect, choose) {
     const group = el("div", "object")
     group.role = "group"
     group.ariaLabel = group.title = full
-    const data = [direction(o), t(roleNames[o.role]), technical(o)].join(" · ")
-    const header = row(el("div", "grow", el("b", "", name), el("small", "", data)))
+    const data = dataLine(o, true)
+    if (data.title) group.ariaDescription = data.title
+    const header = row(el("div", "grow", el("b", "", name), data))
     group.append(header)
     function action(text, symbol, open) {
       function back() {
@@ -269,13 +276,16 @@ export function pointDetails(ctx, point, remove, connect, choose) {
     }
     return group
   }
+  const other = (o) => o.role === "unknown" || o.role === "other"
   for (const f of point.functions) {
-    const members = f.objects.map((id) => objects.get(id)).filter((o) => o.role !== "unknown")
+    const members = f.objects.map((id) => objects.get(id)).filter((o) => !other(o))
     if (members.length) body.push(el("section", "function", el("h3", "", f.label), ...members.map(entry)))
   }
-  const unknown = point.objects.filter((o) => o.role === "unknown")
-  if (unknown.length)
-    body.push(el("section", "function", el("h3", "", t("Herstellertext")), ...unknown.map(entry)))
+  const rest = point.objects.filter(other)
+  if (rest.length) {
+    const heading = rest.length < point.objects.length && el("h3", "", t("Sonstiges"))
+    body.push(el("section", "function", heading, ...rest.map(entry)))
+  }
   body.push(hint(point.reason))
   pop(point.label, ...body)
 }
