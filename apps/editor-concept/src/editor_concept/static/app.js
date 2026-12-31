@@ -26,7 +26,7 @@ import {
   deviceLabel,
 } from "./ui.js"
 import { t, language, count } from "./words.js"
-import { addSpace, restoreBuilding, spaceIn } from "./building.js"
+import { addSpace, removeSpace, restoreBuilding, spaceIn } from "./building.js"
 import { view } from "./views.js"
 import { carryDrafts, finishEntry, loadedParameters, parameterRef, reconcile, reveal } from "./parameters.js"
 import { beginSave, endSave, raise, saveStatus } from "./pending.js"
@@ -925,6 +925,11 @@ function treeRows(list) {
     )
     if (unit) draggable(b, n.id, n.name || b.title)
     else {
+      b.onkeydown = (event) => {
+        if (event.key !== "Delete" || event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+        event.preventDefault()
+        removeSpace({ state, ...editContext(followPane()) }, n)
+      }
       branch.space = n.id
       branch.label = b.title
       branch.classList.toggle("accepts", n.holds_devices)
@@ -1494,15 +1499,19 @@ async function reload(changed = false) {
   return run
 }
 const deviceRoute = (r) => ["device", "parameters", "same", "links"].includes(r.kind)
-function repairPane(p, first) {
+function repairPane(p, first, previousParents) {
   const hasSpace = (id) => parents.has(id) || tree.spaces.some((space) => space.id === id)
   if (!treeDevices.has(p.device)) delete p.device
   if (!hasSpace(p.room)) delete p.room
   function repair(route) {
     if (deviceRoute(route) && route.id != null && !treeDevices.has(route.id))
       return p.room == null ? { ...first } : { kind: "space", id: p.room }
-    if (route.kind === "space" && !hasSpace(route.id) && (route.id != null || first.id != null))
-      return { ...first }
+    if (route.kind === "space" && route.id != null && !hasSpace(route.id)) {
+      let id = route.id
+      while (previousParents.has(id) && !hasSpace(id)) id = previousParents.get(id)
+      return { kind: "space", id: hasSpace(id) ? id : null }
+    }
+    if (route.kind === "catalog" && route.space && !hasSpace(route.space)) delete route.space
     return route
   }
   // Keep the last back entry even when it now points to the current room.
@@ -1563,6 +1572,7 @@ async function refreshProject(changed) {
   deviceRoom.clear()
   treeDevices.clear()
   for (const n of tree.unplaced) treeDevices.set(n.id, n)
+  const previousParents = new Map(parents)
   parents.clear()
   const rooms = []
   indexTree(tree.spaces, rooms)
@@ -1587,7 +1597,7 @@ async function refreshProject(changed) {
     nodes.find((n) => n.type === "Room") || nodes.map((n) => firstRoom(n.children)).find(Boolean)
   const room = firstRoom(tree.spaces) || tree.spaces[0] || tree.unplaced[0]
   const first = { kind: room?.kind || "space", id: room?.id }
-  for (const p of panes) repairPane(p, first)
+  for (const p of panes) repairPane(p, first, previousParents)
   if (!panes.length) {
     panes = [{ current: first, history: [], future: [], pin: false }]
     active = 0

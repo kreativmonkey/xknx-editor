@@ -1,5 +1,5 @@
 import { sameDevices } from "./same.js"
-import { addSpace, copyDevice, removeDevice, spaceIn } from "./building.js"
+import { addSpace, copyDevice, removeDevice, removeSpace, spaceIn } from "./building.js"
 import { catalog } from "./catalog.js"
 import { loadedParameters, parameterRows } from "./parameters.js"
 import { parameterHead, restoreHelp } from "./help.js"
@@ -373,6 +373,7 @@ async function space(ctx) {
       tool(t("Karten"), "box", () => set("cards", true), cards ? "sel" : ""),
       tool(t("Liste"), "list", () => set("cards", false), cards ? "" : "sel"),
     ),
+    root && actionMenu(t("Weitere Aktionen"), [[t("Entfernen …"), "trash", () => removeSpace(ctx, root)]]),
   )
   const content = [
     hero(ctx, s, s.type_label + " · " + devices(total), s.path, "space", s),

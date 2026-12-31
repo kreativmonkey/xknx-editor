@@ -491,6 +491,11 @@ class Server(WebAccess):
                 return m.create_space(
                     TypeAdapter(api.SpaceCreation).validate_python(data, strict=True)
                 )
+            case "POST", ["spaces", i, "remove"]:
+                return m.remove_space(
+                    number(i),
+                    TypeAdapter(int).validate_python(data["revision"], strict=True),
+                )
             case "POST", ["devices", "placement"]:
                 return m.placement(
                     TypeAdapter(api.PlacementRequest).validate_python(data, strict=True)

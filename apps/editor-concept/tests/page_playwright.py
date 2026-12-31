@@ -4250,6 +4250,54 @@ def device_headings(page: Page, fixture: Fixture) -> None:
             ).to_be_visible()
 
 
+def remove_space(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> None:
+    mobile = theme.startswith("mobile")
+    en = theme.endswith("dark")
+    fixture.sample.state.update(language="en" if en else "de")
+    fixture.sample.open("Haus.xknx", False)
+    floor = fixture.sample.data["spaces"][0]["children"][0]
+    floor["children"].insert(0, space_node(88, "Flur", "Corridor"))
+    page.goto(fixture.url)
+    dialog = page.locator("dialog[open]")
+
+    def tree() -> None:
+        if mobile:
+            page.locator(".tabs .mobile").first.click()
+        expect(node(page, "Flur")).to_be_visible()
+
+    tree()
+    node(page, "Flur").press("Delete")
+    expect(dialog.locator("strong")).to_have_text("Flur")
+    screen(page, shots, theme, "remove-empty")
+    page.keyboard.press("Escape")
+    node(page, "Erdgeschoss").click()
+    expect(page.locator("h1")).to_have_text("Erdgeschoss")
+    if theme == "light":
+        split(page)
+        node(page, "Wohnzimmer").first.click()
+    page.locator(".spaceActions [aria-haspopup]").first.click()
+    page.get_by_role("menuitem").click()
+    expect(dialog).to_contain_text("4 spaces" if en else "4 Bereiche")
+    expect(dialog).to_contain_text("5 devices" if en else "5 Geräte")
+    screen(page, shots, theme, "remove-tree")
+    page.keyboard.press("Enter")
+    expect(dialog).to_have_count(0)
+    page.locator(".spaceActions [aria-haspopup]").first.click()
+    page.get_by_role("menuitem").click()
+    with page.expect_response("**/api/spaces/2/remove"):
+        dialog.locator(".primary").dblclick()
+    expect(page.locator("h1").first).to_have_text("Wohnhaus")
+    if theme == "light":
+        expect(page.locator("h1").last).to_have_text("Wohnhaus")
+    assert len(fixture.sample.data["unplaced"]) >= 5
+    with page.expect_response("**/api/undo"):
+        page.keyboard.press("Control+z")
+    tree()
+    node(page, "Wohnhaus").press("Delete")
+    dialog.locator(".primary").click()
+    expect(page.locator(".work h2").first).to_have_text("Haus")
+
+
 def add_element(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> None:
     mobile = theme.startswith("mobile")
     en = theme.endswith("dark")
@@ -7276,6 +7324,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
             channel_jump,
             dock_position,
             device_actions,
+            remove_space,
             add_element,
             building_changes,
             adding_devices,

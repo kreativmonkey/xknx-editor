@@ -275,3 +275,32 @@ def test_copy_service_refusal(model: Model, security: bool) -> None:
     assert model.p.history() == before[1]
     assert model.tree() == before[0]
     assert len(model.copy_device(node, edit)["device_ids"]) == 2
+
+
+def test_remove_space_tree(model: Model) -> None:
+    m = model
+    room = add_room(m)
+    board = create(m, room, "DistributionBoard")
+    m.apply(token(m.preview(single(m))))
+    ga = m.group_addresses()[0]["id"]
+    fn = m.p.create_function(room, "FT-1", "Light")
+    assert fn
+    m.p.add_function_group_address(fn, ga, "SwitchOnOff")
+    devices = {pt["device_id"] for pt in loaded(m)}
+    for device, place in zip(sorted(devices), (room, board), strict=True):
+        assert not m.p.set_device_space(device, place)
+    before = m.p.get_space_tree()
+    revision = m.revision
+    with pytest.raises(ApiError) as err:
+        m.remove_space(-1, revision)
+    assert err.value.status == 404
+    with pytest.raises(ApiError) as err:
+        m.remove_space(room, revision - 1)
+    assert err.value.code == "stale"
+    assert m.revision == revision
+    m.remove_space(room, revision)
+    assert not m.p.functions_of_group_address(ga)
+    assert all(m.device(device)["space_id"] is None for device in devices)
+    m.undo(m.revision)
+    assert m.p.get_space_tree() == before
+    assert m.p.functions_of_group_address(ga)

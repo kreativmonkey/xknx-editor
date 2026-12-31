@@ -1073,6 +1073,19 @@ class Sample:
                 new = len(nodes) + 100
                 children.append(node(new, b["name"], b["type"]))
                 extra["space_id"] = new
+            elif parts[0] == "spaces" and path.endswith("/remove"):
+                removed = next(s for s in nodes if s["id"] == int(parts[1]))
+                siblings = next(
+                    (s["children"] for s in nodes if removed in s["children"]), spaces
+                )
+                siblings.remove(removed)
+                pending = [removed]
+                while pending:
+                    for child in pending.pop()["children"]:
+                        if child["kind"] == "device":
+                            self.data["unplaced"].append(child)
+                        else:
+                            pending.append(child)
             elif path.endswith(("/copy", "/remove")):
                 i = int(parts[1])
                 room = self.room_of(i) or {

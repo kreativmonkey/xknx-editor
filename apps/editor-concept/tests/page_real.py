@@ -171,6 +171,27 @@ def saved_floor_project(page: Page, url: str, device: int, shots: Path | None) -
     expect(row).to_contain_text("Kitchen switch")
     if shots:
         page.screenshot(path=shots / "saved-floor.png")
+    other = page.context.new_page()
+    other.goto(url)
+    other.locator(".side .node").filter(
+        has_text="Kitchen", has_not_text="switch"
+    ).first.click()
+    other.locator(".spaceActions [aria-haspopup]").click()
+    other.get_by_role("menuitem").click()
+    expect(other.locator("dialog[open] strong")).to_have_text("Kitchen")
+    floor.press("Delete")
+    with page.expect_response("**/api/spaces/*/remove") as removed:
+        page.locator("dialog[open] .primary").click()
+    assert removed.value.ok
+    expect(other.locator("dialog[open]")).to_have_count(0)
+    expect(other.locator("h1")).to_have_text(tree["spaces"][0]["name"])
+    assert page.request.get(f"{url}api/devices/{device}").json()["space_id"] is None
+    other.close()
+    expect(floor).to_have_count(0)
+    with page.expect_response("**/api/undo"):
+        page.keyboard.press("Control+z")
+    expect(floor).to_be_visible()
+    assert page.request.get(f"{url}api/devices/{device}").json()["space_id"] == parent
     page.locator(".logo").click()
     target = page.locator(".files .row").filter(has_text="Archive.xknx")
     target.locator(".removeFile").click()

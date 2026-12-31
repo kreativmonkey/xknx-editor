@@ -306,6 +306,13 @@ const words = {
   "Kopieren …": "Copy…",
   "Entfernen …": "Remove…",
   "Gerät kopieren": "Copy Device",
+  "Bereich entfernen?": "Remove Space?",
+  "Bereich wird entfernt.": "space will be removed.",
+  "Bereiche werden entfernt.": "spaces will be removed.",
+  "Gerät bleibt im Projekt und steht danach unter „Ohne Standort“.":
+    "device will stay in the project under “Unplaced”.",
+  "Geräte bleiben im Projekt und stehen danach unter „Ohne Standort“.":
+    "devices will stay in the project under “Unplaced”.",
   "Gerät entfernen?": "Remove Device?",
   "Gruppenadressen mitkopieren": "Copy group address links",
   "Dann reagieren beide Geräte auf dieselben Gruppenadressen.":

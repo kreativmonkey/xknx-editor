@@ -508,6 +508,13 @@ class Model:
             space = building.create_space(v, edit)
         return c.SpaceCreated(**self._result(), space_id=space)
 
+    def remove_space(self, id: int, revision: int) -> c.EditResult:
+        with self._edit(revision) as v:
+            if id not in v.building.spaces:
+                missing()
+            v.p.remove_space(id)
+        return self._result()
+
     def remove_device(self, id: int, edit: c.DeviceRemoval) -> c.EditResult:
         with self._edit(edit["revision"]) as v:
             building.remove_device(v, id, edit)

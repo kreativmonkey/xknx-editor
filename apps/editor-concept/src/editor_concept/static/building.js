@@ -33,6 +33,9 @@ function editor(ctx, title, action, fields, path, values, show, after) {
       setTimeout(() => request === reading && form.isConnected && form.refresh(next, spaces), 1500)
     }
   }
+  submit.onclick = (event) => {
+    if (event.detail > 1) event.preventDefault()
+  }
   form.onsubmit = (event) => {
     event.preventDefault()
     if (!confirmation) save(false)
@@ -147,6 +150,35 @@ export function addSpace(ctx, parent = null, movable = false) {
   type.required = true
   if (choices.length === 1) name.focus()
   return form
+}
+
+export function removeSpace(ctx, space) {
+  const name = el("strong", "")
+  const note = hint("")
+  const id = space.id
+  function show(node) {
+    name.textContent = node.name || t("Ohne Namen")
+    let spaces = 0, devices = 0
+    function visit(n) {
+      if (n.kind === "device") devices++
+      else {
+        spaces++
+        n.children.forEach(visit)
+      }
+    }
+    visit(node)
+    note.hidden = spaces === 1 && !devices
+    note.textContent = count(spaces, "Bereich wird entfernt.", "Bereiche werden entfernt.") +
+      (devices ? " " + count(devices,
+        "Gerät bleibt im Projekt und steht danach unter „Ohne Standort“.",
+        "Geräte bleiben im Projekt und stehen danach unter „Ohne Standort“.") : "")
+  }
+  show(space)
+  editor(ctx, "Bereich entfernen?", "Entfernen", [name, note], "spaces/" + id + "/remove",
+    () => ({}), async (spaces) => {
+      const current = spaceIn(spaces, id)
+      if (current) return () => show(current)
+    })
 }
 
 export function removeDevice(ctx, device) {
