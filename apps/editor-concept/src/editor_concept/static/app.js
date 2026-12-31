@@ -1454,7 +1454,7 @@ async function render(background = false, loadOnly = false, heading = false) {
     work.scrollTop = (r.scroll || 0) + (tile && board?.rowShift?.(tile) || 0)
     // Mount the restored virtual rows before looking up the latest focus.
     if ((board || r.kind === "space") && work.scrollTop) work.dispatchEvent(new Event("scroll"))
-    if (i === active && !dialog.open && !work.closest("[inert]")) {
+    if (i === active && !dialog.open && !work.closest("[inert]") && !document.activeElement?.closest(".side")) {
       const restored = !current(i) && r.kind === "space" && r.focus
       const target = restored
         ? [...work.querySelectorAll("button")].find((b) => b.ariaLabel === restored)
