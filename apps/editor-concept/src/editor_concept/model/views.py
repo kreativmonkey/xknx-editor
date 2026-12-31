@@ -37,6 +37,7 @@ class Building:
         view = p.buildings_view()
 
         self.tree = c.Tree(
+            device_types=[kind for kind in SPACE_TYPES if holds_devices(kind)],
             child_types={kind: choices(kind) for kind in SPACE_TYPES},
             fold_after=FOLD_AFTER,
             revision=revision,

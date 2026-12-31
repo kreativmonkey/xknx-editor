@@ -304,3 +304,162 @@ def test_remove_space_tree(model: Model) -> None:
     m.undo(m.revision)
     assert m.p.get_space_tree() == before
     assert m.p.functions_of_group_address(ga)
+
+
+def test_retype_roundtrip(model: Model, tmp_path: Path) -> None:
+    import sqlite3
+    from contextlib import closing
+
+    from xknxeditor.proj import export_knxproj, import_knxproj
+
+    m = model
+    p = m.p
+    add_room(m, "First")
+    room = add_room(m, "North")
+    add_room(m, "Last")
+    board = create(m, room, "DistributionBoard", "Cabinet")
+    p.set_space_number(room, "3")
+    p.set_space_usage(room, "SU-4")
+    p.set_space_description(room, "Description")
+    p.set_comment("space", room, "Note")
+    p.set_completion_status("space", room, "Tested")
+    p.set_space_default_line(room, p.line_choices()[0][0])
+    m.apply(token(m.preview(single(m))))
+    ga = m.group_addresses()[0]["id"]
+    fn = p.create_function(room, "FT-1", "Light")
+    assert fn
+    p.add_function_group_address(fn, ga, "SwitchOnOff")
+    for device, place in zip(
+        sorted({pt["device_id"] for pt in loaded(m)}), (room, board), strict=True
+    ):
+        assert not p.set_device_space(device, place)
+    path = tmp_path / "house.xknx"
+
+    def snapshot(file: Path) -> dict[str, list[tuple[object, ...]]]:
+        with closing(sqlite3.connect(file)) as db:
+            return {
+                name: db.execute(f'SELECT * FROM "{name}" ORDER BY rowid').fetchall()
+                for (name,) in db.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table'"
+                )
+                if name not in ("events", "project_times")
+            }
+
+    before = snapshot(path)
+    assert not p.set_space_type(room, "Corridor")
+    after = snapshot(path)
+    assert after["spaces"] != before["spaces"]
+    for row in before["spaces"]:
+        if row[0] == room:
+            assert (
+                tuple("Corridor" if x == "Room" else x for x in row) in after["spaces"]
+            )
+        else:
+            assert row in after["spaces"]
+    assert {**after, "spaces": before["spaces"]} == before
+    m.undo(m.revision)
+    assert snapshot(path) == before
+    m.redo(m.revision)
+    assert snapshot(path) == after
+    archive = tmp_path / "house.knxproj"
+    export_knxproj(path, archive)
+    restored = tmp_path / "restored.xknx"
+    import_knxproj(archive, restored)
+    with closing(sqlite3.connect(restored)) as db:
+        assert db.execute(
+            "SELECT space_type,number,usage,description,comment,completion_status,default_line_id IS NOT NULL FROM spaces WHERE name='North'"
+        ).fetchone() == ("Corridor", "3", "SU-4", "Description", "Note", "Tested", 1)
+        assert db.execute(
+            "SELECT s.name, d.name FROM spaces s JOIN devices d ON s.id=d.space_id ORDER BY s.name"
+        ).fetchall() == [("Cabinet", "Bedroom switch"), ("North", "Kitchen switch")]
+        assert db.execute(
+            "SELECT s.name, f.name, a.role FROM spaces s JOIN functions f ON s.id=f.space_id "
+            "JOIN function_group_addresses a ON a.function_id=f.id "
+            "JOIN group_addresses g ON a.group_address_id=g.id"
+        ).fetchall() == [("North", "Light", "SwitchOnOff")]
+        assert db.execute(
+            'SELECT name FROM spaces WHERE parent_id=(SELECT id FROM spaces WHERE name="House") ORDER BY "order"'
+        ).fetchall() == [("First",), ("North",), ("Last",)]
+
+
+def test_retype_and_move(model: Model) -> None:
+    m = model
+    building = create(m, None, "Building")
+    room = create(m, building, "Room")
+    floor = create(m, building, "Floor")
+    before = m.p.get_space_tree()
+    m.details(
+        c.Details(
+            revision=m.revision,
+            kind="space",
+            id=room,
+            name="Landing",
+            space_type="Corridor",
+            parent_id=floor,
+        )
+    )
+    assert m.space(room)["path"][-2:] == [m.space(floor)["name"], "Landing"]
+    assert m.space(room)["type"] == "Corridor"
+    m.undo(m.revision)
+    assert m.p.get_space_tree() == before
+    with pytest.raises(ApiError):
+        m.details(
+            c.Details(
+                revision=m.revision,
+                kind="space",
+                id=room,
+                space_type="Stairway",
+                parent_id=floor,
+            )
+        )
+    assert m.p.get_space_tree() == before
+
+
+@pytest.mark.parametrize(
+    "kind",
+    [
+        "Building",
+        "BuildingPart",
+        "Floor",
+        "Room",
+        "Stairway",
+        "Corridor",
+        "DistributionBoard",
+    ],
+)
+def test_space_type_rules(model: Model, kind: c.SpaceType) -> None:
+    from xknxeditor.proj.core.space_rules import SPACE_TYPES, child_types
+
+    m = model
+    building = m.tree()["spaces"][0]["id"]
+    parent = (
+        None
+        if kind == "Building"
+        else add_room(m)
+        if kind == "DistributionBoard"
+        else building
+    )
+    node = create(m, parent, kind)
+    before = m.p.get_space_tree()
+    for candidate in SPACE_TYPES:
+        allowed = child_types(m.space(parent)["type"] if parent else None)
+        reason = m.p.set_space_type(node, candidate)
+        if candidate in allowed:
+            assert not reason
+            assert m.space(node)["type"] == candidate
+            if candidate != kind:
+                m.undo(m.revision)
+        else:
+            assert reason
+        assert m.p.get_space_tree() == before
+
+
+def test_retype_checks_contents(model: Model) -> None:
+    room = add_room(model)
+    device = loaded(model)[0]["device_id"]
+    assert not model.p.set_device_space(device, room)
+    assert model.p.set_space_type(room, "Floor")
+    assert not model.p.set_device_space(device, None)
+    create(model, room, "DistributionBoard")
+    assert model.p.set_space_type(room, "Floor")
+    assert model.space(room)["type"] == "Room"

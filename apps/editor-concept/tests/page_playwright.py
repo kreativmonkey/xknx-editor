@@ -3792,6 +3792,46 @@ def edit_dialog(page: Page) -> Locator:
     return page.locator("dialog[open]")
 
 
+def edit_space_type(
+    page: Page, fixture: Fixture, shots: Path | None, theme: str
+) -> None:
+    workshop(page, fixture)
+    dialog = edit_dialog(page)
+    kind = dialog.get_by_label("Typ", exact=True)
+    expect(kind.locator("option")).to_have_text(["Raum", "Flur"])
+    kind.select_option("Corridor")
+    dialog.get_by_label("Standort").select_option("1")
+    name = dialog.get_by_label("Name", exact=True)
+    name.fill("Gang")
+    screen(page, shots, theme, "edit-space")
+    dialog.get_by_label("Entfernen …").click()
+    expect(dialog.locator("strong")).to_have_text("Wohnzimmer")
+    page.keyboard.press("Escape")
+    expect(name).to_have_value("Gang")
+    expect(kind).to_have_value("Corridor")
+    expect(dialog.get_by_label("Standort")).to_have_value("1")
+    with page.expect_request("**/api/details") as sent:
+        dialog.locator(".primary").click()
+    data = sent.value.post_data_json
+    assert (data["name"], data["space_type"], data["parent_id"]) == (
+        "Gang",
+        "Corridor",
+        1,
+    )
+    expect(page.locator("h1")).to_have_text("Gang")
+    expect(page.locator(".message")).to_have_text("Gespeichert")
+    page.keyboard.press("Control+z")
+    expect(page.locator("h1")).to_have_text("Wohnzimmer")
+    open_device(page, "Taster Eingang")
+    edit_dialog(page)
+    name.fill("Entwurf")
+    dialog.get_by_label("Entfernen …").click()
+    expect(dialog.locator("strong")).to_have_text("Taster Eingang")
+    page.keyboard.press("Escape")
+    expect(name).to_have_value("Entwurf")
+    page.keyboard.press("Escape")
+
+
 def details_dialog(
     page: Page, fixture: Fixture, shots: Path | None, theme: str
 ) -> None:
@@ -3852,7 +3892,7 @@ def details_dialog(
     expect(notes.last).to_have_text("eins\n\nzwei")
     expect(notes.first).to_have_text("Neben der Tür")
     assert not fixture.sample.room_of(4)
-    # A space and a group address have the same dialog without the room.
+    # Spaces can be moved too, group addresses have no location.
     for kind, path in (("space", 3), ("group_address", 1)):
         page.keyboard.press("Control+k")
         page.locator("#query").fill("Wohnzimmer" if kind == "space" else "1/0/1")
@@ -3861,7 +3901,7 @@ def details_dialog(
             "Wohnzimmer" if kind == "space" else "Deckenlicht"
         )
         edit_dialog(page)
-        expect(room).to_have_count(0)
+        expect(room).to_have_count(int(kind == "space"))
         dialog.get_by_label("Beschreibung").fill(MARKUP)
         dialog.locator(".primary").click()
         expect(notes).to_have_text([MARKUP])
@@ -7324,6 +7364,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
             channel_jump,
             dock_position,
             device_actions,
+            edit_space_type,
             remove_space,
             add_element,
             building_changes,

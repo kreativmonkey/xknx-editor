@@ -4,7 +4,7 @@ The types are the project's ``Space/@Type`` values. The Buildings view holds bui
 a building or building part holds building parts, floors, stairways, rooms and corridors; a
 floor holds building parts, rooms and corridors; a stairway, room or corridor holds cabinets
 (``DistributionBoard``), and a cabinet nothing. Stairways, rooms, corridors and cabinets hold
-devices. A type is the one a building part was made with: it never changes.
+devices. A change of type must still fit the parent, all children and any assigned devices.
 """
 
 from __future__ import annotations

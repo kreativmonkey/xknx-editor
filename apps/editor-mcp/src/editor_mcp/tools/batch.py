@@ -68,6 +68,7 @@ from editor_mcp.tools.project import (
     resolve_in_scope,
     resolve_parameter_id,
     set_device_space,
+    set_space_type,
     shared_planning_limit,
     unlink_device,
     without_product_data,
@@ -193,6 +194,14 @@ class _RenameSpace(_ToolOp):
         return rename_space(project, self.space_id, self.name)
 
 
+class _SetSpaceType(_ToolOp):
+    space_id: int
+    space_type: str
+
+    def apply(self, project: ProjectService) -> dict[str, Any]:
+        return set_space_type(project, self.space_id, self.space_type)
+
+
 class _MoveSpace(_ToolOp):
     space_id: int
     new_parent_id: int | None = None
@@ -294,6 +303,7 @@ class _RenameLine(_ToolOp):
 _TOOL_OPS: dict[str, type[_ToolOp]] = {
     "create_space": _CreateSpace,
     "rename_space": _RenameSpace,
+    "set_space_type": _SetSpaceType,
     "move_space": _MoveSpace,
     "set_device_space": _SetDeviceSpace,
     "park_device": _ParkDevice,
@@ -1444,6 +1454,7 @@ def register(mcp: FastMCP, ctx: McpContext) -> None:
         params, results and refusals; an unknown param is refused:
         - create_space: space_type [name, parent_id, usage, count] -> {space_id, space_ids, ...}
         - rename_space: space_id, name
+        - set_space_type: space_id, space_type (must fit the parent, children and devices)
         - move_space: space_id [new_parent_id; omitted/null: top level]
         - set_device_space: device [space_id; omitted/null: in no space]
         - park_device: device

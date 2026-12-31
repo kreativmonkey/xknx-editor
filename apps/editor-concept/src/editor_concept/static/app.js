@@ -1369,6 +1369,7 @@ async function render(background = false, loadOnly = false, heading = false) {
         points,
         r: p.current,
         tree,
+        currentSpaces: () => tree.spaces,
         get state() {
           return state
         },

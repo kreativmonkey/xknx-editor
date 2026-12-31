@@ -501,3 +501,22 @@ async def test_the_medium_of_a_new_area_and_line(tmp_path: Path) -> None:
                 await client.call_tool(f"project_{op}", params)
             assert await _error(client, op, params) == str(told.value)
         assert project.cursor == before
+
+
+async def test_set_space_type(tmp_path: Path) -> None:
+    mcp, project = _build(tmp_path)
+    async with Client(mcp) as client:
+        ids = await _house(client, tmp_path)
+        room = ids["room"]
+        answer = await _data(
+            client, "project_set_space_type", space_id=room, space_type="Corridor"
+        )
+        assert answer == {"space_id": room, "space_type": "Corridor"}
+        assert project.find_space(room).space_type == "Corridor"
+        assert await _error(
+            client, "set_space_type", {"space_id": room, "space_type": "Building"}
+        )
+        await _results(
+            client, ("set_space_type", {"space_id": room, "space_type": "Room"})
+        )
+        assert project.find_space(room).space_type == "Room"

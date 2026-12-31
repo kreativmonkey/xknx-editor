@@ -176,6 +176,7 @@ from xknxeditor.proj.core.events import (
     SetSpaceDefaultLine,
     SetSpaceDescription,
     SetSpaceNumber,
+    SetSpaceType,
     SetSpaceUsage,
     SetTopologyAddress,
     SetTopologyDescription,
@@ -4076,6 +4077,21 @@ class ProjectService:
         self._state(project_id).store.append(
             SetSpaceDescription(space_id=space_id, description=description)
         )
+
+    def set_space_type(self, project_id: str, space_id: int, space_type: str) -> None:
+        """Change only the type, keeping the space and all its references in place."""
+        state = self._state(project_id)
+        space = state.session.get(Space, space_id)
+        if space is None:
+            raise KeyError(f"No space with id {space_id}")
+        if space.space_type == space_type:
+            return
+        check_child(space.parent.space_type if space.parent else None, space_type)
+        for child in space.children:
+            check_child(space_type, child.space_type)
+        if space.devices and not holds_devices(space_type):
+            raise SpaceRuleError("no_devices")
+        state.store.append(SetSpaceType(space_id=space_id, space_type=space_type))
 
     def move_space(
         self, project_id: str, space_id: int, new_parent_id: int | None

@@ -85,6 +85,18 @@ export function spaceIn(spaces, id) {
   }
 }
 
+// Keep the building order. Moving a space excludes its entire subtree.
+export function parentOptions(spaces, accepts, exclude, path = []) {
+  const options = []
+  for (const n of spaces) {
+    if (n.kind !== "space" || n.id === exclude) continue
+    const label = [...path, n.name || t("Ohne Namen")]
+    if (accepts(n)) options.push(new Option(label.join(" › "), n.id))
+    options.push(...parentOptions(n.children, accepts, exclude, label))
+  }
+  return options
+}
+
 export function addSpace(ctx, parent = null, movable = false) {
   const name = input("text", t("Name"))
   name.maxLength = 255
@@ -98,17 +110,8 @@ export function addSpace(ctx, parent = null, movable = false) {
   function update(spaces) {
     available = spaces
     const id = Number(location.value) || parent.id
-    location.replaceChildren()
-    function visit(nodes, path) {
-      for (const n of nodes) {
-        if (n.kind !== "space" || !rules[n.type]?.length) continue
-        const label = [...path, n.name || t("Ohne Namen")]
-        location.add(new Option(label.join(" › "), n.id))
-        if (n.id === id) parent = n
-        visit(n.children, label)
-      }
-    }
-    visit(spaces, [])
+    location.replaceChildren(...parentOptions(spaces, (n) => rules[n.type]?.length))
+    parent = spaceIn(spaces, id)
     location.value = id
     location.required = true
     const chosen = type.value
@@ -152,7 +155,7 @@ export function addSpace(ctx, parent = null, movable = false) {
   return form
 }
 
-export function removeSpace(ctx, space) {
+export function removeSpace(ctx, space, back) {
   const name = el("strong", "")
   const note = hint("")
   const id = space.id
@@ -179,9 +182,10 @@ export function removeSpace(ctx, space) {
       const current = spaceIn(spaces, id)
       if (current) return () => show(current)
     })
+  dialog.back = back
 }
 
-export function removeDevice(ctx, device) {
+export function removeDevice(ctx, device, back) {
   const id = device.card.id
   ctx.leaving(id, () => {
     const target = el("strong", "")
@@ -210,6 +214,7 @@ export function removeDevice(ctx, device) {
         return () => show(latest)
       },
     )
+    dialog.back = back
   })
 }
 

@@ -15,6 +15,7 @@ POST     api/project/open            OpenRequest                            Stat
 POST     api/project/new             ``{"name"}``                           State
 GET      api/tree                                                           Tree
 POST     api/spaces                  SpaceCreation                          SpaceCreated
+POST     api/spaces/{id}/remove      ``{"revision"}``                        EditResult
 POST     api/devices/placement       PlacementRequest                       Placement
 POST     api/devices                 NewDevice                              AddedResult
 POST     api/devices/{id}/remove     DeviceRemoval                          EditResult
@@ -134,6 +135,7 @@ class Node(TypedDict):
 
 
 class Tree(TypedDict):
+    device_types: list[str]
     child_types: dict[str, list["Choice"]]
     fold_after: int
     revision: int
@@ -517,6 +519,8 @@ class Details(TypedDict):
     name: NotRequired[str]
     description: NotRequired[str]
     comment: NotRequired[str]  # Plain text; replaces the formatting when it differs.
+    space_type: NotRequired["SpaceType"]
+    parent_id: NotRequired[int]
     space_id: NotRequired[int | None]  # Only for a device; None: into no space.
 
 

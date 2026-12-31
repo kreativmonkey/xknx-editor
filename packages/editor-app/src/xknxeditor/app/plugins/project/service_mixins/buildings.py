@@ -783,6 +783,17 @@ class BuildingsMixin(Declared):
         self._svc.set_space_default_line(self._pid, space_id, line_id)
         self._bump(structural=False)
 
+    def set_space_type(self, space_id: int, space_type: str) -> str | None:
+        """Retype a space in place, or return the reason its contents or parent forbid it."""
+        if self._pid is None:
+            return None
+        try:
+            self._svc.set_space_type(self._pid, space_id, space_type)
+        except SpaceRuleError as error:
+            return space_error_text(error)
+        self._bump(structural=False)
+        return None
+
     def move_space(self, space_id: int, new_parent_id: int | None) -> str | None:
         """Put a space below another one (None: at the top level); undoable. The reason it
         cannot go there, or None."""

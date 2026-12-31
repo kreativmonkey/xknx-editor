@@ -77,9 +77,30 @@ def texts(v: Views, kind: c.DetailsKind, id: int) -> tuple[str, str, str]:
 def changes(
     v: Views, edit: c.Details, name: str, description: str
 ) -> list[Callable[[], None]]:
-    """The service calls for what differs. The room comes first: only it can be refused."""
+    """The service calls for what differs. Check the type and location before writing texts."""
     p, kind, id = v.p, edit["kind"], edit["id"]
     result: list[Callable[[], None]] = []
+    if "space_type" in edit or "parent_id" in edit:
+        if kind != "space":
+            refused()
+        node = v.building.spaces[id]
+        parent = edit.get("parent_id")
+        if parent is not None and parent not in v.building.spaces:
+            missing()
+        new_type = edit.get("space_type", node["type"])
+
+        def retype() -> None:
+            if reason := p.set_space_type(id, new_type):
+                refused(reason)
+
+        def reparent() -> None:
+            if reason := p.move_space(id, parent):
+                refused(reason)
+
+        if new_type != node["type"]:
+            result.append(retype)
+        if parent is not None and node not in v.building.spaces[parent]["children"]:
+            result.append(reparent)
     if "space_id" in edit:
         space = edit["space_id"]
         if kind != "device":

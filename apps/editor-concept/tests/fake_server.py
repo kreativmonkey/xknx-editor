@@ -496,6 +496,19 @@ class Sample:
 
     def details(self, b: Data) -> None:
         kind, i = b["kind"], b["id"]
+        if kind == "space":
+            spaces = self.spaces()
+            space = next(s for s in spaces if s["id"] == i)
+            if "space_type" in b:
+                space["type"] = b["space_type"]
+                space["holds_devices"] = node(i, "", space["type"])["holds_devices"]
+            if "parent_id" in b:
+                next(s for s in spaces if space in s["children"])["children"].remove(
+                    space
+                )
+                next(s for s in spaces if s["id"] == b["parent_id"])["children"].append(
+                    space
+                )
         if "space_id" in b:
             old = self.room_of(i)
             before = old["children"] if old else self.data["unplaced"]
@@ -743,6 +756,7 @@ class Sample:
                 revision=rev,
                 fold_after=5,
                 child_types={k: choices(k) for k in labels},
+                device_types=["Room", "Corridor", "Stairway", "DistributionBoard"],
                 spaces=spaces,
                 unplaced=self.data["unplaced"],
             )

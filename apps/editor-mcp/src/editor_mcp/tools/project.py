@@ -2026,6 +2026,16 @@ def rename_space(project: ProjectService, space_id: int, name: str) -> dict[str,
     return {"space_id": space_id, "name": name}
 
 
+def set_space_type(
+    project: ProjectService, space_id: int, space_type: str
+) -> dict[str, Any]:
+    """project_set_space_type, also as an operation of project_batch."""
+    require_space(project, space_id)
+    if reason := project.set_space_type(space_id, space_type):
+        raise ToolError(reason)
+    return {"space_id": space_id, "space_type": space_type}
+
+
 def move_space(
     project: ProjectService, space_id: int, new_parent_id: int | None
 ) -> dict[str, Any]:
@@ -4951,7 +4961,7 @@ def register(mcp: FastMCP, ctx: McpContext) -> None:
         Buildings only; a Building or BuildingPart holds BuildingPart, Floor, Stairway, Room and
         Corridor; a Floor holds BuildingPart, Room and Corridor; a Stairway, Room or Corridor
         holds DistributionBoard; a DistributionBoard nothing. Only a Stairway, Room, Corridor or
-        DistributionBoard holds devices. A type never changes. A Room can get its ``usage`` (its
+        DistributionBoard holds devices. Use project_set_space_type for changes. A Room can get its ``usage`` (its
         "Use", an id from project_list_space_usages; "" for none); without a ``name`` it is
         named after its use. All of them are one undo step (project_undo). Returns {space_id,
         space_ids, parent_id, space_type, name}: space_id is the first new space, space_ids all
@@ -5053,14 +5063,22 @@ def register(mcp: FastMCP, ctx: McpContext) -> None:
         return ctx.run_locked(lambda: rename_space(project, space_id, name))
 
     @tool("write", edits_project=True)
+    def project_set_space_type(space_id: int, space_type: str) -> dict[str, Any]:
+        """Change the type of a space (id from project_spaces) in one undo step. The new
+        space_type (Building, BuildingPart, Floor, Room, Corridor, Stairway or DistributionBoard)
+        must fit its parent, all children and assigned devices. Keeps the same id, contents
+        and metadata. Returns {space_id, space_type}."""
+        require_project(ctx)
+        return ctx.run_locked(lambda: set_space_type(project, space_id, space_type))
+
+    @tool("write", edits_project=True)
     def project_move_space(
         space_id: int, new_parent_id: int | None = None
     ) -> dict[str, Any]:
         """Move a space (with what is below it) under a different parent space, or to the top
         level with new_parent_id=null. Both ``id`` values come from project_spaces. The rules of
         project_create_space apply (only a Building at the top level, a DistributionBoard only
-        in a Stairway, Room or Corridor, …); a space cannot go below itself, and its type never
-        changes. Undoable project edit. Returns {space_id, new_parent_id}."""
+        in a Stairway, Room or Corridor, …); a space cannot go below itself, and moving it keeps its type. Undoable project edit. Returns {space_id, new_parent_id}."""
         require_project(ctx)
 
         return ctx.run_locked(lambda: move_space(project, space_id, new_parent_id))

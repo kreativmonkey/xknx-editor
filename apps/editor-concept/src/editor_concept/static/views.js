@@ -1,5 +1,5 @@
 import { sameDevices } from "./same.js"
-import { addSpace, copyDevice, removeDevice, removeSpace, spaceIn } from "./building.js"
+import { addSpace, copyDevice, parentOptions, removeDevice, removeSpace, spaceIn } from "./building.js"
 import { catalog } from "./catalog.js"
 import { loadedParameters, parameterRows } from "./parameters.js"
 import { parameterHead, restoreHelp } from "./help.js"
@@ -16,6 +16,7 @@ import {
   select,
   field,
   close,
+  dialog,
   pop,
   api,
   windowed,
@@ -61,8 +62,56 @@ function edit(ctx, kind, id, view) {
     return node
   }
   const controls = { name: input("text", t("Name")), description: area(2), comment: area(5) }
-  const labels = { name: "Name", description: "Beschreibung", comment: "Kommentar", space_id: "Standort" }
+  const labels = { space_type: "Typ", parent_id: "Standort", name: "Name", description: "Beschreibung", comment: "Kommentar", space_id: "Standort" }
   if (kind === "device") controls.space_id = select(t("Standort"), [], "", () => {})
+  let latest = view
+  let available = ctx.tree.spaces
+  const reason = hint("")
+  const type = select(t("Typ"), [], "", locations)
+  const parent = select(t("Standort"), [], "", () => {})
+  if (kind === "space") {
+    controls.space_type = type
+    if (view.type !== "Building") controls.parent_id = parent
+  }
+  function locations() {
+    const selected = parent.value
+    const accepts = (n) => ctx.tree.child_types[n.type]?.some((c) => c.value === type.value)
+    parent.replaceChildren(...parentOptions(available, accepts, id))
+    parent.value = selected
+    if (parent.selectedIndex === -1) parent.value = now.parent_id
+    parent.required = true
+  }
+  function types(view, spaces) {
+    const node = spaceIn(spaces, id)
+    const container = (nodes) => {
+      for (const n of nodes) {
+        if (n.kind !== "space") continue
+        if (n.children.includes(node)) return n
+        const found = container(n.children)
+        if (found) return found
+      }
+    }
+    const above = container(spaces)
+    const rules = ctx.tree.child_types
+    const options = above ? rules[above.type] : []
+    const selected = type.value
+    const devices = node.children.some((n) => n.kind === "device")
+    const children = node.children.filter((n) => n.kind === "space")
+    type.replaceChildren()
+    for (const { value, label } of options || []) {
+      if (devices && !ctx.tree.device_types.includes(value)) continue
+      if (children.every((n) => rules[value].some((c) => c.value === n.type)))
+        type.add(new Option(label, value))
+    }
+    if (![...type.options].some((c) => c.value === view.type))
+      type.add(new Option(view.type_label, view.type))
+    type.value = selected
+    type.disabled = type.options.length === 1
+    reason.textContent = t(devices ? "Nur Typen, die Geräte aufnehmen können." :
+      children.length ? "Der Typ muss zu den Unterbereichen passen." :
+      above ? "Der Standort bestimmt die möglichen Typen." : "Auf dieser Ebene sind nur Gebäude möglich.")
+    return { space_type: view.type, parent_id: String(above?.id) }
+  }
   const room = controls.space_id
   const warnings = {}
   for (const key in controls) warnings[key] = el("div", "")
@@ -74,9 +123,22 @@ function edit(ctx, kind, id, view) {
     ...Object.entries(controls).flatMap(([key, control]) => [
       field(t(labels[key]), control),
       key === "comment" && formatted,
+      key === "space_type" && reason,
       warnings[key],
     ]),
-    submit,
+    kind === "group_address" ? submit : row(
+      button(t("Entfernen …"), "trash", () => {
+        function back() {
+          pop(t("Bearbeiten"), form)
+          form.refresh(ctx.state.revision, ctx.currentSpaces())
+          controls.name.focus()
+        }
+        if (kind === "device") removeDevice(ctx, latest, back)
+        else removeSpace(ctx, spaceIn(available, id), back)
+      }),
+      el("span", "grow"),
+      submit,
+    ),
   )
   function check(key) {
     const control = controls[key]
@@ -89,13 +151,17 @@ function edit(ctx, kind, id, view) {
     if (other == null) return
     const agree = input("checkbox", t("Aktuellen Wert ersetzen"))
     agree.required = true
-    const text = key === "space_id" ? [...room.options].find((x) => x.value === other).text : other
+    const text = control instanceof HTMLSelectElement
+      ? [...control.options].find((x) => x.value === other)?.text ?? other
+      : other
     warning.append(
       note(t("Inzwischen geändert") + " · " + (text || t("Leer"))),
       el("label", "row", agree, t("Aktuellen Wert ersetzen")),
     )
   }
   function show(view, spaces) {
+    latest = view
+    available = spaces
     if (room) {
       const chosen = room.value
       const options = [[null, t("Ohne Standort")], ...rooms(spaces, view.space_id)]
@@ -103,7 +169,9 @@ function edit(ctx, kind, id, view) {
       room.value = chosen
     }
     const stored = { ...view, name: nameOf(kind, view), space_id: String(view.space_id) }
+    if (kind === "space") Object.assign(stored, types(view, spaces))
     for (const [key, control] of Object.entries(controls)) {
+      if (key === "parent_id") locations()
       // The same line breaks as the control itself makes of the text.
       now[key] = stored[key].replace(/\r\n?/g, "\n")
       if (key === "name") now[key] = now[key].replaceAll("\n", "")
@@ -143,7 +211,9 @@ function edit(ctx, kind, id, view) {
       .map(([key, { initial, value }]) => ({ key, initial, value }))
   form.restore = (draft) => {
     for (const { key, initial, value } of draft) {
+      if (!controls[key]) continue
       Object.assign(controls[key], { initial, value })
+      if (key === "space_type") locations()
       if (controls[key].selectedIndex === -1) controls[key].value = controls[key].initial = now[key]
       check(key)
     }
@@ -155,7 +225,7 @@ function edit(ctx, kind, id, view) {
     for (const [key, { value }] of Object.entries(controls)) {
       // The project stores a name without the blanks around it.
       if (value === now[key] || (key === "name" && value.trim() === now.name)) continue
-      changes[key] = key === "space_id" ? JSON.parse(value) : value
+      changes[key] = key === "space_id" || key === "parent_id" ? JSON.parse(value) : value
     }
     if (!Object.keys(changes).length) return close()
     // What is typed while it is being saved would be lost.
