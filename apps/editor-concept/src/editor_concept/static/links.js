@@ -53,8 +53,8 @@ export function details(ctx, point, choose) {
   pointDetails(
     ctx,
     point,
-    (id, ga) => removal(ctx, id, ga),
-    (id) => connect(ctx, point, null, id),
+    (id, ga, back) => removal(ctx, id, ga, back),
+    (id, back) => connect(ctx, point, null, id, null, back),
     choose,
   )
 }

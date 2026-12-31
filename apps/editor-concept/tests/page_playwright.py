@@ -3557,6 +3557,33 @@ def object_rows(page: Page, fixture: Fixture, shots: Path | None, theme: str) ->
            r.bottom <= button.top || r.top >= button.bottom))
       })
     })""")
+    connect = rows.get_by_role(
+        "button", name=re.compile("^Mit Gruppenadresse verbinden")
+    )
+    expect(connect).to_have_count(8)
+    labels = connect.evaluate_all("buttons => buttons.map(b => b.ariaLabel)")
+    assert len(set(labels)) == 8
+    for i, label in enumerate(labels):
+        assert label.endswith(f" · #{i + 1}")
+        expect(connect.nth(i)).to_have_attribute("title", label)
+    full = objects[0]["name"] + " · Schalten"
+    expect(rows.first).to_have_accessible_name(full)
+    expect(rows.first).to_have_attribute("title", full)
+    expect(rows.nth(1).locator("b")).to_have_text("Schalten")
+    expect(rows.nth(1).locator("small")).to_contain_text("Sendet · Befehl · #2 · 1 bit")
+    connect.first.press("Enter")
+    expect(dialog.locator("h2")).to_have_text("Mit Gruppenadresse verbinden")
+    page.keyboard.press("Escape")
+    expect(connect.first).to_be_focused()
+    connect.first.press("Enter")
+    dialog.get_by_text("Neue Gruppenadresse anlegen").click()
+    dialog.get_by_text("Abbrechen").click()
+    expect(connect.first).to_be_focused()
+    separate = rows.nth(1).get_by_role("button", name=re.compile("^Trennen"))
+    separate.press("Enter")
+    expect(dialog.locator("h2")).to_have_text("Vorschau")
+    dialog.get_by_text("Abbrechen").click()
+    expect(separate).to_be_focused()
     page.keyboard.press("Escape")
     page.set_viewport_size(size)
 
@@ -3593,6 +3620,7 @@ def one_object(page: Page, fixture: Fixture) -> None:
     linked = dialog.locator(".candidate:disabled")
     expect(linked).to_contain_text("Bereits verbunden")
     dialog.get_by_label("Schließen").click()
+    page.keyboard.press("Escape")
 
     page.locator(".tab").nth(3).click()
     page.locator(".work .option").first.click()

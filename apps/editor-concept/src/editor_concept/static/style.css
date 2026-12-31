@@ -1845,14 +1845,23 @@ body {
   padding-top: 16px;
 }
 #knx27 .object {
-  padding: 10px 0;
+  padding: 3px 0;
   overflow-wrap: anywhere;
 }
-#knx27 .object > small {
-  display: block;
+#knx27 dialog .object > .row {
+  padding: 0;
 }
-#knx27 .object .hint {
-  margin: 2px 0;
+#knx27 .object > .row:first-child {
+  align-items: flex-start;
+}
+#knx27 .object button.grow {
+  justify-content: flex-start;
+  text-align: left;
+  font-size: 13px;
+  padding: 4px 0;
+}
+#knx27 .object button.grow svg {
+  color: var(--green);
 }
 #knx27 .choice {
   display: flex;

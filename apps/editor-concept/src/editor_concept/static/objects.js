@@ -1,4 +1,4 @@
-import { button, close, el, field, hint, input, item, pic, pop, row, tool } from "./ui.js"
+import { button, close, el, field, hint, input, pic, pop, row, tool } from "./ui.js"
 import { t } from "./words.js"
 
 export const scope = "Wirkt auf mehrere Kanäle"
@@ -238,22 +238,35 @@ export function pointDetails(ctx, point, remove, connect, choose) {
   body.push(actions)
   const objects = new Map(point.objects.map((o) => [o.id, o]))
   function entry(o) {
-    const group = el(
-      "div",
-      "object",
-      el("b", "", manufacturer(o)),
-      hint(direction(o) + " · " + t(roleNames[o.role])),
-      el("small", "", technical(o)),
-    )
-    for (const l of o.links)
-      group.append(
-        row(
-          item(l.address, l.name, "layers", () => ctx.go({ kind: "groups", id: l.group_address_id })),
-          tool(t("Trennen"), "off", () => remove(o.id, l.group_address_id)),
-        ),
-      )
+    const full = manufacturer(o) || point.label
+    const suffix = full.startsWith(point.label) ? full.slice(point.label.length) : ""
+    const name = suffix.match(/^(?:\s*[·:–—-]\s*|\s+)(.+)$/s)?.[1] || full
+    const label = full + " · #" + o.number
+    const group = el("div", "object")
+    group.role = "group"
+    group.ariaLabel = group.title = full
+    const data = [direction(o), t(roleNames[o.role]), technical(o)].join(" · ")
+    const header = row(el("div", "grow", el("b", "", name), el("small", "", data)))
+    group.append(header)
+    function action(text, symbol, open) {
+      function back() {
+        pop(point.label, ...body)
+        control.focus()
+      }
+      const control = tool(text + " · " + label, symbol, () => open(back))
+      return control
+    }
     if (o.can_send || o.can_receive)
-      group.append(button(t("Mit Gruppenadresse verbinden …"), "link", () => connect(o.id), "outline"))
+      header.append(action(t("Mit Gruppenadresse verbinden …"), "link", (back) => connect(o.id, back)))
+    for (const l of o.links) {
+      const address = [l.address, l.name].filter(Boolean).join(" · ")
+      const link = button(address, "layers", () => ctx.go({ kind: "groups", id: l.group_address_id }), "grow")
+      link.ariaLabel = address + " · " + label
+      group.append(row(
+        link,
+        action(t("Trennen") + " · " + address, "off", (back) => remove(o.id, l.group_address_id, back)),
+      ))
+    }
     return group
   }
   for (const f of point.functions) {

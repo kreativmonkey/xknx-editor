@@ -211,7 +211,7 @@ function decision(choice, result, job, common, pick) {
   }
   return [...body, el("div", "choices", ...list)]
 }
-function summary(ctx, result, net, job = null, ranges = [], again = null) {
+function summary(ctx, result, net, { job = null, ranges = [], again, cancel }) {
   const body = []
   const editors = new Map()
   const chosen = new Set(job && [...job.sources, ...job.targets])
@@ -394,13 +394,14 @@ function summary(ctx, result, net, job = null, ranges = [], again = null) {
     el(
       "div",
       "actions",
-      button(t("Abbrechen"), null, close, "outline"),
+      button(t("Abbrechen"), null, cancel ?? close, "outline"),
       result.token && again && button(t("Ändern"), "edit", reopen),
       next,
       editors.size > 0 && renew,
     ),
   )
   pop(t("Vorschau"), ...body, foot)
+  dialog.back = cancel
   dialog.revisionBound = true
   dialog.entered = holds(job)
   // The fields are there to be changed, not to be filled in.
@@ -416,7 +417,7 @@ async function requestPreview(path, body) {
     if (document.querySelector(".message")?.textContent === label) notify("")
   }
 }
-export async function removal(ctx, object_id, group_address_id) {
+export async function removal(ctx, object_id, group_address_id, back) {
   const [result, net] = await Promise.all([
     requestPreview("links/preview-removal", {
       revision: ctx.state.revision,
@@ -424,7 +425,7 @@ export async function removal(ctx, object_id, group_address_id) {
     }),
     network(ctx),
   ])
-  summary(ctx, result, net)
+  summary(ctx, result, net, { cancel: back })
 }
 export async function preview(ctx, job) {
   const { state } = ctx
@@ -460,7 +461,12 @@ export async function preview(ctx, job) {
     return addresses(ctx, job, result.notes)
   const isNew = result.rows.some((x) => x.group_address_id == null && x.request != null)
   const [net, ranges] = await Promise.all([network(ctx), isNew ? api("group-ranges").then((list) => list.filter((x) => x.leaf)) : []])
-  summary(ctx, result, net, job, ranges, job.back || (() => addresses(ctx, job)))
+  summary(ctx, result, net, {
+    job,
+    ranges,
+    again: job.back || (() => addresses(ctx, job)),
+    cancel: job.cancel,
+  })
 }
 async function addresses(ctx, job, issues = []) {
   const [list, net] = await Promise.all([api("group-addresses"), network(ctx)])
@@ -646,24 +652,25 @@ async function chooseAddress(ctx, net, ids, heading, accept, { above = [], back,
 }
 // "source" is the side of the tile it was started from, null from anywhere else.
 // "entered" is a new address the person has typed already.
-export async function connect(ctx, point, source = null, id = null, entered = null) {
+export async function connect(ctx, point, source = null, id = null, entered = null, back = null) {
   const options = usable(point, source)
   id ??= source == null ? (options.length === 1 ? options[0].id : null) : main(point, source)
-  const other = (chosen) => connect(ctx, point, source, chosen, entered)
+  const other = (chosen) => connect(ctx, point, source, chosen, entered, back)
   if (id == null) return picker(point, source, other)
   const wanted = ctx.waiting()
   const net = await network(ctx)
   if (!wanted()) return
   const { object } = net.objects.get(id)
-  const again = ([address]) => connect(ctx, point, source, id, isEntered(address) ? address : null)
+  const again = ([address]) => connect(ctx, point, source, id, isEntered(address) ? address : null, back)
   await chooseAddress(
     ctx,
     net,
     [id],
     t("Mit Gruppenadresse verbinden"),
-    (address) => preview(ctx, joins(object, address, again, source ?? undefined)),
+    (address) => preview(ctx, { ...joins(object, address, again, source ?? undefined), cancel: back }),
     {
       entered,
+      back,
       sources: (source ?? defaultSender(object)) ? [id] : [],
       above: [
         row(
