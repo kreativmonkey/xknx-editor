@@ -4386,8 +4386,16 @@ def add_element(page: Page, fixture: Fixture, shots: Path | None, theme: str) ->
             ).click()
         expect(trigger).to_be_visible()
 
-    fixture.sample.open("Empty.xknx", False, new=True)
+    fixture.sample.open("First.xknx", False)
     page.goto(fixture.url)
+    show()
+    new = "New Project" if en else "Neues Projekt"
+    expect(side.get_by_label(new)).to_have_count(0)
+    page.locator(".project" if mobile else ".logo").click()
+    page.locator(".start").get_by_label(new).click()
+    dialog.get_by_label("Name").fill("Empty")
+    dialog.locator(".primary").click()
+    expect(page.locator(".work h2").first).to_have_text("Empty")
     show()
     trigger.press("Enter")
     expect(items.nth(1)).to_be_disabled()
@@ -4667,7 +4675,9 @@ def space_pages(page: Page, fixture: Fixture, shots: Path | None, theme: str) ->
             expect(work.locator(".hero .sq")).to_be_visible()
             assert work.locator(".spaceActions button").evaluate_all(
                 "buttons => buttons.map(b => b.ariaLabel)"
-            ) == actions + (switch if total else [])
+            ) == actions + (switch if total else []) + [
+                "More Actions" if en else "Weitere Aktionen"
+            ]
             expect(work.get_by_label(add, exact=True)).to_have_count(
                 int(add in actions)
             )
