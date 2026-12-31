@@ -14,8 +14,9 @@ from xknxeditor.proj.core.service import (
     SpaceDeviceInfo,
     SpaceInfo,
 )
-from xknxeditor.proj.core.space_rules import holds_devices
+from xknxeditor.proj.core.space_rules import SPACE_TYPES, holds_devices
 
+from .building import choices
 from .common import missing, tr
 from .device_types import device_class
 from .pages import Pages
@@ -36,6 +37,7 @@ class Building:
         view = p.buildings_view()
 
         self.tree = c.Tree(
+            child_types={kind: choices(kind) for kind in SPACE_TYPES},
             fold_after=FOLD_AFTER,
             revision=revision,
             spaces=[self.branch(s, []) for s in view.spaces],

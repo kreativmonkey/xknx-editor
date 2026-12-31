@@ -3976,6 +3976,9 @@ body {
   background: var(--bg);
   box-shadow: 0 6px 24px #10232130;
 }
+#knx27 .actionMenu.matchTrigger {
+  --menu-width: anchor-size(width);
+}
 #knx27 .actionMenu button {
   width: 100%;
   min-height: 44px;

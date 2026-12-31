@@ -1,4 +1,5 @@
 import {
+  actionMenu,
   el,
   row,
   hint,
@@ -25,7 +26,7 @@ import {
   deviceLabel,
 } from "./ui.js"
 import { t, language, count } from "./words.js"
-import { addSpace, restoreBuilding } from "./building.js"
+import { addSpace, restoreBuilding, spaceIn } from "./building.js"
 import { view } from "./views.js"
 import { carryDrafts, finishEntry, loadedParameters, parameterRef, reconcile, reveal } from "./parameters.js"
 import { beginSave, endSave, raise, saveStatus } from "./pending.js"
@@ -1061,6 +1062,8 @@ function navigation() {
   }
   const project = item(state.project, state.is_copy ? t("Probekopie") : state.file, "home", home)
   project.classList.add("project")
+  const context = () => ({ state, tree, ...editContext(followPane()) })
+  const place = () => spaceIn(tree.spaces, followPane().room)
   const aside = el(
     "aside",
     "side",
@@ -1073,14 +1076,24 @@ function navigation() {
     ...mountingFilter(),
     list,
     unplaced("dropzone"),
-    button(t("Gebäude hinzufügen …"), "plus", () => addSpace({ state, ...editContext(followPane()) }), "outline"),
+    actionMenu(t("Element hinzufügen"), [
+      [t("Gebäude …"), "home", () => addSpace(context())],
+      [t("Bereich …"), "tree", () => {
+        let parent = place()
+        if (parent && !tree.child_types[parent.type]?.length) parent = spaceIn(tree.spaces, parents.get(parent.id))
+        addSpace(context(), parent || tree.spaces[0], true)
+      }, !tree.spaces.length && t("Zuerst Gebäude anlegen")],
+      [t("Gerät …"), "chip", () => {
+        const node = place()
+        follow({ kind: "catalog", space: node?.holds_devices ? node.id : null })
+      }],
+    ], "plus"),
     el("div", "divider"),
     el(
       "div",
       "tree",
       button(t("Produktkatalog"), styles.catalog[1], () => jump("catalog")),
       button(t("Projekt prüfen"), "audit", () => jump("check")),
-      button(t("Neues Projekt"), "plus", create),
     ),
     row(undo("undo"), undo("redo"), themeButton()),
     hint(state.busy || "XKNX Editor · " + state.version),
@@ -1847,7 +1860,7 @@ function restoreDraft() {
     const pane = panes[active]
     const before = generation
     restoreBuilding(
-      { state, ...editContext(pane), current: () => before === generation },
+      { state, tree, ...editContext(pane), current: () => before === generation },
       draft.building,
     )
   } else if (draft.details) {

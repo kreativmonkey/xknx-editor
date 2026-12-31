@@ -53,22 +53,28 @@ export function button(text, symbol, fn, cls = "", compact = false) {
 export const tool = (text, symbol, fn, cls = "") => button(text, symbol, fn, "sq " + cls, true)
 // Keep the popover with its trigger so a pane redraw removes both. The
 // native invoker handles light dismissal, Escape and a second button click.
-export function actionMenu(label, entries) {
-  const trigger = tool(label, "more", null)
+export function actionMenu(label, entries, icon) {
+  const trigger = icon ? button(label, icon, null, "outline") : tool(label, "more", null)
   trigger.disabled = false
   trigger.ariaHasPopup = "menu"
   trigger.ariaExpanded = "false"
   const menu = el("div", "actionMenu")
+  if (icon) menu.classList.add("matchTrigger")
   menu.popover = "auto"
   menu.role = "menu"
   menu.ariaLabelledByElements = [trigger]
   trigger.popoverTargetElement = menu
-  const items = entries.map(([text, icon, run]) => {
+  const items = entries.map(([text, icon, run, reason]) => {
     const choice = button(text, icon, () => {
       menu.hidePopover()
       trigger.focus({ preventScroll: true })
       run()
     })
+    if (reason) {
+      choice.disabled = true
+      choice.title = reason
+      choice.append(el("small", "", reason))
+    }
     choice.role = "menuitem"
     choice.tabIndex = -1
     return choice
@@ -76,26 +82,36 @@ export function actionMenu(label, entries) {
   items[0].autofocus = true
   menu.onbeforetoggle = (event) => {
     const open = event.newState === "open"
+    // A resize event queued before opening may arrive after it.
+    menu.viewport = innerWidth + "/" + innerHeight
     trigger.ariaExpanded = String(open)
     if (!open && menu.contains(document.activeElement)) trigger.focus({ preventScroll: true })
     menu.replaceChildren(...(open ? items : []))
   }
   menu.onkeydown = (event) => {
-    const i = items.indexOf(event.target)
+    if (event.key === "Escape") {
+      event.stopPropagation()
+      event.preventDefault()
+      menu.hidePopover()
+      trigger.focus({ preventScroll: true })
+      return
+    }
+    const enabled = items.filter((b) => !b.disabled)
+    const i = enabled.indexOf(event.target)
     if (event.key === "Tab") {
       menu.hidePopover()
       return
     }
-    const next = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: items.length - 1 }[event.key]
+    const next = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: enabled.length - 1 }[event.key]
     if (next == null) return
     event.preventDefault()
-    items[(next + items.length) % items.length].focus()
+    enabled[(next + enabled.length) % enabled.length].focus()
   }
   return [trigger, menu]
 }
 function dismissMenus(event) {
   for (const menu of document.querySelectorAll(".actionMenu:popover-open"))
-    if (event.type === "resize" || event.target.contains(menu)) menu.hidePopover()
+    if (event.type === "resize" ? menu.viewport !== innerWidth + "/" + innerHeight : event.target.contains(menu)) menu.hidePopover()
 }
 document.addEventListener("scroll", dismissMenus, true)
 window.addEventListener("resize", dismissMenus)

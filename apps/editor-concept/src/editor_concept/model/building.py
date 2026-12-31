@@ -1,5 +1,9 @@
 """Building changes inside the model's revision and language guard."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
 from editor_concept import contract as c
 from editor_concept.errors import ApiError
 from xknxeditor.app.plugins.project.messages import S
@@ -8,7 +12,9 @@ from xknxeditor.app.plugins.project.space_text import default_name, space_type_n
 from xknxeditor.proj.core.space_rules import child_types
 
 from .common import missing, page_locale, refused, tr
-from .views import Views
+
+if TYPE_CHECKING:
+    from .views import Views
 
 
 def choices(kind: str) -> list[c.Choice]:

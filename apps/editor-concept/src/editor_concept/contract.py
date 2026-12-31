@@ -134,6 +134,7 @@ class Node(TypedDict):
 
 
 class Tree(TypedDict):
+    child_types: dict[str, list["Choice"]]
     fold_after: int
     revision: int
     spaces: list[Node]

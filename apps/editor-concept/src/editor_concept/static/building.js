@@ -82,35 +82,64 @@ export function spaceIn(spaces, id) {
   }
 }
 
-export function addSpace(ctx, parent = null) {
+export function addSpace(ctx, parent = null, movable = false) {
   const name = input("text", t("Name"))
   name.maxLength = 255
-  const choices = parent?.child_types || [{ value: "Building", label: t("Gebäude") }]
+  const rules = ctx.tree.child_types
+  const choices = parent ? rules[parent.type] : [{ value: "Building", label: t("Gebäude") }]
   const preferred = choices.find((c) => c.value === "Room") || choices[0]
   const type = select(t("Typ"), choices.map((c) => [c.value, c.label]), preferred.value, () => {})
   const target = hint(parent?.name || ctx.state.project)
+  let available = ctx.tree.spaces
+  const location = select(t("Standort"), [], "", () => update(available))
+  function update(spaces) {
+    available = spaces
+    const id = Number(location.value) || parent.id
+    location.replaceChildren()
+    function visit(nodes, path) {
+      for (const n of nodes) {
+        if (n.kind !== "space" || !rules[n.type]?.length) continue
+        const label = [...path, n.name || t("Ohne Namen")]
+        location.add(new Option(label.join(" › "), n.id))
+        if (n.id === id) parent = n
+        visit(n.children, label)
+      }
+    }
+    visit(spaces, [])
+    location.value = id
+    location.required = true
+    const chosen = type.value
+    const types = rules[parent.type]
+    type.replaceChildren(...types.map((c) => new Option(c.label, c.value)))
+    if (types.some((c) => c.value === chosen)) type.value = chosen
+    target.textContent = parent.name
+  }
+  if (movable) {
+    update(ctx.tree.spaces)
+    location.initial = location.value
+  }
   const form = editor(
     ctx,
     parent ? "Bereich hinzufügen …" : "Gebäude hinzufügen …",
     "Hinzufügen",
-    [target, field(t("Typ"), type), field(t("Name"), name)],
+    [movable ? field(t("Standort"), location) : target, field(t("Typ"), type), field(t("Name"), name)],
     "spaces",
     () => ({ parent_id: parent?.id ?? null, type: type.value, name: name.value }),
     async (spaces) => {
       if (!parent) return () => {}
       const node = spaceIn(spaces, parent.id)
-      if (!node) return
-      const latest = await api("spaces/" + parent.id)
+      if (!node || !rules[node.type]?.length) return
+      if (movable) return () => update(spaces)
       return () => {
         target.textContent = node.name
         const chosen = type.value
-        type.replaceChildren(...latest.child_types.map((c) => new Option(c.label, c.value)))
+        type.replaceChildren(...rules[node.type].map((c) => new Option(c.label, c.value)))
         type.value = chosen
       }
     },
     ({ space_id }) => ctx.go({ kind: "space", id: space_id }),
   )
-  form.buildingDraft = () => ({ parent: parent?.id, type: type.value, name: name.value })
+  form.buildingDraft = () => ({ movable, parent: parent?.id, type: type.value, name: name.value })
   form.restore = (draft) => {
     type.value = draft.type
     name.value = draft.name
@@ -200,7 +229,7 @@ export async function restoreBuilding(ctx, draft) {
   try {
     const target = copying || draft.parent != null ? await api(path) : null
     if (!ctx.current() || dialog.open || (target && target.revision !== current)) return
-    const form = copying ? copyDevice(ctx, target) : addSpace(ctx, target)
+    const form = copying ? copyDevice(ctx, target) : addSpace(ctx, target, draft.movable)
     form.restore(draft)
   } catch (e) {
     if (e.code !== "not_found") throw e

@@ -1823,9 +1823,12 @@ def typing(page: Page, fixture: Fixture) -> None:
     page.keyboard.press("Control+k")
     write(page.locator("#query"), "Taster")
     dialog.get_by_label("Schließen").click()
-    page.get_by_role("button", name="Neues Projekt", exact=True).last.click()
+    expect(page.locator(".side").get_by_label("Neues Projekt")).to_have_count(0)
+    page.locator(".logo").click()
+    page.get_by_role("button", name="Neues Projekt", exact=True).click()
     write(dialog.locator("input"), "Haus")
     page.keyboard.press("Escape")
+    page.get_by_label("Fortsetzen", exact=True).click()
     page.locator(".hero").get_by_label("Bearbeiten …").click()
     for control in dialog.locator("input[type=text],textarea").all():
         write(control, "Raum 1")
@@ -4247,6 +4250,89 @@ def device_headings(page: Page, fixture: Fixture) -> None:
             ).to_be_visible()
 
 
+def add_element(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> None:
+    mobile = theme.startswith("mobile")
+    en = theme.endswith("dark")
+    fixture.sample.state.update(language="en" if en else "de")
+    side = page.locator(".side")
+    trigger = side.get_by_label("Add Element" if en else "Element hinzufügen")
+    items = page.get_by_role("menuitem")
+    dialog = page.locator("dialog[open]")
+
+    def show() -> None:
+        if mobile and not side.is_visible():
+            page.locator(".tabs").get_by_label(
+                "Building" if en else "Gebäude", exact=True
+            ).click()
+        expect(trigger).to_be_visible()
+
+    fixture.sample.open("Empty.xknx", False, new=True)
+    page.goto(fixture.url)
+    show()
+    trigger.press("Enter")
+    expect(items.nth(1)).to_be_disabled()
+    items.first.press("ArrowDown")
+    expect(items.last).to_be_focused()
+    items.last.press("Enter")
+    expect(page.locator(".catalog")).to_be_visible()
+    if mobile:
+        expect(side).to_be_hidden()
+    fixture.sample.open("Haus.xknx", False)
+    room = fixture.sample.room_of(4)
+    assert room
+    room["children"].insert(0, space_node(88, "Schrank", "DistributionBoard"))
+    page.goto(fixture.url)
+    show()
+    trigger.press("Space")
+    expect(items).to_have_count(3)
+    expect(items).to_have_text(
+        ["Building…", "Space…", "Device…"]
+        if en
+        else ["Gebäude …", "Bereich …", "Gerät …"]
+    )
+    expect(page.get_by_role("menu")).to_be_in_viewport(ratio=1)
+    expect(items.first).to_be_focused()
+    screen(page, shots, theme, "add-element")
+    page.keyboard.press("Escape")
+    expect(trigger).to_be_focused()
+    if theme == "light":
+        split(page)
+        page.locator(".pane").last.locator("h1").click()
+    for name, parent in [
+        ("Wohnhaus", 1),
+        ("Erdgeschoss", 2),
+        ("Wohnzimmer", 3),
+        ("Schrank", 3),
+        ("Taster Eingang", 3),
+    ]:
+        show()
+        node(page, name).first.click()
+        expect(page.locator(".pane").last.locator("h1")).to_have_text(name)
+        show()
+        trigger.click()
+        items.first.click()
+        expect(dialog.get_by_label("Type" if en else "Typ")).to_have_value("Building")
+        page.keyboard.press("Escape")
+        trigger.press("Enter")
+        items.first.press("ArrowDown")
+        items.nth(1).press("Enter")
+        location = dialog.locator("select").first
+        expect(location).to_have_value(str(parent))
+        expect(location.locator("option")).to_have_count(4)
+        location.select_option("3")
+        expect(dialog.locator("select").last).to_have_value("DistributionBoard")
+        page.keyboard.press("Escape")
+        trigger.click()
+        items.last.click()
+        expect(page.locator(".pane").last.locator(".catalog")).to_be_visible()
+        if mobile:
+            expect(side).to_be_hidden()
+        if parent == 3:
+            expect(page.locator(".catalog")).to_contain_text(
+                "Schrank" if name == "Schrank" else "Wohnzimmer"
+            )
+
+
 def check_menu(page: Page, trigger: Locator, *, above: bool = False) -> None:
     menu = page.get_by_role("menu")
     expect(menu).to_be_in_viewport(ratio=1)
@@ -5948,7 +6034,8 @@ def navigate_during_edit(page: Page, fixture: Fixture, side: bool = False) -> No
     fixture.sample.open("Haus.xknx", False)
     page.goto(fixture.url)
     if side:
-        page.locator(".side").get_by_label("Gebäude hinzufügen …").click()
+        page.locator(".side").get_by_label("Element hinzufügen").click()
+        page.get_by_role("menuitem", name="Gebäude …").click()
     else:
         page.locator(".deviceInfo, .face").first.click()
         page.get_by_label("Weitere Aktionen").click()
@@ -7189,6 +7276,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
             channel_jump,
             dock_position,
             device_actions,
+            add_element,
             building_changes,
             adding_devices,
             local_catalog,

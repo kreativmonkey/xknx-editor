@@ -711,10 +711,38 @@ class Sample:
         nodes = self.spaces()
         if path == "cards":
             return [devices[int(i)]["card"] for i in q["ids"].split(",")]
+        labels = {
+            "Building": ("Gebäude", "Building"),
+            "BuildingPart": ("Gebäudeteil", "Building Part"),
+            "Floor": ("Stockwerk", "Floor"),
+            "Room": ("Raum", "Room"),
+            "DistributionBoard": ("Schaltschrank", "Cabinet"),
+            "Corridor": ("Flur", "Corridor"),
+            "Stairway": ("Treppenhaus", "Stairway"),
+        }
+        lang = int(self.state["language"] == "en")
+        building_types = [
+            "Floor",
+            "Room",
+            "BuildingPart",
+            "Stairway",
+            "Corridor",
+        ]
+
+        def choices(kind: str) -> list[Data]:
+            children = {
+                "Building": building_types,
+                "BuildingPart": building_types,
+                "Floor": ["Room", "BuildingPart", "Corridor"],
+                "DistributionBoard": [],
+            }.get(kind, ["DistributionBoard"])
+            return [dict(value=k, label=labels[k][lang]) for k in children]
+
         if path == "tree":
             return dict(
                 revision=rev,
                 fold_after=5,
+                child_types={k: choices(k) for k in labels},
                 spaces=spaces,
                 unplaced=self.data["unplaced"],
             )
@@ -758,30 +786,7 @@ class Sample:
             i = int(parts[1])
             if parts[0] == "spaces":
                 space = next(s for s in nodes if s["id"] == i)
-                labels = {
-                    "Building": ("Gebäude", "Building"),
-                    "BuildingPart": ("Gebäudeteil", "Building Part"),
-                    "Floor": ("Stockwerk", "Floor"),
-                    "Room": ("Raum", "Room"),
-                    "DistributionBoard": ("Schaltschrank", "Cabinet"),
-                    "Corridor": ("Flur", "Corridor"),
-                    "Stairway": ("Treppenhaus", "Stairway"),
-                }
-                lang = int(self.state["language"] == "en")
                 kind = space["type"]
-                building_types = [
-                    "Floor",
-                    "Room",
-                    "BuildingPart",
-                    "Stairway",
-                    "Corridor",
-                ]
-                children = {
-                    "Building": building_types,
-                    "BuildingPart": building_types,
-                    "Floor": ["Room", "BuildingPart", "Corridor"],
-                    "DistributionBoard": [],
-                }.get(kind, ["DistributionBoard"])
                 path = [space["name"]]
                 current = space
                 while parent := next(
@@ -796,9 +801,7 @@ class Sample:
                     type=kind,
                     type_label=labels[kind][lang],
                     holds_devices=space["holds_devices"],
-                    child_types=[
-                        dict(value=k, label=labels[k][lang]) for k in children
-                    ],
+                    child_types=choices(kind),
                     path=path,
                     **self.described("space", i),
                     devices=[
