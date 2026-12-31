@@ -1,5 +1,8 @@
 import {
   actionMenu,
+  closeMenu,
+  menuOpen,
+  refreshMenu,
   el,
   row,
   hint,
@@ -125,6 +128,7 @@ const styles = {
   catalog: ["Produktkatalog", "book"],
 }
 function replace(...nodes) {
+  closeMenu()
   dispose(root)
   root.replaceChildren(...nodes)
   mount(root)
@@ -1092,7 +1096,11 @@ function navigation() {
         const node = place()
         follow({ kind: "catalog", space: node?.holds_devices ? node.id : null })
       }],
-    ], "plus"),
+    ], {
+      icon: "plus",
+      subject: () => followPane().room,
+      current: () => tree?.revision === state.revision,
+    }),
     el("div", "divider"),
     el(
       "div",
@@ -1316,10 +1324,13 @@ async function render(background = false, loadOnly = false, heading = false) {
     if (list) restoreTreePosition(list)
     if (side && narrow.matches) {
       root.querySelector(".desktop").inert = true
-      root.querySelector(".side button").focus({ preventScroll: true })
+      if (!menuOpen()) root.querySelector(".side button").focus({ preventScroll: true })
     }
   }
-  if (!background) show()
+  if (!background) {
+    closeMenu()
+    show()
+  }
   const views = await Promise.all(
     panes.map((p, i) => {
       const width = root.querySelectorAll(".work")[i]?.clientWidth || innerWidth
@@ -1454,7 +1465,7 @@ async function render(background = false, loadOnly = false, heading = false) {
     work.scrollTop = (r.scroll || 0) + (tile && board?.rowShift?.(tile) || 0)
     // Mount the restored virtual rows before looking up the latest focus.
     if ((board || r.kind === "space") && work.scrollTop) work.dispatchEvent(new Event("scroll"))
-    if (i === active && !dialog.open && !work.closest("[inert]") && !document.activeElement?.closest(".side")) {
+    if (i === active && !dialog.open && !menuOpen() && !work.closest("[inert]") && !document.activeElement?.closest(".side")) {
       const restored = !current(i) && r.kind === "space" && r.focus
       const target = restored
         ? [...work.querySelectorAll("button")].find((b) => b.ariaLabel === restored)
@@ -1486,6 +1497,7 @@ async function render(background = false, loadOnly = false, heading = false) {
       board?.reveal?.()
     }
   })
+  refreshMenu()
 }
 narrow.onchange = () => {
   side = !narrow.matches
@@ -1549,6 +1561,7 @@ async function refreshProject(changed) {
   own = Math.min(own, s.revision) // another file or a restart counts anew
   if (resume && resume.file !== state.file) resume = null
   if (reset) {
+    closeMenu()
     checkSummary = null
     filesOpen = false
     close()

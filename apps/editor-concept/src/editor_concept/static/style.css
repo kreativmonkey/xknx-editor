@@ -3954,7 +3954,7 @@ body {
   background: var(--soft);
   color: var(--dim);
 }
-#knx27 button:has(+ .actionMenu:popover-open) {
+#knx27 button[aria-haspopup="menu"][aria-expanded="true"] {
   anchor-name: --menu-trigger;
 }
 #knx27 .actionMenu {

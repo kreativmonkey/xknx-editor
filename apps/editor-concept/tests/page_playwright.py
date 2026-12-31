@@ -4461,6 +4461,117 @@ def add_element(page: Page, fixture: Fixture, shots: Path | None, theme: str) ->
             )
 
 
+def menu_during_navigation(page: Page, fixture: Fixture) -> None:
+    """The other pane finishes loading while the menu is in use."""
+    held: list[Route] = []
+    for device in (False, True):
+        workshop(page, fixture)
+        if device:
+            page.locator(".deviceInfo, .face").first.click()
+        else:
+            node(page, "Erdgeschoss").click()
+        name = "Taster Eingang" if device else "Erdgeschoss"
+        expect(page.locator("h1")).to_have_text(name)
+        split(page)
+        left, right = page.locator(".pane").all()
+        expect(right.locator("h1")).to_have_text(name)
+        path = "**/spaces/3?cards=0"
+        page.route(path, lambda r: held.append(r), times=1)
+        with page.expect_request(path):
+            node(page, "Wohnzimmer").first.click()
+        trigger = left.get_by_label("Weitere Aktionen")
+        trigger.click()
+        remove = page.get_by_role("menuitem", name="Entfernen …")
+        remove.focus()
+        held.pop().continue_()
+        expect(right.locator("h1")).to_have_text("Wohnzimmer")
+        expect(remove).to_be_focused()
+        check_menu(page, trigger)
+        remove.press("Enter")
+        expect(page.locator("dialog[open] strong")).to_have_text(name)
+        page.keyboard.press("Escape")
+        expect(trigger).to_be_focused()
+
+
+def menu_during_refresh(page: Page, fixture: Fixture) -> None:
+    """Refresh the tree and both kinds of pane without losing a menu or its target."""
+    workshop(page, fixture)
+    room = fixture.sample.room_of(4)
+    assert room
+    trigger = page.locator(".side").get_by_label("Element hinzufügen")
+    trigger.press("Enter")
+    space = page.get_by_role("menuitem", name="Bereich …")
+    space.focus()
+    room["name"] = "Salon"
+    fixture.send("changed")
+    expect(node(page, "Salon")).to_be_visible()
+    expect(space).to_be_focused()
+    space.press("Enter")
+    expect(page.locator("dialog[open] select").first).to_have_value("3")
+    page.keyboard.press("Escape")
+    expect(trigger).to_be_focused()
+
+    more = page.get_by_label("Weitere Aktionen")
+    more.click()
+    room["children"].insert(0, space_node(88, "Schrank", "DistributionBoard"))
+    fixture.sample.state["revision"] += 1
+    fixture.send("changed")
+    expect(node(page, "Schrank")).to_be_visible()
+    remove = page.get_by_role("menuitem", name="Entfernen …")
+    expect(remove).to_be_focused()
+    remove.click()
+    expect(page.locator("dialog[open]")).to_contain_text("2 Bereiche")
+    page.keyboard.press("Escape")
+
+    card = fixture.sample.data["devices"][4]["card"]
+    card["loaded"] = False
+    node(page, "Taster Eingang").first.click()
+    expect(page.locator("h1")).to_have_text("Taster Eingang")
+    more.click()
+    copy = page.get_by_role("menuitem", name="Kopieren …")
+    expect(copy).to_have_count(0)
+    expect(remove).to_be_focused()
+    card["loaded"] = True
+    fixture.send("changed")
+    expect(copy).to_be_visible()
+    expect(remove).to_be_focused()
+    fixture.sample.reply("devices/4/remove", {}, {})
+    fixture.send("changed")
+    expect(page.locator("h1")).to_have_text("Salon")
+    expect(page.get_by_role("menu")).to_have_count(0)
+
+    for button, removed, parent in [(more, 3, "Erdgeschoss"), (trigger, 2, "Wohnhaus")]:
+        button.click()
+        expect(page.get_by_role("menu")).to_be_visible()
+        fixture.sample.reply(f"spaces/{removed}/remove", {}, {})
+        fixture.send("changed")
+        expect(page.locator("h1")).to_have_text(parent)
+        expect(page.get_by_role("menu")).to_have_count(0)
+
+
+def menu_after_scroll(page: Page, fixture: Fixture) -> None:
+    size = page.viewport_size
+    assert size
+    page.set_viewport_size(dict(width=390, height=360))
+    try:
+        workshop(page, fixture)
+        trigger = page.locator(".spaceActions [aria-haspopup]")
+        # Scrolling before opening queues a scroll event for the next frame.
+        trigger.evaluate("""b => {
+            const work = b.closest(".work")
+            work.scrollTop = 30
+            b.click()
+            return new Promise(resolve => requestAnimationFrame(() => resolve()))
+        }""")
+        work = page.locator(".work")
+        expect(work).to_have_js_property("scrollTop", 30)
+        expect(page.get_by_role("menuitem")).to_be_focused()
+        work.evaluate("e => e.scrollTop += 30")
+        expect(page.get_by_role("menu")).to_have_count(0)
+    finally:
+        page.set_viewport_size(size)
+
+
 def check_menu(page: Page, trigger: Locator, *, above: bool = False) -> None:
     menu = page.get_by_role("menu")
     expect(menu).to_be_in_viewport(ratio=1)
@@ -7611,6 +7722,9 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 unplaced_copies,
                 navigate_during_edit,
                 lambda p, f: navigate_during_edit(p, f, True),
+                menu_during_navigation,
+                menu_during_refresh,
+                menu_after_scroll,
                 removal_panes,
                 same_page_twice,
                 slow_other_pane,

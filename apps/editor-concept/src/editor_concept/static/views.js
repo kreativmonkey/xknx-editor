@@ -412,6 +412,13 @@ function controlRow(ctx, point) {
   )
 }
 
+function moreActions(ctx, name, entries) {
+  return actionMenu(t("Weitere Aktionen"), entries, {
+    subject: () => name,
+    current: () => ctx.onRoute() && ctx.tree.revision === ctx.state.revision,
+  })
+}
+
 async function space(ctx) {
   const { tree, r, go, redraw } = ctx
   if (r.id == null)
@@ -443,7 +450,7 @@ async function space(ctx) {
       tool(t("Karten"), "box", () => set("cards", true), cards ? "sel" : ""),
       tool(t("Liste"), "list", () => set("cards", false), cards ? "" : "sel"),
     ),
-    root && actionMenu(t("Weitere Aktionen"), [[t("Entfernen …"), "trash", () => removeSpace(ctx, root)]]),
+    root && moreActions(ctx, root.name, [[t("Entfernen …"), "trash", () => removeSpace(ctx, root)]]),
   )
   const content = [
     hero(ctx, s, s.type_label + " · " + devices(total), s.path, "space", s),
@@ -592,7 +599,7 @@ async function device(ctx) {
     t("Gerät"),
     card.loaded && !p.noPages && button(t("Parameter"), "sl", action("parameters"), "outline"),
     card.loaded && !p.noLinks && button(t("Verbinden"), "wire", action("links"), "primary"),
-    actionMenu(t("Weitere Aktionen"), actions),
+    moreActions(ctx, card.name, actions),
   )
   heading.classList.add("deviceActions")
   const product = hint([card.manufacturer, card.product, card.order_number].filter(Boolean).join(" · "))

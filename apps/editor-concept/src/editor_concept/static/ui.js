@@ -51,70 +51,111 @@ export function button(text, symbol, fn, cls = "", compact = false) {
   return b
 }
 export const tool = (text, symbol, fn, cls = "") => button(text, symbol, fn, "sq " + cls, true)
-// Keep the popover with its trigger so a pane redraw removes both. The
-// native invoker handles light dismissal, Escape and a second button click.
-export function actionMenu(label, entries, icon) {
-  const trigger = icon ? button(label, icon, null, "outline") : tool(label, "more", null)
-  trigger.disabled = false
+// The trigger belongs to a view. Keep the open menu outside the panes so a
+// refresh between pointer down and pointer up doesn't remove the pressed item.
+const menu = el("div", "actionMenu")
+menu.popover = "auto"
+menu.role = "menu"
+document.body.append(menu)
+let opener
+export const menuOpen = () => menu.matches(":popover-open")
+export function closeMenu() {
+  if (menuOpen()) menu.hidePopover()
+}
+export function actionMenu(label, entries, { icon, subject, current }) {
+  const trigger = icon ? button(label, icon, open, "outline") : tool(label, "more", open)
   trigger.ariaHasPopup = "menu"
   trigger.ariaExpanded = "false"
-  const menu = el("div", "actionMenu")
-  if (icon) menu.classList.add("matchTrigger")
-  menu.popover = "auto"
-  menu.role = "menu"
-  menu.ariaLabelledByElements = [trigger]
   trigger.popoverTargetElement = menu
-  const items = entries.map(([text, icon, run, reason]) => {
-    const choice = button(text, icon, () => {
-      menu.hidePopover()
+  trigger.actions = entries
+  trigger.current = current
+  trigger.subject = subject
+  function open() {
+    if (opener === trigger) return // The native invoker toggles it closed.
+    closeMenu()
+    menu.route = trigger.closest(".pane")?.route
+    menu.subject = subject()
+    menu.viewport = [innerWidth, innerHeight]
+    menu.classList.toggle("matchTrigger", !!icon)
+    bindMenu(trigger)
+  }
+  return trigger
+}
+
+function sameTarget(trigger) {
+  return trigger.isConnected && trigger.current() && trigger.subject() === menu.subject
+}
+
+function bindMenu(trigger) {
+  opener = trigger
+  trigger.ariaExpanded = "true"
+  menu.ariaLabelledByElements = [trigger]
+  const scroller = trigger.closest(".work, .side")
+  menu.scrollOrigin = [scroller.scrollLeft, scroller.scrollTop]
+  // Product data can enable copying while Remove is focused. Match by
+  // command, never by position, and use the fresh view's callbacks.
+  const remaining = new Map(Array.from(menu.children, (b) => [b.ariaLabel, b]))
+  for (const [i, [text, icon, run, reason]] of trigger.actions.entries()) {
+    const item = remaining.get(text) || button(text, icon, null)
+    remaining.delete(text)
+    item.onclick = () => {
+      if (trigger !== opener || !sameTarget(trigger)) return closeMenu()
+      closeMenu()
       trigger.focus({ preventScroll: true })
       run()
-    })
-    if (reason) {
-      choice.disabled = true
-      choice.title = reason
-      choice.append(el("small", "", reason))
     }
-    choice.role = "menuitem"
-    choice.tabIndex = -1
-    return choice
-  })
-  items[0].autofocus = true
-  menu.onbeforetoggle = (event) => {
-    const open = event.newState === "open"
-    // A resize event queued before opening may arrive after it.
-    menu.viewport = innerWidth + "/" + innerHeight
-    trigger.ariaExpanded = String(open)
-    if (!open && menu.contains(document.activeElement)) trigger.focus({ preventScroll: true })
-    menu.replaceChildren(...(open ? items : []))
+    item.disabled = !!reason
+    item.title = reason || text
+    if (reason && !item.querySelector("small")) item.append(el("small", "", reason))
+    if (!reason) item.querySelector("small")?.remove()
+    item.role = "menuitem"
+    item.tabIndex = -1
+    item.autofocus = i === 0
+    if (menu.children[i] !== item) menu.insertBefore(item, menu.children[i] || null)
   }
-  menu.onkeydown = (event) => {
+  for (const item of remaining.values()) item.remove()
+}
+
+// Called after the new views are mounted and their scroll positions restored.
+export function refreshMenu() {
+  if (!menuOpen()) return
+  const triggers = document.querySelectorAll('button[aria-haspopup="menu"]')
+  const next = [...triggers].find((b) => b.closest(".pane")?.route === menu.route)
+  if (!next || !sameTarget(next)) return closeMenu()
+  bindMenu(next)
+  if (!menu.contains(document.activeElement)) menu.querySelector(":enabled")?.focus({ preventScroll: true })
+}
+menu.onbeforetoggle = (event) => {
+  if (event.newState === "open") return
+  opener.ariaExpanded = "false"
+  if (menu.contains(document.activeElement)) opener.focus({ preventScroll: true })
+  menu.replaceChildren()
+  menu.ariaLabelledByElements = []
+  opener = menu.route = null
+}
+menu.onkeydown = (event) => {
+  if (event.key === "Escape" || event.key === "Tab") {
     if (event.key === "Escape") {
       event.stopPropagation()
       event.preventDefault()
-      menu.hidePopover()
-      trigger.focus({ preventScroll: true })
-      return
     }
-    const enabled = items.filter((b) => !b.disabled)
-    const i = enabled.indexOf(event.target)
-    if (event.key === "Tab") {
-      menu.hidePopover()
-      return
-    }
-    const next = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: enabled.length - 1 }[event.key]
-    if (next == null) return
-    event.preventDefault()
-    enabled[(next + enabled.length) % enabled.length].focus()
+    closeMenu()
+    return
   }
-  return [trigger, menu]
+  const enabled = [...menu.querySelectorAll(":enabled")]
+  const i = enabled.indexOf(event.target)
+  const next = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: enabled.length - 1 }[event.key]
+  if (next == null) return
+  event.preventDefault()
+  enabled[(next + enabled.length) % enabled.length].focus()
 }
-function dismissMenus(event) {
-  for (const menu of document.querySelectorAll(".actionMenu:popover-open"))
-    if (event.type === "resize" ? menu.viewport !== innerWidth + "/" + innerHeight : event.target.contains(menu)) menu.hidePopover()
-}
-document.addEventListener("scroll", dismissMenus, true)
-window.addEventListener("resize", dismissMenus)
+document.addEventListener("scroll", ({ target }) => {
+  if (!opener || target !== opener.closest(".work, .side")) return
+  if (target.scrollLeft !== menu.scrollOrigin[0] || target.scrollTop !== menu.scrollOrigin[1]) closeMenu()
+}, true)
+window.addEventListener("resize", () => {
+  if (opener && (menu.viewport[0] !== innerWidth || menu.viewport[1] !== innerHeight)) closeMenu()
+})
 
 export function item(text, sub, symbol, fn, additional) {
   const b = button([text, additional, sub].filter(Boolean).join(" · "), null, fn, "option", true)
