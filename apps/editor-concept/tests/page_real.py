@@ -14,7 +14,7 @@ import uvicorn
 from editor_concept.contract import DeviceView, ParameterView
 from editor_concept.model.tests.model_support import APP, PRODUCT, loaded, obj
 from editor_concept.server import Server
-from playwright.sync_api import Page, Route, expect, sync_playwright
+from playwright.sync_api import Locator, Page, Route, expect, sync_playwright
 from playwright.sync_api import Request as BrowserRequest
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.requests import Request
@@ -612,7 +612,134 @@ def real_parameters(url: str, device: int, shots: Path | None, archive: Path) ->
         expect(page.locator(".project")).to_contain_text("house.xknx")
         saved_floor_project(page, url, device, shots)
         real_same(page, url, device, shots)
+        removal_history(page, url, archive.with_name("History.xknx"), shots)
         browser.close()
+
+
+def removal_history(page: Page, url: str, archive: Path, shots: Path | None) -> None:
+    """Follow deleted and restored destinations in a real project, then change files."""
+    page.goto(url)
+    page.locator(".project").click()
+    page.locator(".start input[type=file]").set_input_files(archive)
+    expect(page.locator(".project")).to_contain_text(archive.name)
+    history = page.locator(".rail").get_by_role(
+        "button", name=re.compile("^(Verlauf|History)$")
+    )
+    first = page.locator(".historyRow").first
+    gone = re.compile("Nicht mehr vorhanden|No longer available")
+    work = page.locator(".work")
+    confirm = page.locator("dialog[open] .removeConfirm")
+
+    def undo_removal(row: Locator) -> None:
+        expect(row).to_contain_text(gone)
+        row.press("Enter")
+        expect(page.locator(".message")).to_contain_text(gone)
+        page.keyboard.press("Control+z")
+        expect(first).to_have_class(re.compile("undone"))
+        expect(row).not_to_contain_text(gone)
+
+    page.locator('[data-tab="groups"]').click()
+    page.locator(".folders .option").first.press("Delete")
+    confirm.click()
+    expect(page.locator(".message")).to_contain_text(
+        re.compile("Remove|entfernen", re.I)
+    )
+    expect(page.locator("dialog[open]")).to_have_count(0)
+    history.click()
+    expect(first).to_contain_text("Reserve 1")
+    undo_removal(first)
+    first.click()
+    expect(page.locator("h1")).to_have_text("Reserve 1")
+    page.locator(".crumb button").last.press("Enter")
+    expect(page.locator(".folder[aria-current=true]")).to_be_focused()
+    page.locator(".addressFilter").click()
+    page.get_by_role("button", name=re.compile("^(Select|Auswählen)$")).click()
+    page.get_by_role("button", name=re.compile("All Matches|Alle Treffer")).click()
+    page.locator(".removeSelected").click()
+    confirm.click()
+    expect(page.locator(".message")).to_contain_text(
+        re.compile("Remove|entfernen", re.I)
+    )
+    expect(page.locator("dialog[open]")).to_have_count(0)
+    history.click()
+    expect(first).to_contain_text("28")
+    first.click()
+    nested = page.locator(".historyRow.nested")
+    expect(nested.first).to_contain_text("Reserve 1")
+    if shots:
+        page.screenshot(path=shots / "history-removed.png")
+    undo_removal(nested.first)
+    query = page.locator(".historySearch")
+    with page.expect_response("**/api/history?*"):
+        query.fill("Reserve")
+    expect(first).to_have_attribute("aria-expanded", "true")
+    work.evaluate("e => e.scrollTop=950")
+    item = nested.filter(has_text="Reserve 20")
+    expect(item).to_be_in_viewport()
+    position = work.evaluate("e=>e.scrollTop")
+    item.click()
+    expect(page.locator("h1")).to_have_text("Reserve 20")
+    page.locator(".crumb button").last.click()
+    expect(page.locator(".folder[aria-current=true]")).to_be_focused()
+    page.keyboard.press("Alt+ArrowLeft")
+    expect(page.locator("h1")).to_have_text("Reserve 20")
+    page.keyboard.press("Alt+ArrowLeft")
+    expect(query).to_have_value("Reserve")
+    expect(item).to_be_in_viewport()
+    assert abs(work.evaluate("e=>e.scrollTop") - position) < 2
+    if shots:
+        page.screenshot(path=shots / "history-restored.png")
+
+    tree = page.request.get(url + "api/tree").json()
+    room = tree["spaces"][0]["children"][0]
+    cabinet = room["children"][0]
+    ranges = page.request.get(url + "api/group-ranges").json()
+    empty = next(r for r in ranges if r["label"] == "Outside")
+    for path, name, kind in [
+        ("group-ranges", empty, "Outside"),
+        ("spaces", cabinet, "Cabinet|Schaltschrank"),
+        ("spaces", room, "Room|Raum"),
+    ]:
+        revision = page.request.get(url + "api/tree").json()["revision"]
+        response = page.request.post(
+            f"{url}api/{path}/{name['id']}/remove",
+            headers={"Origin": url.rstrip("/")},
+            data={"revision": revision},
+        )
+        assert response.ok, response.text()
+        page.goto(url)
+        history.click()
+        expect(first).to_contain_text(re.compile(kind))
+        expect(first).to_contain_text(name["name"])
+        undo_removal(first)
+        first.click()
+        if path == "group-ranges":
+            expect(page.locator(".folder[aria-current=true]")).to_contain_text(
+                "Outside"
+            )
+        else:
+            expect(page.locator("h1")).to_have_text(name["name"])
+
+    history.click()
+    expect(first).to_contain_text("Workshop")
+    page.get_by_role(
+        "button", name=re.compile("Arbeitsfläche teilen|Split Workspace")
+    ).click()
+    page.locator("dialog[open]").get_by_role(
+        "button", name=re.compile("Side by Side|Nebeneinander")
+    ).click()
+    expect(work).to_have_count(2)
+    page.locator(".project").click()
+    expect(page.locator(".historyList")).to_have_count(1)
+    if shots:
+        page.screenshot(path=shots / "history-split.png")
+    page.locator(".files .option").filter(has_text="house.xknx").click()
+    expect(page.locator(".project")).to_contain_text("house.xknx")
+    expect(work).to_have_count(1)
+    history.click()
+    expect(first).to_be_visible()
+    query.fill("Reserve")
+    expect(page.locator(".historyRow")).to_have_count(0)
 
 
 def real_details(page: Page, url: str, device: int, shots: Path | None) -> None:
@@ -697,6 +824,16 @@ def run(root: Path, shots: Path | None) -> None:
         product = next(p for p in catalog.get_products() if p.application_id == APP)
         application = catalog.get_application(APP)
         assert application
+        extra = root / "uploads" / "History.xknx"
+        extra.parent.mkdir()
+        runtime.project.new(extra, building_name="Office")
+        office = runtime.project.buildings_view().spaces[0].id
+        room = runtime.project.create_space(office, "Room", "Workshop")
+        assert room and runtime.project.create_space(room, "DistributionBoard", "Fuses")
+        assert runtime.project.create_group_range(None, "Outside", 4)
+        for i in range(1, 29):
+            assert runtime.project.create_group_address(f"3/1/{i}", f"Reserve {i}")
+        runtime.project.close()
         runtime.project.new(root / "house.xknx", building_name="House")
         for name in ("Kitchen switch", "Bedroom switch"):
             assert runtime.project.add_device(
@@ -721,7 +858,6 @@ def run(root: Path, shots: Path | None) -> None:
         for name in ("Example.xknx", "Sample.xknx"):
             runtime.project.copy_to(root / name)
         archive = root / "uploads" / "Archive.xknx"
-        archive.parent.mkdir()
         runtime.project.set_project_password("archive-test")
         runtime.project.copy_to(archive)
         runtime.project.set_project_password(None)
