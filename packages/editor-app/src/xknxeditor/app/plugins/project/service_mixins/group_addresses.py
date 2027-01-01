@@ -35,6 +35,8 @@ from xknxeditor.proj.core.addressing import (
 from xknxeditor.proj.core.dpt import normalize_datapoint_type
 
 if TYPE_CHECKING:
+    from xknxeditor.app.device import Device
+    from xknxeditor.app.plugin_providers import NativeGroupProvider
     from xknxeditor.proj.core.ga_export import GaExport
     from xknxeditor.proj.core.service import (
         GroupAddressInfo as CoreGroupAddressInfo,
@@ -655,9 +657,24 @@ class GroupAddressesMixin(Declared):
             step()
         self._bump(structural=False)
 
-    @contextlib.contextmanager
-    def _native_group_edit(self) -> Generator[None]:
-        """Keep embedded address records in the same undo step as project addresses."""
+    @io_guarded(dict)
+    @revision_cached
+    def embedded_group_addresses(self) -> dict[int, list[str]]:
+        """Devices with a stored plug-in record for each raw group address."""
+        result: dict[int, list[str]] = {}
+        for device, provider in self._native_group_targets():
+            try:
+                addresses = provider.embedded_addresses(device)
+            except ValueError:
+                # The editor can still show the project when native data is unreadable.
+                continue
+            for raw in addresses:
+                result.setdefault(raw, []).append(
+                    f"{device.individual_address} {device.display_name}".strip()
+                )
+        return result
+
+    def _native_group_targets(self) -> list[tuple["Device", "NativeGroupProvider"]]:
         from xknxeditor.app.plugin_providers import (
             NativeGroupProvider,
             provider_for,
@@ -669,14 +686,19 @@ class GroupAddressesMixin(Declared):
         names = native_blob_names() | {
             p.blob_name for p in providers() if hasattr(p, "update_groups")
         }
-        targets = [
-            (device, provider)
+        return [
+            (device, cast(NativeGroupProvider, provider))
             for device in self.devices
             if any(row.name in names for row in device.binary_data)
             and (provider := provider_for(device)) is not None
             and hasattr(provider, "update_groups")
             and self.device_binary_data(device, provider.blob_name) is not None
         ]
+
+    @contextlib.contextmanager
+    def _native_group_edit(self) -> Generator[None]:
+        """Keep embedded address records in the same undo step as project addresses."""
+        targets = self._native_group_targets()
         if not targets or self._pid is None:
             yield
             return
@@ -691,8 +713,6 @@ class GroupAddressesMixin(Declared):
             }
             if changes:
                 for device, provider in targets:
-                    data = cast(NativeGroupProvider, provider).update_groups(
-                        device, changes
-                    )
+                    data = provider.update_groups(device, changes)
                     if data is not None:
                         self.persist_device_blob(device, provider.blob_name, data)

@@ -36,6 +36,7 @@ from xknxeditor.proj.core.space_rules import SpaceRuleError
 from . import adding, building, same
 from .common import busy, missing, page_locale, reason, refused, stale, tr
 from .details import apply_details, described
+from .history import History
 from .links import (
     Plan,
     address_candidates,
@@ -196,6 +197,9 @@ class Model:
             **described(v, "device", id, info.description if info else ""),
         )
 
+    def history(self, revision: int | None) -> History:
+        return self._view(revision).history
+
     def _pages(self, id: int) -> tuple[Views, Pages]:
         v = self._view()
         if id not in v.building.devices:
@@ -323,7 +327,8 @@ class Model:
         return [
             c.ListedAddress(
                 **ga,
-                unlisted=v.unlisted(id),
+                unlisted=(extra := v.unlisted(id)),
+                uses=v.address_uses(id, extra),
                 range_id=folder.id if (folder := v.addresses.ranges.get(id)) else None,
             )
             for id, ga in v.addresses.by_id.items()
@@ -350,7 +355,9 @@ class Model:
         return c.GroupAddressView(
             revision=v.revision,
             address=ga,
-            participants=v.participants(id),
+            participants=(people := v.participants(id)),
+            uses=v.address_uses(id, people),
+            range_ids=v.addresses.range_ids.get(id, []),
             **described(v, "group_address", id, v.addresses.raw[id].description),
         )
 
@@ -507,6 +514,31 @@ class Model:
         with self._edit(edit["revision"]) as v:
             space = building.create_space(v, edit)
         return c.SpaceCreated(**self._result(), space_id=space)
+
+    def remove_addresses(self, ids: list[int], revision: int) -> c.EditResult:
+        with self._edit(revision) as v:
+            if not ids or not all(i in v.addresses.raw for i in ids):
+                missing()
+            if len(ids) == 1:
+                v.p.remove_group_address(ids[0])
+            elif error := v.p.remove_group_addresses(ids):
+                refused(error)
+        return self._result()
+
+    def remove_range(self, id: int, revision: int) -> c.EditResult:
+        with self._edit(revision) as v:
+            folder = v.addresses.folders.get(id)
+            if folder is None:
+                missing()
+            if folder.children or folder.group_addresses:
+                refused(
+                    tr(
+                        "Only empty groups can be deleted.",
+                        "Nur leere Gruppen können gelöscht werden.",
+                    )
+                )
+            v.p.remove_group_range(id)
+        return self._result()
 
     def remove_space(self, id: int, revision: int) -> c.EditResult:
         with self._edit(revision) as v:

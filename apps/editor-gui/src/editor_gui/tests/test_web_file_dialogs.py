@@ -351,7 +351,7 @@ async def test_an_upload_whose_dialog_is_canceled_leaves_nothing(page: _Page) ->
 async def test_an_upload_that_is_too_large_leaves_nothing(
     page: _Page, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(server, "_MAX_UPLOAD", 4)
+    monkeypatch.setattr(server, "MAX_UPLOAD", 4)
     page.write("a.txt")
     dialog = page.show(WebOpenFile(page.hub, "Open"))
     assert await _post(page.hub, dialog.id, "a.txt", [b"123", b"45"]) == 413

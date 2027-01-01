@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 
 from editor_gui.tests.settings_start import CHANGES, DAMAGED, FILES, WRONG
+from xknxeditor.app import interfaces
 
 # Not stored: they last until the editor ends.
 _NOT_STORED = {"idling", "status_fps"}
@@ -22,6 +23,8 @@ _NOT_STORED = {"idling", "status_fps"}
 _ELSEWHERE = {"theme"}
 # Shown only with a USB interface.
 _USB = {"usb_interface", "usb_local_device"}
+# Shown only when a package with another user interface is installed.
+_INTERFACE = {"interface"} if interfaces.installed() else set[str]()
 
 
 def _run(folder: Path, part: str) -> dict[str, Any]:
@@ -94,7 +97,13 @@ def test_every_setting_is_there_after_a_restart(tmp_path: Path, by: str) -> None
     result = _run(tmp_path, by)
     before, changed = result["before"], result["changed"]
     # A new setting needs a line in ``CHANGES``.
-    assert set(result["writable"]) == {*CHANGES, *_NOT_STORED, *_ELSEWHERE, *_USB}
+    assert set(result["writable"]) == {
+        *CHANGES,
+        *_NOT_STORED,
+        *_ELSEWHERE,
+        *_USB,
+        *_INTERFACE,
+    }
     for key, value in CHANGES.items():
         assert json.loads(changed[key]) == value, key
         assert changed[key] != before[key], key

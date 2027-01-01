@@ -14,7 +14,7 @@ import uvicorn
 from editor_concept.contract import DeviceView, ParameterView
 from editor_concept.model.tests.model_support import APP, PRODUCT, loaded, obj
 from editor_concept.server import Server
-from playwright.sync_api import Page, Route, expect, sync_playwright
+from playwright.sync_api import Locator, Page, Route, expect, sync_playwright
 from playwright.sync_api import Request as BrowserRequest
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.requests import Request
@@ -68,47 +68,51 @@ def real_files(page: Page, url: str, shots: Path | None) -> None:
     for tab in (page, other):
         tab.goto(url)
         tab.locator(".project").click()
-        expect(tab.locator(".files .removeFile")).to_have_count(3)
-        tab.get_by_text("house.xknx", exact=True).last.click()
-        tab.locator(".open .field input").fill("keep")
+        expect(tab.locator(".files .sq")).to_have_count(3)
+        expect(tab.locator(".files .sel")).to_contain_text("house.xknx")
+        expect(tab.locator(".open input[type=password]")).to_have_count(0)
     dialog = page.locator("dialog[open]")
     open_file = page.locator(".files .row").filter(has_text="house.xknx")
-    open_file.locator(".removeFile").click()
+    delete = page.get_by_role("menuitem").last
+    open_file.locator(".sq").click()
+    delete.click()
     expect(dialog).to_contain_text(re.compile("geöffnet|open"))
     expect(dialog.locator(".removeConfirm")).to_have_count(0)
     page.keyboard.press("Escape")
     target = page.locator(".files .row").filter(has_text="Example.xknx")
-    remove = target.locator(".removeFile")
+    remove = target.locator(".sq")
     if shots:
         page.screenshot(path=shots / "light.png")
-    remove.dblclick()
+    remove.click()
+    delete.dblclick()
     expect(dialog).to_contain_text("Example.xknx")
     page.keyboard.press("Escape")
     expect(target).to_be_visible()
     remove.press("Enter")
+    delete.press("Enter")
     expect(dialog.locator(".cancel")).to_be_focused()
     page.keyboard.press("Enter")
     expect(target).to_be_visible()
     remove.press("Enter")
+    delete.press("Enter")
     expect(dialog.locator(".cancel")).to_be_focused()
     page.keyboard.press("Tab")
     expect(dialog.locator(".removeConfirm")).to_be_focused()
     page.keyboard.press("Enter")
     expect(target).to_have_count(0)
     expect(page.locator(".files .option:focus")).to_have_count(1)
-    expect(other.locator(".files .removeFile")).to_have_count(2)
-    for tab in (page, other):
-        expect(tab.locator(".open .field input")).to_have_value("keep")
+    expect(other.locator(".files .sq")).to_have_count(2)
     other.close()
     page.emulate_media(color_scheme="dark")
     target = page.locator(".files .row").filter(has_text="Sample.xknx")
-    target.locator(".option").click()
-    target.locator(".removeFile").click()
+    target.locator(".sq").click()
+    page.get_by_role("menuitem").last.click()
     if shots:
         page.screenshot(path=shots / "dark.png")
     dialog.locator(".cancel").click()
     page.set_viewport_size({"width": 390, "height": 844})
-    target.locator(".removeFile").click()
+    target.locator(".sq").click()
+    page.get_by_role("menuitem").last.click()
     expect(dialog.locator(".removeConfirm")).to_be_in_viewport()
     if shots:
         page.screenshot(path=shots / "phone.png")
@@ -194,7 +198,8 @@ def saved_floor_project(page: Page, url: str, device: int, shots: Path | None) -
     assert page.request.get(f"{url}api/devices/{device}").json()["space_id"] == parent
     page.locator(".logo").click()
     target = page.locator(".files .row").filter(has_text="Archive.xknx")
-    target.locator(".removeFile").click()
+    target.locator(".sq").click()
+    page.get_by_role("menuitem").last.click()
     page.locator("dialog .removeConfirm").press("Enter")
     expect(target).to_have_count(0)
     files = page.request.get(url + "api/files").json()
@@ -410,6 +415,15 @@ def real_parameters(url: str, device: int, shots: Path | None, archive: Path) ->
         expect(fields.first).to_be_focused()
         expect(page.locator(".draft:visible")).to_have_count(0)
         assert values() == ["1", "12", "0"]
+        page.locator(".rail button").filter(visible=True).and_(
+            page.get_by_role("button", name=re.compile("^(Verlauf|History)$"))
+        ).click()
+        page.locator(".historyRow").first.press("Enter")
+        expect(page.locator(".param.found input")).to_have_value("12")
+        page.go_back()
+        expect(page.locator(".historyRow").first).to_be_visible()
+        page.locator(".historyRow").first.click()
+        expect(page.locator(".param.found input")).to_have_value("12")
 
         def external(value: str) -> None:
             data = read()
@@ -581,9 +595,149 @@ def real_parameters(url: str, device: int, shots: Path | None, archive: Path) ->
             page.locator(".logo").click()
             page.locator(".start input[type=file]").set_input_files(archive)
         assert upload.value.ok, upload.value.text()
+        secret = page.locator(".open input[type=password]")
+        expect(secret).to_be_focused()
+        secret.fill("wrong")
+        secret.press("Enter")
+        expect(page.locator(".open [role=alert]")).to_contain_text(
+            re.compile("falsch|wrong")
+        )
+        expect(secret).to_be_focused()
+        expect(page.locator(".project")).to_contain_text("house.xknx")
+        secret.fill("archive-test")
+        secret.press("Enter")
+        expect(page.locator(".project")).to_contain_text("Archive.xknx")
+        page.locator(".project").click()
+        page.locator(".files .option").filter(has_text="house.xknx").press("Enter")
+        expect(page.locator(".project")).to_contain_text("house.xknx")
         saved_floor_project(page, url, device, shots)
         real_same(page, url, device, shots)
+        removal_history(page, url, archive.with_name("History.xknx"), shots)
         browser.close()
+
+
+def removal_history(page: Page, url: str, archive: Path, shots: Path | None) -> None:
+    """Follow deleted and restored destinations in a real project, then change files."""
+    page.goto(url)
+    page.locator(".project").click()
+    page.locator(".start input[type=file]").set_input_files(archive)
+    expect(page.locator(".project")).to_contain_text(archive.name)
+    history = page.locator(".rail").get_by_role(
+        "button", name=re.compile("^(Verlauf|History)$")
+    )
+    first = page.locator(".historyRow").first
+    gone = re.compile("Nicht mehr vorhanden|No longer available")
+    work = page.locator(".work")
+    confirm = page.locator("dialog[open] .removeConfirm")
+
+    def undo_removal(row: Locator) -> None:
+        expect(row).to_contain_text(gone)
+        row.press("Enter")
+        expect(page.locator(".message")).to_contain_text(gone)
+        page.keyboard.press("Control+z")
+        expect(first).to_have_class(re.compile("undone"))
+        expect(row).not_to_contain_text(gone)
+
+    page.locator('[data-tab="groups"]').click()
+    page.locator(".folders .option").first.press("Delete")
+    confirm.click()
+    expect(page.locator(".message")).to_contain_text("Reserve 1")
+    expect(page.locator("dialog[open]")).to_have_count(0)
+    history.click()
+    expect(first).to_contain_text("Reserve 1")
+    undo_removal(first)
+    first.click()
+    expect(page.locator("h1")).to_have_text("Reserve 1")
+    page.locator(".crumb button").last.press("Enter")
+    expect(page.locator(".folder[aria-current=true]")).to_be_focused()
+    page.locator(".addressFilter").click()
+    page.get_by_role("button", name=re.compile("^(Select|Auswählen)$")).click()
+    page.get_by_role("button", name=re.compile("All Matches|Alle Treffer")).click()
+    page.locator(".removeSelected").click()
+    confirm.click()
+    expect(page.locator(".message")).to_contain_text("28")
+    expect(page.locator("dialog[open]")).to_have_count(0)
+    history.click()
+    expect(first).to_contain_text("28")
+    first.click()
+    nested = page.locator(".historyRow.nested")
+    expect(nested.first).to_contain_text("Reserve 1")
+    if shots:
+        page.screenshot(path=shots / "history-removed.png")
+    undo_removal(nested.first)
+    query = page.locator(".historySearch")
+    query.fill("Missing step")
+    expect(page.locator(".historyRow")).to_have_count(0)
+    query.fill("Reserve")
+    expect(first).to_have_attribute("aria-expanded", "true")
+    work.evaluate("e => e.scrollTop=950")
+    item = nested.filter(has_text="Reserve 20")
+    expect(item).to_be_in_viewport()
+    position = work.evaluate("e=>e.scrollTop")
+    item.click()
+    expect(page.locator("h1")).to_have_text("Reserve 20")
+    page.locator(".crumb button").last.click()
+    expect(page.locator(".folder[aria-current=true]")).to_be_focused()
+    page.keyboard.press("Alt+ArrowLeft")
+    expect(page.locator("h1")).to_have_text("Reserve 20")
+    page.keyboard.press("Alt+ArrowLeft")
+    expect(query).to_have_value("Reserve")
+    expect(item).to_be_in_viewport()
+    restored = work.evaluate("e=>e.scrollTop")
+    assert abs(restored - position) < 2, (position, restored)
+    if shots:
+        page.screenshot(path=shots / "history-restored.png")
+
+    tree = page.request.get(url + "api/tree").json()
+    room = tree["spaces"][0]["children"][0]
+    cabinet = room["children"][0]
+    ranges = page.request.get(url + "api/group-ranges").json()
+    empty = next(r for r in ranges if r["label"] == "Outside")
+    for path, name, kind in [
+        ("group-ranges", empty, "Outside"),
+        ("spaces", cabinet, "Cabinet|Schaltschrank"),
+        ("spaces", room, "Room|Raum"),
+    ]:
+        revision = page.request.get(url + "api/tree").json()["revision"]
+        response = page.request.post(
+            f"{url}api/{path}/{name['id']}/remove",
+            headers={"Origin": url.rstrip("/")},
+            data={"revision": revision},
+        )
+        assert response.ok, response.text()
+        page.goto(url)
+        history.click()
+        expect(first).to_contain_text(re.compile(kind))
+        expect(first).to_contain_text(name["name"])
+        undo_removal(first)
+        first.click()
+        if path == "group-ranges":
+            expect(page.locator(".folder[aria-current=true]")).to_contain_text(
+                "Outside"
+            )
+        else:
+            expect(page.locator("h1")).to_have_text(name["name"])
+
+    history.click()
+    expect(first).to_contain_text("Workshop")
+    page.get_by_role(
+        "button", name=re.compile("Arbeitsfläche teilen|Split Workspace")
+    ).click()
+    page.locator("dialog[open]").get_by_role(
+        "button", name=re.compile("Side by Side|Nebeneinander")
+    ).click()
+    expect(work).to_have_count(2)
+    page.locator(".project").click()
+    expect(page.locator(".historyList")).to_have_count(1)
+    if shots:
+        page.screenshot(path=shots / "history-split.png")
+    page.locator(".files .option").filter(has_text="house.xknx").click()
+    expect(page.locator(".project")).to_contain_text("house.xknx")
+    expect(work).to_have_count(1)
+    history.click()
+    expect(first).to_be_visible()
+    query.fill("Reserve")
+    expect(page.locator(".historyRow")).to_have_count(0)
 
 
 def real_details(page: Page, url: str, device: int, shots: Path | None) -> None:
@@ -668,6 +822,16 @@ def run(root: Path, shots: Path | None) -> None:
         product = next(p for p in catalog.get_products() if p.application_id == APP)
         application = catalog.get_application(APP)
         assert application
+        extra = root / "uploads" / "History.xknx"
+        extra.parent.mkdir()
+        runtime.project.new(extra, building_name="Office")
+        office = runtime.project.buildings_view().spaces[0].id
+        room = runtime.project.create_space(office, "Room", "Workshop")
+        assert room and runtime.project.create_space(room, "DistributionBoard", "Fuses")
+        assert runtime.project.create_group_range(None, "Outside", 4)
+        for i in range(1, 29):
+            assert runtime.project.create_group_address(f"3/1/{i}", f"Reserve {i}")
+        runtime.project.close()
         runtime.project.new(root / "house.xknx", building_name="House")
         for name in ("Kitchen switch", "Bedroom switch"):
             assert runtime.project.add_device(
@@ -692,8 +856,9 @@ def run(root: Path, shots: Path | None) -> None:
         for name in ("Example.xknx", "Sample.xknx"):
             runtime.project.copy_to(root / name)
         archive = root / "uploads" / "Archive.xknx"
-        archive.parent.mkdir()
+        runtime.project.set_project_password("archive-test")
         runtime.project.copy_to(archive)
+        runtime.project.set_project_password(None)
         service = Server(runtime, root, HostLink(wake.set))
         loaded(service.model)
         device = runtime.project.devices[0].node_id

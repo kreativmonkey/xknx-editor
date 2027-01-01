@@ -4,6 +4,7 @@ Every path is relative to the page (Home Assistant serves it below a sub-path). 
 answers are JSON unless noted. Errors: ``{"error": {"code", "text"}}`` with ``text`` ready to show;
 409 ``stale`` when the project changed since ``revision`` (the page reloads what it shows and asks
 again), 409 ``no_project``, 423 ``busy`` while an import or a programming run holds the project,
+422 ``password_required`` when opening a protected file without a password,
 422 ``refused`` when the project refuses an edit (nothing has changed then), 404 ``not_found``.
 
 =======  ==========================  =====================================  ======================
@@ -34,6 +35,8 @@ GET      api/devices/{id}/help       ``?page=`` (a ``help`` key)            Help
 GET      api/points                  ``?side=&device=&space=`` (subtree)   list[Point]
 GET      api/group-addresses                                                list[ListedAddress]
 GET      api/group-addresses/{id}                                           GroupAddressView
+POST     api/group-addresses/remove  AddressRemoval                         EditResult
+POST     api/group-ranges/{id}/remove ``{"revision"}``                        EditResult
 GET      api/group-ranges                                                   list[GroupRange]
 GET      api/search                  ``?q=``                                list[Hit]
 POST     api/links/candidates        CandidateRequest                       list[Candidate]
@@ -258,6 +261,8 @@ class Page(TypedDict):
     id: str
     label: str
     additional_text: NotRequired[str]
+    # Parameters on this page alone that differ from their default; absent for none.
+    changed: NotRequired[int]
     children: list["Page"]
 
 
@@ -375,7 +380,13 @@ class Participant(TypedDict):
     interface: NotRequired[bool]  # A bus interface, only entered for KNX Data Secure.
 
 
+class AddressRemoval(TypedDict):
+    revision: int
+    ids: list[int]
+
+
 class ListedAddress(GroupAddress):
+    uses: list[str]  # Uses and markings beyond group object links.
     # Participants api/points does not have: other programs, functions of the building and
     # devices whose product data is missing.
     unlisted: list[Participant]
@@ -394,6 +405,8 @@ class GroupRange(TypedDict):
 
 
 class GroupAddressView(Described):
+    range_ids: list[int]
+    uses: list[str]
     revision: int
     address: GroupAddress
     participants: list[Participant]

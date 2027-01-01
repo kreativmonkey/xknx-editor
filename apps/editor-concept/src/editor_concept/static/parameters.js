@@ -142,7 +142,7 @@ export function parameter(ctx, x, options = {}) {
   const standard = el("small", "standard")
   standard.id = "standard" + ++serial
   const unit = el("span", "unit")
-  const label = el(style === "segments" ? "div" : "label", "name", name, !bare && marker, standard)
+  const label = el(style === "segments" ? "div" : "label", "name", name, standard)
   const container = el("div", "")
   function describe() {
     container.className = "param as-" + style + (x.indent && !bare ? " indent" + x.indent : "")
@@ -152,7 +152,8 @@ export function parameter(ctx, x, options = {}) {
     const standardText = unknown ? "" : t("Standard") + ": " + (x.default || t("leer"))
     container.classList.toggle("changed", x.changed)
     marker.title = marker.ariaLabel = [t("Weicht vom Standard ab"), standardText].filter(Boolean).join(" · ")
-    standard.textContent = standard.title = x.changed && !bare ? standardText : ""
+    // The row's colour must not be the only sign.
+    standard.textContent = standard.title = x.changed && !bare ? standardText || t("Weicht vom Standard ab") : ""
     label.hidden = bare && !name.textContent
     unit.textContent = x.unit
     if (own) own.describe()

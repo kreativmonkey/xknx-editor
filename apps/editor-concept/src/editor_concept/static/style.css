@@ -1348,9 +1348,22 @@ body {
   accent-color: var(--brand);
 }
 #knx27 .start {
-  display: grid;
-  grid-template-columns: 1.35fr 1fr;
-  gap: 6%;
+  max-width: 760px;
+}
+#knx27 .unlock:not(:empty) {
+  padding: 16px;
+  margin-bottom: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+#knx27 .files .line .option small {
+  white-space: normal;
+  max-height: 2.7em;
+  overflow: hidden;
+}
+#knx27 .open > .row + .hint {
+  margin-top: 12px;
 }
 #knx27 .sheet {
   border: 1px solid var(--line);
@@ -1382,7 +1395,7 @@ body {
   outline: none;
 }
 #knx27 .files {
-  max-height: 34dvh;
+  max-height: clamp(152px, 46dvh, 532px);
 }
 #knx27 .results {
   max-height: 55dvh;
@@ -1600,9 +1613,6 @@ body {
   overflow-wrap: anywhere;
 }
 @container (max-width:850px) {
-  #knx27 .start {
-    display: block;
-  }
   #knx27 .tabs {
     padding: 0 4px;
     gap: 0;
@@ -1971,6 +1981,17 @@ body {
 #knx27 .pages small {
   display: none;
 }
+#knx27 .pages .changes {
+  float: right;
+  margin-left: 8px;
+  padding: 0 8px;
+  border-radius: 10px;
+  background: var(--warm);
+  color: var(--gold);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 20px;
+}
 @container (max-width:760px) {
   #knx27 .inner:has(> .pages) {
     display: block;
@@ -2119,8 +2140,16 @@ body {
 #knx27 .fields .param > .entry > .name {
   padding: 0;
 }
-#knx27 .param .name .marker {
-  margin-left: 7px;
+/* Shadows colour the margin without moving the row. */
+#knx27 .param.changed {
+  background: var(--warm);
+  border-radius: 8px;
+  box-shadow:
+    -8px 0 var(--warm),
+    8px 0 var(--warm);
+}
+#knx27 :is(.fields, .matrix) .param.changed {
+  box-shadow: 0 0 0 4px var(--warm);
 }
 #knx27 .param:not(.changed) .marker,
 #knx27 .form .legend:not(.changed) {
@@ -3704,9 +3733,6 @@ body {
   gap: 8px;
   flex-wrap: wrap;
 }
-#knx27 .start section {
-  min-width: 0;
-}
 #knx27 .start .row {
   flex-wrap: wrap;
 }
@@ -3728,8 +3754,7 @@ body {
 #knx27 .files .option {
   flex: 1;
 }
-#knx27 .removeConfirm,
-#knx27 .removeFile:hover {
+#knx27 .removeConfirm {
   color: var(--gold);
   background: var(--warm);
 }
@@ -3774,7 +3799,8 @@ body {
   background: var(--mint);
 }
 #knx27 .sameDevice small {
-  margin-left: 27px;
+  display: block;
+  margin-left: 30px;
   color: var(--dim);
 }
 #knx27 .sameTick {
@@ -3854,11 +3880,20 @@ body {
   background: var(--bg);
 }
 #knx27 .samePage {
+  display: block;
   color: var(--green);
   background: var(--soft);
-  position: sticky;
-  left: 0;
   padding: 10px;
+}
+#knx27 .samePage span {
+  display: inline-block;
+  position: sticky;
+  left: 10px;
+}
+/* As wide as its columns, for the lines and the sticky first column. */
+#knx27 .sameRows {
+  width: max-content;
+  min-width: 100%;
 }
 #knx27 .sameRows .line {
   height: 56px;
@@ -3879,6 +3914,13 @@ body {
   display: block;
   color: var(--dim);
   font-weight: normal;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* It covers the values scrolled below it: fade the text, not the background. */
+#knx27 .sameGrid .sameLabel:disabled {
+  opacity: 1;
+  color: var(--dim);
 }
 #knx27 .sameGrid span small {
   display: none;
@@ -3930,6 +3972,9 @@ body {
     text-overflow: ellipsis;
     overflow: hidden;
     color: var(--dim);
+  }
+  #knx27 .sameRows {
+    width: auto;
   }
   #knx27 .sameRows .line {
     height: auto;
@@ -4004,4 +4049,159 @@ body {
   #knx27 .deviceActions > button:not(.sq) svg {
     display: none;
   }
+}
+
+#knx27 .crumb {
+  flex-wrap: wrap;
+  gap: 0 5px;
+}
+#knx27 .crumb button {
+  min-height: 44px;
+  min-width: 44px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  padding: 0 3px;
+  background: transparent;
+}
+#knx27 .crumb button:is(:hover, :focus-visible) {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+#knx27 .addressTools {
+  flex-wrap: wrap;
+  margin-block: 10px;
+}
+#knx27 .addressFilter[aria-pressed=true],
+#knx27 .folder[aria-current=true] {
+  background: var(--soft);
+  color: var(--green);
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+#knx27 .folders .row {
+  gap: 4px;
+  flex-wrap: nowrap;
+}
+#knx27 .folders .otherUse small {
+  color: var(--gold);
+}
+#knx27 .addressTick {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  cursor: pointer;
+}
+#knx27 .addressTick input[type=checkbox] {
+  margin: 0;
+  padding: 0;
+  min-height: 20px;
+  min-width: 20px;
+  height: 20px;
+  width: 20px;
+}
+@media (hover: hover) and (pointer: fine) and (min-width: 961px) {
+  #knx27 .folders .row:not(:hover, :focus-within) .sq[aria-expanded=false] {
+    opacity: 0.6;
+  }
+}
+#knx27 .actionMenu[data-x] {
+  right: auto;
+  left: attr(data-x px);
+  top: attr(data-y px);
+}
+#knx27 dialog form .affected {
+  max-height: 48dvh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+}
+#knx27 dialog form .affected > :is(b, strong) {
+  display: block;
+}
+
+#knx27 .timeline .h56 {
+  height: 56px;
+}
+#knx27 .historyDay {
+  align-self: flex-end;
+  margin: 0;
+  color: var(--green);
+  border-bottom: 1px solid var(--edge);
+  padding-bottom: 5px;
+}
+#knx27 .historyRow {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  height: 100%;
+  gap: 14px;
+  padding: 3px 12px;
+  color: var(--ink);
+  border-bottom: 1px solid var(--line);
+  line-height: 1.25;
+  font-weight: normal;
+}
+#knx27 .historyRow time {
+  color: var(--dim);
+  min-width: 5ch;
+  font-variant-numeric: tabular-nums;
+}
+#knx27 .historyRow .grow > * {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  white-space: normal;
+}
+#knx27 .historyRow small {
+  color: var(--dim);
+  font-size: 13px;
+}
+#knx27 .historyRow .origin {
+  font-size: 11px;
+  letter-spacing: .05em;
+}
+#knx27 .historyRow .amount {
+  color: var(--green);
+}
+#knx27 .historyRow.nested {
+  background: var(--side);
+  border-left: 3px solid var(--edge);
+}
+#knx27 .historyRow.undone {
+  opacity: .7;
+}
+#knx27 .timeline .h60 .historyRow {
+  gap: 6px;
+  padding-inline: 3px;
+}
+#knx27 .timeline .h60 .grow > small {
+  -webkit-line-clamp: 2;
+}
+#knx27 .inner:has(.historyList) > .row button[aria-pressed=true] {
+  background: var(--mint);
+  color: var(--green);
+}
+#knx27 .historySearch {
+  display: block;
+  width: min(100%, 34rem);
+  margin: 12px 0 6px;
+}
+#knx27 .historyList {
+  overflow-anchor: none;
+}
+#knx27 .historyRow.nested:hover {
+  background: var(--mint);
+}
+#knx27 .historyRow.trace .grow > b {
+  display: block;
+  max-height: 2.25em;
+  overflow: auto;
+  white-space: pre-wrap;
+  font-weight: normal;
 }

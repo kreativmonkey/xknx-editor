@@ -550,12 +550,30 @@ class Server(WebAccess):
                         422, "refused", tr("Invalid side.", "Ungültige Seite.")
                     )
                 return m.points(side, optional("device"), optional("space"))
+            case "POST", ["group-addresses", "remove"]:
+                removal = TypeAdapter(api.AddressRemoval).validate_python(
+                    data, strict=True
+                )
+                return m.remove_addresses(removal["ids"], removal["revision"])
+            case "POST", ["group-ranges", i, "remove"]:
+                return m.remove_range(
+                    number(i),
+                    TypeAdapter(int).validate_python(data["revision"], strict=True),
+                )
             case "GET", ["group-addresses"]:
                 return m.group_addresses()
             case "GET", ["group-addresses", i]:
                 return m.group_address(number(i))
             case "GET", ["group-ranges"]:
                 return m.group_ranges()
+            case "GET", ["history"]:
+                return m.history(optional("revision")).part(
+                    q.get("ets") == "1", q.get("q", ""), optional("offset") or 0
+                )
+            case "GET", ["history", step, index]:
+                return m.history(number(q.get("revision", ""))).destination(
+                    number(step), number(index)
+                )
             case "GET", ["search"]:
                 return m.search(q.get("q", ""))
             case "POST", ["links", "candidates"]:

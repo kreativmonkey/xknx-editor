@@ -96,6 +96,12 @@ class NativeActionProvider(Protocol):
 
 
 class NativeGroupProvider(Protocol):
+    blob_name: str
+
+    def embedded_addresses(self, device: Device) -> set[int]:
+        """Raw external group addresses in the stored configuration, including unused records."""
+        ...
+
     def update_groups(
         self,
         device: Device,

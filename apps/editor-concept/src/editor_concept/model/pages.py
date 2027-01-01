@@ -142,6 +142,13 @@ class Pages:
     fields: set[str] = field(default_factory=set[str])
     lines: set[str] = field(default_factory=set[str])  # Pages with a line to draw.
 
+    def count_changed(self, pages: list[c.Page] | None = None) -> None:
+        """Note on each page how many of its parameters differ from their default."""
+        for page in self.roots if pages is None else pages:
+            if changed := sum(row["changed"] for row in self.rows[page["id"]]):
+                page["changed"] = changed
+            self.count_changed(page["children"])
+
     def visit(
         self,
         nodes: Sequence[ui.UiNode],

@@ -945,13 +945,15 @@ class Sample:
                 )
                 for i, address, name, parent in self.data.get("ranges", RANGES)
             ]
-        if parts[0] == "group-addresses":
+        if parts[0] == "group-addresses" and parts[1] != "remove":
             i = int(parts[1])
             people = self.participants()
             members = self.members(i)
             return dict(
                 revision=rev,
                 address=dict(groups[i], links=len(members)),
+                range_ids=[3, 1] if groups[i]["address"].startswith("1/0/") else [2],
+                uses=groups[i].get("uses", []),
                 participants=[people[x] for x in members],
                 **self.described("group_address", i),
             )
@@ -1062,7 +1064,22 @@ class Sample:
         else:
             self.history.append(deepcopy(self.data))
             self.future.clear()
-            if path == "devices":
+            if path == "group-addresses/remove":
+                for ga in b["ids"]:
+                    del groups[ga]
+                for _, obj in self.objects().values():
+                    obj["links"] = [
+                        link
+                        for link in obj["links"]
+                        if link["group_address_id"] not in b["ids"]
+                    ]
+            elif path.startswith("group-ranges/"):
+                self.data["ranges"] = [
+                    row
+                    for row in self.data.get("ranges", RANGES)
+                    if row[0] != int(parts[1])
+                ]
+            elif path == "devices":
                 room = next(
                     (s for s in nodes if s["id"] == b["space_id"]),
                     {"name": "", "children": self.data["unplaced"]},
@@ -1374,6 +1391,14 @@ class Sample:
                 return JSONResponse(
                     {"error": {"code": "busy", "text": self.state["busy"]}}, 423
                 )
+        if (
+            path.startswith("group-addresses/")
+            and request.method == "GET"
+            and int(path.split("/")[1]) not in self.data["groups"]
+        ):
+            return JSONResponse(
+                {"error": {"code": "not_found", "text": "Gelöscht"}}, 404
+            )
         result = self.reply(path, body, dict(request.query_params))
         if self.state["revision"] != rev:
             for ws in list(self.clients):

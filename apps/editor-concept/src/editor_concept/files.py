@@ -97,7 +97,7 @@ def file_errors(*, password_entered: bool = False) -> Generator[None]:
             ) from exc
         raise ApiError(
             422,
-            "refused",
+            "password_required",
             tr(
                 "Enter the project password and try again.",
                 "Bitte das Projektpasswort eingeben und erneut versuchen.",
@@ -198,8 +198,17 @@ class Files:
         self.folder.delete(name, guard)
 
     @contextmanager
-    def _reserve(self, name: str) -> Generator[Path]:
+    def _reserve(self, name: str, *, exact: bool = False) -> Generator[Path]:
         dest = self.folder.root / self.folder.unique_name(checked(name))
+        if exact and dest.name != name:
+            raise ApiError(
+                409,
+                "refused",
+                tr(
+                    "“{}” already exists. Open that file to continue editing, or import as a copy.",
+                    "„{}“ existiert bereits. Öffne diese Datei zum Weiterarbeiten oder importiere als Kopie.",
+                ).format(name),
+            )
         with self._temporary("reserve") as work:
             work.mkdir(mode=0o700)
             marker = work / dest.name
@@ -331,7 +340,7 @@ class Files:
         with file_errors(password_entered=bool(password)):
             if path.suffix.lower() == ".knxproj":
                 suffix = " (Trial)" if copy else ""
-                with self._reserve(f"{path.stem}{suffix}.xknx") as dest:
+                with self._reserve(f"{path.stem}{suffix}.xknx", exact=not copy) as dest:
                     progress(0, 0, "import")
                     previous = project.product_import_progress
                     project.product_import_progress = lambda done, total: progress(

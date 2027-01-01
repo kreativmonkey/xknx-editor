@@ -263,3 +263,28 @@ def test_additional_text_edit_and_undo(
     assert not loaded(model)[1].get("additional_text")
     model.undo(model.revision)
     assert not loaded(model)[0].get("additional_text")
+
+
+def test_pages_count_their_own_changed_parameters() -> None:
+    def changed(ref: str) -> ui.UiParameter:
+        return replace(number(ref, ref), value="8")
+
+    pages = Pages()
+    pages.visit(
+        [
+            changed("loose"),
+            ui.UiParameterBlock(
+                "outer",
+                [
+                    number("same", "Same"),
+                    grid(changed("cell")),
+                    ui.UiParameterBlock("inner", [changed("a"), changed("b")]),
+                ],
+            ),
+            ui.UiParameterBlock("default", [number("x", "X")]),
+        ]
+    )
+    pages.count_changed()
+    general, outer, default = pages.roots
+    assert [p.get("changed") for p in (general, outer, default)] == [1, 1, None]
+    assert outer["children"][0].get("changed") == 2

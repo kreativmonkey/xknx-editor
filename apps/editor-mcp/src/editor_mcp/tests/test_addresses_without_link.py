@@ -88,6 +88,9 @@ async def test_the_addresses_without_a_link_and_what_uses_them(made: _Project) -
         "datapoint_type": None,
         "used_by": [],
     }
+    made.project.set_group_address_central(made.ids["1/1/3"], True)
+    marked = await made.items("project_list_group_addresses", without_link=True)
+    assert marked[1]["used_by"] == [{"kind": "central", "name": ""}]
     every = await made.items("project_list_group_addresses")
     assert len(every) == 3 and all("used_by" not in g for g in every)
 

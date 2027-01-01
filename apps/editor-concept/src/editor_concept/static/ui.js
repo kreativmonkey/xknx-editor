@@ -67,6 +67,13 @@ export function actionMenu(label, entries, { icon, subject, current }) {
   trigger.ariaHasPopup = "menu"
   trigger.ariaExpanded = "false"
   trigger.popoverTargetElement = menu
+  trigger.openAt = (event) => {
+    closeMenu()
+    trigger.click()
+    if (!menuOpen() || (!event.clientX && !event.clientY)) return
+    menu.dataset.x = Math.max(6, Math.min(event.clientX, innerWidth - menu.offsetWidth - 6))
+    menu.dataset.y = Math.max(6, Math.min(event.clientY, innerHeight - menu.offsetHeight - 6))
+  }
   trigger.actions = entries
   trigger.current = current
   trigger.subject = subject
@@ -120,13 +127,15 @@ function bindMenu(trigger) {
 export function refreshMenu() {
   if (!menuOpen()) return
   const triggers = document.querySelectorAll('button[aria-haspopup="menu"]')
-  const next = [...triggers].find((b) => b.closest(".pane")?.route === menu.route)
-  if (!next || !sameTarget(next)) return closeMenu()
+  const next = [...triggers].find((b) => b.closest(".pane")?.route === menu.route && sameTarget(b))
+  if (!next) return closeMenu()
   bindMenu(next)
   if (!menu.contains(document.activeElement)) menu.querySelector(":enabled")?.focus({ preventScroll: true })
 }
 menu.onbeforetoggle = (event) => {
   if (event.newState === "open") return
+  delete menu.dataset.x
+  delete menu.dataset.y
   opener.ariaExpanded = "false"
   if (menu.contains(document.activeElement)) opener.focus({ preventScroll: true })
   menu.replaceChildren()
@@ -143,6 +152,7 @@ menu.onkeydown = (event) => {
     return
   }
   const enabled = [...menu.querySelectorAll(":enabled")]
+  if (!enabled.length) return
   const i = enabled.indexOf(event.target)
   const next = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: enabled.length - 1 }[event.key]
   if (next == null) return

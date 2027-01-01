@@ -136,7 +136,8 @@ def test_failed_save_as_keeps_the_project_open(
     if gone:
         path.unlink()
 
-    def full(_pid: str, dest: Path) -> None:
+    def full(_pid: str, dest: Path, *, save_as: bool) -> None:
+        assert save_as
         dest.write_bytes(b"half")
         raise sqlite3.OperationalError("database or disk is full")
 

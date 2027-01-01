@@ -122,6 +122,7 @@ def test_project_change_and_native_graph_are_one_undo_step(
 ):
     with configured(tmp_path, monkeypatch) as (project, node, group):
         original = blob(project, node)
+        assert 2305 in project.embedded_group_addresses()
         before = len(project.history())
         stream = Project(original).original_stream
         parsed, opened = [], []

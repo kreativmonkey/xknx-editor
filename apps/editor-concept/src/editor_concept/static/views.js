@@ -1,3 +1,4 @@
+import { historyPage } from "./history.js"
 import { sameDevices } from "./same.js"
 import { addSpace, copyDevice, parentOptions, removeDevice, removeSpace, spaceIn } from "./building.js"
 import { catalog } from "./catalog.js"
@@ -29,7 +30,7 @@ import {
 import { art, buildingArt } from "./art.js"
 import { t, count } from "./words.js"
 import { addObject, board, connect, removal, details } from "./links.js"
-import { addressTree } from "./addresses.js"
+import { addressTree, removeAddresses } from "./addresses.js"
 import { addresses, flow, functionSummary, scope, usable } from "./objects.js"
 
 const emptyDevice = (card) => card.loaded && !card.problem && !card.points
@@ -45,7 +46,7 @@ export function rooms(nodes, current, parents = []) {
     .filter((n) => n.kind === "space")
     .flatMap((n) => {
       const name = n.name || t("Ohne Namen")
-      const label = name + (parents.length ? " (" + parents.join(" › ") + ")" : "")
+      const label = name + (n.type === "DistributionBoard" ? " · " + t("Schaltschrank", true) : "") + (parents.length ? " (" + parents.join(" › ") + ")" : "")
       const here = n.holds_devices || n.id === current ? [[n.id, label]] : []
       return [...here, ...rooms(n.children, current, [...parents, name])]
     })
@@ -53,6 +54,8 @@ export function rooms(nodes, current, parents = []) {
 // Each control keeps in "initial" the value its change started from, "now" holds
 // that of the project. They differ when somebody else changed the same field.
 function edit(ctx, kind, id, view) {
+  const editTitle = t(kind !== "space" ? "Bearbeiten" : view.type === "DistributionBoard" ? "Schaltschrank bearbeiten" :
+    view.type === "Building" ? "Gebäude bearbeiten" : "Bereich bearbeiten")
   let revision = ctx.state.revision
   let checking = 0
   const now = {}
@@ -70,7 +73,7 @@ function edit(ctx, kind, id, view) {
   const type = select(t("Typ"), [], "", locations)
   const parent = select(t("Standort"), [], "", () => {})
   if (kind === "space") {
-    controls.space_type = type
+    if (view.type !== "DistributionBoard") controls.space_type = type
     if (view.type !== "Building") controls.parent_id = parent
   }
   function locations() {
@@ -105,7 +108,7 @@ function edit(ctx, kind, id, view) {
     }
     if (![...type.options].some((c) => c.value === view.type))
       type.add(new Option(view.type_label, view.type))
-    type.value = selected
+    type.value = view.type === "DistributionBoard" ? view.type : selected
     type.disabled = type.options.length === 1
     reason.textContent = t(devices ? "Nur Typen, die Geräte aufnehmen können." :
       children.length ? "Der Typ muss zu den Unterbereichen passen." :
@@ -126,14 +129,15 @@ function edit(ctx, kind, id, view) {
       key === "space_type" && reason,
       warnings[key],
     ]),
-    kind === "group_address" ? submit : row(
-      button(t("Entfernen …"), "trash", () => {
+    row(
+      button(t(kind === "group_address" ? "Löschen …" : "Entfernen …"), "trash", () => {
         function back() {
-          pop(t("Bearbeiten"), form)
+          pop(editTitle, form)
           form.refresh(ctx.state.revision, ctx.currentSpaces())
           controls.name.focus()
         }
-        if (kind === "device") removeDevice(ctx, latest, back)
+        if (kind === "group_address") removeAddresses(ctx, [id], back)
+        else if (kind === "device") removeDevice(ctx, latest, back)
         else removeSpace(ctx, spaceIn(available, id), back)
       }),
       el("span", "grow"),
@@ -238,7 +242,7 @@ function edit(ctx, kind, id, view) {
       if (form.isConnected) focused.focus()
     }
   }
-  pop(t("Bearbeiten"), form)
+  pop(editTitle, form)
   controls.name.select()
 }
 // A long text scrolls in its own box and leaves the rest of the page in reach.
@@ -248,20 +252,52 @@ function note(text) {
   return box
 }
 const notes = (view) => [view.description, view.comment].filter((x) => x.trim()).map(note)
+function breadcrumb(ctx, kind, view, path) {
+  const groups = kind === "group_address"
+  const ids = groups ? view.range_ids : ctx.spacePath(kind === "space" ? view.id : view.space_id)
+  if (kind === "space") ids.pop()
+  const crumb = el("div", "crumb")
+  if (!ids.length) {
+    crumb.append(button(ctx.state.project, null, () => ctx.go({ kind: "start" })))
+    return crumb
+  }
+  function show(start) {
+    crumb.replaceChildren()
+    if (start) {
+      const more = tool(t("Ganzen Pfad anzeigen"), "more", () => {
+        show(0)
+        crumb.querySelector("button").focus()
+      })
+      more.classList.remove("sq")
+      crumb.append(more)
+    }
+    for (const [i, id] of ids.entries()) {
+      if (i < start) continue
+      if (i) crumb.append(el("span", "", "›"))
+      const route = groups ? { kind: "groups", range: id, revealRange: true } : { kind: "space", id }
+      const name = groups ? path[i] : spaceIn(ctx.tree.spaces, id)?.name
+      crumb.append(button(name || t("Ohne Namen"), null, () => ctx.go(route, true)))
+    }
+  }
+  show(Math.max(0, ids.length - 2))
+  return crumb
+}
+
 export function hero(ctx, n, meta, path, kind, view) {
   const label = n.name || n.address || t("Ohne Namen")
-  if (kind === "space" && path.at(-1) === n.name) path = path.slice(0, -1)
-  const crumb = path.slice(-2).join("  ›  ") || ctx.state.project
   return el(
     "div",
     "hero",
     el(
       "div",
       "herotext",
-      el("div", "crumb", crumb),
+      breadcrumb(ctx, kind, view, path),
       row(
         el("h1", "", label),
-        tool(t("Bearbeiten …"), "edit", () => edit(ctx, kind, n.id, view)),
+        tool(t(n.type === "DistributionBoard" ? "Schaltschrank bearbeiten …" : "Bearbeiten …"), "edit", () => edit(ctx, kind, n.id, view)),
+        kind === "group_address" && moreActions(ctx, "address-" + n.id, [
+          [t("Löschen …"), "trash", () => removeAddresses(ctx, [n.id])],
+        ]),
       ),
       row(
         n.address && el("span", "address", n.address),
@@ -429,6 +465,7 @@ async function space(ctx) {
   if (r.id == null)
     return [
       title(ctx.state.project),
+      button(t("Verlauf"), "clock", () => go({ kind: "history" }), "outline"),
       button(t("Gebäude hinzufügen …"), "plus", () => addSpace(ctx), "primary"),
     ]
   const root = spaceIn(tree.spaces, r.id)
@@ -450,7 +487,9 @@ async function space(ctx) {
     s.holds_devices &&
       button(t("Gerät hinzufügen …"), "plus", () => go({ kind: "catalog", space: s.id }), "outline"),
     s.child_types.length > 0 &&
-      button(t("Bereich hinzufügen …"), "plus", () => addSpace(ctx, s), "outline"),
+      (s.child_types.some((c) => c.value === "DistributionBoard")
+        ? button(t("Schaltschrank hinzufügen …"), "plus", () => addSpace(ctx, s, true), "outline")
+        : button(t("Bereich hinzufügen …"), "plus", () => addSpace(ctx, root), "outline")),
     total > 0 && row(
       tool(t("Karten"), "box", () => set("cards", true), cards ? "sel" : ""),
       tool(t("Liste"), "list", () => set("cards", false), cards ? "" : "sel"),
@@ -464,6 +503,7 @@ async function space(ctx) {
     title(t("Geräte")),
   ]
   if (!groups.length) content.push(hint(t("Noch keine Geräte")))
+  if (!total) content.push(button(t("Verlauf"), "clock", () => go({ kind: "history" }), "outline"))
   const cache = new Map()
   const draw = visibleCards(ctx, cache)
   const render = (node) => deviceItem(ctx, node, cache.get(node.id), !cards)
@@ -499,6 +539,7 @@ async function space(ctx) {
         "div",
         "heading",
         el("h2", "grow", toggle),
+        button(t("Verlauf"), "clock", () => go({ kind: "history" }), "outline"),
         button(t("Projekt prüfen"), "audit", () => go({ kind: "check" }), "outline"),
       ),
     )
@@ -516,13 +557,18 @@ function pageList(ctx, pages) {
   const { r, go } = ctx
   const nav = el("nav", "pages")
   nav.ariaLabel = t("Seiten")
-  for (const { id, label, parents } of pages) {
+  for (const { id, label, parents, changed } of pages) {
     const entry = button(label, null, () => id !== r.page && go({ ...r, page: id, scroll: 0 }))
     entry.dataset.page = id
     entry.ariaLabel = entry.title = pagePath(parents, label)
     if (parents.length) {
       entry.classList.add("nested", "level" + Math.min(parents.length, 3))
       entry.prepend(el("small", "", parents.at(-1)))
+    }
+    if (changed) {
+      const differs = count(changed, "Wert weicht vom Standard ab", "Werte weichen vom Standard ab")
+      entry.ariaLabel = entry.title += " · " + differs
+      entry.append(el("span", "changes", String(changed)))
     }
     if (id === r.page) {
       entry.classList.add("sel")
@@ -549,7 +595,7 @@ async function parameters(ctx, d) {
   const { r } = ctx
   const flatten = (pages, parents = [], additional) =>
     pages.flatMap((page) => [
-      { id: page.id, label: page.label, parents, additional: page.additional_text || additional },
+      { id: page.id, label: page.label, changed: page.changed, parents, additional: page.additional_text || additional },
       ...flatten(page.children, [...parents, page.label], page.additional_text || additional),
     ])
   const pages = flatten(d.pages)
@@ -668,7 +714,17 @@ async function device(ctx) {
 async function groups(ctx) {
   const { r, go } = ctx
   if (r.id == null) return addressTree(ctx)
-  const view = await api(paths.group_address + r.id)
+  let view
+  try {
+    view = await api(paths.group_address + r.id)
+  } catch (error) {
+    if (error.code !== "not_found") throw error
+    delete r.id
+    r.revealRange = true
+    r.scroll = 0
+    return addressTree(ctx)
+  }
+  r.range = view.range_ids?.at(-1)
   const { address: g, participants } = view
   return [
     hero(ctx, g, g.dpt ? "DPT " + g.dpt : "", g.range, "group_address", view),
@@ -708,6 +764,8 @@ export async function view(ctx) {
       if (target) content[0].querySelector(".heading").after(hint(t("Standort") + " · " + target[1]))
       return content
     }
+    case "history":
+      return historyPage(ctx)
     case "check": {
       const findings = await api("check")
       ctx.checked(findings)

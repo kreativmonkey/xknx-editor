@@ -13,7 +13,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import uvicorn
-from fake_server import MARKUP, PREFIX, TRIAL, Sample, app
+from fake_server import MARKUP, PREFIX, RANGES, TRIAL, Sample, app
 from fake_server import node as space_node
 from playwright.sync_api import (
     Browser,
@@ -96,17 +96,32 @@ def screen(page: Page, directory: Path | None, theme: str, name: str) -> None:
     )
     assert not small, (name, small)
     if directory:
-        page.screenshot(path=directory / f"{name}-{theme}.png")
+        page.screenshot(path=directory / f"{name}-{theme}.png", caret="initial")
 
 
 def journey(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> None:
     fixture.sample.state.update(project=None, file=None, language="de")
     page.goto(fixture.url)
-    expect(page.locator("input[type=radio]").first).to_be_checked()
+    expect(page.locator(".files .option").first).to_be_visible()
+    expect(page.locator("input[type=radio], input[type=password]")).to_have_count(0)
     screen(page, shots, theme, "start")
-    page.locator("form .primary").click()
+    opened: list[str] = []
+
+    def record(request: Request) -> None:
+        if request.url.endswith("/project/open"):
+            opened.append(request.url)
+
+    page.on("request", record)
+    page.locator(".files .option").first.dblclick()
     expect(page.locator("h1")).to_have_text("Wohnzimmer")
-    assert fixture.sample.state["is_copy"]
+    assert fixture.sample.last_open == {"name": "Haus Lindenweg.xknx", "copy": False}
+    if theme.startswith("mobile"):
+        page.locator(".tabs .mobile").first.click()
+    page.locator(".project").click()
+    page.locator(".files .sel").press("Enter")
+    expect(page.locator("h1")).to_have_text("Wohnzimmer")
+    page.remove_listener("request", record)
+    assert len(opened) == 1
     screen(page, shots, theme, "room")
     page.locator(".deviceInfo, .face").first.click()
     expect(page.get_by_role("heading", name="Funktionen", exact=True)).to_be_visible()
@@ -219,7 +234,7 @@ def edits(page: Page, fixture: Fixture) -> None:
     expect(page.locator(".message")).to_have_text("Import läuft")
     fixture.sample.state.update(project=None, file=None, busy=None)
     fixture.send("closed")
-    expect(page.locator("form .primary")).to_be_visible()
+    expect(page.locator(".files .option").first).to_be_visible()
     expect(page.locator(".message")).to_have_text("Projekt geschlossen")
 
 
@@ -233,6 +248,7 @@ def ingress(page: Page, fixture: Fixture) -> None:
     page.goto(parent)
     page.set_content(f'<iframe width="400" height="850" src="{fixture.url}"></iframe>')
     frame = page.frame_locator("iframe")
+    require_password(page)
     frame.locator("input[type=file]").set_input_files(
         {
             "name": "Datei.xknx",
@@ -240,8 +256,7 @@ def ingress(page: Page, fixture: Fixture) -> None:
             "buffer": b"test",
         }
     )
-    expect(frame.locator(".files .sel")).to_contain_text("Datei.xknx")
-    frame.get_by_label("Original öffnen").check()
+    expect(frame.locator("input[type=password]")).to_be_focused()
     frame.locator("input[type=password]").fill("demo")
     frame.locator(".open .primary").click()
     expect(frame.locator("h1")).to_have_text("Wohnzimmer")
@@ -273,8 +288,8 @@ def ingress(page: Page, fixture: Fixture) -> None:
 def campus(page: Page, fixture: Fixture) -> None:
     fixture.sample.state.update(language="en", project=None, file=None)
     page.goto(fixture.url)
+    expect(page.locator(".files")).to_contain_text("Import as a new .xknx file")
     page.get_by_text("Campus.knxproj").click()
-    page.get_by_role("button", name="Open Project").click()
     expect(page.locator("h1")).to_have_text("Wohnzimmer")
     page.get_by_label("Cards", exact=True).click()
     expect(page.locator(".tree img,.cards img")).to_have_count(0)
@@ -319,7 +334,6 @@ def workshop(page: Page, fixture: Fixture) -> None:
     fixture.sample.state.update(project=None, file=None, language="de")
     page.goto(fixture.url)
     page.get_by_role("button", name=re.compile("^" + re.escape(TRIAL))).press("Enter")
-    page.locator("form .primary").press("Enter")
     expect(page.locator("h1")).to_have_text("Wohnzimmer")
 
 
@@ -375,6 +389,8 @@ def room_targets(page: Page, fixture: Fixture, shots: Path | None, theme: str) -
     dialog = links_of(page, 4, 9)
     board = page.locator(".board")
     expect(board).to_contain_text("Für diesen Bereich")
+    # On a phone the virtualized board mounts the next section on scroll.
+    page.locator(".work").first.evaluate("e => e.scrollTop = e.scrollHeight")
     expect(board).to_contain_text("Noch frei")
     headings = board.locator(".roomSection")
     expect(headings).to_have_count(2)
@@ -383,7 +399,6 @@ def room_targets(page: Page, fixture: Fixture, shots: Path | None, theme: str) -
                  heading.getBoundingClientRect().bottom) < 1)""")
     expect(board.locator("[data-target]").first).to_contain_text("Vermutung")
     other = board.get_by_role("button", name="Alle anderen (2)")
-    page.locator(".work").first.evaluate("e => e.scrollTop = e.scrollHeight")
     other.scroll_into_view_if_needed()
     screen(page, shots, theme, "rooms")
     other.click()
@@ -639,21 +654,40 @@ def devices(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> Non
     expect(page.locator(".banks button").last).to_have_attribute("value", "17")
 
 
+def project_list(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> None:
+    sample = fixture.sample
+    sample.state.update(project=None, file=None, language="de")
+    before = sample.files
+    try:
+        sample.files = []
+        page.goto(fixture.url)
+        expect(page.locator(".files")).to_contain_text("Keine Einträge")
+        expect(page.get_by_label("Neues Projekt", exact=True)).to_be_enabled()
+        sample.files = [
+            "West" * 48 + ".xknx",
+            *[f"Campus {i}.xknx" for i in range(300)],
+        ]
+        page.reload()
+        rows = page.locator(".files .option")
+        expect(rows.first).to_contain_text("West" * 48)
+        assert rows.count() < 20
+        screen(page, shots, theme, "long-files")
+        page.locator(".files").evaluate("e=>e.scrollTop=e.scrollHeight")
+        expect(rows.last).to_contain_text("Campus 299")
+        page.locator(".files .sq").last.press("Enter")
+        page.get_by_role("menuitem", name="Als Kopie öffnen").press("Enter")
+        expect(page.locator("h1")).to_have_text("Wohnzimmer")
+        assert sample.last_open == {"name": "Campus 299.xknx", "copy": True}
+    finally:
+        sample.files = before
+
+
 def trial(page: Page, fixture: Fixture) -> None:
     fixture.sample.state.update(project=None, file=None, language="fr")
     page.goto(fixture.url)
     expect(page.locator("html")).to_have_attribute("lang", "en")
-    expect(page.locator("form .primary")).to_have_text("Open Project")
     expect(page.locator(".files")).to_contain_text("Trial copy")
     page.get_by_text(TRIAL).click()
-    expect(page.get_by_label("Continue trial copy", exact=True)).to_be_checked()
-    expect(page.locator(".open input[type=radio]").first).to_be_checked()
-    page.get_by_label("Try a copy", exact=True).check()
-    expect(page.locator(".open input[type=radio]").last).to_be_checked()
-    page.get_by_text("Haus Lindenweg.xknx").click()
-    expect(page.get_by_label("Try a copy", exact=True)).to_be_checked()
-    page.get_by_text(TRIAL).click()
-    page.locator("form .primary").click()
     expect(page.locator("h1")).to_have_text("Wohnzimmer")
     assert fixture.sample.last_open == {"name": TRIAL, "copy": False}
 
@@ -672,6 +706,8 @@ def outage(page: Page, fixture: Fixture) -> None:
         """() => window.addEventListener("message",e=>document.title=e.data.type)"""
     )
     frame = page.frame_locator("iframe")
+    require_password(page)
+    frame.locator(".files .option").first.click()
     password = frame.locator("input[type=password]")
     password.fill("keep this")
     page.route(
@@ -686,8 +722,8 @@ def outage(page: Page, fixture: Fixture) -> None:
     # The panel loads a new document after renewing its session.
     page.evaluate("() => {const f=document.querySelector('iframe'); f.src=f.src}")
     page.wait_for_timeout(350)
-    expect(password).to_have_value("")  # A password is never kept.
-    frame.locator("form .primary").click()
+    expect(password).to_have_count(0)
+    frame.locator(".files .option").first.click()
     expect(frame.locator("h1")).to_have_text("Wohnzimmer")
     frame.get_by_label("Bearbeiten …").click()
     frame.locator("dialog input").fill("Neuer Name")
@@ -1017,6 +1053,7 @@ def page_list(page: Page, fixture: Fixture) -> None:
         )
         for n in range(1, 40)
     ]
+    pages[31] |= dict(changed=2)
 
     def many(route: Route) -> None:
         response = route.fetch()
@@ -1030,6 +1067,11 @@ def page_list(page: Page, fixture: Fixture) -> None:
     nav = page.locator(".pages")
     current = nav.locator("[aria-current]")
     expect(nav.locator("button")).to_have_count(79)
+    # Shows where values differ from their default, without opening each page.
+    expect(nav.locator(".changes")).to_have_text(["2"])
+    expect(nav.locator('[data-page="31"]')).to_have_attribute(
+        "aria-label", "Kanal 31 · 2 Werte weichen vom Standard ab"
+    )
     expect(current).to_have_attribute("data-page", "0")
     nav.locator('[data-page="30-a"]').click()
     # Equal names stay distinguishable, and the chosen page stays in sight.
@@ -1710,6 +1752,156 @@ def partner_refresh(page: Page, fixture: Fixture) -> None:
         expect(page.locator(".picked .primary")).to_be_enabled()
 
 
+def address_actions(
+    page: Page, fixture: Fixture, shots: Path | None, theme: str
+) -> None:
+    workshop(page, fixture)
+    page.locator(".deviceInfo, .face").first.click()
+    page.get_by_label("Ganzen Pfad anzeigen").press("Enter")
+    expect(page.locator(".crumb button").first).to_have_text("Wohnhaus")
+    page.locator(".crumb button").last.press("Enter")
+    expect(page.locator("h1")).to_have_text("Wohnzimmer")
+    page.locator(".crumb button").last.press("Enter")
+    expect(page.locator("h1")).to_have_text("Erdgeschoss")
+    fixture.sample.data["groups"].update(
+        {
+            i: dict(
+                id=i,
+                address=f"1/0/{i}",
+                name=f"Reserve {i}",
+                dpt=None,
+                range=["Licht", "Erdgeschoss"],
+                links=0,
+                uses=["Zentral"] if i == 12 else [],
+            )
+            for i in [12, 13, 14]
+        }
+    )
+    page.locator('[data-tab="groups"]').click()
+    only = page.get_by_role("button", name=re.compile("^Nicht verbunden"))
+    only.press("Enter")
+    query = page.locator(".addressSearch")
+    query.fill("reserve")
+    hits = page.locator(".folders .option")
+    expect(hits).to_have_count(3)
+    expect(hits.first).to_contain_text("Verwendet")
+    expect(page.locator(".folder")).to_have_count(2)
+    hits.first.press("Enter")
+    expect(page.locator("h1")).to_have_text("Reserve 12")
+    page.locator(".crumb button").last.click()
+    expect(page.locator(".folder[aria-current=true]")).to_be_focused()
+    page.get_by_label("Zurück", exact=True).click()
+    page.get_by_label("Zurück", exact=True).click()
+    expect(only).to_have_attribute("aria-pressed", "true")
+    expect(query).to_have_value("reserve")
+    fixture.sample.state["revision"] += 1
+    with page.expect_response("**/api/group-addresses"):
+        fixture.send("changed")
+    expect(only).to_have_attribute("aria-pressed", "true")
+    expect(query).to_have_value("reserve")
+    hits.first.click(button="right")
+    menu = page.get_by_role("menu")
+    expect(menu).to_be_in_viewport()
+    assert menu.evaluate(
+        """e=>Math.abs(e.getBoundingClientRect().x-Number(e.dataset.x))<2 && Math.abs(e.getBoundingClientRect().y-Number(e.dataset.y))<2"""
+    )
+    page.get_by_role("menuitem", name="Löschen …").click()
+    dialog = page.locator("dialog[open]")
+    expect(dialog).to_contain_text("Zentral")
+    page.keyboard.press("Escape")
+    hits.last.press("Shift+F10")
+    page.get_by_role("menuitem").press("Enter")
+    expect(dialog).to_contain_text("Reserve 14")
+    page.keyboard.press("Escape")
+    hits.last.press("Delete")
+    expect(dialog).to_contain_text("Reserve 14")
+    page.keyboard.press("Escape")
+    page.get_by_role("button", name="Auswählen", exact=True).click()
+    page.get_by_role("button", name="Alle Treffer", exact=True).click()
+    expect(page.locator(".folders :checked")).to_have_count(3)
+    tick = page.locator(".folders :checked").first
+    expect(tick).to_have_css("width", "20px")
+    expect(tick).to_have_css("height", "20px")
+    target = tick.locator("..")
+    expect(target).to_have_css("width", "44px")
+    expect(target).to_have_css("height", "44px")
+    target.click(position={"x": 4, "y": 4})
+    expect(page.locator(".folders :checked")).to_have_count(2)
+    page.get_by_role("button", name="Alle Treffer", exact=True).click()
+    page.mouse.move(0, 0)
+    assert page.locator(".folders .sq").evaluate_all(
+        "buttons=>buttons.length && buttons.every(b=>Number(getComputedStyle(b).opacity)>=0.5)"
+    )
+    screen(page, shots, theme, "address-selection")
+    page.locator(".addressTools .removeSelected").click()
+    expect(dialog).to_contain_text("3 Gruppenadressen")
+    expect(dialog).to_contain_text("Reserve 13")
+    screen(page, shots, theme, "address-removal")
+    dialog.locator(".removeConfirm").press("Enter")
+    expect(hits).to_have_count(0)
+    expect(page.locator(".folders")).to_contain_text("Keine Treffer")
+    query.fill("")
+    only.click()
+    hits.first.click()
+    page.locator(".hero").get_by_label("Bearbeiten …").click()
+    dialog.get_by_label("Name", exact=True).fill("Pending")
+    dialog.get_by_label("Löschen …").click()
+    expect(dialog).to_contain_text("Deckenlicht")
+    page.keyboard.press("Escape")
+    expect(dialog.get_by_label("Name", exact=True)).to_have_value("Pending")
+    dialog.get_by_label("Schließen").click()
+    page.locator(".hero [aria-haspopup]").click()
+    page.get_by_role("menuitem").click()
+    expect(dialog).to_contain_text("2 Verbindungen")
+    expect(dialog).to_contain_text("Taster Eingang")
+    fixture.sample.state["revision"] += 1
+    fixture.sample.data["groups"][1]["name"] = "Revised"
+    fixture.send("changed")
+    expect(dialog).to_contain_text("Revised")
+    expect(dialog.locator(".cancel")).to_be_focused()
+    dialog.locator(".removeConfirm").press("Enter")
+    expect(page.locator(".folder[aria-current=true]")).to_be_focused()
+    expect(hits.first).to_contain_text("Stehlampe")
+    page.locator(".folder").first.press("Shift+F10")
+    expect(page.get_by_role("menuitem")).to_be_disabled()
+    page.keyboard.press("Escape")
+    hits.first.press("Delete")
+    expect(dialog).to_contain_text("Stehlampe")
+    dialog.locator(".removeConfirm").press("Enter")
+    expect(hits.first).to_be_focused()
+    expect(hits.first).to_contain_text("Leselicht")
+    fixture.sample.data["ranges"] = [*RANGES, (99, "7", "Garage", None)]
+    fixture.sample.state["revision"] += 1
+    with page.expect_response("**/api/group-ranges"):
+        fixture.send("changed")
+    query.fill("Garage")
+    empty = page.locator(".folder").filter(has_text="Garage")
+    empty.locator("..").locator(".sq").click()
+    page.get_by_role("menuitem").click()
+    expect(dialog).to_contain_text("Garage")
+    dialog.locator(".removeConfirm").press("Enter")
+    expect(empty).to_have_count(0)
+
+
+def address_panes(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    page.locator('[data-tab="groups"]').click()
+    page.locator(".folders .option").first.click()
+    expect(page.locator("h1")).to_have_text("Deckenlicht")
+    split(page)
+    expect(page.locator("h1")).to_have_text(["Deckenlicht", "Deckenlicht"])
+    right = page.locator(".pane").last
+    right.locator('[data-tab="groups"]').click()
+    right.locator(".folders .option").first.press("Delete")
+    expect(page.locator("dialog[open]")).to_contain_text("Deckenlicht")
+    page.locator("dialog[open] .removeConfirm").press("Enter")
+    expect(page.locator(".folders")).to_have_count(2)
+    expect(right.locator(".folders .option").first).to_be_focused()
+    right.get_by_label("Zurück", exact=True).click()
+    expect(right.locator(".folder[aria-current=true]")).to_be_focused()
+    expect(page.locator(".folders")).to_have_count(2)
+
+
 def address_tree(page: Page, fixture: Fixture) -> None:
     """Main and middle groups fold, a search opens what it finds, thousands stay fast."""
     workshop(page, fixture)
@@ -1778,6 +1970,20 @@ def address_tree(page: Page, fixture: Fixture) -> None:
     }""")
     print("Search in 6000 addresses in ms", times)
     assert max(times) < 300, times
+    filtered = page.evaluate("""() => {
+        const start = performance.now()
+        document.querySelector(".addressFilter").click()
+        document.body.offsetHeight
+        return Math.round(performance.now()-start)
+    }""")
+    print("Filter in 6000 addresses in ms", filtered)
+    assert filtered < 300
+    assert addresses.count() < 40
+    page.get_by_role("button", name="Auswählen", exact=True).click()
+    page.get_by_role("button", name="Alle Treffer", exact=True).click()
+    page.locator(".removeSelected").click()
+    expect(page.locator("dialog[open] .affected")).to_contain_text("Adresse 6000")
+    page.keyboard.press("Escape")
     groups.clear()
     groups.update(before)
     del fixture.sample.data["ranges"]
@@ -2388,8 +2594,8 @@ def reload_failure(page: Page, fixture: Fixture) -> None:
     expect(page.locator(".message")).to_have_text(
         re.compile("Connection lost|Verbindung unterbrochen")
     )
-    expect(page.locator("form .primary")).to_be_visible(timeout=5000)
-    page.locator("form .primary").click()
+    expect(page.locator(".files .option").first).to_be_visible(timeout=5000)
+    page.locator(".files .option").first.click()
     expect(page.locator("h1")).to_have_text("Wohnzimmer")
     page.route("**/api/state", lambda route: route.fulfill(status=503), times=1)
     fixture.sample.state["busy"] = "Daten einlesen"
@@ -2401,17 +2607,30 @@ def reload_failure(page: Page, fixture: Fixture) -> None:
     fixture.sample.state["revision"] += 1
     fixture.send("changed")
     expect(page.locator(".message")).to_have_text("Verbindung unterbrochen")
-    expect(page.locator("form .primary")).to_be_visible(timeout=5000)
+    expect(page.locator(".files .option").first).to_be_visible(timeout=5000)
+
+
+def require_password(page: Page) -> None:
+    page.route(
+        "**/api/project/open",
+        lambda r: r.fulfill(
+            status=422,
+            json={"error": {"code": "password_required", "text": "Passwort"}},
+        ),
+        times=1,
+    )
 
 
 def switch_file(page: Page, fixture: Fixture) -> None:
     fixture.sample.state.update(project=None, file=None, language="de")
     page.goto(fixture.url)
     secret = page.locator("input[type=password]")
+    require_password(page)
+    page.locator(".files .option").first.click()
+    expect(secret).to_be_focused()
     secret.fill("first file only")
     page.get_by_text(TRIAL).click()
-    expect(secret).to_have_value("")
-    page.locator("form .primary").click()
+    expect(secret).to_have_count(0)
     expect(page.locator("h1")).to_have_text("Wohnzimmer")
     assert fixture.sample.last_open == {"name": TRIAL, "copy": False}
 
@@ -2431,8 +2650,12 @@ def server_error(page: Page, fixture: Fixture) -> None:
             ),
             times=1,
         )
-        page.locator("form .primary").click()
-        expect(page.locator(".message")).to_have_text(reason)
+        page.locator(".files .option").first.click()
+        expect(
+            page.locator(
+                "form [role=alert]" if reason.startswith("Fehler") else ".message"
+            )
+        ).to_have_text(reason)
 
 
 def phone_check(page: Page, fixture: Fixture) -> None:
@@ -2472,7 +2695,7 @@ def phone_check(page: Page, fixture: Fixture) -> None:
 def open_refusal(page: Page, fixture: Fixture) -> None:
     fixture.sample.state.update(project=None, file=None, language="de")
     page.goto(fixture.url)
-    submit = page.locator("form .primary")
+    submit = page.locator(".files .option").first
     reason = page.locator("form [role=alert]")
     page.route(
         "**/api/project/open",
@@ -2498,7 +2721,7 @@ def initial_language(page: Page, fixture: Fixture) -> None:
         }
     })()""")
     page.goto(fixture.url)
-    expect(page.locator("form .primary")).to_be_visible()
+    expect(page.locator(".files .option").first).to_be_visible()
     assert page.evaluate("window.initial") == "…", repr(page.evaluate("window.initial"))
 
 
@@ -2506,8 +2729,8 @@ def room_copy(page: Page, fixture: Fixture) -> None:
     fixture.sample.state.update(project=None, file=None, language="de")
     page.goto(fixture.url)
     expect(page.locator(".files")).to_contain_text("Probekopie")
-    expect(page.get_by_label("Kopie zum Ausprobieren")).to_be_checked()
-    page.locator("form .primary").click()
+    page.locator(".files .sq").first.click()
+    page.get_by_role("menuitem", name="Als Kopie öffnen").click()
     expect(page.locator(".project")).to_contain_text("Probekopie")
     expect(page.locator(".side .saveNote")).to_contain_text(
         "Original bleibt unverändert"
@@ -2556,7 +2779,7 @@ def initial_server_error(page: Page, fixture: Fixture) -> None:
     page.goto(fixture.url)
     expect(page.locator("#app")).to_contain_text("State unavailable")
     page.locator("#app button").click()
-    expect(page.locator("form .primary")).to_be_visible()
+    expect(page.locator(".files .option").first).to_be_visible()
 
 
 def choice_refresh(page: Page, fixture: Fixture) -> None:
@@ -4344,6 +4567,12 @@ def remove_space(page: Page, fixture: Fixture, shots: Path | None, theme: str) -
     fixture.sample.open("Haus.xknx", False)
     floor = fixture.sample.data["spaces"][0]["children"][0]
     floor["children"].insert(0, space_node(88, "Flur", "Corridor"))
+    floor["children"][1]["children"].extend(
+        [
+            space_node(89, "A", "DistributionBoard"),
+            space_node(90, "B", "DistributionBoard"),
+        ]
+    )
     page.goto(fixture.url)
     dialog = page.locator("dialog[open]")
 
@@ -4364,7 +4593,11 @@ def remove_space(page: Page, fixture: Fixture, shots: Path | None, theme: str) -
         node(page, "Wohnzimmer").first.click()
     page.locator(".spaceActions [aria-haspopup]").first.click()
     page.get_by_role("menuitem").click()
-    expect(dialog).to_contain_text("4 spaces" if en else "4 Bereiche")
+    expect(dialog).to_contain_text(
+        "4 spaces and 2 cabinets will be removed."
+        if en
+        else "4 Bereiche und 2 Schaltschränke werden entfernt."
+    )
     expect(dialog).to_contain_text("5 devices" if en else "5 Geräte")
     screen(page, shots, theme, "remove-tree")
     page.keyboard.press("Enter")
@@ -4414,6 +4647,7 @@ def add_element(page: Page, fixture: Fixture, shots: Path | None, theme: str) ->
     show()
     trigger.press("Enter")
     expect(items.nth(1)).to_be_disabled()
+    expect(items.nth(2)).to_be_disabled()
     items.first.press("ArrowDown")
     expect(items.last).to_be_focused()
     items.last.press("Enter")
@@ -4427,11 +4661,11 @@ def add_element(page: Page, fixture: Fixture, shots: Path | None, theme: str) ->
     page.goto(fixture.url)
     show()
     trigger.press("Space")
-    expect(items).to_have_count(3)
+    expect(items).to_have_count(4)
     expect(items).to_have_text(
-        ["Building…", "Space…", "Device…"]
+        ["Building…", "Space…", "Cabinet…", "Device…"]
         if en
-        else ["Gebäude …", "Bereich …", "Gerät …"]
+        else ["Gebäude …", "Bereich …", "Schaltschrank …", "Gerät …"]
     )
     expect(page.get_by_role("menu")).to_be_in_viewport(ratio=1)
     expect(items.first).to_be_focused()
@@ -4454,16 +4688,27 @@ def add_element(page: Page, fixture: Fixture, shots: Path | None, theme: str) ->
         show()
         trigger.click()
         items.first.click()
-        expect(dialog.get_by_label("Type" if en else "Typ")).to_have_value("Building")
+        expect(dialog.locator("select")).to_have_count(0)
         page.keyboard.press("Escape")
         trigger.press("Enter")
         items.first.press("ArrowDown")
         items.nth(1).press("Enter")
-        location = dialog.locator("select").first
-        expect(location).to_have_value(str(parent))
-        expect(location.locator("option")).to_have_count(4)
-        location.select_option("3")
-        expect(dialog.locator("select").last).to_have_value("DistributionBoard")
+        kind, location = dialog.locator("select").all()
+        expect(kind).to_have_value("Room")
+        expect(kind.locator("option")).to_have_count(5)
+        expect(kind.locator("[value=DistributionBoard]")).to_have_count(0)
+        expect(location).to_have_value(str(min(parent, 2)))
+        expect(location.locator("option")).to_have_count(2)
+        kind.select_option("Stairway")
+        expect(location.locator("option")).to_have_count(1)
+        expect(location).to_have_value("1")
+        page.keyboard.press("Escape")
+        trigger.click()
+        items.nth(2).click()
+        expect(dialog.locator("select")).to_have_value("3")
+        expect(dialog.locator("option")).to_have_count(2)
+        if name == "Schrank":
+            screen(page, shots, theme, "add-cabinet")
         page.keyboard.press("Escape")
         trigger.click()
         items.last.click()
@@ -4522,7 +4767,7 @@ def menu_during_refresh(page: Page, fixture: Fixture) -> None:
     expect(node(page, "Salon")).to_be_visible()
     expect(space).to_be_focused()
     space.press("Enter")
-    expect(page.locator("dialog[open] select").first).to_have_value("3")
+    expect(page.locator("dialog[open] select").last).to_have_value("2")
     page.keyboard.press("Escape")
     expect(trigger).to_be_focused()
 
@@ -4535,7 +4780,9 @@ def menu_during_refresh(page: Page, fixture: Fixture) -> None:
     remove = page.get_by_role("menuitem", name="Entfernen …")
     expect(remove).to_be_focused()
     remove.click()
-    expect(page.locator("dialog[open]")).to_contain_text("2 Bereiche")
+    expect(page.locator("dialog[open]")).to_contain_text(
+        "1 Bereich und 1 Schaltschrank werden entfernt."
+    )
     page.keyboard.press("Escape")
 
     card = fixture.sample.data["devices"][4]["card"]
@@ -4765,6 +5012,7 @@ def space_pages(page: Page, fixture: Fixture, shots: Path | None, theme: str) ->
         control = "Controls" if en else "Steuerung"
         devices = "Devices" if en else "Geräte"
         add = "Add Device…" if en else "Gerät hinzufügen …"
+        cabinet = "Add Cabinet…" if en else "Schaltschrank hinzufügen …"
         child = "Add Space…" if en else "Bereich hinzufügen …"
         switch = ["Cards", "List"] if en else ["Karten", "Liste"]
         toggle = work.get_by_role("button", name=control)
@@ -4783,12 +5031,18 @@ def space_pages(page: Page, fixture: Fixture, shots: Path | None, theme: str) ->
             ("Wohnhaus", "Building" if en else "Gebäude", 5, [child], "building"),
             ("West", "Building Part" if en else "Gebäudeteil", 5, [child], "part"),
             ("Erdgeschoss", "Floor" if en else "Stockwerk", 5, [child], "floor"),
-            ("Wohnzimmer", "Room" if en else "Raum", 3, [add, child], "room"),
+            ("Wohnzimmer", "Room" if en else "Raum", 3, [add, cabinet], "room"),
             ("Schrank", "Cabinet" if en else "Schaltschrank", 1, [add], "cabinet"),
-            ("Küche", "Room" if en else "Raum", 2, [add, child], "kitchen"),
-            ("Leer", "Room" if en else "Raum", 0, [add, child], "empty"),
-            ("Gang", "Corridor" if en else "Flur", 0, [add, child], "corridor"),
-            ("Treppe", "Stairway" if en else "Treppenhaus", 0, [add, child], "stairs"),
+            ("Küche", "Room" if en else "Raum", 2, [add, cabinet], "kitchen"),
+            ("Leer", "Room" if en else "Raum", 0, [add, cabinet], "empty"),
+            ("Gang", "Corridor" if en else "Flur", 0, [add, cabinet], "corridor"),
+            (
+                "Treppe",
+                "Stairway" if en else "Treppenhaus",
+                0,
+                [add, cabinet],
+                "stairs",
+            ),
         ]:
             if name != "Wohnhaus":
                 building()
@@ -5494,7 +5748,7 @@ def opening_progress(
     held: list[Route] = []
     page.route("**/api/project/open", lambda route: held.append(route), times=1)
     page.goto(fixture.url)
-    page.locator("form .primary").click()
+    page.locator(".files .option").first.click()
     panel = page.locator(".opening")
     expect(panel.locator("progress:not([value])")).to_be_visible()
     page.keyboard.press("Escape")
@@ -5880,7 +6134,6 @@ def frame_pane_back(page: Page, fixture: Fixture) -> None:
     page.set_content(f'<iframe width="1400" height="850" src="{fixture.url}"></iframe>')
     frame = page.frame_locator("iframe")
     frame.get_by_role("button", name=re.compile("^" + re.escape(TRIAL))).press("Enter")
-    frame.locator("form .primary").press("Enter")
     before = page.evaluate("history.length")
     frame.locator(".deviceInfo, .face").first.click()
     expect(frame.locator("h1")).to_have_text("Taster Eingang")
@@ -5945,7 +6198,7 @@ def appearance_keys(
         page.evaluate(
             "Object.defineProperty(navigator,'platform',{value:'MacIntel', configurable:true})"
         )
-        page.locator("form .primary").click()
+        page.locator(".files .option").first.click()
         expect(page.locator(".side .search kbd")).to_have_text("⌘K")
         page.evaluate("delete navigator.platform")
 
@@ -6029,16 +6282,16 @@ def building_changes(
     dialog.locator("input").press_sequentially("Haus")
     click(dialog.locator(".primary"))
     for name in ("Wohnhaus", "Erdgeschoss", "Büro", "Schrank"):
-        label = "Gebäude hinzufügen …" if name == "Wohnhaus" else "Bereich hinzufügen …"
+        label = {
+            "Wohnhaus": "Gebäude hinzufügen …",
+            "Schrank": "Schaltschrank hinzufügen …",
+        }.get(name, "Bereich hinzufügen …")
         click(page.locator(".work").get_by_label(label, exact=True))
         expect(dialog.locator("#popTitle")).to_have_text(label)
-        kind = dialog.locator("select")
         if name == "Erdgeschoss":
-            expect(kind).to_have_value("Room")
-            if keyboard:
-                kind.press("Home")
-            else:
-                kind.select_option("Floor")
+            expect(dialog.get_by_label("Typ")).to_have_value("Floor")
+        if name == "Schrank":
+            expect(dialog.get_by_label("Typ")).to_have_count(0)
         field = dialog.get_by_label("Name", exact=True)
         field.press_sequentially(name)
         if name == "Büro":
@@ -6049,6 +6302,13 @@ def building_changes(
             screen(page, shots, theme, "space-form")
         click(dialog.locator(".primary"))
         expect(page.locator("h1")).to_have_text(name)
+        if name == "Schrank":
+            page.get_by_label("Schaltschrank bearbeiten …").click()
+            expect(dialog.get_by_label("Typ")).to_have_count(0)
+            expect(
+                dialog.get_by_label("Standort").locator("option:checked")
+            ).to_contain_text("Büro")
+            page.keyboard.press("Escape")
         if name == "Büro":
             expect(page.locator(".work")).to_contain_text("Noch keine Geräte")
             screen(page, shots, theme, "new-room")
@@ -7022,6 +7282,8 @@ def channel_direction(page: Page, fixture: Fixture) -> None:
 def home_error(page: Page, fixture: Fixture) -> None:
     workshop(page, fixture)
     page.locator(".logo").click()
+    require_password(page)
+    page.locator(".files .option").first.click()
     page.locator("[type=password]").fill("wrong")
     page.route(
         "**/project/open",
@@ -7030,8 +7292,18 @@ def home_error(page: Page, fixture: Fixture) -> None:
         ),
         times=1,
     )
+    # A refresh already in flight can meet the server's file lock while opening.
+    page.route(
+        "**/api/files",
+        lambda r: r.fulfill(
+            status=423, json={"error": {"code": "busy", "text": "Belegt"}}
+        ),
+        times=1,
+    )
+    with page.expect_response("**/api/files"):
+        fixture.send("changed")
     page.locator("form .primary").click()
-    expect(page.locator(".message")).to_contain_text("Falsches Passwort")
+    expect(page.locator("[type=password]")).to_be_focused()
     fixture.sample.data["spaces"][0]["name"] = "Anbau"
     fixture.send("changed")
     expect(node(page, "Anbau")).to_be_visible()
@@ -7041,6 +7313,8 @@ def home_error(page: Page, fixture: Fixture) -> None:
 def home_live(page: Page, fixture: Fixture) -> None:
     workshop(page, fixture)
     page.locator(".logo").click()
+    require_password(page)
+    page.locator(".files .option").first.click()
     field = page.locator("[type=password]").first
     field.fill("test value")
     for _ in range(2):
@@ -7050,7 +7324,7 @@ def home_live(page: Page, fixture: Fixture) -> None:
     split(page)
     expect(page.locator(".files")).to_have_count(2)
     expect(field).to_have_value("test value")
-    expect(page.locator("[type=password]").last).to_have_value("")
+    expect(page.locator("[type=password]")).to_have_count(1)
     page.locator(".shortcuts").last.get_by_text("Gebäude", exact=True).click()
     expect(page.locator(".pane").last.locator("h1")).to_have_text("Wohnzimmer")
     expect(field).to_have_value("test value")
@@ -7093,8 +7367,36 @@ def home_pending(page: Page, fixture: Fixture) -> None:
     expect(page.locator(".files")).to_have_count(2)
     with page.expect_response("**/api/files"):
         held[0].continue_()
-    expect(page.locator(".files").first.locator(".sel")).to_contain_text("Pending.xknx")
+    expect(page.locator("h1").first).to_have_text("Wohnzimmer")
+    assert fixture.sample.last_open == {"name": "Pending.xknx", "copy": False}
     fixture.sample.files.remove("Pending.xknx")
+
+
+def upload_during_undo(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    sample = fixture.sample
+    sample.history.append(sample.data.copy())
+    sample.state["undo"] = "Edit"
+    page.reload()
+    pending: list[Route] = []
+    page.route("**/api/undo", lambda route: pending.append(route), times=1)
+    with page.expect_request("**/api/undo"):
+        page.locator(".work").press("Control+z")
+    if page.locator(".tabs .mobile").first.is_visible():
+        page.locator(".tabs .mobile").first.click()
+    page.locator(".project").click()
+    require_password(page)
+    page.locator(".start input[type=file]").set_input_files(
+        {
+            "name": "Protected.xknx",
+            "mimeType": "application/octet-stream",
+            "buffer": b"test",
+        }
+    )
+    expect(page.locator(".files")).to_contain_text("Protected.xknx")
+    pending[0].continue_()
+    expect(page.locator(".open input[type=password]")).to_be_focused()
+    sample.files.remove("Protected.xknx")
 
 
 def home_upload(page: Page, fixture: Fixture) -> None:
@@ -7112,7 +7414,9 @@ def home_upload(page: Page, fixture: Fixture) -> None:
                 lambda r: r.url.endswith("/files") and r.request.method == "POST"
             ):
                 chooser.value.set_files(file)
-            expect(page.locator(".files .sel")).to_contain_text(file.name)
+            expect(page.locator("h1")).to_have_text("Wohnzimmer")
+            assert fixture.sample.last_open == {"name": file.name, "copy": False}
+            page.locator(".logo").click()
             fixture.sample.files.remove(file.name)
 
 
@@ -7260,7 +7564,7 @@ def home_history(page: Page, fixture: Fixture) -> None:
     first, second = page.locator(".pane").all()
     page.locator(".logo").press("Enter")
     expect(second.locator(".files")).to_be_visible()
-    second.locator("form .primary").click()
+    second.locator(".files .option").first.click()
     expect(dialog).to_contain_text("Entwurf")
     page.keyboard.press("Escape")
     expect(first.locator(".param input").last).to_have_value("88")
@@ -7413,6 +7717,42 @@ def matching_scroll(page: Page, fixture: Fixture, size: int) -> None:
         )
 
 
+def matching_first_column(page: Page, fixture: Fixture) -> None:
+    """Parameter names stay readable beside the values that scroll below them."""
+    matching_house(page, fixture)
+    data = fixture.sample.data["same"]
+    for device in data["devices"]:
+        device["name"] = "Glastaster II Smart mit Temperatursensor " + device["address"]
+    for row in data["rows"][:2]:
+        row["editable"][1] = False
+    page.reload()
+    label = page.locator(".sameLabel:disabled").first
+    label.wait_for()
+    table = page.locator(".sameList")
+    table.evaluate("e=>e.scrollLeft=150")
+    # The locked label hides the value below it instead of showing it through.
+    assert label.evaluate(
+        "e=>{const s=getComputedStyle(e);return s.opacity==='1'&&!s.backgroundColor.endsWith(', 0)')}"
+    )
+    expect(label).to_have_attribute(
+        "title", re.compile("Nicht für alle ausgewählten Geräte verfügbar")
+    )
+    assert (
+        label.locator("small").evaluate("e=>getComputedStyle(e).textOverflow")
+        == "ellipsis"
+    )
+    # The page heading stays in view, and the lines reach the last column.
+    left = table.evaluate("e=>e.getBoundingClientRect().left")
+    heading = page.locator(".samePage span").first.bounding_box()
+    assert heading and abs(heading["x"] - left - 10) < 2
+    assert table.evaluate(
+        "e=>e.querySelector('.sameRows .line').getBoundingClientRect().width>=e.scrollWidth-1"
+    )
+    expect(page.locator(".sameHead b").nth(1)).to_have_attribute(
+        "title", re.compile("Glastaster II Smart mit Temperatursensor")
+    )
+
+
 def matching_preview(page: Page, fixture: Fixture) -> None:
     matching_house(page, fixture)
     page.evaluate("""() => {
@@ -7534,6 +7874,170 @@ def matching_devices(
     expect(page.locator("h1")).to_have_text("Taster Eingang")
 
 
+def history_page(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> None:
+    from datetime import UTC, datetime, timedelta
+    from urllib.parse import parse_qs, urlsplit
+
+    workshop(page, fixture)
+    now = datetime.now(UTC)
+    targets = [
+        dict(
+            where=f"1.1.{i} · Jalousie {i}",
+            label="Fahrzeit",
+            before="60 s",
+            after="45 s",
+        )
+        for i in range(1, 151)
+    ]
+    steps = [
+        dict(id=5, label="Einstellungen übernommen", targets=targets),
+        dict(
+            id=4,
+            label="Licht Esstisch",
+            targets=[dict(where="1/2/5 · Beleuchtung")],
+            mcp=True,
+        ),
+        dict(
+            id=3,
+            label="Gerät umbenannt",
+            targets=[
+                dict(
+                    where="1.1.8 · Taster Eingang",
+                    before="Taster",
+                    after="Taster Eingang",
+                )
+            ],
+        ),
+        dict(
+            id=2,
+            label="Schaltverzögerung",
+            targets=[dict(where="1.1.4 · Deckenlicht", before="5 s", after="10 s")],
+            undone=True,
+        ),
+        dict(
+            id=1,
+            label="Raum angelegt",
+            targets=[dict(where="Erdgeschoss / Wohnzimmer")],
+        ),
+    ]
+    for i, step in enumerate(steps):
+        step["time"] = (now - timedelta(hours=i * 8)).isoformat()
+
+    def capture(name: str):
+        screen(page, None, theme, name)
+        if shots:
+            page.screenshot(path=shots / f"history-{name}-{theme}.png", caret="initial")
+
+    attempts = 0
+
+    def reply(route: Route):
+        nonlocal attempts
+        q = parse_qs(urlsplit(route.request.url).query)
+        rows = steps
+        if q.get("ets") == ["1"]:
+            rows = [
+                dict(
+                    id=i,
+                    time=(now - timedelta(days=i + 5)).isoformat(),
+                    label=text,
+                    user="Alex",
+                )
+                for i, text in enumerate(
+                    [
+                        "Beleuchtung im Erdgeschoss ergänzt",
+                        "Verschlüsselt",
+                        "Inbetriebnahme",
+                    ]
+                )
+            ]
+        elif "q" in q:
+            rows = []
+        offset = int(q["offset"][0])
+        if offset == 400:
+            attempts += 1
+            if attempts == 1:
+                route.fulfill(status=503)
+                return
+        route.fulfill(
+            json=dict(
+                revision=fixture.sample.state["revision"],
+                items=rows[offset : offset + 400],
+                total=len(rows),
+                ets=bool(steps),
+            )
+        )
+
+    page.route("**/api/history?*", reply)
+    page.get_by_role("button", name="Verlauf", exact=True).last.click()
+    group = page.locator(".historyRow").first
+    expect(group).to_contain_text("Einstellungen")
+    capture("list")
+    query = page.get_by_role("searchbox", name="Verlauf durchsuchen")
+    query.fill("keine Treffer")
+    expect(page.locator(".historyList")).to_contain_text("Keine Einträge")
+    query.fill("")
+    group.press("Enter")
+    expect(page.locator(".nested").first).to_contain_text("60 s → 45 s")
+    assert page.locator(".nested").count() < 30
+    capture("expanded")
+    page.locator(".work").evaluate("e => e.scrollTop=e.scrollHeight")
+    expect(page.locator(".nested").last).to_contain_text("Jalousie 150")
+    if theme == "light":
+        last = page.locator(".nested").last
+        # A same-revision redraw can finish before the destination is ready.
+        held: list[Route] = []
+        destination = "**/api/history/5/149?*"
+        page.route(destination, lambda route: held.append(route), times=1)
+        with page.expect_request(destination):
+            last.click()
+        with page.expect_response("**/api/history?*"):
+            fixture.send("changed")
+        held.pop().fulfill(json={"kind": "device", "id": 4})
+        expect(page.locator("h1")).to_have_text("Taster Eingang")
+        page.keyboard.press("Alt+ArrowLeft")
+        expect(last).to_contain_text("Jalousie 150")
+        before = last.bounding_box()["y"]
+        steps.insert(0, dict(id=6, label="Neu", targets=[], time=now.isoformat()))
+        fixture.sample.state["revision"] += 1
+        fixture.send("changed")
+        expect(page.locator(".message")).to_contain_text("geändert")
+        expect(last).to_contain_text("Jalousie 150")
+        assert abs(last.bounding_box()["y"] - before) < 2
+    page.get_by_role("button", name="ETS-Protokoll").click()
+    expect(page.locator(".historyList")).to_contain_text("Verschlüsselt")
+    expect(page.locator(".historyList button")).to_have_count(0)
+    capture("ets")
+    steps.clear()
+    page.goto(fixture.url)
+    page.get_by_role("button", name="Verlauf", exact=True).last.click()
+    expect(page.locator(".historyList")).to_contain_text("Keine Einträge")
+    expect(page.get_by_role("button", name="ETS-Protokoll")).to_have_count(0)
+    capture("empty")
+    if theme == "light":
+        fixture.sample.state.update(language="en")
+        steps.extend(
+            dict(id=i, time=now.isoformat(), label=f"Change {i}", targets=[])
+            for i in range(401)
+        )
+        page.goto(fixture.url)
+        page.get_by_role("button", name="History", exact=True).last.click()
+        expect(page.locator(".historyDay")).to_have_text("Today")
+        expect(page.get_by_role("button", name="ETS Log")).to_be_visible()
+        page.locator(".work").evaluate("e => e.scrollTop=e.scrollHeight")
+        retry = page.locator(".historyList").get_by_role("button", name="Reload")
+        expect(retry).to_be_visible()
+        expect(page.locator(".historyRow").last).to_have_text(re.compile("Change 399$"))
+        page.locator(".work").evaluate("e => e.scrollTop=0")
+        wait_until(page, "!document.querySelector('.historyList button')")
+        page.locator(".work").evaluate("e => e.scrollTop=e.scrollHeight")
+        retry.press("Enter")
+        expect(page.locator(".historyRow").last).to_have_text(re.compile("Change 400$"))
+        assert attempts == 2
+        assert page.locator(".historyRow").count() < 30
+        fixture.sample.state.update(language="de")
+    page.unroute("**/api/history?*", reply)
+
+
 def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
     from page_parameters import CHECKS  # It uses the helpers above.
 
@@ -7559,6 +8063,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
             ),
         )
         for view in (
+            history_page,
             object_rows,
             other_objects,
             matching_devices,
@@ -7573,6 +8078,8 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
             edit_space_type,
             remove_space,
             add_element,
+            address_actions,
+            project_list,
             building_changes,
             adding_devices,
             local_catalog,
@@ -7592,6 +8099,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
             for action in (
                 device_headings,
                 matching_selection,
+                matching_first_column,
                 matching_preview,
                 lambda p, f: matching_scroll(p, f, 8),
                 lambda p, f: matching_scroll(p, f, 40),
@@ -7625,6 +8133,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
         directions(page, fixture, directory, theme)
         devices(page, fixture, directory, theme)
         trial(page, fixture)
+        upload_during_undo(page, fixture)
         journey(page, fixture, directory, theme)
         value_conflict(page, fixture, directory, theme)
         address_required(page, fixture, directory, theme)
@@ -7724,6 +8233,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 preview_device_identity,
                 partner_refresh,
                 address_tree,
+                address_panes,
                 typing,
                 vanished,
                 view_fails,

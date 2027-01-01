@@ -22,8 +22,10 @@ from xknxeditor.prod import MasterData
 GET = "state files tree cards?ids=1 spaces/1 devices/1 devices/1/parameters devices/1/find devices/1/help points group-addresses group-addresses/1 group-ranges search check"
 POST = "spaces devices/1/remove devices/1/copy files project/open project/new devices/1/parameters links/candidates links/addresses links/preview links/preview-removal links/apply details undo redo interface/classic"
 ROOT = Path(__file__).resolve().parents[3]
+GET += " history history/1/0?revision=1"
 GET += " catalog/products catalog/job"
 POST += " devices/placement devices"
+POST += " group-addresses/remove group-ranges/1/remove"
 GET += " catalog/online catalog/online/products"
 POST += " catalog/online/refresh catalog/online/download"
 POST += " catalog/import catalog/job/cancel"
@@ -250,9 +252,20 @@ def test_import(client, tmp_path):
         .json()
     )
     assert guid and guid != project_guid(tmp_path / "files" / other["file"])
+    root = tmp_path / "files"
     assert client.post(
         "api/project/open", json={"name": result.json()["file"], "copy": False}
     ).json()["is_copy"]
+    saved = (root / other["file"]).read_bytes()
+    again = client.post(
+        "api/project/open", json={"name": "House.knxproj", "copy": False}
+    )
+    assert again.status_code == 409
+    assert other["file"] in again.json()["error"]["text"]
+    assert (root / other["file"]).read_bytes() == saved
+    assert (root / "House.knxproj").read_bytes() == archive.read_bytes()
+    assert len(client.get("api/files").json()) == 3
+    assert client.get("api/state").json()["file"] == result.json()["file"]
 
 
 def free_port():
@@ -407,6 +420,35 @@ def test_edits_and_revisions(client):
         ).status_code
         == 200
     )
+
+
+def test_delete_group_and_address(client, server):
+    client.post("api/project/new", json={"name": "Test"}).raise_for_status()
+    run = server.runtime.executor.run
+    ga = run(lambda: server.runtime.project.create_group_address("1/1/1", "Hall"))
+    info = client.get(f"api/group-addresses/{ga}").raise_for_status().json()
+    main, middle = info["range_ids"]
+    assert client.get("api/group-addresses").json()[0]["range_id"] == middle
+    revision = info["revision"]
+    remove = f"api/group-ranges/{middle}/remove"
+    assert client.post(remove, json={"revision": revision}).status_code == 422
+    for ids in ([True], ["1"]):
+        assert (
+            client.post(
+                "api/group-addresses/remove", json={"revision": revision, "ids": ids}
+            ).status_code
+            == 422
+        )
+    changed = (
+        client.post(
+            "api/group-addresses/remove", json={"revision": revision, "ids": [ga]}
+        )
+        .raise_for_status()
+        .json()
+    )
+    assert client.post(remove, json={"revision": revision}).status_code == 409
+    client.post(remove, json={"revision": changed["revision"]}).raise_for_status()
+    assert [g["id"] for g in client.get("api/group-ranges").json()] == [main]
 
 
 def test_details(client):
@@ -934,6 +976,7 @@ def test_wrong_password(client, server, tmp_path, monkeypatch, suffix, copy):
         wrong = client.post("api/project/open", json={**request, "password": "wrong"})
         assert wrong.status_code == missing.status_code == 422
         assert wrong.json()["error"] == {"code": "refused", "text": text}
+        assert missing.json()["error"]["code"] == "password_required"
         assert missing.json()["error"]["text"] != text
         assert client.get("api/state").json()["project"] == "Other"
         assert set(root.iterdir()) == before
@@ -1847,3 +1890,59 @@ def test_matching_preview_allows_concurrent_reads_and_rejects_stale_results(
         finally:
             release.set()
         assert future.result().status_code == 409
+
+
+def test_history(client, server, monkeypatch):
+    from xknxeditor.app.plugins.project.service_mixins.views import ProjectTrace
+
+    client.post("api/project/new", json={"name": "Test"}).raise_for_status()
+    tree = client.get("api/tree").json()
+    building = tree["spaces"][0]
+    monkeypatch.setattr(
+        server.model.p,
+        "get_project_traces",
+        lambda: [ProjectTrace("2020-04-04", "Sam", "secret", encrypted=True)],
+    )
+    edit = {
+        "revision": tree["revision"],
+        "kind": "space",
+        "id": building["id"],
+        "name": "Two words",
+    }
+    changed = client.post("api/details", json=edit).json()
+    data = client.get("api/history?q=words+two").json()
+    assert data["ets"] and data["total"] == 1
+    step = data["items"][0]
+    assert step["targets"][0]["where"].endswith("Two words")
+    path = f"api/history/{step['id']}/0?revision={data['revision']}"
+    assert client.get(path).json() == {"kind": "space", "id": building["id"]}
+    assert client.get("api/history?offset=1").json()["items"] == []
+    log = client.get("api/history?ets=1&q=sam")
+    assert "secret" not in log.text and log.json()["total"] == 1
+    assert client.get("api/tree").json()["revision"] == changed["revision"]
+    client.post("api/undo", json={"revision": changed["revision"]}).raise_for_status()
+    assert client.get(path).json()["error"]["code"] == "stale"
+    assert client.get("api/history").json()["items"][0]["undone"]
+
+
+def test_history_never_sends_event_data(client, server, monkeypatch):
+    from xknxeditor.proj.core.event_store import HistoryEntry
+
+    client.post("api/project/new", json={"name": "Test"}).raise_for_status()
+    entry = HistoryEntry(
+        1,
+        "SetGroupAddressSecurity",
+        {
+            "group_address_id": 1,
+            "security_key": "private-key",
+            "password": "private-password",
+        },
+        False,
+    )
+    monkeypatch.setattr(
+        server.model.p._svc, "history", lambda *_args, **_kwargs: [entry]
+    )
+    result = client.get("api/history")
+    assert result.json()["total"] == 1
+    assert "private-" not in result.text
+    assert not client.get("api/history?q=private").json()["total"]

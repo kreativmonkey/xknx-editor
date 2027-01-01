@@ -52,8 +52,8 @@ def room(v: Views, space: int | None) -> None:
     if not node["holds_devices"]:
         refused(
             tr(
-                "Choose a room that can hold devices.",
-                "Wähle einen Raum, der Geräte aufnehmen kann.",
+                "Choose a room, corridor, stairway or cabinet.",
+                "Wähle einen Raum, Flur, ein Treppenhaus oder einen Schaltschrank.",
             )
         )
 
