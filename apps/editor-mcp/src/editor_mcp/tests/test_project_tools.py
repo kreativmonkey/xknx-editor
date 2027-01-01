@@ -1843,3 +1843,23 @@ async def test_mass_link_reports_hidden_and_mismatched_pairs(tmp_path: Path) -> 
                 },
             },
         ]
+
+
+async def test_history_keeps_credentials_private(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from xknxeditor.proj.core.event_store import HistoryEntry
+
+    mcp, project = _server(tmp_path)
+    async with Client(mcp) as client:
+        await _data(client, "project_new", path=str(tmp_path / "p.xknx"))
+        entry = HistoryEntry(
+            1,
+            "SetDeviceSecureCommissioning",
+            {"device_id": 1, "tool_key": "private-key", "password": "private-password"},
+            False,
+        )
+        monkeypatch.setattr(project._svc, "history", lambda *_args, **_kwargs: [entry])
+        result = await _data(client, "project_history")
+        assert result["items"][0]["targets"][0]["kind"] == "device"
+        assert "private-" not in str(result)
