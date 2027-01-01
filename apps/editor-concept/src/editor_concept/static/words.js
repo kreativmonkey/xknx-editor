@@ -127,7 +127,22 @@ const words = {
   "Gruppenadresse öffnen": "Open group address",
   ausgeblendet: "hidden",
   "weiter weg": "further away",
-  Bereich: "Group Range",
+  Bereich: "space",
+  Bereiche: "spaces",
+  und: "and",
+  Schaltschrank: "cabinet",
+  "Schaltschrank …": "Cabinet…",
+  "Schaltschrank hinzufügen …": "Add Cabinet…",
+  "Schaltschrank bearbeiten": "Edit Cabinet",
+  "Schaltschrank bearbeiten …": "Edit Cabinet…",
+  "Bereich bearbeiten": "Edit Space",
+  "Gebäude bearbeiten": "Edit Building",
+  "Schaltschrank entfernen?": "Remove Cabinet?",
+  "Gebäude entfernen?": "Remove Building?",
+  Schaltschränke: "cabinets",
+  "wird entfernt.": "will be removed.",
+  "werden entfernt.": "will be removed.",
+  "Zuerst Raum, Flur oder Treppenhaus anlegen": "Add a room, corridor or stairway first",
   "Ohne Bereich": "Without range",
   "Vorschau aktualisieren": "Update Preview",
   "Hier senden statt auf der bisherigen Adresse": "Send here instead of on the previous address",
@@ -311,8 +326,6 @@ const words = {
   "Der Standort bestimmt die möglichen Typen.": "The location determines the available types.",
   "Auf dieser Ebene sind nur Gebäude möglich.": "Only buildings are allowed at this level.",
   "Bereich entfernen?": "Remove Space?",
-  "Bereich wird entfernt.": "space will be removed.",
-  "Bereiche werden entfernt.": "spaces will be removed.",
   "Gerät bleibt im Projekt und steht danach unter „Ohne Standort“.":
     "device will stay in the project under “Unplaced”.",
   "Geräte bleiben im Projekt und stehen danach unter „Ohne Standort“.":
@@ -432,7 +445,7 @@ const severity = { Fehleranzahl: "Fehler", info: "Hinweis", warning: "Warnung", 
 export function language(code) {
   document.documentElement.lang = code.toLowerCase().startsWith("de") ? "de" : "en"
 }
-const headings = { "Nicht geladen": "Not Loaded", "Wirkt auf mehrere Kanäle": "Acts on Several Channels" }
+const headings = { Schaltschrank: "Cabinet", Bereich: "Group Range", "Nicht geladen": "Not Loaded", "Wirkt auf mehrere Kanäle": "Acts on Several Channels" }
 export function t(key, heading = false) {
   if (heading && document.documentElement.lang === "en" && headings[key]) return headings[key]
   return (document.documentElement.lang === "de" ? severity : words)[key] ?? key

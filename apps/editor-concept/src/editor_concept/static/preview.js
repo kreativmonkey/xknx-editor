@@ -89,13 +89,13 @@ function editor(job, change, ranges, edited, again) {
     // An address may be in a main group without being in one of its middle groups.
     const inside = ranges.some((r) => r.id === change.range_id)
     if (!inside) options.unshift(["", t("Ohne Bereich")])
-    const range = select(t("Bereich"), options, inside ? change.range_id : "", (id) => {
+    const range = select(t("Bereich", true), options, inside ? change.range_id : "", (id) => {
       if (!id) return
       const { name } = group.spec()
       group.spec = () => ({ kind: "suggest", range_id: +id, ...(name == null ? {} : { name }) })
       again()
     })
-    group.append(field(t("Bereich"), range))
+    group.append(field(t("Bereich", true), range))
   }
   group.append(field(t("Gruppenadresse"), address), field(t("Name"), name))
   return group

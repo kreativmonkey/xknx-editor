@@ -29,7 +29,7 @@ import {
   deviceLabel,
 } from "./ui.js"
 import { t, language, count } from "./words.js"
-import { addSpace, removeSpace, restoreBuilding, spaceIn } from "./building.js"
+import { acceptsType, addSpace, cabinetLocation, removeSpace, restoreBuilding, spaceIn } from "./building.js"
 import { view } from "./views.js"
 import { carryDrafts, finishEntry, loadedParameters, parameterRef, reconcile, reveal } from "./parameters.js"
 import { beginSave, endSave, raise, saveStatus } from "./pending.js"
@@ -1075,9 +1075,16 @@ function navigation() {
       [t("Gebäude …"), "home", () => addSpace(context())],
       [t("Bereich …"), "tree", () => {
         let parent = place()
-        if (parent && !tree.child_types[parent.type]?.length) parent = spaceIn(tree.spaces, parents.get(parent.id))
-        addSpace(context(), parent || tree.spaces[0], true)
+        while (parent && !acceptsType(tree, parent, "Room"))
+          parent = spaceIn(tree.spaces, parents.get(parent.id))
+        addSpace(context(), parent || tree.spaces[0])
       }, !tree.spaces.length && t("Zuerst Gebäude anlegen")],
+      [t("Schaltschrank …"), "box", () => {
+        let parent = place()
+        if (parent?.type === "DistributionBoard") parent = spaceIn(tree.spaces, parents.get(parent.id))
+        addSpace(context(), parent && acceptsType(tree, parent, "DistributionBoard")
+          ? parent : cabinetLocation(tree), true)
+      }, !cabinetLocation(tree) && t("Zuerst Raum, Flur oder Treppenhaus anlegen")],
       [t("Gerät …"), "chip", () => {
         const node = place()
         follow({ kind: "catalog", space: node?.holds_devices ? node.id : null })

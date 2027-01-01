@@ -4368,6 +4368,12 @@ def remove_space(page: Page, fixture: Fixture, shots: Path | None, theme: str) -
     fixture.sample.open("Haus.xknx", False)
     floor = fixture.sample.data["spaces"][0]["children"][0]
     floor["children"].insert(0, space_node(88, "Flur", "Corridor"))
+    floor["children"][1]["children"].extend(
+        [
+            space_node(89, "A", "DistributionBoard"),
+            space_node(90, "B", "DistributionBoard"),
+        ]
+    )
     page.goto(fixture.url)
     dialog = page.locator("dialog[open]")
 
@@ -4388,7 +4394,11 @@ def remove_space(page: Page, fixture: Fixture, shots: Path | None, theme: str) -
         node(page, "Wohnzimmer").first.click()
     page.locator(".spaceActions [aria-haspopup]").first.click()
     page.get_by_role("menuitem").click()
-    expect(dialog).to_contain_text("4 spaces" if en else "4 Bereiche")
+    expect(dialog).to_contain_text(
+        "4 spaces and 2 cabinets will be removed."
+        if en
+        else "4 Bereiche und 2 Schaltschränke werden entfernt."
+    )
     expect(dialog).to_contain_text("5 devices" if en else "5 Geräte")
     screen(page, shots, theme, "remove-tree")
     page.keyboard.press("Enter")
@@ -4438,6 +4448,7 @@ def add_element(page: Page, fixture: Fixture, shots: Path | None, theme: str) ->
     show()
     trigger.press("Enter")
     expect(items.nth(1)).to_be_disabled()
+    expect(items.nth(2)).to_be_disabled()
     items.first.press("ArrowDown")
     expect(items.last).to_be_focused()
     items.last.press("Enter")
@@ -4451,11 +4462,11 @@ def add_element(page: Page, fixture: Fixture, shots: Path | None, theme: str) ->
     page.goto(fixture.url)
     show()
     trigger.press("Space")
-    expect(items).to_have_count(3)
+    expect(items).to_have_count(4)
     expect(items).to_have_text(
-        ["Building…", "Space…", "Device…"]
+        ["Building…", "Space…", "Cabinet…", "Device…"]
         if en
-        else ["Gebäude …", "Bereich …", "Gerät …"]
+        else ["Gebäude …", "Bereich …", "Schaltschrank …", "Gerät …"]
     )
     expect(page.get_by_role("menu")).to_be_in_viewport(ratio=1)
     expect(items.first).to_be_focused()
@@ -4478,16 +4489,27 @@ def add_element(page: Page, fixture: Fixture, shots: Path | None, theme: str) ->
         show()
         trigger.click()
         items.first.click()
-        expect(dialog.get_by_label("Type" if en else "Typ")).to_have_value("Building")
+        expect(dialog.locator("select")).to_have_count(0)
         page.keyboard.press("Escape")
         trigger.press("Enter")
         items.first.press("ArrowDown")
         items.nth(1).press("Enter")
-        location = dialog.locator("select").first
-        expect(location).to_have_value(str(parent))
-        expect(location.locator("option")).to_have_count(4)
-        location.select_option("3")
-        expect(dialog.locator("select").last).to_have_value("DistributionBoard")
+        kind, location = dialog.locator("select").all()
+        expect(kind).to_have_value("Room")
+        expect(kind.locator("option")).to_have_count(5)
+        expect(kind.locator("[value=DistributionBoard]")).to_have_count(0)
+        expect(location).to_have_value(str(min(parent, 2)))
+        expect(location.locator("option")).to_have_count(2)
+        kind.select_option("Stairway")
+        expect(location.locator("option")).to_have_count(1)
+        expect(location).to_have_value("1")
+        page.keyboard.press("Escape")
+        trigger.click()
+        items.nth(2).click()
+        expect(dialog.locator("select")).to_have_value("3")
+        expect(dialog.locator("option")).to_have_count(2)
+        if name == "Schrank":
+            screen(page, shots, theme, "add-cabinet")
         page.keyboard.press("Escape")
         trigger.click()
         items.last.click()
@@ -4546,7 +4568,7 @@ def menu_during_refresh(page: Page, fixture: Fixture) -> None:
     expect(node(page, "Salon")).to_be_visible()
     expect(space).to_be_focused()
     space.press("Enter")
-    expect(page.locator("dialog[open] select").first).to_have_value("3")
+    expect(page.locator("dialog[open] select").last).to_have_value("2")
     page.keyboard.press("Escape")
     expect(trigger).to_be_focused()
 
@@ -4559,7 +4581,9 @@ def menu_during_refresh(page: Page, fixture: Fixture) -> None:
     remove = page.get_by_role("menuitem", name="Entfernen …")
     expect(remove).to_be_focused()
     remove.click()
-    expect(page.locator("dialog[open]")).to_contain_text("2 Bereiche")
+    expect(page.locator("dialog[open]")).to_contain_text(
+        "1 Bereich und 1 Schaltschrank werden entfernt."
+    )
     page.keyboard.press("Escape")
 
     card = fixture.sample.data["devices"][4]["card"]
@@ -4789,6 +4813,7 @@ def space_pages(page: Page, fixture: Fixture, shots: Path | None, theme: str) ->
         control = "Controls" if en else "Steuerung"
         devices = "Devices" if en else "Geräte"
         add = "Add Device…" if en else "Gerät hinzufügen …"
+        cabinet = "Add Cabinet…" if en else "Schaltschrank hinzufügen …"
         child = "Add Space…" if en else "Bereich hinzufügen …"
         switch = ["Cards", "List"] if en else ["Karten", "Liste"]
         toggle = work.get_by_role("button", name=control)
@@ -4807,12 +4832,18 @@ def space_pages(page: Page, fixture: Fixture, shots: Path | None, theme: str) ->
             ("Wohnhaus", "Building" if en else "Gebäude", 5, [child], "building"),
             ("West", "Building Part" if en else "Gebäudeteil", 5, [child], "part"),
             ("Erdgeschoss", "Floor" if en else "Stockwerk", 5, [child], "floor"),
-            ("Wohnzimmer", "Room" if en else "Raum", 3, [add, child], "room"),
+            ("Wohnzimmer", "Room" if en else "Raum", 3, [add, cabinet], "room"),
             ("Schrank", "Cabinet" if en else "Schaltschrank", 1, [add], "cabinet"),
-            ("Küche", "Room" if en else "Raum", 2, [add, child], "kitchen"),
-            ("Leer", "Room" if en else "Raum", 0, [add, child], "empty"),
-            ("Gang", "Corridor" if en else "Flur", 0, [add, child], "corridor"),
-            ("Treppe", "Stairway" if en else "Treppenhaus", 0, [add, child], "stairs"),
+            ("Küche", "Room" if en else "Raum", 2, [add, cabinet], "kitchen"),
+            ("Leer", "Room" if en else "Raum", 0, [add, cabinet], "empty"),
+            ("Gang", "Corridor" if en else "Flur", 0, [add, cabinet], "corridor"),
+            (
+                "Treppe",
+                "Stairway" if en else "Treppenhaus",
+                0,
+                [add, cabinet],
+                "stairs",
+            ),
         ]:
             if name != "Wohnhaus":
                 building()
@@ -6052,16 +6083,16 @@ def building_changes(
     dialog.locator("input").press_sequentially("Haus")
     click(dialog.locator(".primary"))
     for name in ("Wohnhaus", "Erdgeschoss", "Büro", "Schrank"):
-        label = "Gebäude hinzufügen …" if name == "Wohnhaus" else "Bereich hinzufügen …"
+        label = {
+            "Wohnhaus": "Gebäude hinzufügen …",
+            "Schrank": "Schaltschrank hinzufügen …",
+        }.get(name, "Bereich hinzufügen …")
         click(page.locator(".work").get_by_label(label, exact=True))
         expect(dialog.locator("#popTitle")).to_have_text(label)
-        kind = dialog.locator("select")
         if name == "Erdgeschoss":
-            expect(kind).to_have_value("Room")
-            if keyboard:
-                kind.press("Home")
-            else:
-                kind.select_option("Floor")
+            expect(dialog.get_by_label("Typ")).to_have_value("Floor")
+        if name == "Schrank":
+            expect(dialog.get_by_label("Typ")).to_have_count(0)
         field = dialog.get_by_label("Name", exact=True)
         field.press_sequentially(name)
         if name == "Büro":
@@ -6072,6 +6103,13 @@ def building_changes(
             screen(page, shots, theme, "space-form")
         click(dialog.locator(".primary"))
         expect(page.locator("h1")).to_have_text(name)
+        if name == "Schrank":
+            page.get_by_label("Schaltschrank bearbeiten …").click()
+            expect(dialog.get_by_label("Typ")).to_have_count(0)
+            expect(
+                dialog.get_by_label("Standort").locator("option:checked")
+            ).to_contain_text("Büro")
+            page.keyboard.press("Escape")
         if name == "Büro":
             expect(page.locator(".work")).to_contain_text("Noch keine Geräte")
             screen(page, shots, theme, "new-room")

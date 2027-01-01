@@ -97,61 +97,67 @@ export function parentOptions(spaces, accepts, exclude, path = []) {
   return options
 }
 
-export function addSpace(ctx, parent = null, movable = false) {
+const areaTypes = ["Floor", "Room", "Corridor", "Stairway", "BuildingPart"]
+export const acceptsType = (tree, node, type) =>
+  tree.child_types[node.type]?.some((choice) => choice.value === type)
+
+export function cabinetLocation(tree, nodes = tree.spaces) {
+  for (const n of nodes) {
+    if (n.kind !== "space") continue
+    if (acceptsType(tree, n, "DistributionBoard")) return n
+    const found = cabinetLocation(tree, n.children)
+    if (found) return found
+  }
+}
+
+export function addSpace(ctx, parent = null, cabinet = false) {
   const name = input("text", t("Name"))
   name.maxLength = 255
-  const rules = ctx.tree.child_types
-  const choices = parent ? rules[parent.type] : [{ value: "Building", label: t("Gebäude") }]
-  const preferred = choices.find((c) => c.value === "Room") || choices[0]
-  const type = select(t("Typ"), choices.map((c) => [c.value, c.label]), preferred.value, () => {})
-  const target = hint(parent?.name || ctx.state.project)
+  const building = !parent
+  const area = parent && !cabinet
+  const floor = parent?.type === "Building" && !parent.children.some((n) => n.type === "Floor")
   let available = ctx.tree.spaces
-  const location = select(t("Standort"), [], "", () => update(available))
-  function update(spaces) {
+  const location = select(t("Standort"), [], "", () => {})
+  const type = area && select(t("Typ"),
+    areaTypes.map((id) => [id, ctx.tree.child_types.Building.find((c) => c.value === id).label]),
+    floor ? "Floor" : "Room", () => update(available, Number(location.value)))
+  const kind = () => building ? "Building" : cabinet ? "DistributionBoard" : type.value
+  function update(spaces, id) {
     available = spaces
-    const id = Number(location.value) || parent.id
-    location.replaceChildren(...parentOptions(spaces, (n) => rules[n.type]?.length))
-    parent = spaceIn(spaces, id)
-    location.value = id
+    const options = parentOptions(spaces, (n) => acceptsType(ctx.tree, n, kind()))
+    location.replaceChildren(...options)
+    if (options.some((o) => Number(o.value) === id)) location.value = id
     location.required = true
-    const chosen = type.value
-    const types = rules[parent.type]
-    type.replaceChildren(...types.map((c) => new Option(c.label, c.value)))
-    if (types.some((c) => c.value === chosen)) type.value = chosen
-    target.textContent = parent.name
   }
-  if (movable) {
-    update(ctx.tree.spaces)
+  if (parent) {
+    update(available, parent.id)
     location.initial = location.value
   }
   const form = editor(
     ctx,
-    parent ? "Bereich hinzufügen …" : "Gebäude hinzufügen …",
+    building ? "Gebäude hinzufügen …" : cabinet ? "Schaltschrank hinzufügen …" : "Bereich hinzufügen …",
     "Hinzufügen",
-    [movable ? field(t("Standort"), location) : target, field(t("Typ"), type), field(t("Name"), name)],
+    [area && field(t("Typ"), type), building ? hint(ctx.state.project) : field(t("Standort"), location), field(t("Name"), name)],
     "spaces",
-    () => ({ parent_id: parent?.id ?? null, type: type.value, name: name.value }),
+    () => ({ parent_id: Number(location.value) || null, type: kind(), name: name.value }),
     async (spaces) => {
-      if (!parent) return () => {}
-      const node = spaceIn(spaces, parent.id)
-      if (!node || !rules[node.type]?.length) return
-      if (movable) return () => update(spaces)
-      return () => {
-        target.textContent = node.name
-        const chosen = type.value
-        type.replaceChildren(...rules[node.type].map((c) => new Option(c.label, c.value)))
-        type.value = chosen
-      }
+      if (building) return () => {}
+      const id = Number(location.value)
+      const node = spaceIn(spaces, id)
+      if (!node || !acceptsType(ctx.tree, node, kind())) return
+      return () => update(spaces, id)
     },
     ({ space_id }) => ctx.go({ kind: "space", id: space_id }),
   )
-  form.buildingDraft = () => ({ movable, parent: parent?.id, type: type.value, name: name.value })
+  form.buildingDraft = () => ({ parent: Number(location.value) || null, type: kind(), name: name.value })
   form.restore = (draft) => {
-    type.value = draft.type
+    if (area) {
+      type.value = draft.type
+      update(available, draft.parent)
+    }
     name.value = draft.name
   }
-  type.required = true
-  if (choices.length === 1) name.focus()
+  if (!area) name.focus()
   return form
 }
 
@@ -161,23 +167,30 @@ export function removeSpace(ctx, space, back) {
   const id = space.id
   function show(node) {
     name.textContent = node.name || t("Ohne Namen")
-    let spaces = 0, devices = 0
+    let spaces = 0, cabinets = 0, devices = 0
     function visit(n) {
       if (n.kind === "device") devices++
       else {
-        spaces++
+        if (n.type === "DistributionBoard") cabinets++
+        else spaces++
         n.children.forEach(visit)
       }
     }
     visit(node)
-    note.hidden = spaces === 1 && !devices
-    note.textContent = count(spaces, "Bereich wird entfernt.", "Bereiche werden entfernt.") +
+    const total = spaces + cabinets
+    const removed = [
+      spaces && count(spaces, "Bereich", "Bereiche"),
+      cabinets && count(cabinets, "Schaltschrank", "Schaltschränke"),
+    ].filter(Boolean).join(" " + t("und") + " ")
+    note.hidden = total === 1 && !devices
+    note.textContent = removed + " " + t(total === 1 ? "wird entfernt." : "werden entfernt.") +
       (devices ? " " + count(devices,
         "Gerät bleibt im Projekt und steht danach unter „Ohne Standort“.",
         "Geräte bleiben im Projekt und stehen danach unter „Ohne Standort“.") : "")
   }
   show(space)
-  editor(ctx, "Bereich entfernen?", "Entfernen", [name, note], "spaces/" + id + "/remove",
+  editor(ctx, space.type === "DistributionBoard" ? "Schaltschrank entfernen?" :
+    space.type === "Building" ? "Gebäude entfernen?" : "Bereich entfernen?", "Entfernen", [name, note], "spaces/" + id + "/remove",
     () => ({}), async (spaces) => {
       const current = spaceIn(spaces, id)
       if (current) return () => show(current)
@@ -266,7 +279,7 @@ export async function restoreBuilding(ctx, draft) {
   try {
     const target = copying || draft.parent != null ? await api(path) : null
     if (!ctx.current() || dialog.open || (target && target.revision !== current)) return
-    const form = copying ? copyDevice(ctx, target) : addSpace(ctx, target, draft.movable)
+    const form = copying ? copyDevice(ctx, target) : addSpace(ctx, spaceIn(ctx.tree.spaces, draft.parent), draft.type === "DistributionBoard")
     form.restore(draft)
   } catch (e) {
     if (e.code !== "not_found") throw e

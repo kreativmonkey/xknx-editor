@@ -45,7 +45,7 @@ export function rooms(nodes, current, parents = []) {
     .filter((n) => n.kind === "space")
     .flatMap((n) => {
       const name = n.name || t("Ohne Namen")
-      const label = name + (parents.length ? " (" + parents.join(" › ") + ")" : "")
+      const label = name + (n.type === "DistributionBoard" ? " · " + t("Schaltschrank", true) : "") + (parents.length ? " (" + parents.join(" › ") + ")" : "")
       const here = n.holds_devices || n.id === current ? [[n.id, label]] : []
       return [...here, ...rooms(n.children, current, [...parents, name])]
     })
@@ -53,6 +53,8 @@ export function rooms(nodes, current, parents = []) {
 // Each control keeps in "initial" the value its change started from, "now" holds
 // that of the project. They differ when somebody else changed the same field.
 function edit(ctx, kind, id, view) {
+  const editTitle = t(kind !== "space" ? "Bearbeiten" : view.type === "DistributionBoard" ? "Schaltschrank bearbeiten" :
+    view.type === "Building" ? "Gebäude bearbeiten" : "Bereich bearbeiten")
   let revision = ctx.state.revision
   let checking = 0
   const now = {}
@@ -70,7 +72,7 @@ function edit(ctx, kind, id, view) {
   const type = select(t("Typ"), [], "", locations)
   const parent = select(t("Standort"), [], "", () => {})
   if (kind === "space") {
-    controls.space_type = type
+    if (view.type !== "DistributionBoard") controls.space_type = type
     if (view.type !== "Building") controls.parent_id = parent
   }
   function locations() {
@@ -105,7 +107,7 @@ function edit(ctx, kind, id, view) {
     }
     if (![...type.options].some((c) => c.value === view.type))
       type.add(new Option(view.type_label, view.type))
-    type.value = selected
+    type.value = view.type === "DistributionBoard" ? view.type : selected
     type.disabled = type.options.length === 1
     reason.textContent = t(devices ? "Nur Typen, die Geräte aufnehmen können." :
       children.length ? "Der Typ muss zu den Unterbereichen passen." :
@@ -129,7 +131,7 @@ function edit(ctx, kind, id, view) {
     kind === "group_address" ? submit : row(
       button(t("Entfernen …"), "trash", () => {
         function back() {
-          pop(t("Bearbeiten"), form)
+          pop(editTitle, form)
           form.refresh(ctx.state.revision, ctx.currentSpaces())
           controls.name.focus()
         }
@@ -238,7 +240,7 @@ function edit(ctx, kind, id, view) {
       if (form.isConnected) focused.focus()
     }
   }
-  pop(t("Bearbeiten"), form)
+  pop(editTitle, form)
   controls.name.select()
 }
 // A long text scrolls in its own box and leaves the rest of the page in reach.
@@ -261,7 +263,7 @@ export function hero(ctx, n, meta, path, kind, view) {
       el("div", "crumb", crumb),
       row(
         el("h1", "", label),
-        tool(t("Bearbeiten …"), "edit", () => edit(ctx, kind, n.id, view)),
+        tool(t(n.type === "DistributionBoard" ? "Schaltschrank bearbeiten …" : "Bearbeiten …"), "edit", () => edit(ctx, kind, n.id, view)),
       ),
       row(
         n.address && el("span", "address", n.address),
@@ -445,7 +447,9 @@ async function space(ctx) {
     s.holds_devices &&
       button(t("Gerät hinzufügen …"), "plus", () => go({ kind: "catalog", space: s.id }), "outline"),
     s.child_types.length > 0 &&
-      button(t("Bereich hinzufügen …"), "plus", () => addSpace(ctx, s), "outline"),
+      (s.child_types.some((c) => c.value === "DistributionBoard")
+        ? button(t("Schaltschrank hinzufügen …"), "plus", () => addSpace(ctx, s, true), "outline")
+        : button(t("Bereich hinzufügen …"), "plus", () => addSpace(ctx, root), "outline")),
     total > 0 && row(
       tool(t("Karten"), "box", () => set("cards", true), cards ? "sel" : ""),
       tool(t("Liste"), "list", () => set("cards", false), cards ? "" : "sel"),

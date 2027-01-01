@@ -106,8 +106,8 @@ def changes(
         if kind != "device":
             refused(
                 tr(
-                    "Only a device can be put into a room.",
-                    "Nur ein Gerät kann einem Raum zugeordnet werden.",
+                    "Only devices can be assigned to a location.",
+                    "Nur Geräte können einem Standort zugeordnet werden.",
                 )
             )
         if space is not None and space not in v.building.spaces:
