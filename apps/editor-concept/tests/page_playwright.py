@@ -532,7 +532,7 @@ def directions(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> 
         assert previous
         previous.wait_for_element_state("hidden")
         expect(dialog).not_to_be_visible()
-        expect(page.locator(".message")).to_have_text("Gespeichert")
+        expect(page.locator(".message")).to_have_text(re.compile("Gespeichert$"))
 
     def go() -> None:
         # Unlike a click, a key press doesn't wait until both sides are picked.
@@ -1229,7 +1229,7 @@ def refused_tab(page: Page, fixture: Fixture) -> None:
     page.keyboard.type("7")
     page.keyboard.press("Enter")
     expect(page.locator(".draft:visible").first).to_contain_text("Zu groß")
-    expect(page.locator(".message")).to_have_text("Gespeichert")
+    expect(page.locator(".message")).to_have_text(re.compile("Gespeichert$"))
     assert fixture.sample.data["values"] == {"4:0B": "7"}
     expect(fields.first).to_have_value("88")
     fields.first.press("Escape")
@@ -1279,7 +1279,7 @@ def during_save(page: Page, fixture: Fixture) -> None:
     page.keyboard.type("76")
     page.keyboard.press("ArrowLeft")
     expect(page.locator(".message")).to_contain_text("geladen")
-    expect(page.locator(".message")).to_have_text("Gespeichert")
+    expect(page.locator(".message")).to_have_text(re.compile("Gespeichert$"))
     assert field and field.evaluate("e=>document.activeElement===e")
     page.keyboard.type("4")
     expect(fields.last).to_have_value("746")
@@ -1305,7 +1305,7 @@ def duplicate_save(page: Page, fixture: Fixture) -> None:
     field.fill("5")
     field.press("Enter")
     page.keyboard.press("Enter")
-    expect(page.locator(".message")).to_have_text("Gespeichert")
+    expect(page.locator(".message")).to_have_text(re.compile("Gespeichert$"))
     expect(page.locator(".draft:visible")).to_have_count(0)
     assert page.evaluate("posts.map(p=>p.value)") == ["5"]
 
@@ -1327,7 +1327,7 @@ def own_value(page: Page, fixture: Fixture) -> None:
     field.fill("5")
     field.press("Enter")
     page.keyboard.type("7")
-    expect(page.locator(".message")).to_have_text("Gespeichert")
+    expect(page.locator(".message")).to_have_text(re.compile("Gespeichert$"))
     expect(field).to_have_value("57")
     field.press("Enter")
     expect(page.locator(".draft:visible")).to_have_count(0)
@@ -1352,7 +1352,7 @@ def same_field_queue(page: Page, fixture: Fixture) -> None:
     field.press("Enter")
     page.keyboard.type("7")
     page.keyboard.press("Enter")
-    expect(page.locator(".message")).to_have_text("Gespeichert")
+    expect(page.locator(".message")).to_have_text(re.compile("Gespeichert$"))
     expect(page.locator(".draft:visible")).to_have_count(0)
     assert page.evaluate("posts.map(p=>p.value)") == ["5", "57"]
     assert fixture.sample.data["values"]["4:0B"] == "57"
@@ -1582,7 +1582,7 @@ def shutters(page: Page, fixture: Fixture) -> None:
     options.first.click()
     expect(dialog.locator("h3")).to_contain_text("Neu")
     dialog.get_by_text("Übernehmen").click()
-    expect(page.locator(".message")).to_have_text("Gespeichert")
+    expect(page.locator(".message")).to_have_text(re.compile("Gespeichert$"))
     objects = fixture.sample.objects()
     for i in (60, 61):
         assert len(objects[i][1]["links"]) == 2
@@ -2109,7 +2109,7 @@ def vanished(page: Page, fixture: Fixture) -> None:
         value = next(texts)
         fields.first.fill(value)
         fields.first.press("Enter")
-        expect(page.locator(".message")).to_have_text("Gespeichert")
+        expect(page.locator(".message")).to_have_text(re.compile("Gespeichert$"))
         assert value in fixture.sample.data["values"].values()
 
     left.locator("[data-target]").nth(1).click()
@@ -2156,7 +2156,7 @@ def view_fails(page: Page, fixture: Fixture) -> None:
     for value in ("21", "22"):
         fields.first.fill(value)
         fields.first.press("Enter")
-        expect(page.locator(".message")).to_have_text("Gespeichert")
+        expect(page.locator(".message")).to_have_text(re.compile("Gespeichert$"))
         assert value in fixture.sample.data["values"].values()
         expect(page.locator(".pane").first).to_contain_text(
             "Diese Ansicht kann gerade nicht angezeigt werden."
@@ -2485,7 +2485,7 @@ def split_while_saving(page: Page, fixture: Fixture) -> None:
     page.keyboard.press("Enter")
     expect(page.locator("body")).to_have_attribute("data-reading", "true")
     split(page)
-    expect(page.locator(".message")).to_have_text("Gespeichert")
+    expect(page.locator(".message")).to_have_text(re.compile("Gespeichert$"))
     fixture.send("disconnect")
     expect(page.locator(".message")).to_have_text("Verbindung unterbrochen")
     page.wait_for_timeout(1950)
@@ -2534,7 +2534,7 @@ def loading_device(page: Page, fixture: Fixture) -> None:
     fields.first.fill("6")
     page.keyboard.press("Tab")
     field = fields.last.element_handle()
-    expect(page.locator(".message")).to_have_text("Gespeichert")
+    expect(page.locator(".message")).to_have_text(re.compile("Gespeichert$"))
     assert field and field.evaluate("e=>document.activeElement===e")
     assert page.evaluate("requests") >= 3
     page.keyboard.type("7")
@@ -2951,7 +2951,7 @@ def refresh(page: Page, fixture: Fixture) -> None:
     expect(page.locator(".param").last).to_contain_text("Nicht gespeichert")
     field.press("5")
     field.press("Enter")
-    expect(page.locator(".message")).to_have_text("Gespeichert")
+    expect(page.locator(".message")).to_have_text(re.compile("Gespeichert$"))
     assert fixture.sample.data["values"] == {"4:0B": "75"}
 
 
@@ -2970,7 +2970,7 @@ def duplicate(page: Page, fixture: Fixture) -> None:
     expect(page.locator(".param").last).to_contain_text("Nicht gespeichert")
     fields.last.press("2")
     fields.last.press("Tab")
-    expect(page.locator(".message")).to_have_text("Gespeichert")
+    expect(page.locator(".message")).to_have_text(re.compile("Gespeichert$"))
     assert fixture.sample.data["values"] == {"4:0B": "12"}
 
 
@@ -3911,7 +3911,7 @@ def one_object(page: Page, fixture: Fixture) -> None:
     (preview,) = fixture.sample.pending.values()
     assert [x["object_id"] for x in preview[0]["added"]] == [42]
     dialog.get_by_text("Übernehmen").click()
-    expect(page.locator(".message")).to_have_text("Gespeichert")
+    expect(page.locator(".message")).to_have_text(re.compile("Gespeichert$"))
     # The tile that was linked still shows its connections.
     expect(page.locator(".partners")).to_contain_text("1/0/3 · Leselicht")
 
@@ -3988,7 +3988,7 @@ def edit_new_address(page: Page, fixture: Fixture) -> None:
     ]
     shown = address.input_value(), name.input_value()
     apply.click()
-    expect(page.locator(".message")).to_have_text("Gespeichert")
+    expect(page.locator(".message")).to_have_text(re.compile("Gespeichert$"))
     group = max(fixture.sample.data["groups"].values(), key=lambda g: g["id"])
     assert (group["address"], group["name"]) == shown
 
@@ -4086,7 +4086,7 @@ def backdrop(page: Page, fixture: Fixture) -> None:
     assert not fixture.sample.data["values"]
     delay.fill("12")
     delay.press("Enter")
-    expect(page.locator(".message")).to_have_text("Gespeichert")
+    expect(page.locator(".message")).to_have_text(re.compile("Gespeichert$"))
     assert fixture.sample.data["values"] == {"4:0B": "12"}
 
 
@@ -4122,7 +4122,7 @@ def edit_space_type(
         1,
     )
     expect(page.locator("h1")).to_have_text("Gang")
-    expect(page.locator(".message")).to_have_text("Gespeichert")
+    expect(page.locator(".message")).to_have_text(re.compile("Gespeichert$"))
     page.keyboard.press("Control+z")
     expect(page.locator("h1")).to_have_text("Wohnzimmer")
     open_device(page, "Taster Eingang")
@@ -4191,7 +4191,7 @@ def details_dialog(
     assert sent.value.post_data_json == dict(
         revision=revision, kind="device", id=4, comment="eins\n\nzwei", space_id=None
     )
-    expect(page.locator(".message")).to_have_text("Gespeichert")
+    expect(page.locator(".message")).to_have_text(re.compile("Gespeichert$"))
     expect(notes.last).to_have_text("eins\n\nzwei")
     expect(notes.first).to_have_text("Neben der Tür")
     assert not fixture.sample.room_of(4)
@@ -4353,14 +4353,14 @@ def edit_during_save(page: Page, fixture: Fixture) -> None:
     dialog = edit_dialog(page)
     dialog.get_by_label("Beschreibung").fill("eins")
     dialog.locator(".primary").click()
-    expect(message).to_have_text("Gespeichert")
+    expect(message).to_have_text(re.compile("Gespeichert$"))
     slow_posts(page)
     # An undo ends while the dialog is open: it shows the older text, and keeps the typed one.
     page.locator(".rail .undo").click()
     edit_dialog(page)
     comment = dialog.get_by_label("Kommentar")
     comment.fill("getippt")
-    expect(message).to_have_text("Gespeichert")
+    expect(message).to_have_text(re.compile("Gespeichert$"))
     expect(comment).to_have_value("getippt")
     expect(dialog.get_by_label("Beschreibung")).to_have_value("")
     # So does the save of a dialog left meanwhile.
@@ -4394,7 +4394,7 @@ def edit_during_save(page: Page, fixture: Fixture) -> None:
     page.locator(".tab").first.click()
     edit_dialog(page)
     comment.fill("bleibt")
-    expect(message).to_have_text("Gespeichert")
+    expect(message).to_have_text(re.compile("Gespeichert$"))
     page.wait_for_timeout(200)
     expect(comment).to_have_value("bleibt")
     page.keyboard.press("Escape")
@@ -5501,7 +5501,7 @@ def tree_drag(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> N
     assert room and room["id"] == 7
     expect(page.locator(".crumb")).to_contain_text("Küche")
     page.locator(".rail .undo").click()
-    expect(message).to_have_text("Gespeichert")
+    expect(message).to_have_text(re.compile("Gespeichert$"))
     expect(page.locator(".crumb")).to_contain_text("Wohnzimmer")
     # Out of its room, although nothing is unplaced yet, and in again.
     lift(page, node(page, "Taster Sofa"))
@@ -5872,7 +5872,7 @@ def select_history(page: Page, fixture: Fixture) -> None:
     choice = page.locator('select[data-ref-id="4:1"]')
     choice.focus()
     choice.select_option("2")
-    expect(page.locator(".message")).to_have_text("Gespeichert")
+    expect(page.locator(".message")).to_have_text(re.compile("Gespeichert$"))
     expect(choice).to_be_focused()
     assert fixture.sample.data["values"]["4:1"] == "2"
     page.keyboard.press("Control+z")

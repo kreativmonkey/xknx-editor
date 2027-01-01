@@ -51,6 +51,7 @@ def test_tree_mounting(
         (("Rollladen-/Schaltaktor",), "unknown"),
         (("Switch/heating actuator",), "unknown"),
         (("Shutter/blind actuator",), "blind"),
+        (("JRA/S4.230.2.1 Jal./Rol.Akt.man.4f,230V,REG",), "blind"),
         (("",), "unknown"),
     ],
 )
