@@ -35,6 +35,8 @@ GET      api/devices/{id}/help       ``?page=`` (a ``help`` key)            Help
 GET      api/points                  ``?side=&device=&space=`` (subtree)   list[Point]
 GET      api/group-addresses                                                list[ListedAddress]
 GET      api/group-addresses/{id}                                           GroupAddressView
+POST     api/group-addresses/remove  AddressRemoval                         EditResult
+POST     api/group-ranges/{id}/remove ``{"revision"}``                        EditResult
 GET      api/group-ranges                                                   list[GroupRange]
 GET      api/search                  ``?q=``                                list[Hit]
 POST     api/links/candidates        CandidateRequest                       list[Candidate]
@@ -376,7 +378,13 @@ class Participant(TypedDict):
     interface: NotRequired[bool]  # A bus interface, only entered for KNX Data Secure.
 
 
+class AddressRemoval(TypedDict):
+    revision: int
+    ids: list[int]
+
+
 class ListedAddress(GroupAddress):
+    uses: list[str]  # Uses and markings beyond group object links.
     # Participants api/points does not have: other programs, functions of the building and
     # devices whose product data is missing.
     unlisted: list[Participant]
@@ -395,6 +403,8 @@ class GroupRange(TypedDict):
 
 
 class GroupAddressView(Described):
+    range_ids: list[int]
+    uses: list[str]
     revision: int
     address: GroupAddress
     participants: list[Participant]

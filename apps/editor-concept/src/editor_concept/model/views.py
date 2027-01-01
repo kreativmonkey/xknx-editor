@@ -94,17 +94,20 @@ class Addresses:
         self.raw = {g.id: g for g in p.group_addresses}
         self.ranges: dict[int, GroupRangeInfo] = {}
         paths: dict[int, list[str]] = {}
+        self.range_ids: dict[int, list[int]] = {}
 
-        stack: list[tuple[GroupRangeInfo, list[str]]] = [
-            (folder, []) for folder in p.get_group_range_tree()
+        stack: list[tuple[GroupRangeInfo, list[str], list[int]]] = [
+            (folder, [], []) for folder in p.get_group_range_tree()
         ]
         while stack:
-            folder, parents = stack.pop()
+            folder, parents, parent_ids = stack.pop()
             path = [*parents, folder.name]
+            ids = [*parent_ids, folder.id]
             for ga in folder.group_addresses:
+                self.range_ids[ga.id] = ids
                 self.ranges[ga.id] = folder
                 paths[ga.id] = path
-            stack.extend((child, path) for child in folder.children)
+            stack.extend((child, path, ids) for child in folder.children)
         self.by_id = {
             g.id: c.GroupAddress(
                 id=g.id,
@@ -480,6 +483,19 @@ class Views:
             for device, obj, sends in members
             if device not in self.devices or device in self.problems
         ] + self.users(id)
+
+    def address_uses(self, id: int, participants: list[c.Participant]) -> list[str]:
+        labels = [
+            " · ".join(dict.fromkeys((x["device"], x["label"])))
+            for x in participants
+            if x["object_id"] is None
+        ]
+        ga = self.addresses.raw[id]
+        if ga.central:
+            labels.append(tr("Central address", "Zentraladresse"))
+        for device in self.p.embedded_group_addresses().get(ga.raw, ()):
+            labels.append(tr("Plug-in data", "Plug-in-Daten") + " · " + device)
+        return labels
 
     def users(self, id: int) -> list[c.Participant]:
         """What uses the address without a group object."""

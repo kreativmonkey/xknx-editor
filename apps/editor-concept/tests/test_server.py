@@ -24,6 +24,7 @@ POST = "spaces devices/1/remove devices/1/copy files project/open project/new de
 ROOT = Path(__file__).resolve().parents[3]
 GET += " catalog/products catalog/job"
 POST += " devices/placement devices"
+POST += " group-addresses/remove group-ranges/1/remove"
 GET += " catalog/online catalog/online/products"
 POST += " catalog/online/refresh catalog/online/download"
 POST += " catalog/import catalog/job/cancel"
@@ -418,6 +419,35 @@ def test_edits_and_revisions(client):
         ).status_code
         == 200
     )
+
+
+def test_delete_group_and_address(client, server):
+    client.post("api/project/new", json={"name": "Test"}).raise_for_status()
+    run = server.runtime.executor.run
+    ga = run(lambda: server.runtime.project.create_group_address("1/1/1", "Hall"))
+    info = client.get(f"api/group-addresses/{ga}").raise_for_status().json()
+    main, middle = info["range_ids"]
+    assert client.get("api/group-addresses").json()[0]["range_id"] == middle
+    revision = info["revision"]
+    remove = f"api/group-ranges/{middle}/remove"
+    assert client.post(remove, json={"revision": revision}).status_code == 422
+    for ids in ([True], ["1"]):
+        assert (
+            client.post(
+                "api/group-addresses/remove", json={"revision": revision, "ids": ids}
+            ).status_code
+            == 422
+        )
+    changed = (
+        client.post(
+            "api/group-addresses/remove", json={"revision": revision, "ids": [ga]}
+        )
+        .raise_for_status()
+        .json()
+    )
+    assert client.post(remove, json={"revision": revision}).status_code == 409
+    client.post(remove, json={"revision": changed["revision"]}).raise_for_status()
+    assert [g["id"] for g in client.get("api/group-ranges").json()] == [main]
 
 
 def test_details(client):
