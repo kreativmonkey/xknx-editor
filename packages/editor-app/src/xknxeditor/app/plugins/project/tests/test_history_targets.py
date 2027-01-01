@@ -96,3 +96,15 @@ def test_unlinked():
         s.targets[0].id
         for s in resolve(("SetComObjectSending", {"link_id": 2}), unlink)
     ] == [4, 4]
+
+
+def test_object_replaced_but_device_survives():
+    link = ("LinkComObject", {"com_object_id": 2})
+    sync = (
+        "SyncDeviceComObjects",
+        {"device_id": 4, "removed": [{"id": 2, "links": [[7, 1, True]]}]},
+    )
+    _, earlier = resolve(link, sync)
+    assert earlier.targets[0].removed and earlier.targets[0].fallback_device == 4
+    _, _, earlier = resolve(link, sync, ("RemoveDevice", {"target_id": 4}))
+    assert earlier.targets[0].removed and earlier.targets[0].fallback_device is None

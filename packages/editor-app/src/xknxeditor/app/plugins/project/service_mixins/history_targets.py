@@ -10,128 +10,116 @@ from xknxeditor.proj.core.event_store import HistoryEntry as Event
 
 from .history_labels import _history_label, _single_events
 
-DEVICE = set(
-    [
-        "AddDevice",
-        "RemoveDevice",
-        "MoveDevice",
-        "UpdateDeviceApplication",
-        "ChangeDeviceApplication",
-        "SyncDeviceComObjects",
-        "SyncDeviceModuleInstances",
-        "RebindDeviceComObjects",
-        "ResetDeviceParameters",
-        "SetDeviceSecureCommissioning",
-        "SetDeviceIpConfig",
-        "SetDeviceAdditionalAddresses",
-        "SetBusInterfaceGroupAddresses",
-        "SetSecureTunnelling",
-        "SetDeviceName",
-        "SetDeviceDescription",
-        "AddTradeDevice",
-        "RemoveTradeDevice",
-        "SetDeviceSpace",
-        "SetDeviceCommissioning",
-        "UpsertDeviceBinaryData",
-        "RemoveDeviceBinaryData",
-        "SetDeviceAddinData",
-    ]
-)
-SPACE = set(
-    [
-        "CreateSpace",
-        "RenameSpace",
-        "SetSpaceNumber",
-        "SetSpaceUsage",
-        "SetSpaceDefaultLine",
-        "SetSpaceDescription",
-        "SetSpaceType",
-        "MoveSpace",
-        "RemoveSpace",
-        "CreateFunction",
-        "MoveFunction",
-    ]
-)
-GROUP = set(
-    [
-        "CreateGroupAddress",
-        "RenameGroupAddress",
-        "RemoveGroupAddress",
-        "SetGroupAddressAddress",
-        "SetGroupAddressDatapointType",
-        "SetGroupAddressSecurity",
-        "SetGroupAddressCentral",
-        "SetGroupAddressWrittenByAnotherProgram",
-        "AddFunctionGroupAddress",
-        "RemoveFunctionGroupAddress",
-    ]
-)
-OBJECT = set(
-    [
-        "LinkComObject",
-        "UnlinkComObject",
-        "SetComObjectFlag",
-        "SetComObjectDatapointType",
-        "SetComObjectPriority",
-        "SetComObjectDescription",
-        "SetComObjectSending",
-    ]
-)
-SPECIAL = set(
-    [
-        "Composite",
-        "SetParameter",
-        "SetComment",
-        "SetCompletionStatus",
-        "SetGroupDescription",
-        "SetFields",
-        "ImportGroupAddresses",
-        "CreateFunctionWithGroupAddresses",
-    ]
-)
+DEVICE = {
+    "AddDevice",
+    "RemoveDevice",
+    "MoveDevice",
+    "UpdateDeviceApplication",
+    "ChangeDeviceApplication",
+    "SyncDeviceComObjects",
+    "SyncDeviceModuleInstances",
+    "RebindDeviceComObjects",
+    "ResetDeviceParameters",
+    "SetDeviceSecureCommissioning",
+    "SetDeviceIpConfig",
+    "SetDeviceAdditionalAddresses",
+    "SetBusInterfaceGroupAddresses",
+    "SetSecureTunnelling",
+    "SetDeviceName",
+    "SetDeviceDescription",
+    "AddTradeDevice",
+    "RemoveTradeDevice",
+    "SetDeviceSpace",
+    "SetDeviceCommissioning",
+    "UpsertDeviceBinaryData",
+    "RemoveDeviceBinaryData",
+    "SetDeviceAddinData",
+}
+SPACE = {
+    "CreateSpace",
+    "RenameSpace",
+    "SetSpaceNumber",
+    "SetSpaceUsage",
+    "SetSpaceDefaultLine",
+    "SetSpaceDescription",
+    "SetSpaceType",
+    "MoveSpace",
+    "RemoveSpace",
+    "CreateFunction",
+    "MoveFunction",
+}
+GROUP = {
+    "CreateGroupAddress",
+    "RenameGroupAddress",
+    "RemoveGroupAddress",
+    "SetGroupAddressAddress",
+    "SetGroupAddressDatapointType",
+    "SetGroupAddressSecurity",
+    "SetGroupAddressCentral",
+    "SetGroupAddressWrittenByAnotherProgram",
+    "AddFunctionGroupAddress",
+    "RemoveFunctionGroupAddress",
+}
+OBJECT = {
+    "LinkComObject",
+    "UnlinkComObject",
+    "SetComObjectFlag",
+    "SetComObjectDatapointType",
+    "SetComObjectPriority",
+    "SetComObjectDescription",
+    "SetComObjectSending",
+}
+SPECIAL = {
+    "Composite",
+    "SetParameter",
+    "SetComment",
+    "SetCompletionStatus",
+    "SetGroupDescription",
+    "SetFields",
+    "ImportGroupAddresses",
+    "CreateFunctionWithGroupAddresses",
+}
 # No corresponding page in the editor.
-NO_TARGET = set(
-    [
-        "AddInstallation",
-        "CreateArea",
-        "CreateLine",
-        "CreateSegment",
-        "SetSegmentDomainAddress",
-        "SetSegmentBusAccess",
-        "SetInstallationAttribute",
-        "RenameSegment",
-        "SetSegmentMedium",
-        "SetGroupRangeSecurity",
-        "SetGroupRangeWrittenByAnotherProgram",
-        "RemoveArea",
-        "RemoveLine",
-        "RemoveSegment",
-        "RenameArea",
-        "SetProjectName",
-        "SetProjectUserFile",
-        "SetProjectCodePage",
-        "SetDeviceCertificates",
-        "RenameLine",
-        "SetTopologyDescription",
-        "SetTopologyAddress",
-        "SetGroupRangeAddress",
-        "MoveGroupRange",
-        "MoveLine",
-        "MoveSegment",
-        "RemoveFunction",
-        "RenameFunction",
-        "SetFunctionType",
-        "SetFunctionDescription",
-        "SetFunctionGroupAddressRole",
-        "CreateTrade",
-        "SetTradeField",
-        "MoveTrade",
-        "RemoveTrade",
-        "CreateGroupRange",
-        "RenameGroupRange",
-        "RemoveGroupRange",
-    ]
-)
+NO_TARGET = {
+    "AddInstallation",
+    "CreateArea",
+    "CreateLine",
+    "CreateSegment",
+    "SetSegmentDomainAddress",
+    "SetSegmentBusAccess",
+    "SetInstallationAttribute",
+    "RenameSegment",
+    "SetSegmentMedium",
+    "SetGroupRangeSecurity",
+    "SetGroupRangeWrittenByAnotherProgram",
+    "RemoveArea",
+    "RemoveLine",
+    "RemoveSegment",
+    "RenameArea",
+    "SetProjectName",
+    "SetProjectUserFile",
+    "SetProjectCodePage",
+    "SetDeviceCertificates",
+    "RenameLine",
+    "SetTopologyDescription",
+    "SetTopologyAddress",
+    "SetGroupRangeAddress",
+    "MoveGroupRange",
+    "MoveLine",
+    "MoveSegment",
+    "RemoveFunction",
+    "RenameFunction",
+    "SetFunctionType",
+    "SetFunctionDescription",
+    "SetFunctionGroupAddressRole",
+    "CreateTrade",
+    "SetTradeField",
+    "MoveTrade",
+    "RemoveTrade",
+    "CreateGroupRange",
+    "RenameGroupRange",
+    "RemoveGroupRange",
+}
 
 
 @dataclass
@@ -143,6 +131,7 @@ class Target:
     before: str | None = None
     after: str | None = None
     label: str = ""
+    fallback_device: int | None = None
 
 
 @dataclass
@@ -175,7 +164,11 @@ def _targets(
             label=data.get("target", ""),
         )
     elif kind in DEVICE:
-        if id := data.get("device_id") or row.get("device_id") or target:
+        if (
+            id := data.get("device_id")
+            or row.get("device_id")
+            or (target if kind == "RemoveDevice" else None)
+        ):
             yield Target("device", id)
     elif kind in SPACE:
         if id := data.get("space_id") or target:
@@ -185,7 +178,7 @@ def _targets(
             id := data.get("ga_id")
             or data.get("group_address_id")
             or row.get("group_address_id")
-            or target
+            or (target if kind == "RemoveGroupAddress" else None)
         ):
             yield Target("group_address", id)
     elif kind in OBJECT:
@@ -194,7 +187,7 @@ def _targets(
             if kind == "SetComObjectSending"
             else data.get("com_object_id") or row.get("com_object_id")
         ):
-            yield Target("com_object", id)
+            yield Target("com_object", id, label=data.get("target", ""))
     elif kind in {"ImportGroupAddresses", "CreateFunctionWithGroupAddresses"}:
         for id in data.get("ga_ids", data.get("group_address_ids", [])):
             if id:
@@ -210,12 +203,117 @@ def _targets(
         yield Target(data["kind"], data["element_id"])
 
 
+class _Branch:
+    """Identity boundaries encountered moving away from the undo cursor."""
+
+    def __init__(self, redo: bool, link: Callable[[int], int | None]) -> None:
+        self.redo = redo
+        self.link = link
+        self.gone: set[tuple[str, int]] = set()
+        self.changed: set[int] = set()
+        self.links: dict[int, int | None] = {}
+        self.owners: dict[int, int] = {}
+
+    def lookup(self, id: int) -> int | None:
+        if id not in self.links:
+            self.links[id] = self.link(id)
+        return self.links[id]
+
+    def removed(self, kind: str, d: dict[str, Any]) -> None:
+        if kind in {"RemoveDevice", "RemoveSpace", "RemoveGroupAddress"}:
+            self.gone.add((_MODELS[kind[6:]], d["target_id"]))
+        rows: list[dict[str, Any]] = []
+        if kind.startswith("Remove") or kind == "UnlinkComObject":
+            rows = d.get("rows", [])
+        elif kind in {
+            "ChangeDeviceApplication",
+            "SyncDeviceComObjects",
+            "UpdateDeviceApplication",
+            "RebindDeviceComObjects",
+        }:
+            rows = (
+                d.get("removed")
+                or d.get("deleted_com_objects")
+                or d.get("previous")
+                or []
+            )
+        for row in rows:
+            model = row.get("__model__", "ComObject")
+            if model == "ComObjectLink":
+                self.links[row["id"]] = row["com_object_id"]
+            if model == "ComObject":
+                if owner := row.get("device_id") or d.get("device_id"):
+                    self.owners[row["id"]] = owner
+                for id, _, _ in row.get("links", []):
+                    self.links[id] = row["id"]
+            if model in _MODELS:
+                self.gone.add((_MODELS[model], row["id"]))
+
+    def created(self, kind: str, d: dict[str, Any]) -> None:
+        if kind == "LinkComObject":
+            self.links[d["link_id"]] = d["com_object_id"]
+        if kind == "ImportGroupAddresses":
+            self.gone.update(
+                ("group_address", g)
+                for g, new in zip(d["ga_ids"], d["created_gas"], strict=True)
+                if new
+            )
+        objects: list[int] = d.get("com_object_ids") or []
+        if kind in {"SyncDeviceComObjects", "RebindDeviceComObjects"}:
+            objects = d.get("added_ids", [])
+        for id in objects:
+            self.gone.add(("com_object", id))
+            self.owners[id] = d["device_id"]
+
+    def resolve(self, kind: str, d: dict[str, Any]) -> Iterator[Target]:
+        if self.redo:
+            self.created(kind, d)
+        else:
+            self.removed(kind, d)
+        if kind in {"ChangeDeviceApplication", "UpdateDeviceApplication"}:
+            self.changed.add(d["device_id"])
+        for t in _targets(kind, d, self.lookup):
+            key = ("device" if t.kind == "parameter" else t.kind, t.id)
+            if self.redo and kind in {"AddDevice", "CreateSpace", "CreateGroupAddress"}:
+                self.gone.add(key)
+            t.removed = key in self.gone
+            if t.kind == "parameter" and t.id in self.changed and not t.removed:
+                t.removed = True
+                t.fallback_device = t.id
+            if t.kind == "com_object" and t.removed:
+                owner = self.owners.get(t.id)
+                if owner is not None and ("device", owner) not in self.gone:
+                    t.fallback_device = owner
+            if kind in {"SetDeviceName", "RenameSpace", "RenameGroupAddress"}:
+                t.before, t.after = d.get("old_name"), d.get("name")
+            yield t
+
+    def targets(self, event: Event) -> tuple[Target, ...]:
+        parts = list(_single_events(event.event_type, event.data))
+        targets: list[Target] = []
+        for kind, data in parts if self.redo else reversed(parts):
+            batch = list(self.resolve(kind, data))
+            targets.extend(batch if self.redo else reversed(batch))
+        if not self.redo:
+            targets.reverse()
+        # A parameter edit can include automatic object and module updates.
+        specific = {t.id for t in targets if t.kind == "parameter"}
+        return tuple(
+            {
+                (t.kind, t.id, t.ref_id, t.removed): t
+                for t in targets
+                if t.kind != "device" or t.id not in specific
+            }.values()
+        )
+
+
 def resolve_history(
     events: list[Event], style: GroupAddressStyle, link: Callable[[int], int | None]
 ) -> list[Step]:
     """Walk back from the cursor. A deleted row separates two uses of its id.
     Walk the redo branch forward instead: new rows there do not exist yet.
     """
+    past, future = _Branch(False, link), _Branch(True, link)
     steps = [
         Step(
             e.id,
@@ -223,97 +321,11 @@ def resolve_history(
             e.reverted,
             e.timestamp,
             e.origin,
+            () if e.reverted else past.targets(e),
         )
         for e in events
     ]
-    for redo in (False, True):
-        gone: set[tuple[str, int]] = set()
-        changed: set[int] = set()
-        links: dict[int, int] = {}
-
-        def lookup(id: int, links: dict[int, int] = links) -> int | None:
-            return links[id] if id in links else link(id)
-
-        for e, step in (
-            zip(events, steps, strict=True)
-            if not redo
-            else zip(reversed(events), reversed(steps), strict=True)
-        ):
-            if e.reverted != redo:
-                continue
-            targets: list[Target] = []
-            parts = list(_single_events(e.event_type, e.data))
-            for kind, data in parts if redo else reversed(parts):
-                if not redo:
-                    row: dict[str, Any]
-                    for row in (
-                        data.get("rows", ())
-                        if kind.startswith("Remove") or kind == "UnlinkComObject"
-                        else ()
-                    ):
-                        if model := _MODELS.get(row["__model__"]):
-                            gone.add((model, row["id"]))
-                        if row["__model__"] == "ComObjectLink":
-                            links[row["id"]] = row["com_object_id"]
-                    if kind in {"RemoveDevice", "RemoveSpace", "RemoveGroupAddress"}:
-                        gone.add((_MODELS[kind[6:]], data["target_id"]))
-                    if kind in {
-                        "ChangeDeviceApplication",
-                        "SyncDeviceComObjects",
-                        "UpdateDeviceApplication",
-                        "RebindDeviceComObjects",
-                    }:
-                        for row in (
-                            data.get("removed", [])
-                            or data.get("deleted_com_objects", [])
-                            or data.get("previous", [])
-                        ):
-                            if row.get("__model__", "ComObject") == "ComObject":
-                                gone.add(("com_object", row["id"]))
-                if kind in {"ChangeDeviceApplication", "UpdateDeviceApplication"}:
-                    changed.add(data["device_id"])
-                if redo:
-                    if kind == "LinkComObject":
-                        links[data["link_id"]] = data["com_object_id"]
-                    id: int
-                    if kind == "ImportGroupAddresses":
-                        gone.update(
-                            ("group_address", g)
-                            for g, new in zip(
-                                data["ga_ids"], data["created_gas"], strict=True
-                            )
-                            if new
-                        )
-                    for id in data.get("com_object_ids") or (
-                        data.get("added_ids", ())
-                        if kind in {"SyncDeviceComObjects", "RebindDeviceComObjects"}
-                        else ()
-                    ):
-                        gone.add(("com_object", id))
-                batch = list(_targets(kind, data, lookup))
-                for t in batch:
-                    key = ("device" if t.kind == "parameter" else t.kind, t.id)
-                    if redo and kind in {
-                        "AddDevice",
-                        "CreateSpace",
-                        "CreateGroupAddress",
-                    }:
-                        gone.add(key)
-                    t.removed = key in gone
-                    if t.kind == "parameter" and t.id in changed:
-                        t.kind = "device"
-                        t.ref_id = None
-                    if kind in {"SetDeviceName", "RenameSpace", "RenameGroupAddress"}:
-                        t.before, t.after = data.get("old_name"), data.get("name")
-                targets.extend(batch if redo else reversed(batch))
-            if not redo:
-                targets.reverse()
-            specific = {t.id for t in targets if t.kind == "parameter"}
-            step.targets = tuple(
-                {
-                    (t.kind, t.id, t.ref_id, t.removed): t
-                    for t in targets
-                    if t.kind != "device" or t.id not in specific
-                }.values()
-            )
+    for e, step in zip(reversed(events), reversed(steps), strict=True):
+        if e.reverted:
+            step.targets = future.targets(e)
     return steps

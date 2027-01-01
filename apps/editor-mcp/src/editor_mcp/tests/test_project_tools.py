@@ -671,6 +671,7 @@ async def test_history_steps_name_what_the_editor_shows(tmp_path: Path) -> None:
             "before",
             "after",
             "removed",
+            "fallback_device",
             "label",
         }
         assert parameter["label"].endswith(": General > Seconds = '9'")

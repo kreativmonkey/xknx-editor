@@ -7171,7 +7171,8 @@ def register(mcp: FastMCP, ctx: McpContext) -> None:
         between two parts moves the entries. Returns {items, count, total}; each item has {id, label,
         reverted, origin, timestamp, targets}. Each target has kind (device, parameter, space,
         group_address or com_object), id (device id for parameters), optional ref_id, label,
-        before and after values. Skip removed targets: their ids may have been reused.
+        before and after values. Skip removed targets: ids can be reused. When available,
+        fallback_device is the surviving parent device of a removed element.
         An empty list means no navigable element. ``origin`` is "mcp" for edits started by an MCP tool,
         including queued operations and automatic recovery edits, or
         "user" for other edits, including older steps without a recorded origin.
