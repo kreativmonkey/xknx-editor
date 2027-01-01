@@ -250,9 +250,20 @@ def test_import(client, tmp_path):
         .json()
     )
     assert guid and guid != project_guid(tmp_path / "files" / other["file"])
+    root = tmp_path / "files"
     assert client.post(
         "api/project/open", json={"name": result.json()["file"], "copy": False}
     ).json()["is_copy"]
+    saved = (root / other["file"]).read_bytes()
+    again = client.post(
+        "api/project/open", json={"name": "House.knxproj", "copy": False}
+    )
+    assert again.status_code == 409
+    assert other["file"] in again.json()["error"]["text"]
+    assert (root / other["file"]).read_bytes() == saved
+    assert (root / "House.knxproj").read_bytes() == archive.read_bytes()
+    assert len(client.get("api/files").json()) == 3
+    assert client.get("api/state").json()["file"] == result.json()["file"]
 
 
 def free_port():
