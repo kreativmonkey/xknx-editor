@@ -653,6 +653,34 @@ def devices(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> Non
     expect(page.locator(".banks button").last).to_have_attribute("value", "17")
 
 
+def project_list(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> None:
+    sample = fixture.sample
+    sample.state.update(project=None, file=None, language="de")
+    before = sample.files
+    try:
+        sample.files = []
+        page.goto(fixture.url)
+        expect(page.locator(".files")).to_contain_text("Keine Einträge")
+        expect(page.get_by_label("Neues Projekt", exact=True)).to_be_enabled()
+        sample.files = [
+            "West" * 48 + ".xknx",
+            *[f"Campus {i}.xknx" for i in range(300)],
+        ]
+        page.reload()
+        rows = page.locator(".files .option")
+        expect(rows.first).to_contain_text("West" * 48)
+        assert rows.count() < 20
+        screen(page, shots, theme, "long-files")
+        page.locator(".files").evaluate("e=>e.scrollTop=e.scrollHeight")
+        expect(rows.last).to_contain_text("Campus 299")
+        page.locator(".files .sq").last.press("Enter")
+        page.get_by_role("menuitem", name="Als Kopie öffnen").press("Enter")
+        expect(page.locator("h1")).to_have_text("Wohnzimmer")
+        assert sample.last_open == {"name": "Campus 299.xknx", "copy": True}
+    finally:
+        sample.files = before
+
+
 def trial(page: Page, fixture: Fixture) -> None:
     fixture.sample.state.update(project=None, file=None, language="fr")
     page.goto(fixture.url)
@@ -7607,6 +7635,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
             edit_space_type,
             remove_space,
             add_element,
+            project_list,
             building_changes,
             adding_devices,
             local_catalog,
