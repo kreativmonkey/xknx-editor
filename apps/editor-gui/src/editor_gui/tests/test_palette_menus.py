@@ -88,6 +88,10 @@ def test_the_palette_has_every_item_of_the_menus(
     offered = {item.label for item in KnxGuiApp._palette_commands(app)}
     offered |= {w.label.split("##")[0] for w in app.windows}
     offered.add("House.xknx")  # see recent_items
+    # Like the theme, the interface already chosen is not offered again.
+    offered |= {
+        label for name, label in interfaces.choices() if name == interfaces.preference()
+    }
     shown = [
         S.MENU_ZOOM_RESET if label.startswith(S.MENU_ZOOM_RESET) else label
         for label in _menu_labels(monkeypatch, app)

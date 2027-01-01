@@ -26,7 +26,7 @@ from xknx.telegram.tpci import TDataConnected
 from editor_gui import web
 from editor_gui.app import product_import
 from editor_gui.classic import KnxGuiApp
-from editor_gui.web import server as web_server
+from editor_gui.web import access as web_access
 from editor_gui.web.server import WebHub
 from xknxeditor.app.cemi_diagnostics import (
     DiagnosticCEMIHandler,
@@ -355,7 +355,7 @@ def test_web_password_setup_and_sign_in_do_not_leak_the_password(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    monkeypatch.setattr(web_server, "_LOGIN_DELAY", 0.0)
+    monkeypatch.setattr(web_access, "_LOGIN_DELAY", 0.0)
     secret_file = tmp_path / "web-password.txt"
     secret_file.write_text(f"{SECRET}\n", encoding="utf-8")
     assert (

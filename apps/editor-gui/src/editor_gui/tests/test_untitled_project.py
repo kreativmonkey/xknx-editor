@@ -201,7 +201,8 @@ def test_a_failed_save_as_keeps_it(
     path = _untitled(app)
     _edit(app)
 
-    def full(_project_id: str, _dest: Path) -> None:
+    def full(_project_id: str, _dest: Path, *, save_as: bool) -> None:
+        assert save_as
         raise OSError("disk full")
 
     monkeypatch.setattr(app._project_service._svc, "copy_to", full)
