@@ -395,6 +395,8 @@ function containsWords(text, part) {
   }
   return false
 }
+export const mac = /Mac|iPhone|iPad/.test(navigator.platform)
+export const findKeys = mac ? "⌘K" : "Ctrl K"
 export function deviceLabel(n, shown, fallback = t("Ohne Namen")) {
   const parts = shown.map((key) => (n[key] ?? (key === "device_name" ? n.name : ""))?.trim() || "")
   const lower = parts.map((part) => part.toLowerCase())

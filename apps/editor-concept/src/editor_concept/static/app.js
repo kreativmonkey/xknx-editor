@@ -27,6 +27,7 @@ import {
   pic,
   showDevice,
   deviceLabel,
+  findKeys,
 } from "./ui.js"
 import { t, language, count } from "./words.js"
 import { acceptsType, addSpace, cabinetLocation, removeSpace, restoreBuilding, spaceIn } from "./building.js"
@@ -1110,7 +1111,7 @@ function navigation() {
     hint(state.busy || "XKNX Editor · " + state.version),
   )
   dropArea(aside, list)
-  aside.querySelector(".search").append(el("kbd", "", "Ctrl K"))
+  aside.querySelector(".search").append(el("kbd", "", findKeys))
   const scrim = el("div", "scrim")
   scrim.onclick = toggle
   return [rail, scrim, aside]
@@ -1293,8 +1294,6 @@ async function render(background = false, loadOnly = false, heading = false) {
       boundary.before(node)
       mount(node)
     }
-    const shortcut = root.querySelector(".search kbd")
-    if (shortcut && /Mac|iPhone|iPad/.test(navigator.platform)) shortcut.textContent = "⌘K"
     desktop.inert = side && narrow.matches
     previous.forEach((old, i) => {
       // Work in one pane must not make the other flicker. In the active one,

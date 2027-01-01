@@ -21,6 +21,8 @@ import {
   image,
   pic,
   deviceSymbol,
+  findKeys,
+  mac,
 } from "./ui.js"
 import { keyIcon } from "./art.js"
 import { t, count } from "./words.js"
@@ -346,6 +348,12 @@ export async function board(ctx, hero) {
     rebuild()
     // The selection controls can shrink the work area on a phone.
     if (next) area.querySelector(".port.ison:focus")?.closest(".line")?.scrollIntoView({ block: "nearest" })
+    // Selection and panel cover half a phone: move what was picked up, to show its partners.
+    const line = next && matchMedia("(max-width: 570px)").matches && area.querySelector(".port.ison")?.closest(".line")
+    if (line) {
+      const work = area.closest(".work")
+      work.scrollTop += Math.max(0, line.getBoundingClientRect().top - work.getBoundingClientRect().top - 8)
+    }
   }
   area.addEventListener("pointerdown", () => {
     pressed = true
@@ -564,7 +572,7 @@ export async function board(ctx, hero) {
     const opposite = r.point && sources.length + targets.length === 1
       ? "Partner suchen" : sources.length ? "Ziel suchen" : "Quelle suchen"
     const partner = button(t(opposite), "find", () => findPartner(), "outline")
-    partner.append(el("kbd", "", "Ctrl K"))
+    partner.append(el("kbd", "", findKeys))
     const focused = picked.contains(document.activeElement) && document.activeElement.ariaLabel
     picked.hidden = !sources.length && !targets.length
     picked.replaceChildren(
@@ -1088,7 +1096,7 @@ export async function board(ctx, hero) {
       ),
       q,
       list,
-      hint(t("Enter wählt aus, Strg+Enter wählt mehrere nacheinander.")),
+      hint(t("Enter wählt aus, Strg+Enter wählt mehrere nacheinander.").replace(/Strg|Ctrl/, mac ? "⌘" : "$&")),
     )
     dialog.revisionBound = true
     dialog.restoreFocus = () => {
