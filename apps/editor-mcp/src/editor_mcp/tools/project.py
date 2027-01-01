@@ -149,9 +149,6 @@ if TYPE_CHECKING:
         ProjectModelSnapshot,
     )
     from xknxeditor.app.plugins.project.service import BusInterfaceInfo, ProjectService
-    from xknxeditor.app.plugins.project.service_mixins.group_links import (
-        GroupAddressUse,
-    )
     from xknxeditor.catalog import ProductSummary
     from xknxeditor.prod import Application
     from xknxeditor.prod.parser_v2.activation import Goal, GoalsPlan, PlanStep
@@ -4509,9 +4506,14 @@ def register(mcp: FastMCP, ctx: McpContext) -> None:
         an integration's name (e.g. "home_assistant", with an empty ``name``), "tunnel" (a tunnel
         or USB port of the device ``name``), "function" (a building function, ``name`` with its room) or
         "another_program" (marked as written by another program, ``name`` the group marked, "" for
-        the address itself). Ask the user before you remove one that has any.
+        the address itself), "plugin" (a stored record in the named device) or "central"
+        (marked as a central address). Ask the user before you remove one that has any.
         Filters combine. ``compact`` gives each item only id, address, name and datapoint_type
         (and used_by with without_link)."""
+
+        from xknxeditor.app.plugins.project.service_mixins.group_links import (
+            GroupAddressUse,
+        )
 
         check_part(offset, limit)
         if group_range_id is not None and group_range is not None:
@@ -4577,13 +4579,22 @@ def register(mcp: FastMCP, ctx: McpContext) -> None:
                 project.group_address_uses() if without_link else {}
             )
 
+            embedded = project.embedded_group_addresses() if without_link else {}
+
             def _entry(g: Any) -> dict[str, Any]:
                 item = _ga_dict(g)
                 if compact:
                     keys = ("id", "address", "name", "datapoint_type")
                     item = {k: item[k] for k in keys}
                 if without_link:
-                    item["used_by"] = [use._asdict() for use in uses.get(g.id, ())]
+                    actual = list(uses.get(g.id, ()))
+                    if g.central:
+                        actual.append(GroupAddressUse("central"))
+                    actual.extend(
+                        GroupAddressUse("plugin", name)
+                        for name in embedded.get(g.raw, ())
+                    )
+                    item["used_by"] = [use._asdict() for use in actual]
                 return item
 
             result = list_part(rows, offset, limit, _entry)

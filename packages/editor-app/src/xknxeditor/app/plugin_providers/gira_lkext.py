@@ -817,6 +817,15 @@ class GiraLkExtProvider:
             key="resources",
         )
 
+    def embedded_addresses(self, device: Device) -> set[int]:
+        stored = _stored(device)
+        if stored is None:
+            return set()
+        _, model = _open(stored)
+        return set(model.group_ids) | {
+            a for obj in model.objects() for a, _ in obj.links
+        }
+
     def update_groups(
         self,
         device: Device,

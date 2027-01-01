@@ -451,6 +451,19 @@ class BuschJaegerRcpProvider:
         self._profile(device, incoming)
         return data, {}
 
+    def embedded_addresses(self, device: Device) -> set[int]:
+        from xknxeditor.vendor.rcp.compile_model import ProjectView
+
+        stored = _stored(device)
+        if stored is None or stored.startswith(RECOVERY_MAGIC):
+            return set()
+        view = ProjectView(Project(stored))
+        return {
+            view.number(action, "groupAddress")
+            for action in view.actions()
+            if not view.member(action, "internalAddress")
+        }
+
     def update_groups(
         self,
         device: Device,

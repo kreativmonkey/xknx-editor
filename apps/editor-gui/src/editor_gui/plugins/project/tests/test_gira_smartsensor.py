@@ -784,6 +784,7 @@ def test_import_creates_or_leaves_out_the_group_addresses_the_project_lacks(
         created.id
     ]
     assert model(proj, node_id).objects()[0].links == ((0x0A03, True),)
+    assert 0x0A03 in proj.embedded_group_addresses()
     # Creating the group addresses and importing is one undo step.
     assert len(proj.history()) == steps + 1
     assert proj.undo()
