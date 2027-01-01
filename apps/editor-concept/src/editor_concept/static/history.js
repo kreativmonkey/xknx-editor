@@ -26,7 +26,8 @@ export async function historyPage(ctx) {
   async function take(id, index) {
     try {
       const target = await api(`history/${id}/${index}?revision=${revision}`)
-      if (!list.isConnected || !ctx.current()) return
+      // A same-revision background refresh can replace the DOM during this request.
+      if (!ctx.onRoute() || ctx.state.revision !== revision) return
       if (target.removed) return notify(t("Nicht mehr vorhanden"))
       ctx.go(target)
       if (target.hidden) notify(t("Zurzeit ausgeblendet"))

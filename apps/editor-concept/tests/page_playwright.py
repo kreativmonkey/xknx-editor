@@ -7874,7 +7874,7 @@ def history_page(page: Page, fixture: Fixture, shots: Path | None, theme: str) -
                 return
         route.fulfill(
             json=dict(
-                revision=1,
+                revision=fixture.sample.state["revision"],
                 items=rows[offset : offset + 400],
                 total=len(rows),
                 ets=bool(steps),
@@ -7898,12 +7898,15 @@ def history_page(page: Page, fixture: Fixture, shots: Path | None, theme: str) -
     expect(page.locator(".nested").last).to_contain_text("Jalousie 150")
     if theme == "light":
         last = page.locator(".nested").last
-        page.route(
-            "**/api/history/5/149?*",
-            lambda route: route.fulfill(json={"kind": "device", "id": 4}),
-            times=1,
-        )
-        last.click()
+        # A same-revision redraw can finish before the destination is ready.
+        held: list[Route] = []
+        destination = "**/api/history/5/149?*"
+        page.route(destination, lambda route: held.append(route), times=1)
+        with page.expect_request(destination):
+            last.click()
+        with page.expect_response("**/api/history?*"):
+            fixture.send("changed")
+        held.pop().fulfill(json={"kind": "device", "id": 4})
         expect(page.locator("h1")).to_have_text("Taster Eingang")
         page.keyboard.press("Alt+ArrowLeft")
         expect(last).to_contain_text("Jalousie 150")
