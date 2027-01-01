@@ -1981,6 +1981,17 @@ body {
 #knx27 .pages small {
   display: none;
 }
+#knx27 .pages .changes {
+  float: right;
+  margin-left: 8px;
+  padding: 0 8px;
+  border-radius: 10px;
+  background: var(--warm);
+  color: var(--gold);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 20px;
+}
 @container (max-width:760px) {
   #knx27 .inner:has(> .pages) {
     display: block;
@@ -2129,8 +2140,16 @@ body {
 #knx27 .fields .param > .entry > .name {
   padding: 0;
 }
-#knx27 .param .name .marker {
-  margin-left: 7px;
+/* Shadows colour the margin without moving the row. */
+#knx27 .param.changed {
+  background: var(--warm);
+  border-radius: 8px;
+  box-shadow:
+    -8px 0 var(--warm),
+    8px 0 var(--warm);
+}
+#knx27 :is(.fields, .matrix) .param.changed {
+  box-shadow: 0 0 0 4px var(--warm);
 }
 #knx27 .param:not(.changed) .marker,
 #knx27 .form .legend:not(.changed) {

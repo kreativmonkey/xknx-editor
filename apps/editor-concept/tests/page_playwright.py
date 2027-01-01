@@ -1053,6 +1053,7 @@ def page_list(page: Page, fixture: Fixture) -> None:
         )
         for n in range(1, 40)
     ]
+    pages[31] |= dict(changed=2)
 
     def many(route: Route) -> None:
         response = route.fetch()
@@ -1066,6 +1067,11 @@ def page_list(page: Page, fixture: Fixture) -> None:
     nav = page.locator(".pages")
     current = nav.locator("[aria-current]")
     expect(nav.locator("button")).to_have_count(79)
+    # Shows where values differ from their default, without opening each page.
+    expect(nav.locator(".changes")).to_have_text(["2"])
+    expect(nav.locator('[data-page="31"]')).to_have_attribute(
+        "aria-label", "Kanal 31 · 2 Werte weichen vom Standard ab"
+    )
     expect(current).to_have_attribute("data-page", "0")
     nav.locator('[data-page="30-a"]').click()
     # Equal names stay distinguishable, and the chosen page stays in sight.

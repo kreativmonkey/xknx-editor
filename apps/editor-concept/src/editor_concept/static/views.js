@@ -552,13 +552,18 @@ function pageList(ctx, pages) {
   const { r, go } = ctx
   const nav = el("nav", "pages")
   nav.ariaLabel = t("Seiten")
-  for (const { id, label, parents } of pages) {
+  for (const { id, label, parents, changed } of pages) {
     const entry = button(label, null, () => id !== r.page && go({ ...r, page: id, scroll: 0 }))
     entry.dataset.page = id
     entry.ariaLabel = entry.title = pagePath(parents, label)
     if (parents.length) {
       entry.classList.add("nested", "level" + Math.min(parents.length, 3))
       entry.prepend(el("small", "", parents.at(-1)))
+    }
+    if (changed) {
+      const differs = count(changed, "Wert weicht vom Standard ab", "Werte weichen vom Standard ab")
+      entry.ariaLabel = entry.title += " · " + differs
+      entry.append(el("span", "changes", String(changed)))
     }
     if (id === r.page) {
       entry.classList.add("sel")
@@ -585,7 +590,7 @@ async function parameters(ctx, d) {
   const { r } = ctx
   const flatten = (pages, parents = [], additional) =>
     pages.flatMap((page) => [
-      { id: page.id, label: page.label, parents, additional: page.additional_text || additional },
+      { id: page.id, label: page.label, changed: page.changed, parents, additional: page.additional_text || additional },
       ...flatten(page.children, [...parents, page.label], page.additional_text || additional),
     ])
   const pages = flatten(d.pages)

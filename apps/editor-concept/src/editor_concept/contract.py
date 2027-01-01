@@ -261,6 +261,8 @@ class Page(TypedDict):
     id: str
     label: str
     additional_text: NotRequired[str]
+    # Parameters on this page alone that differ from their default; absent for none.
+    changed: NotRequired[int]
     children: list["Page"]
 
 

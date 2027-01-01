@@ -408,10 +408,10 @@ def layout(page: Page, fixture: Fixture) -> None:
     assert size
     left = "e => Math.round(e.closest('.control').getBoundingClientRect().left)"
     assert len({field(page, x).evaluate(left) for x in "SMLN"}) == 1
-    expect(param(page, "S").locator(".marker")).to_have_attribute(
-        "title", "Weicht vom Standard ab · Standard: Nein"
-    )
     expect(param(page, "S")).to_contain_text("Standard: Nein")
+    # The whole line stands out, a line with its default does not.
+    color = "e => getComputedStyle(e).backgroundColor"
+    assert param(page, "S").evaluate(color) != param(page, "M").evaluate(color)
     expect(param(page, "K1").locator(".marker")).to_be_visible()
     expect(page.locator(".legend")).to_have_text("Weicht vom Standard ab")
     # The line names its fields once, although the product repeats the label.
