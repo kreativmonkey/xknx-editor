@@ -443,6 +443,38 @@ Text mit **fett**, `code` und {MARKUP}
 """
 
 
+def only_changed(page: Page, fixture: Fixture) -> None:
+    """One press leaves the changed values, with their headline and their whole table."""
+    form(page, fixture)
+    device = next(
+        d
+        for d in fixture.sample.data["devices"].values()
+        if len(d["pages"]) > 1 and d["card"]["name"] == "Taster Eingang"
+    )
+    fixture.sample.data["values"].update(L="35", K1="11")
+    device["pages"][0]["changed"] = 2
+    changed(page, fixture)
+    only = page.get_by_role("button", name="Nur geänderte · 2")
+    only.click()
+    expect(only).to_have_attribute("aria-pressed", "true")
+    for ref in ("L", "K1", "K2"):
+        expect(field(page, ref)).to_be_visible()
+    for ref in ("S", "M", "Z1", "N"):
+        expect(field(page, ref)).to_have_count(0)
+    expect(page.locator(".form")).to_contain_text("Licht")
+    expect(page.locator(".remark.note")).to_have_count(0)
+    expect(page.locator(".pages button")).to_have_count(1)
+    # A draft is asked for before its row could go.
+    field(page, "L").fill("50")
+    only.click()
+    page.keyboard.press("Escape")
+    expect(field(page, "L")).to_have_value("50")
+    field(page, "L").press("Escape")
+    only.click()
+    expect(field(page, "S")).to_be_visible()
+    expect(page.locator(".pages button")).to_have_count(len(device["pages"]))
+
+
 def help_texts(page: Page, fixture: Fixture) -> None:
     fixture.sample.data["texts"] = {}
     form(page, fixture, help="page", device_help="available")
@@ -1047,6 +1079,7 @@ CHECKS = [
     slider,
     both_panes,
     layout,
+    only_changed,
     help_texts,
     no_help,
     find_parameter,

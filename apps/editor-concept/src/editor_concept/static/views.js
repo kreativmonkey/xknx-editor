@@ -586,16 +586,18 @@ function pageList(ctx, pages) {
   }
   return nav
 }
+const hasChanges = (page) => !!page.changed || page.children.some(hasChanges)
 async function parameters(ctx, d) {
   const { r } = ctx
   const flatten = (pages, parents = [], additional) =>
     pages.flatMap((page) => [
-      { id: page.id, label: page.label, changed: page.changed, parents, additional: page.additional_text || additional },
+      { id: page.id, label: page.label, changed: page.changed, different: hasChanges(page), parents, additional: page.additional_text || additional },
       ...flatten(page.children, [...parents, page.label], page.additional_text || additional),
     ])
   const pages = flatten(d.pages)
   if (!pages.length) return [hint(t("Keine Einträge"))]
   if (!pages.some(({ id }) => id === r.page)) r.page = pages[0].id
+  const different = pages.filter((page) => page.changed)
   const page = await loadedParameters(
     () => api("devices/" + r.id + "/parameters?page=" + encodeURIComponent(r.page)),
     ctx.current,
@@ -604,17 +606,45 @@ async function parameters(ctx, d) {
   ctx.parameterRevision = page.revision
   if (ctx.sameView?.(page)) return null
   const shown = pages.find(({ id }) => id === r.page)
+  const head = parameterHead(ctx, page, pagePath(shown.parents, shown.label), shown.additional)
+  const total = different.reduce((sum, { changed }) => sum + changed, 0)
+  const only = button(t("Nur geänderte") + " · " + total, r.onlyChanged ? "check" : null,
+    total || r.onlyChanged ? () => {
+      const next = { ...r, onlyChanged: !r.onlyChanged, scroll: 0 }
+      // Start where there is something to see.
+      if (next.onlyChanged && !shown.changed) next.page = different[0].id
+      ctx.go(next)
+    } : null, "outline")
+  only.ariaPressed = String(!!r.onlyChanged)
+  head.at(-1).querySelector("button").after(only)
+  if (r.onlyChanged) page.parameters = changedParameters(page.parameters)
+  const listed = r.onlyChanged ? pages.filter((x) => x.id === r.page || x.different) : pages
   return [
-    pages.length > 1 ? pageList(ctx, pages) : "",
+    pages.length > 1 ? pageList(ctx, listed) : "",
     el(
       "div",
       "form",
       ...restoreHelp(ctx, [
-        ...parameterHead(ctx, page, pagePath(shown.parents, shown.label), shown.additional),
-        ...parameterRows(ctx, page),
+        ...head,
+        ...(page.parameters.length ? parameterRows(ctx, page) : [hint(t("Hier weicht nichts vom Standard ab."))]),
       ]),
     ),
   ]
+}
+// Changed values under their headline, and a table as a whole where one of its cells differs.
+function changedParameters(parameters) {
+  const tables = new Set(parameters.filter((x) => x.changed && x.cell).map((x) => x.cell.table))
+  const rows = []
+  let headline
+  for (const x of parameters) {
+    if (x.kind === "heading" && !x.cell) headline = x
+    else if (x.cell ? tables.has(x.cell.table) : x.changed) {
+      if (headline) rows.push(headline)
+      headline = null
+      rows.push(x)
+    }
+  }
+  return rows
 }
 async function device(ctx) {
   const { r, p, go } = ctx
