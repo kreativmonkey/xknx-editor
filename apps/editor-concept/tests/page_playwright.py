@@ -2738,6 +2738,39 @@ def room_copy(page: Page, fixture: Fixture) -> None:
     expect(page.locator(".work")).to_contain_text("Steuerung")
 
 
+def narrow_views(page: Page, fixture: Fixture) -> None:
+    """Long names keep clear of the picture, text stays legible, a phone shows targets."""
+    workshop(page, fixture)
+    size = page.viewport_size
+    assert size
+    living = fixture.sample.data["spaces"][0]["children"][0]["children"][0]
+    name = "Glastaster II Smart mit Temperatursensor"
+    living["children"][0]["name"] = name
+    fixture.sample.data["devices"][living["children"][0]["id"]]["card"]["name"] = name
+    page.reload()
+    node(page, name).click()
+    art = page.locator(".hero .art")
+    expect(art).to_be_visible()
+    split(page)
+    expect(page.locator(".hero.long .art").first).to_be_hidden()
+    page.set_viewport_size({"width": 400, "height": 850})
+    page.locator('[data-tab="links"]:visible').first.click()
+    page.locator("[data-source]:visible").first.click()
+    wait_until(
+        page,
+        """()=>[...document.querySelectorAll(".port.target:not(.ison)")].some(e=>{
+          const box=e.getBoundingClientRect(), dock=e.closest(".pane").querySelector(".dock").getBoundingClientRect()
+          return box.height && box.bottom<=dock.top && box.top>=0
+        })""",
+    )
+    assert page.evaluate(
+        """()=>[...document.querySelectorAll(".work *")].every(e=>!e.offsetWidth ||
+          ![...e.childNodes].some(n=>n.nodeType===3&&n.data.trim()) ||
+          parseFloat(getComputedStyle(e).fontSize)>=12)"""
+    )
+    page.set_viewport_size(size)
+
+
 def port_height(page: Page, fixture: Fixture) -> None:
     page.set_viewport_size({"width": 1500, "height": 950})
     workshop(page, fixture)
@@ -8190,6 +8223,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 switch_file,
                 server_error,
                 phone_check,
+                narrow_views,
                 open_refusal,
                 initial_language,
                 room_copy,

@@ -261,7 +261,7 @@
 #knx27 kbd {
   font: 11px/1.55 inherit;
   font-family: inherit;
-  font-size: 11px;
+  font-size: 12px;
   white-space: nowrap;
   border: 1px solid var(--line);
   background: var(--side);
@@ -749,7 +749,7 @@
     right: -6%;
   }
   #knx27 .crumb {
-    font-size: 11px;
+    font-size: 12px;
     gap: 1px;
   }
   #knx27 .heading .grow {
@@ -792,7 +792,7 @@
     padding: 0 7px;
   }
   #knx27 .ga {
-    font-size: 11px;
+    font-size: 12px;
     padding: 4px 6px;
   }
   #knx27 .hero h1 {
@@ -973,7 +973,7 @@
   position: absolute;
   top: 10px;
   left: 11px;
-  font-size: 11px;
+  font-size: 12px;
   background: var(--bg);
   color: var(--dim);
   padding: 3px 6px;
@@ -1174,7 +1174,7 @@
   #knx27 .product .code {
     top: 4px;
     left: 6px;
-    font-size: 10px;
+    font-size: 12px;
   }
   #knx27 .producttools {
     padding: 3px 4px;
@@ -1255,7 +1255,7 @@
   #knx27 .product .code {
     top: 6px;
     left: 8px;
-    font-size: 10px;
+    font-size: 12px;
   }
   #knx27 .product .producttools {
     border: 0;
@@ -1276,7 +1276,7 @@
     min-height: 78px;
   }
   #knx27 .diagram .port small {
-    font-size: 10px;
+    font-size: 12px;
   }
   #knx27 .diagram .port b {
     font-size: 12px;
@@ -1656,7 +1656,7 @@ body {
     width: 24px;
   }
   #knx27 .port small {
-    font-size: 11px;
+    font-size: 12px;
   }
   #knx27 .hero .herotext {
     max-width: 64%;
@@ -2020,7 +2020,7 @@ body {
   }
   #knx27 .pages small {
     display: block;
-    font-size: 11px;
+    font-size: 12px;
   }
 }
 
@@ -2456,6 +2456,17 @@ body {
     min-height: 28px;
   }
 }
+/* A long name needs the room the picture takes beside it. */
+@container (max-width: 900px) {
+  #knx27 .hero.long .art {
+    display: none;
+  }
+  #knx27 .hero.long .herotext,
+  #knx27 .hero.long .herotext h1 {
+    max-width: none;
+    width: auto;
+  }
+}
 @container (max-width:570px) {
   #knx27 .inner:has(> .form) .hero .art {
     display: none;
@@ -2825,7 +2836,7 @@ body {
 }
 #knx27 .ga small {
   color: var(--dim);
-  font-size: 11px;
+  font-size: 12px;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3333,7 +3344,7 @@ body {
   }
   #knx27 .diagram .ga .clip,
   #knx27 .ga small {
-    font-size: 10px;
+    font-size: 12px;
   }
   #knx27 .partners {
     padding: 8px 12px;
@@ -3460,7 +3471,7 @@ body {
   border: 1px solid currentColor;
   padding: 1px 4px;
   border-radius: 4px;
-  font-size: 10px;
+  font-size: 12px;
 }
 #knx27 .face svg:is(.device-button, .device-presence, .device-weather) {
   color: var(--green);
@@ -3552,7 +3563,7 @@ body {
     -webkit-line-clamp: 1;
   }
   #knx27 .board .port small {
-    font-size: 11px;
+    font-size: 12px;
   }
   #knx27 .board .ga {
     padding-block: 3px;
@@ -3563,7 +3574,7 @@ body {
 }
 @container (max-width: 849px) {
   #knx27 .board .addressName {
-    font-size: 11px;
+    font-size: 12px;
   }
   #knx27 .board.full .addressName {
     max-height: 200px;
@@ -4179,7 +4190,7 @@ body {
   font-size: 13px;
 }
 #knx27 .historyRow .origin {
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: .05em;
 }
 #knx27 .historyRow .amount {

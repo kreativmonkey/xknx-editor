@@ -287,7 +287,7 @@ export function hero(ctx, n, meta, path, kind, view) {
   const label = n.name || n.address || t("Ohne Namen")
   return el(
     "div",
-    "hero",
+    "hero" + (label.length > 20 ? " long" : ""),
     el(
       "div",
       "herotext",
