@@ -293,7 +293,7 @@ function find(ctx) {
       if (term !== q.value || !q.isConnected) return
       dispose(results)
       const show = ({ label, path, page, ref_id }) =>
-        item(label, path.join(" · "), "sl", () => go({ ...r, page, scroll: 0, find: ref_id }))
+        item(label, path.join(" · "), "sl", () => go({ ...r, page, scroll: 0, find: ref_id, onlyChanged: false }))
       results.replaceChildren(windowed(hits, 76, show))
       results.scrollTop = 0
       mount(results)

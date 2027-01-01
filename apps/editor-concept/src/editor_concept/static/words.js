@@ -125,6 +125,8 @@ const words = {
   Standard: "Default",
   leer: "empty",
   "Weicht vom Standard ab": "Differs from the default",
+  "Nur geänderte": "Changed Only",
+  "Hier weicht nichts vom Standard ab.": "Nothing differs from the default here.",
   "Wert weicht vom Standard ab": "value differs from the default",
   "Werte weichen vom Standard ab": "values differ from the default",
   Hilfe: "Help",
