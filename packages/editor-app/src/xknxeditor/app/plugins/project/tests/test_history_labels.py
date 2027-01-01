@@ -1,7 +1,10 @@
 """History reads only the new payloads while earlier steps stay unchanged."""
 
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from sqlite3 import OperationalError
+from unittest.mock import patch
 
 import pytest
 from sqlalchemy import event
@@ -117,3 +120,28 @@ def test_add_device_label(data: dict[str, str], name: str) -> None:
 
     with in_locale("en"):
         assert _history_label("AddDevice", data) == f"Add device {name!r}"
+
+
+def test_history_reads_once_per_revision(project: ProjectService) -> None:
+    project.set_project_name("First")
+    with patch.object(project._svc, "history", wraps=project._svc.history) as read:
+        for _ in range(3):
+            assert len(project.history()) == 1
+        assert read.call_count == 1
+        project.set_project_name("Second")
+        assert len(project.history()) == 2
+        assert read.call_count == 2
+
+
+def test_history_skips_busy_database(project: ProjectService) -> None:
+    project.set_project_name("First")
+    with (
+        ThreadPoolExecutor(max_workers=1) as pool,
+        project.io_lock,
+        patch.object(
+            project._svc, "history", side_effect=OperationalError("database is locked")
+        ),
+    ):
+        assert pool.submit(project.history).result(timeout=2) == []
+        assert pool.submit(project.resolved_history).result(timeout=2) == []
+    assert len(project.history()) == len(project.resolved_history()) == 1

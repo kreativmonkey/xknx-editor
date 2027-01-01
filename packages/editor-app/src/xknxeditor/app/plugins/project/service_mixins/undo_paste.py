@@ -853,6 +853,8 @@ class UndoPasteMixin(Declared):
             lambda id: self._svc.com_object_of_link(pid, id),
         )
 
+    @io_guarded(list)
+    @revision_cached
     def history(self) -> list[HistoryEntry]:
         # The History panel reads this every frame. Cache it by revision like the other per-frame
         # panel reads (see get_device_info): an uncached 60 Hz SELECT contends with a background
