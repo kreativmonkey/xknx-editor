@@ -6,7 +6,7 @@ export async function historyPage(ctx) {
   const list = el("div", "historyList")
   const search = input("search", t("Verlauf durchsuchen"), r.query || "")
   search.className = "historySearch"
-  const height = (width) => width < 550 ? 100 : 76
+  const height = (width) => width < 550 ? 60 : 56
   const lang = document.documentElement.lang
   const date = new Intl.DateTimeFormat(lang, { dateStyle: "long" })
   const clock = new Intl.DateTimeFormat(lang, { hour: "2-digit", minute: "2-digit" })
@@ -14,7 +14,7 @@ export async function historyPage(ctx) {
   yesterday.setDate(today.getDate() - 1)
   const open = new Set(r.open)
   const rows = []
-  let previous, total, revision, loading, timer
+  let previous, total, revision, loading, retry, timer
   let request = 0, loaded = 0
   function dayLabel(day, stamp) {
     if (!day) return t("Ohne Datum")
@@ -38,6 +38,7 @@ export async function historyPage(ctx) {
   function render(entry) {
     if (entry.day) return el("h3", "historyDay", entry.day)
     if (entry.more) {
+      if (retry) return button(t("Erneut laden"), "undo", retry, "outline")
       if (!loading) queueMicrotask(() => more())
       return hint(t("Wird geladen …"))
     }
@@ -106,7 +107,7 @@ export async function historyPage(ctx) {
     const work = list.closest(".work")
     const top = work?.scrollTop
     dispose(list)
-    const source = loaded < total ? [...rows, { more: true }] : rows
+    const source = retry || loaded < total ? [...rows, { more: true }] : rows
     list.replaceChildren(windowed(source, height, render, "timeline"))
     if (work) {
       mount(list)
@@ -117,9 +118,17 @@ export async function historyPage(ctx) {
   async function load(reset) {
     const current = ++request
     loading = true
-    const data = await api("history?" + new URLSearchParams({
-      q: r.query || "", ets: r.ets ? 1 : 0, offset: reset ? 0 : loaded, revision: ctx.state.revision,
-    }))
+    let data
+    try {
+      data = await api("history?" + new URLSearchParams({
+        q: r.query || "", ets: r.ets ? 1 : 0, offset: reset ? 0 : loaded, revision: ctx.state.revision,
+      }))
+    } catch (error) {
+      if (current === request && ctx.current()) throw error
+      return
+    } finally {
+      if (current === request) loading = false
+    }
     if (current !== request || !ctx.current()) return
     if (reset) {
       rows.length = loaded = 0
@@ -140,7 +149,7 @@ export async function historyPage(ctx) {
         step.targets.forEach((_, index) => rows.push({ step, index }))
     }
     loaded += data.items.length
-    loading = false
+    retry = null
     return data
   }
   async function more(reset = false) {
@@ -154,12 +163,17 @@ export async function historyPage(ctx) {
         draw()
       }
     } catch (error) {
-      notify(error.text)
+      if (!list.isConnected) return
+      if (error.text) notify(error.text)
+      // Keep the failed page explicit, even if scrolling remounts its row.
+      if (reset) rows.length = 0
+      retry = () => more(reset)
+      draw()
     }
   }
   const first = await load(true)
   if (!first) return []
-  while (loaded < total && rows.length * 76 < (r.scroll || 0) + 1200 && ctx.current()) await load(false)
+  while (loaded < total && rows.length * height(ctx.width) < (r.scroll || 0) + 1200 && ctx.current()) await load(false)
   draw()
   search.oninput = () => {
     r.query = search.value

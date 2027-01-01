@@ -3999,11 +3999,15 @@ body {
   }
 }
 
+#knx27 .timeline .h56 {
+  height: 56px;
+}
 #knx27 .historyDay {
+  align-self: flex-end;
   margin: 0;
   color: var(--green);
   border-bottom: 1px solid var(--edge);
-  padding: 10px 0;
+  padding-bottom: 5px;
 }
 #knx27 .historyRow {
   display: flex;
@@ -4011,9 +4015,10 @@ body {
   text-align: left;
   height: 100%;
   gap: 14px;
-  padding: 6px 12px;
+  padding: 3px 12px;
   color: var(--ink);
   border-bottom: 1px solid var(--line);
+  line-height: 1.25;
   font-weight: normal;
 }
 #knx27 .historyRow time {
@@ -4047,11 +4052,11 @@ body {
 #knx27 .historyRow.undone {
   opacity: .7;
 }
-#knx27 .timeline .h100 .historyRow {
+#knx27 .timeline .h60 .historyRow {
   gap: 6px;
   padding-inline: 3px;
 }
-#knx27 .timeline .h100 .grow > * {
+#knx27 .timeline .h60 .grow > small {
   -webkit-line-clamp: 2;
 }
 #knx27 .inner:has(.historyList) > .row button[aria-pressed=true] {
@@ -4071,7 +4076,7 @@ body {
 }
 #knx27 .historyRow.trace .grow > b {
   display: block;
-  max-height: 2.9em;
+  max-height: 2.25em;
   overflow: auto;
   white-space: pre-wrap;
   font-weight: normal;

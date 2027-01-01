@@ -7554,7 +7554,10 @@ def history_page(page: Page, fixture: Fixture, shots: Path | None, theme: str) -
         if shots:
             page.screenshot(path=shots / f"history-{name}-{theme}.png", caret="initial")
 
+    attempts = 0
+
     def reply(route: Route):
+        nonlocal attempts
         q = parse_qs(urlsplit(route.request.url).query)
         rows = steps
         if q.get("ets") == ["1"]:
@@ -7576,6 +7579,11 @@ def history_page(page: Page, fixture: Fixture, shots: Path | None, theme: str) -
         elif "q" in q:
             rows = []
         offset = int(q["offset"][0])
+        if offset == 400:
+            attempts += 1
+            if attempts == 1:
+                route.fulfill(status=503)
+                return
         route.fulfill(
             json=dict(
                 revision=1,
@@ -7639,7 +7647,15 @@ def history_page(page: Page, fixture: Fixture, shots: Path | None, theme: str) -
         expect(page.locator(".historyDay")).to_have_text("Today")
         expect(page.get_by_role("button", name="ETS Log")).to_be_visible()
         page.locator(".work").evaluate("e => e.scrollTop=e.scrollHeight")
+        retry = page.locator(".historyList").get_by_role("button", name="Reload")
+        expect(retry).to_be_visible()
+        expect(page.locator(".historyRow").last).to_have_text(re.compile("Change 399$"))
+        page.locator(".work").evaluate("e => e.scrollTop=0")
+        wait_until(page, "!document.querySelector('.historyList button')")
+        page.locator(".work").evaluate("e => e.scrollTop=e.scrollHeight")
+        retry.press("Enter")
         expect(page.locator(".historyRow").last).to_have_text(re.compile("Change 400$"))
+        assert attempts == 2
         assert page.locator(".historyRow").count() < 30
         fixture.sample.state.update(language="de")
     page.unroute("**/api/history?*", reply)
