@@ -114,6 +114,7 @@ let stacked = false
 try {
   stacked = localStorage.getItem("concept-split") === "stacked"
 } catch {}
+let editDone
 let filesOpen = false,
   writing = false,
   pending = false,
@@ -254,6 +255,8 @@ async function startPage(pane, live, current) {
     upload.value = ""
     const file = await api("files", data)
     await refreshFiles()
+    // Undo may still be redrawing this pane when the upload finishes.
+    await editDone?.promise
     if (form.isConnected) choose(file)
   }
   upload.hidden = true
@@ -1769,6 +1772,7 @@ async function edit(path, data, done, text) {
     return
   }
   writing = true
+  editDone = Promise.withResolvers()
   beginSave()
   let saved = false
   const origin = dialog.firstElementChild
@@ -1790,6 +1794,8 @@ async function edit(path, data, done, text) {
   } finally {
     endSave(saved ? null : origin)
     writing = false
+    editDone.resolve()
+    editDone = null
     flush()
   }
 }

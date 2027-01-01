@@ -7356,6 +7356,33 @@ def home_pending(page: Page, fixture: Fixture) -> None:
     fixture.sample.files.remove("Pending.xknx")
 
 
+def upload_during_undo(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    sample = fixture.sample
+    sample.history.append(sample.data.copy())
+    sample.state["undo"] = "Edit"
+    page.reload()
+    pending: list[Route] = []
+    page.route("**/api/undo", lambda route: pending.append(route), times=1)
+    with page.expect_request("**/api/undo"):
+        page.locator(".work").press("Control+z")
+    if page.locator(".tabs .mobile").first.is_visible():
+        page.locator(".tabs .mobile").first.click()
+    page.locator(".project").click()
+    require_password(page)
+    page.locator(".start input[type=file]").set_input_files(
+        {
+            "name": "Protected.xknx",
+            "mimeType": "application/octet-stream",
+            "buffer": b"test",
+        }
+    )
+    expect(page.locator(".files")).to_contain_text("Protected.xknx")
+    pending[0].continue_()
+    expect(page.locator(".open input[type=password]")).to_be_focused()
+    sample.files.remove("Protected.xknx")
+
+
 def home_upload(page: Page, fixture: Fixture) -> None:
     import tempfile
 
@@ -7853,6 +7880,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
         directions(page, fixture, directory, theme)
         devices(page, fixture, directory, theme)
         trial(page, fixture)
+        upload_during_undo(page, fixture)
         journey(page, fixture, directory, theme)
         value_conflict(page, fixture, directory, theme)
         address_required(page, fixture, directory, theme)
