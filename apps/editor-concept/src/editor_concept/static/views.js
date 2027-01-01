@@ -326,7 +326,15 @@ function deviceItem(ctx, node, initial, compact) {
     info.append(status)
   } else {
     face.append(el("span", "code", node.address))
-    info.append(el("b", "clip", label), status)
+    const note = el("small", "deviceNote clip")
+    info.refreshLabel = () => {
+      const own = ctx.deviceTexts(node.id, label)
+      note.textContent = note.title = own.note
+      note.hidden = !own.note
+      info.ariaLabel = info.title = face.ariaLabel = face.title = own.text
+    }
+    info.refreshLabel()
+    info.append(el("b", "clip", label), note, status)
   }
   const action = compact ? tool : button
   const links = action(t("Verbinden"), "wire", open("links"))
@@ -442,7 +450,7 @@ function controlRow(ctx, point) {
     "div",
     "reach row",
     source,
-    el("span", "grow clip", point.device_name),
+    el("span", "grow clip", ctx.deviceTexts(point.device_id, point.device_name).text),
     pic("arrow"),
     target,
   )

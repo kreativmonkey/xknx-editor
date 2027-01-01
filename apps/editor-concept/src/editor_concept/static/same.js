@@ -94,6 +94,10 @@ export async function sameDevices(ctx) {
   const data = await loadedParameters(() => api("devices/" + r.id + "/same"), ctx.current)
   if (!ctx.current()) return null
   const { devices, rows, revision } = data
+  for (const d of devices) {
+    const { text, note, line } = ctx.deviceTexts(d.id, d.name)
+    Object.assign(d, { title: d.name, name: text, note, line })
+  }
   r.template ??= r.id
   r.targets ??= devices.filter((d) => !d.problem).map((d) => d.id)
   const source = devices.find((d) => d.id === r.template && !d.problem) || devices.find((d) => !d.problem)
@@ -118,7 +122,7 @@ export async function sameDevices(ctx) {
     return true
   }
   for (const d of devices) {
-    const box = tick(identity(d), targets.includes(d.id), (on) => {
+    const box = tick([d.address, d.title].filter(Boolean).join(" · "), targets.includes(d.id), (on) => {
       if (hasDraft()) return box.firstChild.checked = !on
       r.targets = on ? [...targets, d.id] : targets.filter((id) => id !== d.id)
       ctx.redraw()
@@ -128,7 +132,7 @@ export async function sameDevices(ctx) {
       ctx.redraw()
     }, "radio")
     box.firstChild.disabled = radio.firstChild.disabled = !!d.problem
-    controls.append(el("div", "sameDevice", el("div", "grow", box, el("small", "", d.problem || d.room || "—")), radio))
+    controls.append(el("div", "sameDevice", el("div", "grow", box, d.note && el("small", "deviceNote", d.note), el("small", "", d.problem || d.room || "—")), radio))
   }
 
   // Keep the active control outside the virtual rows so scrolling never detaches a draft.
@@ -182,7 +186,7 @@ export async function sameDevices(ctx) {
       return
     }
     const headings = el("div", "sameGrid sameHead", el("b", "", t("Parameter")), devices.map((d) => {
-      const head = el("b", "", d.room || "—", el("small", "", identity(d)))
+      const head = el("b", "", d.room || "—", el("small", "", [d.address, d.line].filter(Boolean).join(" · ")))
       head.title = name(d)
       return head
     }))

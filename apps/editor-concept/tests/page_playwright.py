@@ -7786,6 +7786,53 @@ def matching_preview(page: Page, fixture: Fixture) -> None:
     assert page.evaluate("calls.length") == 2
 
 
+def own_device_text(page: Page, fixture: Fixture) -> None:
+    """Devices of one product are told apart by the person's own text everywhere."""
+    matching_house(page, fixture)
+    living = fixture.sample.data["spaces"][0]["children"][0]["children"][0]
+    texts = {"Taster Eingang": "Neben der Tür", "Taster Sofa": "Hinter dem Sofa"}
+    for device in living["children"]:
+        if device["name"] in texts:
+            device["description"] = texts[device["name"]]
+    page.reload()
+    head = page.locator(".sameHead b").nth(1)
+    expect(head).to_contain_text("1.1.12 · Neben der Tür")
+    expect(head).to_have_attribute("title", re.compile("Neben der Tür Klimagateway"))
+    page.locator('[data-tab="links"]').click()
+    tile = page.locator("[data-source] .deviceName").first
+    expect(tile).to_have_text("1.1.12 · Neben der Tür")
+    page.get_by_role("button", name="Ganzer Text").click()
+    expect(tile).to_have_css("white-space", "normal")
+    expect(tile).to_have_text("1.1.12 · Neben der Tür Taster Eingang")
+    page.get_by_role("button", name="Kompakt").click()
+    # The choice under Appearance counts here as in the tree, at once.
+    page.get_by_role("button", name="Darstellung", exact=True).click()
+    choice = page.get_by_label("Beschreibung", exact=True)
+    choice.uncheck()
+    expect(tile).not_to_contain_text("Neben der Tür")
+    choice.check()
+    expect(tile).to_contain_text("Neben der Tür")
+    page.keyboard.press("Escape")
+    page.locator('[data-tab="space"]').click()
+    node(page, "Wohnzimmer").click()
+    page.get_by_role("button", name="Karten", exact=True).click()
+    # A subtitle below the name, without pushing the last line out of the card.
+    notes = page.locator(".product .deviceNote:visible")
+    expect(notes).to_have_text(["Neben der Tür", "Hinter dem Sofa"])
+    size = page.viewport_size
+    assert size
+    for width in (size["width"], 400):
+        page.set_viewport_size({"width": width, "height": size["height"]})
+        expect(notes.first).to_be_visible()
+        assert page.locator(".product .description").evaluate_all(
+            "e=>e.every(x=>x.lastElementChild.getBoundingClientRect().bottom"
+            "<=x.getBoundingClientRect().bottom+.5"
+            " && x.getBoundingClientRect().bottom<=x.parentElement.lastElementChild.getBoundingClientRect().top+.5)"
+        )
+    page.set_viewport_size(size)
+    page.get_by_role("button", name="Liste", exact=True).click()
+
+
 def matching_devices(
     page: Page, fixture: Fixture, shots: Path | None, theme: str
 ) -> None:
@@ -8069,6 +8116,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 matching_preview,
                 lambda p, f: matching_scroll(p, f, 8),
                 lambda p, f: matching_scroll(p, f, 40),
+                own_device_text,
                 search_keys,
                 project_keys,
                 select_history,

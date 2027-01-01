@@ -64,7 +64,8 @@ function labelOptions() {
         localStorage.setItem("concept-device-text", JSON.stringify(shown))
       } catch {}
       refreshTree()
-      for (const info of root.querySelectorAll(".deviceInfo")) info.refreshLabel()
+      for (const info of root.querySelectorAll(".deviceInfo, .product .description")) info.refreshLabel()
+      if (panes.some((p) => ["links", "same"].includes(p.current.kind))) reload()
     }
     return box
   })
@@ -72,7 +73,7 @@ function labelOptions() {
     for (const box of checks) box.disabled = box.checked && shown.length === 1
   }
   update()
-  return [el("h3", "", t("Gerätetext im Baum")), ...checks.map((box) => el("label", "radio", box, box.ariaLabel))]
+  return [el("h3", "", t("Gerätetext")), ...checks.map((box) => el("label", "radio", box, box.ariaLabel))]
 }
 function appearance() {
   pop(
@@ -98,10 +99,27 @@ function appearance() {
 const themeButton = () => tool(t("Darstellung"), "moon", appearance)
 let pointData
 function points() {
-  return (pointData ??= api("points").catch((error) => {
-    pointData = null
-    throw error
-  }))
+  return (pointData ??= api("points").then(
+    (list) => list.map((point) => {
+      const { text, line } = deviceTexts(point.device_id, point.device_name)
+      return { ...point, device_name: text, device_line: line }
+    }),
+    (error) => {
+      pointData = null
+      throw error
+    },
+  ))
+}
+// Devices of the same product are only told apart by the person's own text. Outside the
+// tree it is a subtitle below the name, "line" where there is room for one line only, and
+// "text" wherever a device is mentioned in a sentence or list.
+function deviceTexts(id, name) {
+  const n = treeDevices.get(id)
+  const own = (shown.includes("description") && n?.description?.trim()) || ""
+  const text = own ? deviceLabel({ description: own, name }, ["description", "name"]) : name
+  const note = text === name ? "" : own
+  // Without a name of its own, the device is called like its product.
+  return { text, note, line: note && !n.device_name ? note : text }
 }
 let state,
   tree,
@@ -1352,6 +1370,7 @@ async function render(background = false, loadOnly = false, heading = false) {
         // Address and product have dedicated columns in the compact list.
         compactLabel: (n, fallback) =>
           deviceLabel(n, shown.filter((key) => key === "description" || key === "device_name"), fallback),
+        deviceTexts,
         deviceClass: (id) => treeDevices.get(id)?.device_class,
         deviceClasses(cards) {
           if (generation !== id) return

@@ -3505,6 +3505,29 @@ body {
   max-height: 84px;
   overflow: auto;
 }
+#knx27 small.deviceNote:not([hidden]) {
+  display: block;
+  color: var(--ink);
+}
+/* One more line fits into the fixed height of a card. */
+#knx27 .product .description:has(.deviceNote:not([hidden])) {
+  padding-block: 7px 5px;
+}
+#knx27 .product .description:has(.deviceNote:not([hidden])) small {
+  margin-top: 1px;
+}
+@container (max-width:760px) {
+  #knx27 .product .description:has(.deviceNote:not([hidden])) {
+    padding-block: 5px 0;
+  }
+}
+#knx27 .board.full .port .deviceName {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 @container (min-width: 850px) {
   #knx27 .inner:has(.board) {
     padding-inline: 24px;
