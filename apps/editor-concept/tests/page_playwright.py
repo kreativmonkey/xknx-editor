@@ -389,6 +389,8 @@ def room_targets(page: Page, fixture: Fixture, shots: Path | None, theme: str) -
     dialog = links_of(page, 4, 9)
     board = page.locator(".board")
     expect(board).to_contain_text("Für diesen Bereich")
+    # On a phone the virtualized board mounts the next section on scroll.
+    page.locator(".work").first.evaluate("e => e.scrollTop = e.scrollHeight")
     expect(board).to_contain_text("Noch frei")
     headings = board.locator(".roomSection")
     expect(headings).to_have_count(2)
@@ -397,7 +399,6 @@ def room_targets(page: Page, fixture: Fixture, shots: Path | None, theme: str) -
                  heading.getBoundingClientRect().bottom) < 1)""")
     expect(board.locator("[data-target]").first).to_contain_text("Vermutung")
     other = board.get_by_role("button", name="Alle anderen (2)")
-    page.locator(".work").first.evaluate("e => e.scrollTop = e.scrollHeight")
     other.scroll_into_view_if_needed()
     screen(page, shots, theme, "rooms")
     other.click()
