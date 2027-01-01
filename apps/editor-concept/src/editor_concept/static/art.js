@@ -94,6 +94,7 @@ Object.assign(paths, {
   play: '<path d="M7 4v16l13-8z"/>',
   list: '<path d="M9 5h12M9 12h12M9 19h12M3 5h1M3 12h1M3 19h1"/>',
   catalog: '<path d="M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10M7 5l9 5"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',
   audit: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2h6v2m-6 9 2 2 4-5"/>',
   door: '<path d="M5 21V3h14v18M2 21h20M14 12h1"/>',
   arrow: '<path d="M3 12h17m-6-6 6 6-6 6"/>',
