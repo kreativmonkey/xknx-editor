@@ -1406,6 +1406,9 @@ async function render(background = false, loadOnly = false, heading = false) {
         if (error instanceof TransportError) throw error
         if (!error.code) return broken(error)
         if (error.code === "no_project") reload()
+        // A file-list refresh can hit the open request’s lock. Keep the active
+        // form so that a password error still reaches the field that submitted it.
+        if (refresh && p.current.kind === "start" && error.code === "busy") return null
         if (refresh && error.code === "refused") {
           if (["parameters", "same"].includes(p.current.kind)) unavailable[i] = error.text
           return null

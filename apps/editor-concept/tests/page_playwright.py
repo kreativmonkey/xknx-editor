@@ -7286,6 +7286,16 @@ def home_error(page: Page, fixture: Fixture) -> None:
         ),
         times=1,
     )
+    # A refresh already in flight can meet the server's file lock while opening.
+    page.route(
+        "**/api/files",
+        lambda r: r.fulfill(
+            status=423, json={"error": {"code": "busy", "text": "Belegt"}}
+        ),
+        times=1,
+    )
+    with page.expect_response("**/api/files"):
+        fixture.send("changed")
     page.locator("form .primary").click()
     expect(page.locator("[type=password]")).to_be_focused()
     fixture.sample.data["spaces"][0]["name"] = "Anbau"
