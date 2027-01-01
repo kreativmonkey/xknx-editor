@@ -4041,14 +4041,25 @@ body {
 #knx27 .folders .otherUse small {
   color: var(--gold);
 }
-#knx27 .folders input[type=checkbox] {
+#knx27 .addressTick {
+  display: grid;
+  place-items: center;
   flex: none;
-  width: 24px;
-  height: 24px;
+  width: 44px;
+  height: 44px;
+  cursor: pointer;
+}
+#knx27 .addressTick input[type=checkbox] {
+  margin: 0;
+  padding: 0;
+  min-height: 20px;
+  min-width: 20px;
+  height: 20px;
+  width: 20px;
 }
 @media (hover: hover) and (pointer: fine) and (min-width: 961px) {
   #knx27 .folders .row:not(:hover, :focus-within) .sq[aria-expanded=false] {
-    opacity: 0;
+    opacity: 0.6;
   }
 }
 #knx27 .actionMenu[data-x] {

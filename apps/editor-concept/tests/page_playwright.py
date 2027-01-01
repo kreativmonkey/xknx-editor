@@ -1813,6 +1813,19 @@ def address_actions(
     page.get_by_role("button", name="Auswählen", exact=True).click()
     page.get_by_role("button", name="Alle Treffer", exact=True).click()
     expect(page.locator(".folders :checked")).to_have_count(3)
+    tick = page.locator(".folders :checked").first
+    expect(tick).to_have_css("width", "20px")
+    expect(tick).to_have_css("height", "20px")
+    target = tick.locator("..")
+    expect(target).to_have_css("width", "44px")
+    expect(target).to_have_css("height", "44px")
+    target.click(position={"x": 4, "y": 4})
+    expect(page.locator(".folders :checked")).to_have_count(2)
+    page.get_by_role("button", name="Alle Treffer", exact=True).click()
+    page.mouse.move(0, 0)
+    assert page.locator(".folders .sq").evaluate_all(
+        "buttons=>buttons.length && buttons.every(b=>Number(getComputedStyle(b).opacity)>=0.5)"
+    )
     screen(page, shots, theme, "address-selection")
     page.locator(".addressTools .removeSelected").click()
     expect(dialog).to_contain_text("3 Gruppenadressen")

@@ -140,7 +140,7 @@ export async function addressTree(ctx) {
       subject: () => g ? "address-" + g.id : "range-" + folder.r.id,
       current: () => ctx.onRoute() && ctx.tree.revision === ctx.state.revision,
     })
-    const line = row(check, b, menu)
+    const line = row(check && el("label", "addressTick", check), b, menu)
     line.oncontextmenu = (e) => {
       if (e.target.closest("input,textarea")) return
       e.preventDefault()
