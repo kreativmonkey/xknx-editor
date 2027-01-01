@@ -64,7 +64,8 @@ function labelOptions() {
         localStorage.setItem("concept-device-text", JSON.stringify(shown))
       } catch {}
       refreshTree()
-      for (const info of root.querySelectorAll(".deviceInfo")) info.refreshLabel()
+      for (const info of root.querySelectorAll(".deviceInfo, .product .description")) info.refreshLabel()
+      if (panes.some((p) => ["links", "same"].includes(p.current.kind))) reload()
     }
     return box
   })
@@ -72,7 +73,7 @@ function labelOptions() {
     for (const box of checks) box.disabled = box.checked && shown.length === 1
   }
   update()
-  return [el("h3", "", t("Gerätetext im Baum")), ...checks.map((box) => el("label", "radio", box, box.ariaLabel))]
+  return [el("h3", "", t("Gerätetext")), ...checks.map((box) => el("label", "radio", box, box.ariaLabel))]
 }
 function appearance() {
   pop(
@@ -98,10 +99,21 @@ function appearance() {
 const themeButton = () => tool(t("Darstellung"), "moon", appearance)
 let pointData
 function points() {
-  return (pointData ??= api("points").catch((error) => {
-    pointData = null
-    throw error
-  }))
+  return (pointData ??= api("points").then(
+    (list) => list.map((point) => ({ ...point, device_name: deviceText(point.device_id, point.device_name) })),
+    (error) => {
+      pointData = null
+      throw error
+    },
+  ))
+}
+// Outside the tree: the name, or the product without one, behind the person's own text.
+// Devices of the same product are only told apart by that text.
+function deviceText(id, name) {
+  const n = treeDevices.get(id)
+  if (!n) return name
+  const keys = [shown.includes("description") && "description", shown.some((x) => x === "device_name" || x === "product") && "name"]
+  return deviceLabel({ description: n.description, name }, keys.filter(Boolean), name)
 }
 let state,
   tree,
@@ -1354,6 +1366,7 @@ async function render(background = false, loadOnly = false, heading = false) {
         // Address and product have dedicated columns in the compact list.
         compactLabel: (n, fallback) =>
           deviceLabel(n, shown.filter((key) => key === "description" || key === "device_name"), fallback),
+        deviceText,
         deviceClass: (id) => treeDevices.get(id)?.device_class,
         deviceClasses(cards) {
           if (generation !== id) return

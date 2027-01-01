@@ -94,6 +94,7 @@ export async function sameDevices(ctx) {
   const data = await loadedParameters(() => api("devices/" + r.id + "/same"), ctx.current)
   if (!ctx.current()) return null
   const { devices, rows, revision } = data
+  for (const d of devices) d.name = ctx.deviceText(d.id, d.name)
   r.template ??= r.id
   r.targets ??= devices.filter((d) => !d.problem).map((d) => d.id)
   const source = devices.find((d) => d.id === r.template && !d.problem) || devices.find((d) => !d.problem)

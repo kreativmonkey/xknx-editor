@@ -7446,6 +7446,40 @@ def matching_preview(page: Page, fixture: Fixture) -> None:
     assert page.evaluate("calls.length") == 2
 
 
+def own_device_text(page: Page, fixture: Fixture) -> None:
+    """Devices of one product are told apart by the person's own text everywhere."""
+    matching_house(page, fixture)
+    living = fixture.sample.data["spaces"][0]["children"][0]["children"][0]
+    texts = {"Taster Eingang": "Neben der Tür", "Taster Sofa": "Hinter dem Sofa"}
+    for device in living["children"]:
+        if device["name"] in texts:
+            device["description"] = texts[device["name"]]
+    page.reload()
+    head = page.locator(".sameHead b").nth(1)
+    expect(head).to_contain_text("Neben der Tür Klimagateway")
+    page.locator('[data-tab="links"]').click()
+    tile = page.locator("[data-source] .deviceName").first
+    expect(tile).to_contain_text("Neben der Tür Taster Eingang")
+    page.get_by_role("button", name="Ganzer Text").click()
+    expect(tile).to_have_css("white-space", "normal")
+    page.get_by_role("button", name="Kompakt").click()
+    # The choice under Appearance counts here as in the tree, at once.
+    page.get_by_role("button", name="Darstellung", exact=True).click()
+    choice = page.get_by_label("Beschreibung", exact=True)
+    choice.uncheck()
+    expect(tile).not_to_contain_text("Neben der Tür")
+    choice.check()
+    expect(tile).to_contain_text("Neben der Tür")
+    page.keyboard.press("Escape")
+    page.locator('[data-tab="space"]').click()
+    node(page, "Wohnzimmer").click()
+    page.get_by_role("button", name="Karten", exact=True).click()
+    cards = page.locator(".product .description b")
+    expect(cards.filter(has_text="Neben der Tür")).to_have_count(1)
+    expect(cards.filter(has_text="Hinter dem Sofa")).to_have_count(1)
+    page.get_by_role("button", name="Liste", exact=True).click()
+
+
 def matching_devices(
     page: Page, fixture: Fixture, shots: Path | None, theme: str
 ) -> None:
@@ -7561,6 +7595,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 matching_preview,
                 lambda p, f: matching_scroll(p, f, 8),
                 lambda p, f: matching_scroll(p, f, 40),
+                own_device_text,
                 search_keys,
                 project_keys,
                 select_history,

@@ -3476,6 +3476,13 @@ body {
   max-height: 84px;
   overflow: auto;
 }
+#knx27 .board.full .port .deviceName {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 @container (min-width: 850px) {
   #knx27 .inner:has(.board) {
     padding-inline: 24px;

@@ -42,7 +42,7 @@ const words = {
   "Heizung oder Klima": "Heating or climate",
   Wetterstation: "Weather station",
   Systemgerät: "System device",
-  "Gerätetext im Baum": "Device text in tree",
+  Gerätetext: "Device text",
   "Gerät hinzufügen …": "Add Device…",
   "Gerät hinzufügen": "Add Device",
   "Gerät wird hinzugefügt …": "Adding device…",

@@ -677,7 +677,7 @@ export async function board(ctx, hero) {
         point.kind === "central" && el("strong", "scope", t(scope)),
         el("b", "clamp", point.label),
         point.additional_text && el("small", "clip additional", point.additional_text),
-        el("small", "clip", point.device_name + " · " + (point.device_address || point.space)),
+        el("small", "clip deviceName", [point.device_address || point.space, point.device_name].filter(Boolean).join(" · ")),
         reason && el("small", "roomReason", reason),
         // Where the middle column doesn't tell it, the tile itself does.
         (loose || linked.length > 1) &&
@@ -977,7 +977,7 @@ export async function board(ctx, hero) {
     const key = isSource ? "sources" : "targets"
     const texts = (isSource ? source : target).filter((p) => !ids.some((id) => owner(id) === p)).map((p) => {
       const links = p.objects.flatMap((o) => o.links.map((l) => net.groups.get(l.group_address_id)))
-      const names = [p.label, p.additional_text, p.device_name, p.device_address, p.space, ...p.objects.map(what)]
+      const names = [p.label, p.additional_text, p.device_name, p.device_address, p.space, p.product, ...p.objects.map(what)]
       return { p, links, preference: preference(p, isSource), text: plain([...names, ...links.flatMap((g) => [g?.address, g?.name])].join(" · ")) }
     })
     const q = input("search", t(isSource ? "Quelle suchen …" : "Ziel suchen …"), old?.value ?? pending.typed)
