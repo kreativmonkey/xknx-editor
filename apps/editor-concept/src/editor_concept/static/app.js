@@ -512,7 +512,7 @@ function editContext(p) {
   const origin = p.current
   return {
     edit,
-    go: (route) => go(p, route),
+    go: (route, heading) => go(p, route, heading),
     onRoute: () => panes.includes(p) && p.current === origin,
   }
 }
@@ -1374,6 +1374,11 @@ async function render(background = false, loadOnly = false, heading = false) {
         r: p.current,
         tree,
         currentSpaces: () => tree.spaces,
+        spacePath(id) {
+          const path = []
+          for (; id != null; id = parents.get(id)) path.unshift(id)
+          return path
+        },
         get state() {
           return state
         },
@@ -1457,7 +1462,7 @@ async function render(background = false, loadOnly = false, heading = false) {
     const tile = background && focusedPane === i && focused?.matches(".port") && focused
     work.scrollTop = (r.scroll || 0) + (tile && board?.rowShift?.(tile) || 0)
     // Mount the restored virtual rows before looking up the latest focus.
-    if ((board || r.kind === "space") && work.scrollTop) work.dispatchEvent(new Event("scroll"))
+    if ((board || r.kind === "space" || r.kind === "groups") && work.scrollTop) work.dispatchEvent(new Event("scroll"))
     if (i === active && !dialog.open && !menuOpen() && !work.closest("[inert]") && !document.activeElement?.closest(".side")) {
       const restored = !current(i) && r.kind === "space" && r.focus
       const target = restored
@@ -1488,6 +1493,7 @@ async function render(background = false, loadOnly = false, heading = false) {
       }
       if (r.find) reveal(work, r)
       board?.reveal?.()
+      work.querySelector(".folders")?.reveal?.()
     }
   })
   refreshMenu()

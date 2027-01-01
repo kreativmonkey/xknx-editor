@@ -250,17 +250,46 @@ function note(text) {
   return box
 }
 const notes = (view) => [view.description, view.comment].filter((x) => x.trim()).map(note)
+function breadcrumb(ctx, kind, view, path) {
+  const groups = kind === "group_address"
+  const ids = groups ? view.range_ids : ctx.spacePath(kind === "space" ? view.id : view.space_id)
+  if (kind === "space") ids.pop()
+  const crumb = el("div", "crumb")
+  if (!ids.length) {
+    crumb.append(button(ctx.state.project, null, () => ctx.go({ kind: "start" })))
+    return crumb
+  }
+  function show(start) {
+    crumb.replaceChildren()
+    if (start) {
+      const more = tool(t("Ganzen Pfad anzeigen"), "more", () => {
+        show(0)
+        crumb.querySelector("button").focus()
+      })
+      more.classList.remove("sq")
+      crumb.append(more)
+    }
+    for (const [i, id] of ids.entries()) {
+      if (i < start) continue
+      if (i) crumb.append(el("span", "", "›"))
+      const route = groups ? { kind: "groups", range: id, revealRange: true } : { kind: "space", id }
+      const name = groups ? path[i] : spaceIn(ctx.tree.spaces, id)?.name
+      crumb.append(button(name || t("Ohne Namen"), null, () => ctx.go(route, true)))
+    }
+  }
+  show(Math.max(0, ids.length - 2))
+  return crumb
+}
+
 export function hero(ctx, n, meta, path, kind, view) {
   const label = n.name || n.address || t("Ohne Namen")
-  if (kind === "space" && path.at(-1) === n.name) path = path.slice(0, -1)
-  const crumb = path.slice(-2).join("  ›  ") || ctx.state.project
   return el(
     "div",
     "hero",
     el(
       "div",
       "herotext",
-      el("div", "crumb", crumb),
+      breadcrumb(ctx, kind, view, path),
       row(
         el("h1", "", label),
         tool(t(n.type === "DistributionBoard" ? "Schaltschrank bearbeiten …" : "Bearbeiten …"), "edit", () => edit(ctx, kind, n.id, view)),

@@ -4004,3 +4004,23 @@ body {
     display: none;
   }
 }
+
+#knx27 .crumb {
+  flex-wrap: wrap;
+  gap: 0 5px;
+}
+#knx27 .crumb button {
+  min-height: 44px;
+  min-width: 44px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  padding: 0 3px;
+  background: transparent;
+}
+#knx27 .crumb button:is(:hover, :focus-visible) {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
