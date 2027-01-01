@@ -7717,6 +7717,42 @@ def matching_scroll(page: Page, fixture: Fixture, size: int) -> None:
         )
 
 
+def matching_first_column(page: Page, fixture: Fixture) -> None:
+    """Parameter names stay readable beside the values that scroll below them."""
+    matching_house(page, fixture)
+    data = fixture.sample.data["same"]
+    for device in data["devices"]:
+        device["name"] = "Glastaster II Smart mit Temperatursensor " + device["address"]
+    for row in data["rows"][:2]:
+        row["editable"][1] = False
+    page.reload()
+    label = page.locator(".sameLabel:disabled").first
+    label.wait_for()
+    table = page.locator(".sameList")
+    table.evaluate("e=>e.scrollLeft=150")
+    # The locked label hides the value below it instead of showing it through.
+    assert label.evaluate(
+        "e=>{const s=getComputedStyle(e);return s.opacity==='1'&&!s.backgroundColor.endsWith(', 0)')}"
+    )
+    expect(label).to_have_attribute(
+        "title", re.compile("Nicht für alle ausgewählten Geräte verfügbar")
+    )
+    assert (
+        label.locator("small").evaluate("e=>getComputedStyle(e).textOverflow")
+        == "ellipsis"
+    )
+    # The page heading stays in view, and the lines reach the last column.
+    left = table.evaluate("e=>e.getBoundingClientRect().left")
+    heading = page.locator(".samePage span").first.bounding_box()
+    assert heading and abs(heading["x"] - left - 10) < 2
+    assert table.evaluate(
+        "e=>e.querySelector('.sameRows .line').getBoundingClientRect().width>=e.scrollWidth-1"
+    )
+    expect(page.locator(".sameHead b").nth(1)).to_have_attribute(
+        "title", re.compile("Glastaster II Smart mit Temperatursensor")
+    )
+
+
 def matching_preview(page: Page, fixture: Fixture) -> None:
     matching_house(page, fixture)
     page.evaluate("""() => {
@@ -8029,6 +8065,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
             for action in (
                 device_headings,
                 matching_selection,
+                matching_first_column,
                 matching_preview,
                 lambda p, f: matching_scroll(p, f, 8),
                 lambda p, f: matching_scroll(p, f, 40),

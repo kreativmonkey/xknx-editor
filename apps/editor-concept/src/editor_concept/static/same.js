@@ -181,21 +181,26 @@ export async function sameDevices(ctx) {
       list.append(hint(t(!r.all && !rows.some(differs) ? "Alle Einstellungen sind gleich." : "Keine Einträge")))
       return
     }
-    const headings = el("div", "sameGrid sameHead", el("b", "", t("Parameter")), devices.map((d) =>
-      el("b", "", d.room || "—", el("small", "", identity(d)))))
+    const headings = el("div", "sameGrid sameHead", el("b", "", t("Parameter")), devices.map((d) => {
+      const head = el("b", "", d.room || "—", el("small", "", identity(d)))
+      head.title = name(d)
+      return head
+    }))
     const desktop = [...groups].flatMap(([page, fields]) => [{ page }, ...fields.map((x) => ({ x }))])
     const phone = [...groups].flatMap(([page, fields]) => fields.map((x) => ({ x, page })))
     const items = (width) => width < 600 ? phone : desktop
     const height = (width) => width < 600 ? 96 + devices.length * 38 : 56
     list.append(headings, windowed(items, height, ({ x, page }) => {
-      if (!x) return el("strong", "samePage", page)
+      if (!x) return el("strong", "samePage", el("span", "", page))
       const edit = button(x.field.label, null, allowed(x) ? () => {
         if (hasDraft()) return
         r.field = x.field.ref_id
         const work = list.closest(".work")
         ctx.redraw().then(() => work.querySelector(".sameEditor [data-ref-id]")?.focus())
       } : null, "sameLabel")
-      edit.append(el("small", "", allowed(x) ? applies(targets.length) : t("Nicht für alle ausgewählten Geräte verfügbar")))
+      const scope = allowed(x) ? applies(targets.length) : t("Nicht für alle ausgewählten Geräte verfügbar")
+      edit.append(el("small", "", scope))
+      edit.title = x.field.label + " · " + scope
       const cells = devices.map((d, i) => {
         const value = x.shown[i] == null ? "—" : [x.shown[i] || t("leer"), x.field.unit].filter(Boolean).join(" ")
         const unequal = source && x.values[i] !== x.values[devices.indexOf(source)]
