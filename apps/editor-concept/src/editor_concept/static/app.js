@@ -126,6 +126,7 @@ const styles = {
   links: ["Verbindungen", "wire"],
   groups: ["Gruppenadressen", "layers"],
   check: ["Projekt prüfen", "audit"],
+  history: ["Verlauf", "clock"],
   catalog: ["Produktkatalog", "book"],
 }
 function replace(...nodes) {
@@ -430,7 +431,7 @@ function startHeading(pane) {
       button(t("Fortsetzen"), "right", () => resumeProject(pane), "primary"),
       el("div", "shortcuts",
         button(t("Gebäude"), "home", () => jump("space"), "outline"),
-        ...["links", "groups", "catalog", "check"].map((kind) => {
+        ...["links", "groups", "catalog", "history", "check"].map((kind) => {
           const [name, icon] = styles[kind]
           const label = t(name) + (kind === "check" && check ? " · " + check : "")
           return button(label, icon, () => jump(kind), "outline")
@@ -453,6 +454,7 @@ function remember() {
     // A hidden pane reports no position, a replaced one that of another view.
     if (p?.current !== panel.route || panel.hidden) continue
     if (node.querySelector(".inner")) p.current.scroll = node.scrollTop
+    node.querySelector(".historyList")?.remember(node)
   }
 }
 const draftSelector = ".draft:not([hidden])"
@@ -492,7 +494,7 @@ function go(p, route, heading = false) {
     guardBack(true)
     p.future = []
     const source = document.activeElement
-    if (p.current.kind === "space" && source.closest(".pane")?.route === p.current)
+    if (["space", "history"].includes(p.current.kind) && source.closest(".pane")?.route === p.current)
       p.current.focus = source.ariaLabel
     p.history.push(p.current)
     if (p.history.length > 50) p.history.shift()
@@ -1044,7 +1046,7 @@ function navigation() {
     tool(t("Startseite"), "logo", home, "logo"),
     tool(t("Gebäude"), "home", toggle, side ? "chosen" : ""),
     tool(t("Suche"), "find", search),
-    ...["links", "groups", "catalog", "check"].map((key) => tool(t(styles[key][0]), styles[key][1], () => jump(key))),
+    ...["links", "groups", "catalog", "history", "check"].map((key) => tool(t(styles[key][0]), styles[key][1], () => jump(key))),
     el("div", "grow"),
     undo("undo"),
     undo("redo"),
@@ -1185,7 +1187,7 @@ async function render(background = false, loadOnly = false, heading = false) {
     work.dataset.pane = i
     work.tabIndex = -1
     const keys = ["space", "parameters", "links", "groups"]
-    if (r.kind === "check" || r.kind === "catalog") keys.push(r.kind)
+    if (r.kind === "history" || r.kind === "check" || r.kind === "catalog") keys.push(r.kind)
     const tabs = keys.map((k) => {
       const [text, symbol] = styles[k]
       const selected = r.kind === k || (k === "space" && r.kind === "device")
@@ -1195,7 +1197,7 @@ async function render(background = false, loadOnly = false, heading = false) {
         () =>
           go(p, {
             kind: k,
-            id: k === "space" ? p.room : ["groups", "check", "catalog"].includes(k) ? undefined : p.device,
+            id: k === "space" ? p.room : ["groups", "history", "check", "catalog"].includes(k) ? undefined : p.device,
           }),
         "tab" + (selected ? " active" : ""),
         true,
@@ -1464,12 +1466,14 @@ async function render(background = false, loadOnly = false, heading = false) {
     const board = work.querySelector(".board")
     const tile = background && focusedPane === i && focused?.matches(".port") && focused
     work.scrollTop = (r.scroll || 0) + (tile && board?.rowShift?.(tile) || 0)
+    work.querySelector(".historyList")?.restore(work)
     // Mount the restored virtual rows before looking up the latest focus.
-    if ((board || r.kind === "space" || r.kind === "groups") && work.scrollTop) work.dispatchEvent(new Event("scroll"))
+    if ((board || ["space", "groups", "history"].includes(r.kind)) && work.scrollTop) work.dispatchEvent(new Event("scroll"))
     if (i === active && !dialog.open && !menuOpen() && !work.closest("[inert]") && !document.activeElement?.closest(".side")) {
-      const restored = !current(i) && r.kind === "space" && r.focus
+      const restored = !current(i) && ["space", "history"].includes(r.kind) && r.focus
       const target = restored
         ? [...work.querySelectorAll("button")].find((b) => b.ariaLabel === restored)
+        : focusedPane === i && focused.matches(".historySearch") ? work.querySelector(".historySearch")
         : focusedPane === i &&
         (ref != null
           ? [...work.querySelectorAll("[data-ref-id]")].find((x) => x.dataset.refId === ref)

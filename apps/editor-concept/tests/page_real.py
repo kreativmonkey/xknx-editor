@@ -415,6 +415,15 @@ def real_parameters(url: str, device: int, shots: Path | None, archive: Path) ->
         expect(fields.first).to_be_focused()
         expect(page.locator(".draft:visible")).to_have_count(0)
         assert values() == ["1", "12", "0"]
+        page.locator(".rail button").filter(visible=True).and_(
+            page.get_by_role("button", name=re.compile("^(Verlauf|History)$"))
+        ).click()
+        page.locator(".historyRow").first.press("Enter")
+        expect(page.locator(".param.found input")).to_have_value("12")
+        page.go_back()
+        expect(page.locator(".historyRow").first).to_be_visible()
+        page.locator(".historyRow").first.click()
+        expect(page.locator(".param.found input")).to_have_value("12")
 
         def external(value: str) -> None:
             data = read()

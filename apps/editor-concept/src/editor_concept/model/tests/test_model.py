@@ -903,3 +903,35 @@ def test_channel_name(model: Model) -> None:
     assert err.value.code == "stale"
     model.undo(model.revision)
     assert loaded(model)[0]["label"] == pt["label"]
+
+
+def test_history_navigation(model: Model) -> None:
+    device = loaded(model)[2]["device_id"]
+    plan = model.preview(request(model))
+    model.apply(token(plan))
+    loaded(model)
+    history = model.history(model.revision)
+    step = history.steps[0]
+    kind = [t.kind for t in step.targets]
+    assert history.destination(step.id, kind.index("com_object"))["kind"] == "links"
+    assert history.destination(step.id, kind.index("group_address"))["kind"] == "groups"
+    model.edit_parameter(
+        device,
+        c.ParameterEdit(
+            revision=model.revision, ref_id=FUNCTION, value="2", confirm_lost_links=True
+        ),
+    )
+    loaded(model)
+    history = model.history(model.revision)
+    step = history.steps[0]
+    index = next(i for i, t in enumerate(step.targets) if t.ref_id == FUNCTION)
+    assert history.destination(step.id, index)["find"] == FUNCTION
+    target = history.describe(step.targets[index])
+    assert target["after"] != "2"
+    assert history.part(False, "switch kitchen", 0)["total"]
+    step.targets[index].ref_id = "currently-hidden"
+    assert history.destination(step.id, index) == {
+        "kind": "device",
+        "id": device,
+        "hidden": True,
+    }

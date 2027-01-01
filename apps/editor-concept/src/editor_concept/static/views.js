@@ -1,3 +1,4 @@
+import { historyPage } from "./history.js"
 import { sameDevices } from "./same.js"
 import { addSpace, copyDevice, parentOptions, removeDevice, removeSpace, spaceIn } from "./building.js"
 import { catalog } from "./catalog.js"
@@ -459,6 +460,7 @@ async function space(ctx) {
   if (r.id == null)
     return [
       title(ctx.state.project),
+      button(t("Verlauf"), "clock", () => go({ kind: "history" }), "outline"),
       button(t("Gebäude hinzufügen …"), "plus", () => addSpace(ctx), "primary"),
     ]
   const root = spaceIn(tree.spaces, r.id)
@@ -496,6 +498,7 @@ async function space(ctx) {
     title(t("Geräte")),
   ]
   if (!groups.length) content.push(hint(t("Noch keine Geräte")))
+  if (!total) content.push(button(t("Verlauf"), "clock", () => go({ kind: "history" }), "outline"))
   const cache = new Map()
   const draw = visibleCards(ctx, cache)
   const render = (node) => deviceItem(ctx, node, cache.get(node.id), !cards)
@@ -531,6 +534,7 @@ async function space(ctx) {
         "div",
         "heading",
         el("h2", "grow", toggle),
+        button(t("Verlauf"), "clock", () => go({ kind: "history" }), "outline"),
         button(t("Projekt prüfen"), "audit", () => go({ kind: "check" }), "outline"),
       ),
     )
@@ -750,6 +754,8 @@ export async function view(ctx) {
       if (target) content[0].querySelector(".heading").after(hint(t("Standort") + " · " + target[1]))
       return content
     }
+    case "history":
+      return historyPage(ctx)
     case "check": {
       const findings = await api("check")
       ctx.checked(findings)

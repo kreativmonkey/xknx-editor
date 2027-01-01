@@ -4076,3 +4076,86 @@ body {
 #knx27 dialog form .affected > :is(b, strong) {
   display: block;
 }
+
+#knx27 .timeline .h56 {
+  height: 56px;
+}
+#knx27 .historyDay {
+  align-self: flex-end;
+  margin: 0;
+  color: var(--green);
+  border-bottom: 1px solid var(--edge);
+  padding-bottom: 5px;
+}
+#knx27 .historyRow {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  height: 100%;
+  gap: 14px;
+  padding: 3px 12px;
+  color: var(--ink);
+  border-bottom: 1px solid var(--line);
+  line-height: 1.25;
+  font-weight: normal;
+}
+#knx27 .historyRow time {
+  color: var(--dim);
+  min-width: 5ch;
+  font-variant-numeric: tabular-nums;
+}
+#knx27 .historyRow .grow > * {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  white-space: normal;
+}
+#knx27 .historyRow small {
+  color: var(--dim);
+  font-size: 13px;
+}
+#knx27 .historyRow .origin {
+  font-size: 11px;
+  letter-spacing: .05em;
+}
+#knx27 .historyRow .amount {
+  color: var(--green);
+}
+#knx27 .historyRow.nested {
+  background: var(--side);
+  border-left: 3px solid var(--edge);
+}
+#knx27 .historyRow.undone {
+  opacity: .7;
+}
+#knx27 .timeline .h60 .historyRow {
+  gap: 6px;
+  padding-inline: 3px;
+}
+#knx27 .timeline .h60 .grow > small {
+  -webkit-line-clamp: 2;
+}
+#knx27 .inner:has(.historyList) > .row button[aria-pressed=true] {
+  background: var(--mint);
+  color: var(--green);
+}
+#knx27 .historySearch {
+  display: block;
+  width: min(100%, 34rem);
+  margin: 12px 0 6px;
+}
+#knx27 .historyList {
+  overflow-anchor: none;
+}
+#knx27 .historyRow.nested:hover {
+  background: var(--mint);
+}
+#knx27 .historyRow.trace .grow > b {
+  display: block;
+  max-height: 2.25em;
+  overflow: auto;
+  white-space: pre-wrap;
+  font-weight: normal;
+}

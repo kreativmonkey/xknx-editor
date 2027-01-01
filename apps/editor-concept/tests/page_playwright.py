@@ -7788,6 +7788,167 @@ def matching_devices(
     expect(page.locator("h1")).to_have_text("Taster Eingang")
 
 
+def history_page(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> None:
+    from datetime import UTC, datetime, timedelta
+    from urllib.parse import parse_qs, urlsplit
+
+    workshop(page, fixture)
+    now = datetime.now(UTC)
+    targets = [
+        dict(
+            where=f"1.1.{i} · Jalousie {i}",
+            label="Fahrzeit",
+            before="60 s",
+            after="45 s",
+        )
+        for i in range(1, 151)
+    ]
+    steps = [
+        dict(id=5, label="Einstellungen übernommen", targets=targets),
+        dict(
+            id=4,
+            label="Licht Esstisch",
+            targets=[dict(where="1/2/5 · Beleuchtung")],
+            mcp=True,
+        ),
+        dict(
+            id=3,
+            label="Gerät umbenannt",
+            targets=[
+                dict(
+                    where="1.1.8 · Taster Eingang",
+                    before="Taster",
+                    after="Taster Eingang",
+                )
+            ],
+        ),
+        dict(
+            id=2,
+            label="Schaltverzögerung",
+            targets=[dict(where="1.1.4 · Deckenlicht", before="5 s", after="10 s")],
+            undone=True,
+        ),
+        dict(
+            id=1,
+            label="Raum angelegt",
+            targets=[dict(where="Erdgeschoss / Wohnzimmer")],
+        ),
+    ]
+    for i, step in enumerate(steps):
+        step["time"] = (now - timedelta(hours=i * 8)).isoformat()
+
+    def capture(name: str):
+        screen(page, None, theme, name)
+        if shots:
+            page.screenshot(path=shots / f"history-{name}-{theme}.png", caret="initial")
+
+    attempts = 0
+
+    def reply(route: Route):
+        nonlocal attempts
+        q = parse_qs(urlsplit(route.request.url).query)
+        rows = steps
+        if q.get("ets") == ["1"]:
+            rows = [
+                dict(
+                    id=i,
+                    time=(now - timedelta(days=i + 5)).isoformat(),
+                    label=text,
+                    user="Alex",
+                )
+                for i, text in enumerate(
+                    [
+                        "Beleuchtung im Erdgeschoss ergänzt",
+                        "Verschlüsselt",
+                        "Inbetriebnahme",
+                    ]
+                )
+            ]
+        elif "q" in q:
+            rows = []
+        offset = int(q["offset"][0])
+        if offset == 400:
+            attempts += 1
+            if attempts == 1:
+                route.fulfill(status=503)
+                return
+        route.fulfill(
+            json=dict(
+                revision=1,
+                items=rows[offset : offset + 400],
+                total=len(rows),
+                ets=bool(steps),
+            )
+        )
+
+    page.route("**/api/history?*", reply)
+    page.get_by_role("button", name="Verlauf", exact=True).last.click()
+    group = page.locator(".historyRow").first
+    expect(group).to_contain_text("Einstellungen")
+    capture("list")
+    query = page.get_by_role("searchbox", name="Verlauf durchsuchen")
+    query.fill("keine Treffer")
+    expect(page.locator(".historyList")).to_contain_text("Keine Einträge")
+    query.fill("")
+    group.press("Enter")
+    expect(page.locator(".nested").first).to_contain_text("60 s → 45 s")
+    assert page.locator(".nested").count() < 30
+    capture("expanded")
+    page.locator(".work").evaluate("e => e.scrollTop=e.scrollHeight")
+    expect(page.locator(".nested").last).to_contain_text("Jalousie 150")
+    if theme == "light":
+        last = page.locator(".nested").last
+        page.route(
+            "**/api/history/5/149?*",
+            lambda route: route.fulfill(json={"kind": "device", "id": 4}),
+            times=1,
+        )
+        last.click()
+        expect(page.locator("h1")).to_have_text("Taster Eingang")
+        page.keyboard.press("Alt+ArrowLeft")
+        expect(last).to_contain_text("Jalousie 150")
+        before = last.bounding_box()["y"]
+        steps.insert(0, dict(id=6, label="Neu", targets=[], time=now.isoformat()))
+        fixture.sample.state["revision"] += 1
+        fixture.send("changed")
+        expect(page.locator(".message")).to_contain_text("geändert")
+        expect(last).to_contain_text("Jalousie 150")
+        assert abs(last.bounding_box()["y"] - before) < 2
+    page.get_by_role("button", name="ETS-Protokoll").click()
+    expect(page.locator(".historyList")).to_contain_text("Verschlüsselt")
+    expect(page.locator(".historyList button")).to_have_count(0)
+    capture("ets")
+    steps.clear()
+    page.goto(fixture.url)
+    page.get_by_role("button", name="Verlauf", exact=True).last.click()
+    expect(page.locator(".historyList")).to_contain_text("Keine Einträge")
+    expect(page.get_by_role("button", name="ETS-Protokoll")).to_have_count(0)
+    capture("empty")
+    if theme == "light":
+        fixture.sample.state.update(language="en")
+        steps.extend(
+            dict(id=i, time=now.isoformat(), label=f"Change {i}", targets=[])
+            for i in range(401)
+        )
+        page.goto(fixture.url)
+        page.get_by_role("button", name="History", exact=True).last.click()
+        expect(page.locator(".historyDay")).to_have_text("Today")
+        expect(page.get_by_role("button", name="ETS Log")).to_be_visible()
+        page.locator(".work").evaluate("e => e.scrollTop=e.scrollHeight")
+        retry = page.locator(".historyList").get_by_role("button", name="Reload")
+        expect(retry).to_be_visible()
+        expect(page.locator(".historyRow").last).to_have_text(re.compile("Change 399$"))
+        page.locator(".work").evaluate("e => e.scrollTop=0")
+        wait_until(page, "!document.querySelector('.historyList button')")
+        page.locator(".work").evaluate("e => e.scrollTop=e.scrollHeight")
+        retry.press("Enter")
+        expect(page.locator(".historyRow").last).to_have_text(re.compile("Change 400$"))
+        assert attempts == 2
+        assert page.locator(".historyRow").count() < 30
+        fixture.sample.state.update(language="de")
+    page.unroute("**/api/history?*", reply)
+
+
 def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
     from page_parameters import CHECKS  # It uses the helpers above.
 
@@ -7813,6 +7974,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
             ),
         )
         for view in (
+            history_page,
             object_rows,
             other_objects,
             matching_devices,
