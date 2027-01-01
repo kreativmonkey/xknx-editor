@@ -3767,7 +3767,8 @@ body {
   background: var(--mint);
 }
 #knx27 .sameDevice small {
-  margin-left: 27px;
+  display: block;
+  margin-left: 30px;
   color: var(--dim);
 }
 #knx27 .sameTick {
@@ -3847,11 +3848,20 @@ body {
   background: var(--bg);
 }
 #knx27 .samePage {
+  display: block;
   color: var(--green);
   background: var(--soft);
-  position: sticky;
-  left: 0;
   padding: 10px;
+}
+#knx27 .samePage span {
+  display: inline-block;
+  position: sticky;
+  left: 10px;
+}
+/* As wide as its columns, for the lines and the sticky first column. */
+#knx27 .sameRows {
+  width: max-content;
+  min-width: 100%;
 }
 #knx27 .sameRows .line {
   height: 56px;
@@ -3872,6 +3882,13 @@ body {
   display: block;
   color: var(--dim);
   font-weight: normal;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* It covers the values scrolled below it: fade the text, not the background. */
+#knx27 .sameGrid .sameLabel:disabled {
+  opacity: 1;
+  color: var(--dim);
 }
 #knx27 .sameGrid span small {
   display: none;
@@ -3923,6 +3940,9 @@ body {
     text-overflow: ellipsis;
     overflow: hidden;
     color: var(--dim);
+  }
+  #knx27 .sameRows {
+    width: auto;
   }
   #knx27 .sameRows .line {
     height: auto;
