@@ -1,5 +1,6 @@
 const paths = {
   more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+  upload: '<path d="M12 16V3m-6 6 6-6 6 6M4 15v6h16v-6"/>',
   copy: '<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h1"/>',
   trash: '<path d="M3 6h18M9 6V3h6v3m4 0-1 15H6L5 6m5 4v7m4-7v7"/>',
   button: '<rect x="4" y="3" width="16" height="18" rx="3"/><path d="M4 12h16M10 7h4m-4 10h4"/>',

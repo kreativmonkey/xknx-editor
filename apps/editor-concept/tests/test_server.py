@@ -945,6 +945,7 @@ def test_wrong_password(client, server, tmp_path, monkeypatch, suffix, copy):
         wrong = client.post("api/project/open", json={**request, "password": "wrong"})
         assert wrong.status_code == missing.status_code == 422
         assert wrong.json()["error"] == {"code": "refused", "text": text}
+        assert missing.json()["error"]["code"] == "password_required"
         assert missing.json()["error"]["text"] != text
         assert client.get("api/state").json()["project"] == "Other"
         assert set(root.iterdir()) == before

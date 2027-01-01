@@ -237,8 +237,6 @@ async function refreshFiles() {
   for (const form of forms) if (form.isConnected) form.refresh(files)
 }
 async function startPage(pane, live, current) {
-  let selected
-  const route = pane?.current
   let files = await api("files")
   if (current && !current()) return null
   if (live) {
@@ -247,11 +245,6 @@ async function startPage(pane, live, current) {
     live.querySelector("form").refresh(files)
     return null
   }
-  const password = input("password", t("Passwort (optional)"))
-  const copy = input("radio", t("Kopie zum Ausprobieren")),
-    original = input("radio", t("Original öffnen"))
-  copy.name = original.name = "mode"
-  copy.checked = true
   const upload = input("file", t("Hochladen"))
   upload.accept = ".xknx,.knxproj"
   upload.onchange = async () => {
@@ -260,23 +253,63 @@ async function startPage(pane, live, current) {
     data.append("file", upload.files[0])
     upload.value = ""
     const file = await api("files", data)
-    files = await api("files")
-    if (form.isConnected) choose(file.name, !pane || panes[active] === pane)
+    await refreshFiles()
+    if (form.isConnected) choose(file)
   }
-  const form = el("form", "sheet open")
-  form.selection = () => ({ selected, copy: copy.checked })
-  function saveSelection() {
-    if (route) route.selection = form.selection()
-  }
-  form.onchange = saveSelection
+  upload.hidden = true
+  const form = el("form", "open")
   const list = el("div", "scroll files")
+  const prompt = el("div", "unlock")
   const failure = el("p", "notice warning")
   failure.setAttribute("role", "alert")
   failure.id = "openError" + panes.indexOf(pane)
   failure.hidden = true
-  password.setAttribute("aria-describedby", failure.id)
-  let attempt = 0
-  const action = el("span", "")
+  let challenge
+  function reset() {
+    prompt.replaceChildren()
+    failure.hidden = true
+    challenge = null
+  }
+  function choose(file, copy = false) {
+    if (writing || state.busy) return notify(t("Bitte warten …"))
+    reset()
+    if (file.open && !copy && pane) return resumeProject(pane)
+    request({ name: file.name, copy })
+  }
+  function request(target, password) {
+    leave(panes, async () => {
+      if (writing || !form.isConnected) return
+      failure.hidden = true
+      try {
+        await openProject("open", { ...target, ...(password ? { password: password.value } : {}) })
+      } catch (error) {
+        if (!form.isConnected) throw error
+        if (error.code === "password_required") {
+          challenge = target
+          password = input("password", t("Projektpasswort"))
+          password.required = true
+          password.autocomplete = "off"
+          password.setAttribute("aria-describedby", failure.id)
+          prompt.replaceChildren(
+            el("b", "", target.name),
+            field(t("Projektpasswort"), password),
+            el("button", "primary", t(target.copy ? "Als Kopie öffnen" : "Öffnen")),
+          )
+        } else if (error.code === "refused") {
+          failure.textContent = error.text
+          failure.hidden = false
+        } else throw error
+        if (password) {
+          password.focus()
+          password.select()
+        } else failure.scrollIntoView({ block: "nearest" })
+      }
+    })
+  }
+  form.onsubmit = (e) => {
+    e.preventDefault()
+    if (challenge) request(challenge, prompt.querySelector("input"))
+  }
   function removeFile(file, index) {
     const cancel = button(t("Abbrechen"), null, close, "outline cancel")
     const confirm = button(t("Endgültig löschen"), "trash", async () => {
@@ -290,7 +323,7 @@ async function startPage(pane, live, current) {
         form.refresh(next)
         const i = Math.min(index, next.length - 1)
         const target = list.querySelector(`[data-index="${i}"] .option`)
-        ;(target ?? list.nextElementSibling.querySelector("button")).focus()
+        ;(target ?? form.querySelector(".row button")).focus()
       } catch (error) {
         if (confirm.isConnected) close()
         // The file may have changed since confirmation. Ask again from a fresh list.
@@ -318,106 +351,59 @@ async function startPage(pane, live, current) {
     )
     cancel.focus()
   }
-  const copyLabel = el("label", "radio", copy, t("Kopie zum Ausprobieren"))
-  const originalLabel = el("label", "radio", original, action)
-  function choose(name, focus = false) {
-    if (name !== selected) {
-      attempt++
-      failure.hidden = true
-      password.value = ""
-    }
-    selected = name
-    submit.disabled = !files.length || !!state.busy
-    const trial = files.find((f) => f.name === name)?.trial
-    original.checked = !!trial
-    copy.checked = !trial
-    action.textContent = original.ariaLabel = t(trial ? "Probekopie fortsetzen" : "Original öffnen")
-    if (trial) copyLabel.before(originalLabel)
-    else copyLabel.after(originalLabel)
+  function renderFiles() {
     dispose(list)
     list.replaceChildren(
       windowed(files, 76, (f, index) => {
-        const b = item(
-          f.name,
-          fileDetails(f) + (f.trial ? " · " + t("Probekopie") : ""),
-          f.name === selected ? "check" : "layers",
-          () => choose(f.name, true),
-        )
-        b.ariaPressed = String(f.name === selected)
-        if (f.name === selected) b.classList.add("sel")
-        const remove = tool(t("Datei löschen") + " · " + f.name, "trash", () => removeFile(f, index), "removeFile")
-        if (f.open) remove.title = t("Das Projekt ist geöffnet. Öffne zuerst ein anderes Projekt.")
-        return row(b, remove)
+        const archive = /[.]knxproj$/i.test(f.name)
+        const details = [
+          f.open && t("Geöffnet"),
+          f.trial && t("Probekopie"),
+          archive && t("Import als neue .xknx-Datei"),
+          fileDetails(f),
+        ]
+        const b = item(f.name, details.filter(Boolean).join(" · "), f.open ? "check" : "layers",
+          (event) => {
+            if (event.detail < 2) choose(f)
+          })
+        if (f.open) {
+          b.classList.add("sel")
+          b.ariaCurrent = "true"
+        }
+        const actions = actionMenu(t("Weitere Aktionen") + " · " + f.name, [
+          [t("Als Kopie öffnen"), "copy", () => choose(f, true)],
+          [t("Löschen …"), "trash", () => removeFile(f, index)],
+        ], { subject: () => f.name, current: () => files.includes(f) })
+        return row(b, actions)
       }),
     )
     if (list.isConnected) mount(list)
-    saveSelection()
-    if (focus) list.querySelector(".sel")?.focus({ preventScroll: true })
   }
-  const submit = el("button", "primary", pic("right"), t("Projekt öffnen"))
-  form.append(
-    el("h2", "", t("Projekt öffnen")),
-    copyLabel,
-    originalLabel,
-    hint(t("Änderungen werden automatisch gespeichert.")),
-    field(t("Passwort (optional)"), password),
-    failure,
-    submit,
-  )
-  form.onsubmit = (e) => {
-    e.preventDefault()
-    failure.hidden = true
-    const current = ++attempt
-    leave(panes, () =>
-      openProject("open", {
-        name: selected,
-        copy: copy.checked,
-        ...(password.value ? { password: password.value } : {}),
-      }).catch((error) => {
-        if (error.code === "refused" && current === attempt) {
-          failure.textContent = error.text
-          failure.hidden = false
-        }
-        throw error
-      }),
-    )
-  }
-  upload.hidden = true
   form.refresh = (next) => {
-    submit.disabled = !next.length || !!state.busy
     if (JSON.stringify(files) === JSON.stringify(next)) return
-    const index = files.findIndex((f) => f.name === selected)
     files = next
-    const mode = copy.checked
-    if (!files.some((f) => f.name === selected))
-      return choose(files[Math.min(index, files.length - 1)]?.name ?? files[0]?.name)
-    choose(selected)
-    copy.checked = mode
-    original.checked = !mode
-    saveSelection()
+    if (challenge && !files.some((f) => f.name === challenge.name)) reset()
+    renderFiles()
   }
-  const choice = route ? route.selection : resume?.selection
-  if (choice && files.some((f) => f.name === choice.selected)) {
-    choose(choice.selected)
-    copy.checked = choice.copy
-    original.checked = !choice.copy
-    saveSelection()
-  } else choose(selected ?? files[0]?.name)
-  return [
-    ...startHeading(pane),
-    el("div", "start",
-      el("section", "",
-        title(t("Zuletzt verwendet")),
-        list,
-        row(
-          button(t("Neues Projekt"), "plus", create, "outline"),
-          button(t("Hochladen"), "plus", () => upload.click(), "outline"),
-          upload,
-        ),
-      ),
-      form,
+  renderFiles()
+  form.append(
+    ...(pane ? [title(t("Projektdateien"))] : []),
+    list,
+    prompt,
+    failure,
+    row(
+      button(t("Neues Projekt"), "plus", create, "outline"),
+      button(t("Hochladen"), "upload", () => upload.click(), "outline"),
+      upload,
     ),
-  ]
+    hint(t("Änderungen werden automatisch gespeichert.")),
+    hint(t("Beim Hochladen einer .knxproj-Datei entsteht eine neue .xknx-Datei.")),
+  )
+  return [...startHeading(pane), el("div", "start", form)]
+}
+function resumeProject(pane) {
+  if (pane.history.length) back(pane)
+  else go(pane, { kind: "space", id: pane.room ?? tree.spaces[0]?.id })
 }
 function startHeading(pane) {
   const contents = []
@@ -438,7 +424,7 @@ function startHeading(pane) {
       state.is_copy && hint(t("Das Original bleibt unverändert.")),
       state.mirrored && hint(t("Beim Schließen wird die Arbeitskopie auf das Netzlaufwerk übertragen.")),
       hint(summary.join(" · ")),
-      button(t("Fortsetzen"), "right", () => pane.history.length ? back(pane) : jump("space"), "primary"),
+      button(t("Fortsetzen"), "right", () => resumeProject(pane), "primary"),
       el("div", "shortcuts",
         button(t("Gebäude"), "home", () => jump("space"), "outline"),
         ...["links", "groups", "catalog", "check"].map((kind) => {
@@ -454,7 +440,7 @@ function startHeading(pane) {
       el("h1", "", t("Projekte")),
     )
   }
-  if (state.busy) contents.push(hint(state.busy))
+  if (state.busy) contents.push(el("p", "hint startBusy", state.busy))
   return pane ? [el("div", "startHeading", ...contents)] : contents
 }
 function remember() {
@@ -1572,7 +1558,9 @@ async function refreshProject(changed) {
   }
   if (!s.project) {
     if (closed) notify(t("Projekt geschlossen"))
-    await start()
+    if (!reset && filesOpen && root.querySelector("form.open") && !s.busy && !root.querySelector(".startBusy"))
+      await refreshFiles()
+    else await start()
     restoreDraft()
     return
   }
@@ -1849,7 +1837,6 @@ window.addEventListener("pagehide", () => {
   const draft = {
     path: location.pathname,
     file: state.file,
-    selection: filesOpen && root.querySelector(".open")?.selection(),
     panes: structuredClone(panes),
     active,
     fields,

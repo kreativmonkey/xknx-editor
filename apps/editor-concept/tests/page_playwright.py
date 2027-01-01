@@ -102,11 +102,26 @@ def screen(page: Page, directory: Path | None, theme: str, name: str) -> None:
 def journey(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> None:
     fixture.sample.state.update(project=None, file=None, language="de")
     page.goto(fixture.url)
-    expect(page.locator("input[type=radio]").first).to_be_checked()
+    expect(page.locator(".files .option").first).to_be_visible()
+    expect(page.locator("input[type=radio], input[type=password]")).to_have_count(0)
     screen(page, shots, theme, "start")
-    page.locator("form .primary").click()
+    opened: list[str] = []
+
+    def record(request: Request) -> None:
+        if request.url.endswith("/project/open"):
+            opened.append(request.url)
+
+    page.on("request", record)
+    page.locator(".files .option").first.dblclick()
     expect(page.locator("h1")).to_have_text("Wohnzimmer")
-    assert fixture.sample.state["is_copy"]
+    assert fixture.sample.last_open == {"name": "Haus Lindenweg.xknx", "copy": False}
+    if theme.startswith("mobile"):
+        page.locator(".tabs .mobile").first.click()
+    page.locator(".project").click()
+    page.locator(".files .sel").press("Enter")
+    expect(page.locator("h1")).to_have_text("Wohnzimmer")
+    page.remove_listener("request", record)
+    assert len(opened) == 1
     screen(page, shots, theme, "room")
     page.locator(".deviceInfo, .face").first.click()
     expect(page.get_by_role("heading", name="Funktionen", exact=True)).to_be_visible()
@@ -219,7 +234,7 @@ def edits(page: Page, fixture: Fixture) -> None:
     expect(page.locator(".message")).to_have_text("Import läuft")
     fixture.sample.state.update(project=None, file=None, busy=None)
     fixture.send("closed")
-    expect(page.locator("form .primary")).to_be_visible()
+    expect(page.locator(".files .option").first).to_be_visible()
     expect(page.locator(".message")).to_have_text("Projekt geschlossen")
 
 
@@ -233,6 +248,7 @@ def ingress(page: Page, fixture: Fixture) -> None:
     page.goto(parent)
     page.set_content(f'<iframe width="400" height="850" src="{fixture.url}"></iframe>')
     frame = page.frame_locator("iframe")
+    require_password(page)
     frame.locator("input[type=file]").set_input_files(
         {
             "name": "Datei.xknx",
@@ -240,8 +256,7 @@ def ingress(page: Page, fixture: Fixture) -> None:
             "buffer": b"test",
         }
     )
-    expect(frame.locator(".files .sel")).to_contain_text("Datei.xknx")
-    frame.get_by_label("Original öffnen").check()
+    expect(frame.locator("input[type=password]")).to_be_focused()
     frame.locator("input[type=password]").fill("demo")
     frame.locator(".open .primary").click()
     expect(frame.locator("h1")).to_have_text("Wohnzimmer")
@@ -273,8 +288,8 @@ def ingress(page: Page, fixture: Fixture) -> None:
 def campus(page: Page, fixture: Fixture) -> None:
     fixture.sample.state.update(language="en", project=None, file=None)
     page.goto(fixture.url)
+    expect(page.locator(".files")).to_contain_text("Import as a new .xknx file")
     page.get_by_text("Campus.knxproj").click()
-    page.get_by_role("button", name="Open Project").click()
     expect(page.locator("h1")).to_have_text("Wohnzimmer")
     page.get_by_label("Cards", exact=True).click()
     expect(page.locator(".tree img,.cards img")).to_have_count(0)
@@ -319,7 +334,6 @@ def workshop(page: Page, fixture: Fixture) -> None:
     fixture.sample.state.update(project=None, file=None, language="de")
     page.goto(fixture.url)
     page.get_by_role("button", name=re.compile("^" + re.escape(TRIAL))).press("Enter")
-    page.locator("form .primary").press("Enter")
     expect(page.locator("h1")).to_have_text("Wohnzimmer")
 
 
@@ -643,17 +657,8 @@ def trial(page: Page, fixture: Fixture) -> None:
     fixture.sample.state.update(project=None, file=None, language="fr")
     page.goto(fixture.url)
     expect(page.locator("html")).to_have_attribute("lang", "en")
-    expect(page.locator("form .primary")).to_have_text("Open Project")
     expect(page.locator(".files")).to_contain_text("Trial copy")
     page.get_by_text(TRIAL).click()
-    expect(page.get_by_label("Continue trial copy", exact=True)).to_be_checked()
-    expect(page.locator(".open input[type=radio]").first).to_be_checked()
-    page.get_by_label("Try a copy", exact=True).check()
-    expect(page.locator(".open input[type=radio]").last).to_be_checked()
-    page.get_by_text("Haus Lindenweg.xknx").click()
-    expect(page.get_by_label("Try a copy", exact=True)).to_be_checked()
-    page.get_by_text(TRIAL).click()
-    page.locator("form .primary").click()
     expect(page.locator("h1")).to_have_text("Wohnzimmer")
     assert fixture.sample.last_open == {"name": TRIAL, "copy": False}
 
@@ -672,6 +677,8 @@ def outage(page: Page, fixture: Fixture) -> None:
         """() => window.addEventListener("message",e=>document.title=e.data.type)"""
     )
     frame = page.frame_locator("iframe")
+    require_password(page)
+    frame.locator(".files .option").first.click()
     password = frame.locator("input[type=password]")
     password.fill("keep this")
     page.route(
@@ -686,8 +693,8 @@ def outage(page: Page, fixture: Fixture) -> None:
     # The panel loads a new document after renewing its session.
     page.evaluate("() => {const f=document.querySelector('iframe'); f.src=f.src}")
     page.wait_for_timeout(350)
-    expect(password).to_have_value("")  # A password is never kept.
-    frame.locator("form .primary").click()
+    expect(password).to_have_count(0)
+    frame.locator(".files .option").first.click()
     expect(frame.locator("h1")).to_have_text("Wohnzimmer")
     frame.get_by_label("Bearbeiten …").click()
     frame.locator("dialog input").fill("Neuer Name")
@@ -2388,8 +2395,8 @@ def reload_failure(page: Page, fixture: Fixture) -> None:
     expect(page.locator(".message")).to_have_text(
         re.compile("Connection lost|Verbindung unterbrochen")
     )
-    expect(page.locator("form .primary")).to_be_visible(timeout=5000)
-    page.locator("form .primary").click()
+    expect(page.locator(".files .option").first).to_be_visible(timeout=5000)
+    page.locator(".files .option").first.click()
     expect(page.locator("h1")).to_have_text("Wohnzimmer")
     page.route("**/api/state", lambda route: route.fulfill(status=503), times=1)
     fixture.sample.state["busy"] = "Daten einlesen"
@@ -2401,17 +2408,30 @@ def reload_failure(page: Page, fixture: Fixture) -> None:
     fixture.sample.state["revision"] += 1
     fixture.send("changed")
     expect(page.locator(".message")).to_have_text("Verbindung unterbrochen")
-    expect(page.locator("form .primary")).to_be_visible(timeout=5000)
+    expect(page.locator(".files .option").first).to_be_visible(timeout=5000)
+
+
+def require_password(page: Page) -> None:
+    page.route(
+        "**/api/project/open",
+        lambda r: r.fulfill(
+            status=422,
+            json={"error": {"code": "password_required", "text": "Passwort"}},
+        ),
+        times=1,
+    )
 
 
 def switch_file(page: Page, fixture: Fixture) -> None:
     fixture.sample.state.update(project=None, file=None, language="de")
     page.goto(fixture.url)
     secret = page.locator("input[type=password]")
+    require_password(page)
+    page.locator(".files .option").first.click()
+    expect(secret).to_be_focused()
     secret.fill("first file only")
     page.get_by_text(TRIAL).click()
-    expect(secret).to_have_value("")
-    page.locator("form .primary").click()
+    expect(secret).to_have_count(0)
     expect(page.locator("h1")).to_have_text("Wohnzimmer")
     assert fixture.sample.last_open == {"name": TRIAL, "copy": False}
 
@@ -2431,8 +2451,12 @@ def server_error(page: Page, fixture: Fixture) -> None:
             ),
             times=1,
         )
-        page.locator("form .primary").click()
-        expect(page.locator(".message")).to_have_text(reason)
+        page.locator(".files .option").first.click()
+        expect(
+            page.locator(
+                "form [role=alert]" if reason.startswith("Fehler") else ".message"
+            )
+        ).to_have_text(reason)
 
 
 def phone_check(page: Page, fixture: Fixture) -> None:
@@ -2472,7 +2496,7 @@ def phone_check(page: Page, fixture: Fixture) -> None:
 def open_refusal(page: Page, fixture: Fixture) -> None:
     fixture.sample.state.update(project=None, file=None, language="de")
     page.goto(fixture.url)
-    submit = page.locator("form .primary")
+    submit = page.locator(".files .option").first
     reason = page.locator("form [role=alert]")
     page.route(
         "**/api/project/open",
@@ -2498,7 +2522,7 @@ def initial_language(page: Page, fixture: Fixture) -> None:
         }
     })()""")
     page.goto(fixture.url)
-    expect(page.locator("form .primary")).to_be_visible()
+    expect(page.locator(".files .option").first).to_be_visible()
     assert page.evaluate("window.initial") == "…", repr(page.evaluate("window.initial"))
 
 
@@ -2506,8 +2530,8 @@ def room_copy(page: Page, fixture: Fixture) -> None:
     fixture.sample.state.update(project=None, file=None, language="de")
     page.goto(fixture.url)
     expect(page.locator(".files")).to_contain_text("Probekopie")
-    expect(page.get_by_label("Kopie zum Ausprobieren")).to_be_checked()
-    page.locator("form .primary").click()
+    page.locator(".files .sq").first.click()
+    page.get_by_role("menuitem", name="Als Kopie öffnen").click()
     expect(page.locator(".project")).to_contain_text("Probekopie")
     expect(page.locator(".side .saveNote")).to_contain_text(
         "Original bleibt unverändert"
@@ -2556,7 +2580,7 @@ def initial_server_error(page: Page, fixture: Fixture) -> None:
     page.goto(fixture.url)
     expect(page.locator("#app")).to_contain_text("State unavailable")
     page.locator("#app button").click()
-    expect(page.locator("form .primary")).to_be_visible()
+    expect(page.locator(".files .option").first).to_be_visible()
 
 
 def choice_refresh(page: Page, fixture: Fixture) -> None:
@@ -5494,7 +5518,7 @@ def opening_progress(
     held: list[Route] = []
     page.route("**/api/project/open", lambda route: held.append(route), times=1)
     page.goto(fixture.url)
-    page.locator("form .primary").click()
+    page.locator(".files .option").first.click()
     panel = page.locator(".opening")
     expect(panel.locator("progress:not([value])")).to_be_visible()
     page.keyboard.press("Escape")
@@ -5880,7 +5904,6 @@ def frame_pane_back(page: Page, fixture: Fixture) -> None:
     page.set_content(f'<iframe width="1400" height="850" src="{fixture.url}"></iframe>')
     frame = page.frame_locator("iframe")
     frame.get_by_role("button", name=re.compile("^" + re.escape(TRIAL))).press("Enter")
-    frame.locator("form .primary").press("Enter")
     before = page.evaluate("history.length")
     frame.locator(".deviceInfo, .face").first.click()
     expect(frame.locator("h1")).to_have_text("Taster Eingang")
@@ -5945,7 +5968,7 @@ def appearance_keys(
         page.evaluate(
             "Object.defineProperty(navigator,'platform',{value:'MacIntel', configurable:true})"
         )
-        page.locator("form .primary").click()
+        page.locator(".files .option").first.click()
         expect(page.locator(".side .search kbd")).to_have_text("⌘K")
         page.evaluate("delete navigator.platform")
 
@@ -7022,6 +7045,8 @@ def channel_direction(page: Page, fixture: Fixture) -> None:
 def home_error(page: Page, fixture: Fixture) -> None:
     workshop(page, fixture)
     page.locator(".logo").click()
+    require_password(page)
+    page.locator(".files .option").first.click()
     page.locator("[type=password]").fill("wrong")
     page.route(
         "**/project/open",
@@ -7031,7 +7056,7 @@ def home_error(page: Page, fixture: Fixture) -> None:
         times=1,
     )
     page.locator("form .primary").click()
-    expect(page.locator(".message")).to_contain_text("Falsches Passwort")
+    expect(page.locator("[type=password]")).to_be_focused()
     fixture.sample.data["spaces"][0]["name"] = "Anbau"
     fixture.send("changed")
     expect(node(page, "Anbau")).to_be_visible()
@@ -7041,6 +7066,8 @@ def home_error(page: Page, fixture: Fixture) -> None:
 def home_live(page: Page, fixture: Fixture) -> None:
     workshop(page, fixture)
     page.locator(".logo").click()
+    require_password(page)
+    page.locator(".files .option").first.click()
     field = page.locator("[type=password]").first
     field.fill("test value")
     for _ in range(2):
@@ -7050,7 +7077,7 @@ def home_live(page: Page, fixture: Fixture) -> None:
     split(page)
     expect(page.locator(".files")).to_have_count(2)
     expect(field).to_have_value("test value")
-    expect(page.locator("[type=password]").last).to_have_value("")
+    expect(page.locator("[type=password]")).to_have_count(1)
     page.locator(".shortcuts").last.get_by_text("Gebäude", exact=True).click()
     expect(page.locator(".pane").last.locator("h1")).to_have_text("Wohnzimmer")
     expect(field).to_have_value("test value")
@@ -7093,7 +7120,8 @@ def home_pending(page: Page, fixture: Fixture) -> None:
     expect(page.locator(".files")).to_have_count(2)
     with page.expect_response("**/api/files"):
         held[0].continue_()
-    expect(page.locator(".files").first.locator(".sel")).to_contain_text("Pending.xknx")
+    expect(page.locator("h1").first).to_have_text("Wohnzimmer")
+    assert fixture.sample.last_open == {"name": "Pending.xknx", "copy": False}
     fixture.sample.files.remove("Pending.xknx")
 
 
@@ -7112,7 +7140,9 @@ def home_upload(page: Page, fixture: Fixture) -> None:
                 lambda r: r.url.endswith("/files") and r.request.method == "POST"
             ):
                 chooser.value.set_files(file)
-            expect(page.locator(".files .sel")).to_contain_text(file.name)
+            expect(page.locator("h1")).to_have_text("Wohnzimmer")
+            assert fixture.sample.last_open == {"name": file.name, "copy": False}
+            page.locator(".logo").click()
             fixture.sample.files.remove(file.name)
 
 
@@ -7260,7 +7290,7 @@ def home_history(page: Page, fixture: Fixture) -> None:
     first, second = page.locator(".pane").all()
     page.locator(".logo").press("Enter")
     expect(second.locator(".files")).to_be_visible()
-    second.locator("form .primary").click()
+    second.locator(".files .option").first.click()
     expect(dialog).to_contain_text("Entwurf")
     page.keyboard.press("Escape")
     expect(first.locator(".param input").last).to_have_value("88")

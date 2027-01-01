@@ -97,7 +97,7 @@ def file_errors(*, password_entered: bool = False) -> Generator[None]:
             ) from exc
         raise ApiError(
             422,
-            "refused",
+            "password_required",
             tr(
                 "Enter the project password and try again.",
                 "Bitte das Projektpasswort eingeben und erneut versuchen.",

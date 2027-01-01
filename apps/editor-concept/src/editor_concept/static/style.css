@@ -1348,9 +1348,22 @@ body {
   accent-color: var(--brand);
 }
 #knx27 .start {
-  display: grid;
-  grid-template-columns: 1.35fr 1fr;
-  gap: 6%;
+  max-width: 760px;
+}
+#knx27 .unlock:not(:empty) {
+  padding: 16px;
+  margin-bottom: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+#knx27 .files .line .option small {
+  white-space: normal;
+  max-height: 2.7em;
+  overflow: hidden;
+}
+#knx27 .open > .row + .hint {
+  margin-top: 12px;
 }
 #knx27 .sheet {
   border: 1px solid var(--line);
@@ -1382,7 +1395,7 @@ body {
   outline: none;
 }
 #knx27 .files {
-  max-height: 34dvh;
+  max-height: clamp(152px, 46dvh, 532px);
 }
 #knx27 .results {
   max-height: 55dvh;
@@ -1600,9 +1613,6 @@ body {
   overflow-wrap: anywhere;
 }
 @container (max-width:850px) {
-  #knx27 .start {
-    display: block;
-  }
   #knx27 .tabs {
     padding: 0 4px;
     gap: 0;
@@ -3697,9 +3707,6 @@ body {
   gap: 8px;
   flex-wrap: wrap;
 }
-#knx27 .start section {
-  min-width: 0;
-}
 #knx27 .start .row {
   flex-wrap: wrap;
 }
@@ -3721,8 +3728,7 @@ body {
 #knx27 .files .option {
   flex: 1;
 }
-#knx27 .removeConfirm,
-#knx27 .removeFile:hover {
+#knx27 .removeConfirm {
   color: var(--gold);
   background: var(--warm);
 }

@@ -4,6 +4,7 @@ Every path is relative to the page (Home Assistant serves it below a sub-path). 
 answers are JSON unless noted. Errors: ``{"error": {"code", "text"}}`` with ``text`` ready to show;
 409 ``stale`` when the project changed since ``revision`` (the page reloads what it shows and asks
 again), 409 ``no_project``, 423 ``busy`` while an import or a programming run holds the project,
+422 ``password_required`` when opening a protected file without a password,
 422 ``refused`` when the project refuses an edit (nothing has changed then), 404 ``not_found``.
 
 =======  ==========================  =====================================  ======================
