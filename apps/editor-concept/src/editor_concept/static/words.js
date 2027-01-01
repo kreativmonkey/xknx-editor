@@ -122,6 +122,7 @@ const words = {
   "Quellen und Ziele zum Verbinden": "Sources and Targets to Connect",
   "Weitere Quellen": "More Sources",
   Zentral: "Central",
+  Erledigt: "Done",
   Standard: "Default",
   leer: "empty",
   "Weicht vom Standard ab": "Differs from the default",

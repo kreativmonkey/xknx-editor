@@ -9,7 +9,7 @@ _PATTERNS: dict[c.DeviceClass, str] = {
     "button": r"(?:glas|sensor|wand)?taster|tastsensor|push[ -]?button",
     "presence": r"(?:bewegungs|präsenz|praesenz)melder|(?:motion|presence|occupancy) (?:detector|sensor)",
     "switch": r"schaltaktor|switch(?:ing)? actuator",
-    "blind": r"(?:jalousie|rollladen|rolladen)aktor|(?:shutter|blinds?) actuator",
+    "blind": r"(?:jalousie|rollladen|rolladen)aktor|jal\.?/rol\.?[ -]?akt|(?:shutter|blinds?) actuator",
     "dimmer": r"(?:universal)?dimm(?:er|aktor)|dimming actuator|dali[ -]gateway",
     "climate": r"heizungs?aktor|raumtemperaturregler|thermostat|heating actuator|hvac controller|fan[ -]coil actuator",
     "weather": r"wetterstation|weather station",

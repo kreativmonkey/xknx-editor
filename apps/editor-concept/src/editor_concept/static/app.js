@@ -1796,7 +1796,8 @@ async function edit(path, data, done, text) {
     if (dialog.firstElementChild === origin || dialog.revisionBound) close()
     // Going elsewhere meanwhile must not leave the page with the old state.
     while ((await reload()) === false && !filesOpen);
-    notify([text ?? result.step, ...result.notes.map((n) => n.text)].join(" · "))
+    // A step is named by what it does ("Add space"): say that it is done.
+    notify([text ?? t("Erledigt") + ": " + result.step, ...result.notes.map((n) => n.text)].join(" · "))
     return result
   } finally {
     endSave(saved ? null : origin)

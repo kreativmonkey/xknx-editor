@@ -110,7 +110,7 @@ def slow(page: Page, delay: int = 300) -> None:
 
 
 def saved(page: Page) -> None:
-    expect(page.locator(".message")).to_have_text("Gespeichert")
+    expect(page.locator(".message")).to_have_text(re.compile("Gespeichert$"))
     expect(page.locator(".draft:visible")).to_have_count(0)
 
 
