@@ -13,7 +13,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import uvicorn
-from fake_server import MARKUP, PREFIX, TRIAL, Sample, app
+from fake_server import MARKUP, PREFIX, RANGES, TRIAL, Sample, app
 from fake_server import node as space_node
 from playwright.sync_api import (
     Browser,
@@ -96,7 +96,7 @@ def screen(page: Page, directory: Path | None, theme: str, name: str) -> None:
     )
     assert not small, (name, small)
     if directory:
-        page.screenshot(path=directory / f"{name}-{theme}.png")
+        page.screenshot(path=directory / f"{name}-{theme}.png", caret="initial")
 
 
 def journey(page: Page, fixture: Fixture, shots: Path | None, theme: str) -> None:
@@ -1745,6 +1745,143 @@ def partner_refresh(page: Page, fixture: Fixture) -> None:
         expect(page.locator(".picked .primary")).to_be_enabled()
 
 
+def address_actions(
+    page: Page, fixture: Fixture, shots: Path | None, theme: str
+) -> None:
+    workshop(page, fixture)
+    page.locator(".deviceInfo, .face").first.click()
+    page.get_by_label("Ganzen Pfad anzeigen").press("Enter")
+    expect(page.locator(".crumb button").first).to_have_text("Wohnhaus")
+    page.locator(".crumb button").last.press("Enter")
+    expect(page.locator("h1")).to_have_text("Wohnzimmer")
+    page.locator(".crumb button").last.press("Enter")
+    expect(page.locator("h1")).to_have_text("Erdgeschoss")
+    fixture.sample.data["groups"].update(
+        {
+            i: dict(
+                id=i,
+                address=f"1/0/{i}",
+                name=f"Reserve {i}",
+                dpt=None,
+                range=["Licht", "Erdgeschoss"],
+                links=0,
+                uses=["Zentral"] if i == 12 else [],
+            )
+            for i in [12, 13, 14]
+        }
+    )
+    page.locator('[data-tab="groups"]').click()
+    only = page.get_by_role("button", name=re.compile("^Nicht verbunden"))
+    only.press("Enter")
+    query = page.locator(".addressSearch")
+    query.fill("reserve")
+    hits = page.locator(".folders .option")
+    expect(hits).to_have_count(3)
+    expect(hits.first).to_contain_text("Verwendet")
+    expect(page.locator(".folder")).to_have_count(2)
+    hits.first.press("Enter")
+    expect(page.locator("h1")).to_have_text("Reserve 12")
+    page.locator(".crumb button").last.click()
+    expect(page.locator(".folder[aria-current=true]")).to_be_focused()
+    page.get_by_label("Zurück", exact=True).click()
+    page.get_by_label("Zurück", exact=True).click()
+    expect(only).to_have_attribute("aria-pressed", "true")
+    expect(query).to_have_value("reserve")
+    fixture.sample.state["revision"] += 1
+    with page.expect_response("**/api/group-addresses"):
+        fixture.send("changed")
+    expect(only).to_have_attribute("aria-pressed", "true")
+    expect(query).to_have_value("reserve")
+    hits.first.click(button="right")
+    menu = page.get_by_role("menu")
+    expect(menu).to_be_in_viewport()
+    assert menu.evaluate(
+        """e=>Math.abs(e.getBoundingClientRect().x-Number(e.dataset.x))<2 && Math.abs(e.getBoundingClientRect().y-Number(e.dataset.y))<2"""
+    )
+    page.get_by_role("menuitem", name="Löschen …").click()
+    dialog = page.locator("dialog[open]")
+    expect(dialog).to_contain_text("Zentral")
+    page.keyboard.press("Escape")
+    hits.last.press("Shift+F10")
+    page.get_by_role("menuitem").press("Enter")
+    expect(dialog).to_contain_text("Reserve 14")
+    page.keyboard.press("Escape")
+    hits.last.press("Delete")
+    expect(dialog).to_contain_text("Reserve 14")
+    page.keyboard.press("Escape")
+    page.get_by_role("button", name="Auswählen", exact=True).click()
+    page.get_by_role("button", name="Alle Treffer", exact=True).click()
+    expect(page.locator(".folders :checked")).to_have_count(3)
+    screen(page, shots, theme, "address-selection")
+    page.locator(".addressTools .removeSelected").click()
+    expect(dialog).to_contain_text("3 Gruppenadressen")
+    expect(dialog).to_contain_text("Reserve 13")
+    screen(page, shots, theme, "address-removal")
+    dialog.locator(".removeConfirm").press("Enter")
+    expect(hits).to_have_count(0)
+    expect(page.locator(".folders")).to_contain_text("Keine Treffer")
+    query.fill("")
+    only.click()
+    hits.first.click()
+    page.locator(".hero").get_by_label("Bearbeiten …").click()
+    dialog.get_by_label("Name", exact=True).fill("Pending")
+    dialog.get_by_label("Löschen …").click()
+    expect(dialog).to_contain_text("Deckenlicht")
+    page.keyboard.press("Escape")
+    expect(dialog.get_by_label("Name", exact=True)).to_have_value("Pending")
+    dialog.get_by_label("Schließen").click()
+    page.locator(".hero [aria-haspopup]").click()
+    page.get_by_role("menuitem").click()
+    expect(dialog).to_contain_text("2 Verbindungen")
+    expect(dialog).to_contain_text("Taster Eingang")
+    fixture.sample.state["revision"] += 1
+    fixture.sample.data["groups"][1]["name"] = "Revised"
+    fixture.send("changed")
+    expect(dialog).to_contain_text("Revised")
+    expect(dialog.locator(".cancel")).to_be_focused()
+    dialog.locator(".removeConfirm").press("Enter")
+    expect(page.locator(".folder[aria-current=true]")).to_be_focused()
+    expect(hits.first).to_contain_text("Stehlampe")
+    page.locator(".folder").first.press("Shift+F10")
+    expect(page.get_by_role("menuitem")).to_be_disabled()
+    page.keyboard.press("Escape")
+    hits.first.press("Delete")
+    expect(dialog).to_contain_text("Stehlampe")
+    dialog.locator(".removeConfirm").press("Enter")
+    expect(hits.first).to_be_focused()
+    expect(hits.first).to_contain_text("Leselicht")
+    fixture.sample.data["ranges"] = [*RANGES, (99, "7", "Garage", None)]
+    fixture.sample.state["revision"] += 1
+    with page.expect_response("**/api/group-ranges"):
+        fixture.send("changed")
+    query.fill("Garage")
+    empty = page.locator(".folder").filter(has_text="Garage")
+    empty.locator("..").locator(".sq").click()
+    page.get_by_role("menuitem").click()
+    expect(dialog).to_contain_text("Garage")
+    dialog.locator(".removeConfirm").press("Enter")
+    expect(empty).to_have_count(0)
+
+
+def address_panes(page: Page, fixture: Fixture) -> None:
+    workshop(page, fixture)
+    page.locator('[data-tab="groups"]').click()
+    page.locator(".folders .option").first.click()
+    expect(page.locator("h1")).to_have_text("Deckenlicht")
+    split(page)
+    expect(page.locator("h1")).to_have_text(["Deckenlicht", "Deckenlicht"])
+    right = page.locator(".pane").last
+    right.locator('[data-tab="groups"]').click()
+    right.locator(".folders .option").first.press("Delete")
+    expect(page.locator("dialog[open]")).to_contain_text("Deckenlicht")
+    page.locator("dialog[open] .removeConfirm").press("Enter")
+    expect(page.locator(".folders")).to_have_count(2)
+    expect(right.locator(".folders .option").first).to_be_focused()
+    right.get_by_label("Zurück", exact=True).click()
+    expect(right.locator(".folder[aria-current=true]")).to_be_focused()
+    expect(page.locator(".folders")).to_have_count(2)
+
+
 def address_tree(page: Page, fixture: Fixture) -> None:
     """Main and middle groups fold, a search opens what it finds, thousands stay fast."""
     workshop(page, fixture)
@@ -1813,6 +1950,20 @@ def address_tree(page: Page, fixture: Fixture) -> None:
     }""")
     print("Search in 6000 addresses in ms", times)
     assert max(times) < 300, times
+    filtered = page.evaluate("""() => {
+        const start = performance.now()
+        document.querySelector(".addressFilter").click()
+        document.body.offsetHeight
+        return Math.round(performance.now()-start)
+    }""")
+    print("Filter in 6000 addresses in ms", filtered)
+    assert filtered < 300
+    assert addresses.count() < 40
+    page.get_by_role("button", name="Auswählen", exact=True).click()
+    page.get_by_role("button", name="Alle Treffer", exact=True).click()
+    page.locator(".removeSelected").click()
+    expect(page.locator("dialog[open] .affected")).to_contain_text("Adresse 6000")
+    page.keyboard.press("Escape")
     groups.clear()
     groups.update(before)
     del fixture.sample.data["ranges"]
@@ -7635,6 +7786,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
             edit_space_type,
             remove_space,
             add_element,
+            address_actions,
             project_list,
             building_changes,
             adding_devices,
@@ -7786,6 +7938,7 @@ def run(browser: Browser, fixture: Fixture, directory: Path | None) -> None:
                 preview_device_identity,
                 partner_refresh,
                 address_tree,
+                address_panes,
                 typing,
                 vanished,
                 view_fails,
