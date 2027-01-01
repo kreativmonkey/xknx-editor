@@ -641,9 +641,7 @@ def removal_history(page: Page, url: str, archive: Path, shots: Path | None) -> 
     page.locator('[data-tab="groups"]').click()
     page.locator(".folders .option").first.press("Delete")
     confirm.click()
-    expect(page.locator(".message")).to_contain_text(
-        re.compile("Remove|entfernen", re.I)
-    )
+    expect(page.locator(".message")).to_contain_text("Reserve 1")
     expect(page.locator("dialog[open]")).to_have_count(0)
     history.click()
     expect(first).to_contain_text("Reserve 1")
@@ -657,9 +655,7 @@ def removal_history(page: Page, url: str, archive: Path, shots: Path | None) -> 
     page.get_by_role("button", name=re.compile("All Matches|Alle Treffer")).click()
     page.locator(".removeSelected").click()
     confirm.click()
-    expect(page.locator(".message")).to_contain_text(
-        re.compile("Remove|entfernen", re.I)
-    )
+    expect(page.locator(".message")).to_contain_text("28")
     expect(page.locator("dialog[open]")).to_have_count(0)
     history.click()
     expect(first).to_contain_text("28")
@@ -670,8 +666,9 @@ def removal_history(page: Page, url: str, archive: Path, shots: Path | None) -> 
         page.screenshot(path=shots / "history-removed.png")
     undo_removal(nested.first)
     query = page.locator(".historySearch")
-    with page.expect_response("**/api/history?*"):
-        query.fill("Reserve")
+    query.fill("Missing step")
+    expect(page.locator(".historyRow")).to_have_count(0)
+    query.fill("Reserve")
     expect(first).to_have_attribute("aria-expanded", "true")
     work.evaluate("e => e.scrollTop=950")
     item = nested.filter(has_text="Reserve 20")
@@ -686,7 +683,8 @@ def removal_history(page: Page, url: str, archive: Path, shots: Path | None) -> 
     page.keyboard.press("Alt+ArrowLeft")
     expect(query).to_have_value("Reserve")
     expect(item).to_be_in_viewport()
-    assert abs(work.evaluate("e=>e.scrollTop") - position) < 2
+    restored = work.evaluate("e=>e.scrollTop")
+    assert abs(restored - position) < 2, (position, restored)
     if shots:
         page.screenshot(path=shots / "history-restored.png")
 
