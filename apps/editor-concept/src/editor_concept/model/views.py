@@ -331,6 +331,7 @@ class Views:
         try:
             pages = Pages()
             pages.visit(d.get_ui())
+            pages.count_changed()
             if id not in self.points:
                 path = self.building.locations.get(id, [])
                 points = group(
