@@ -108,3 +108,18 @@ def test_object_replaced_but_device_survives():
     assert earlier.targets[0].removed and earlier.targets[0].fallback_device == 4
     _, _, earlier = resolve(link, sync, ("RemoveDevice", {"target_id": 4}))
     assert earlier.targets[0].removed and earlier.targets[0].fallback_device is None
+
+
+def test_group_range_reuse() -> None:
+    create = ("CreateGroupRange", {"range_id": 7, "name": "First"})
+    delete = ("RemoveGroupRange", {"target_id": 7, "target": "First"})
+    second = ("CreateGroupRange", {"range_id": 7, "name": "Second"})
+    assert [s.targets[0].removed for s in resolve(create, delete, second)] == [
+        False,
+        True,
+        True,
+    ]
+    assert [s.targets[0].removed for s in resolve(delete, second, redo=True)] == [
+        True,
+        False,
+    ]

@@ -60,6 +60,9 @@ class History:
         if not t.removed:
             if t.kind == "space":
                 where = " / ".join(v.building.paths.get(t.id, []))
+            elif t.kind == "group_range":
+                if folder := v.addresses.folders.get(t.id):
+                    where = (folder.address + " " + folder.name).strip()
             elif t.kind == "group_address":
                 if ga := v.addresses.by_id.get(t.id):
                     where = (ga["address"] + " " + ga["name"]).strip()
@@ -83,10 +86,21 @@ class History:
             "removed": t.removed,
         }
 
+    @staticmethod
+    def label(s: Step) -> str:
+        if s.removed_space_type and s.targets:
+            action = {
+                "Room": tr("Remove Room", "Raum entfernen"),
+                "DistributionBoard": tr("Remove Cabinet", "Schaltschrank entfernen"),
+                "Building": tr("Remove Building", "Gebäude entfernen"),
+            }.get(s.removed_space_type, tr("Remove Space", "Bereich entfernen"))
+            return " · ".join(filter(None, (action, s.targets[0].label)))
+        return s.display_text
+
     def row(self, s: Step) -> dict[str, Any]:
         return {
             "id": s.id,
-            "label": s.display_text,
+            "label": self.label(s),
             "time": s.timestamp.isoformat() if s.timestamp else "",
             "mcp": s.origin == "mcp",
             "undone": s.reverted,
@@ -98,7 +112,7 @@ class History:
         return [
             search_text(
                 [
-                    s.display_text,
+                    self.label(s),
                     *(
                         word
                         for t in s.targets
@@ -165,6 +179,8 @@ class History:
         if not t.removed:
             if t.kind == "space" and t.id in v.building.spaces:
                 return {"kind": "space", "id": t.id}
+            if t.kind == "group_range" and t.id in v.addresses.folders:
+                return {"kind": "groups", "range": t.id, "revealRange": True}
             if t.kind == "group_address" and t.id in v.addresses.by_id:
                 return {"kind": "groups", "id": t.id}
             if t.kind in {"device", "parameter", "com_object"}:

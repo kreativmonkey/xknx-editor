@@ -69,7 +69,17 @@ OBJECT = {
     "SetComObjectDescription",
     "SetComObjectSending",
 }
+RANGE = {
+    "SetGroupRangeSecurity",
+    "SetGroupRangeWrittenByAnotherProgram",
+    "SetGroupRangeAddress",
+    "MoveGroupRange",
+    "CreateGroupRange",
+    "RenameGroupRange",
+    "RemoveGroupRange",
+}
 SPECIAL = {
+    *RANGE,
     "Composite",
     "SetParameter",
     "SetComment",
@@ -90,8 +100,6 @@ NO_TARGET = {
     "SetInstallationAttribute",
     "RenameSegment",
     "SetSegmentMedium",
-    "SetGroupRangeSecurity",
-    "SetGroupRangeWrittenByAnotherProgram",
     "RemoveArea",
     "RemoveLine",
     "RemoveSegment",
@@ -103,8 +111,6 @@ NO_TARGET = {
     "RenameLine",
     "SetTopologyDescription",
     "SetTopologyAddress",
-    "SetGroupRangeAddress",
-    "MoveGroupRange",
     "MoveLine",
     "MoveSegment",
     "RemoveFunction",
@@ -116,9 +122,6 @@ NO_TARGET = {
     "SetTradeField",
     "MoveTrade",
     "RemoveTrade",
-    "CreateGroupRange",
-    "RenameGroupRange",
-    "RemoveGroupRange",
 }
 
 
@@ -137,12 +140,14 @@ class Target:
 @dataclass
 class Step(HistoryEntry):
     targets: tuple[Target, ...] = ()
+    removed_space_type: str = ""
 
 
 _MODELS = {
     "Device": "device",
     "Space": "space",
     "GroupAddress": "group_address",
+    "GroupRange": "group_range",
     "ComObject": "com_object",
 }
 
@@ -172,7 +177,14 @@ def _targets(
             yield Target("device", id)
     elif kind in SPACE:
         if id := data.get("space_id") or target:
-            yield Target("space", id)
+            yield Target(
+                "space",
+                id,
+                label=data.get("target", "") if kind == "RemoveSpace" else "",
+            )
+    elif kind in RANGE:
+        if id := data.get("range_id") or data.get("group_range_id") or target:
+            yield Target("group_range", id)
     elif kind in GROUP:
         if (
             id := data.get("ga_id")
@@ -180,7 +192,12 @@ def _targets(
             or row.get("group_address_id")
             or (target if kind == "RemoveGroupAddress" else None)
         ):
-            yield Target("group_address", id)
+            label = (
+                (data.get("target") or row.get("name", ""))
+                if kind == "RemoveGroupAddress"
+                else ""
+            )
+            yield Target("group_address", id, label=label)
     elif kind in OBJECT:
         if (
             id := link(data["link_id"])
@@ -220,7 +237,12 @@ class _Branch:
         return self.links[id]
 
     def removed(self, kind: str, d: dict[str, Any]) -> None:
-        if kind in {"RemoveDevice", "RemoveSpace", "RemoveGroupAddress"}:
+        if kind in {
+            "RemoveDevice",
+            "RemoveSpace",
+            "RemoveGroupAddress",
+            "RemoveGroupRange",
+        }:
             self.gone.add((_MODELS[kind[6:]], d["target_id"]))
         rows: list[dict[str, Any]] = []
         if kind.startswith("Remove") or kind == "UnlinkComObject":
@@ -274,7 +296,12 @@ class _Branch:
             self.changed.add(d["device_id"])
         for t in _targets(kind, d, self.lookup):
             key = ("device" if t.kind == "parameter" else t.kind, t.id)
-            if self.redo and kind in {"AddDevice", "CreateSpace", "CreateGroupAddress"}:
+            if self.redo and kind in {
+                "AddDevice",
+                "CreateSpace",
+                "CreateGroupAddress",
+                "CreateGroupRange",
+            }:
                 self.gone.add(key)
             t.removed = key in self.gone
             if t.kind == "parameter" and t.id in self.changed and not t.removed:
@@ -322,6 +349,9 @@ def resolve_history(
             e.timestamp,
             e.origin,
             () if e.reverted else past.targets(e),
+            e.data["rows"][0].get("space_type", "")
+            if e.event_type == "RemoveSpace" and e.data.get("rows")
+            else "",
         )
         for e in events
     ]

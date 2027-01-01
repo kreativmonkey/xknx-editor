@@ -527,14 +527,7 @@ class Model:
 
     def remove_range(self, id: int, revision: int) -> c.EditResult:
         with self._edit(revision) as v:
-            folder = next(
-                (
-                    path[-1]
-                    for path in folder_paths(v.p.get_group_range_tree())
-                    if path[-1].id == id
-                ),
-                None,
-            )
+            folder = v.addresses.folders.get(id)
             if folder is None:
                 missing()
             if folder.children or folder.group_addresses:

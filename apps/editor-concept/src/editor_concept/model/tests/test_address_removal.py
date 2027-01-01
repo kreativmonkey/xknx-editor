@@ -96,3 +96,36 @@ def test_only_empty_ranges(model: Model, tmp_path: Path) -> None:
     assert snapshot(path) == before
     m.redo(m.revision)
     assert snapshot(path) == after
+
+
+def test_removed_history_destinations(model: Model) -> None:
+    m, p = model, model.p
+    a = p.create_group_address("3/1/1", "Switch")
+    b = p.create_group_address("3/1/2", "Blinds")
+    folder = p.create_group_range(None, "Outside", 4)
+    room = add_room(m)
+    board = p.create_space(room, "DistributionBoard", "Fuses")
+    assert a and b and board and folder
+    m.remove_addresses([a, b], m.revision)
+    m.remove_range(folder, m.revision)
+    m.remove_space(board, m.revision)
+    m.remove_space(room, m.revision)
+    history = m.history(m.revision)
+    hall, cabinet, empty, bulk = history.steps[:4]
+    for step in (hall, cabinet, empty, bulk):
+        assert history.destination(step.id, 0) == {"removed": True}
+    assert "Room" in history.row(hall)["label"]
+    assert "Cabinet" in history.row(cabinet)["label"]
+    assert "Switch" in bulk.targets[0].label
+    assert "Blinds" in bulk.targets[1].label
+    for _ in range(4):
+        m.undo(m.revision)
+    history = m.history(m.revision)
+    assert history.destination(empty.id, 0) == {
+        "kind": "groups",
+        "range": folder,
+        "revealRange": True,
+    }
+    assert history.destination(cabinet.id, 0) == {"kind": "space", "id": board}
+    assert history.destination(hall.id, 0) == {"kind": "space", "id": room}
+    assert history.destination(bulk.id, 1) == {"kind": "groups", "id": b}

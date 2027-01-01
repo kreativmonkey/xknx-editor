@@ -95,6 +95,7 @@ class Addresses:
         self.raw = {g.id: g for g in p.group_addresses}
         self.ranges: dict[int, GroupRangeInfo] = {}
         paths: dict[int, list[str]] = {}
+        self.folders: dict[int, GroupRangeInfo] = {}
         self.range_ids: dict[int, list[int]] = {}
 
         stack: list[tuple[GroupRangeInfo, list[str], list[int]]] = [
@@ -102,6 +103,7 @@ class Addresses:
         ]
         while stack:
             folder, parents, parent_ids = stack.pop()
+            self.folders[folder.id] = folder
             path = [*parents, folder.name]
             ids = [*parent_ids, folder.id]
             for ga in folder.group_addresses:
