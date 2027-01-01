@@ -4024,3 +4024,44 @@ body {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+#knx27 .addressTools {
+  flex-wrap: wrap;
+  margin-block: 10px;
+}
+#knx27 .addressFilter[aria-pressed=true],
+#knx27 .folder[aria-current=true] {
+  background: var(--soft);
+  color: var(--green);
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+#knx27 .folders .row {
+  gap: 4px;
+  flex-wrap: nowrap;
+}
+#knx27 .folders .otherUse small {
+  color: var(--gold);
+}
+#knx27 .folders input[type=checkbox] {
+  flex: none;
+  width: 24px;
+  height: 24px;
+}
+@media (hover: hover) and (pointer: fine) and (min-width: 961px) {
+  #knx27 .folders .row:not(:hover, :focus-within) .sq[aria-expanded=false] {
+    opacity: 0;
+  }
+}
+#knx27 .actionMenu[data-x] {
+  right: auto;
+  left: attr(data-x px);
+  top: attr(data-y px);
+}
+#knx27 dialog form .affected {
+  max-height: 48dvh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+}
+#knx27 dialog form .affected > :is(b, strong) {
+  display: block;
+}

@@ -29,7 +29,7 @@ import {
 import { art, buildingArt } from "./art.js"
 import { t, count } from "./words.js"
 import { addObject, board, connect, removal, details } from "./links.js"
-import { addressTree } from "./addresses.js"
+import { addressTree, removeAddresses } from "./addresses.js"
 import { addresses, flow, functionSummary, scope, usable } from "./objects.js"
 
 const emptyDevice = (card) => card.loaded && !card.problem && !card.points
@@ -128,14 +128,15 @@ function edit(ctx, kind, id, view) {
       key === "space_type" && reason,
       warnings[key],
     ]),
-    kind === "group_address" ? submit : row(
-      button(t("Entfernen …"), "trash", () => {
+    row(
+      button(t(kind === "group_address" ? "Löschen …" : "Entfernen …"), "trash", () => {
         function back() {
           pop(editTitle, form)
           form.refresh(ctx.state.revision, ctx.currentSpaces())
           controls.name.focus()
         }
-        if (kind === "device") removeDevice(ctx, latest, back)
+        if (kind === "group_address") removeAddresses(ctx, [id], back)
+        else if (kind === "device") removeDevice(ctx, latest, back)
         else removeSpace(ctx, spaceIn(available, id), back)
       }),
       el("span", "grow"),
@@ -293,6 +294,9 @@ export function hero(ctx, n, meta, path, kind, view) {
       row(
         el("h1", "", label),
         tool(t(n.type === "DistributionBoard" ? "Schaltschrank bearbeiten …" : "Bearbeiten …"), "edit", () => edit(ctx, kind, n.id, view)),
+        kind === "group_address" && moreActions(ctx, "address-" + n.id, [
+          [t("Löschen …"), "trash", () => removeAddresses(ctx, [n.id])],
+        ]),
       ),
       row(
         n.address && el("span", "address", n.address),
@@ -696,7 +700,17 @@ async function device(ctx) {
 async function groups(ctx) {
   const { r, go } = ctx
   if (r.id == null) return addressTree(ctx)
-  const view = await api(paths.group_address + r.id)
+  let view
+  try {
+    view = await api(paths.group_address + r.id)
+  } catch (error) {
+    if (error.code !== "not_found") throw error
+    delete r.id
+    r.revealRange = true
+    r.scroll = 0
+    return addressTree(ctx)
+  }
+  r.range = view.range_ids?.at(-1)
   const { address: g, participants } = view
   return [
     hero(ctx, g, g.dpt ? "DPT " + g.dpt : "", g.range, "group_address", view),
