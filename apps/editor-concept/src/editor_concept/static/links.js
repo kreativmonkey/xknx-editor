@@ -677,7 +677,7 @@ export async function board(ctx, hero) {
         point.kind === "central" && el("strong", "scope", t(scope)),
         el("b", "clamp", point.label),
         point.additional_text && el("small", "clip additional", point.additional_text),
-        el("small", "clip deviceName", [point.device_address || point.space, point.device_name].filter(Boolean).join(" · ")),
+        el("small", "clip deviceName", [point.device_address || point.space, r.full ? point.device_name : point.device_line].filter(Boolean).join(" · ")),
         reason && el("small", "roomReason", reason),
         // Where the middle column doesn't tell it, the tile itself does.
         (loose || linked.length > 1) &&

@@ -100,20 +100,26 @@ const themeButton = () => tool(t("Darstellung"), "moon", appearance)
 let pointData
 function points() {
   return (pointData ??= api("points").then(
-    (list) => list.map((point) => ({ ...point, device_name: deviceText(point.device_id, point.device_name) })),
+    (list) => list.map((point) => {
+      const { text, line } = deviceTexts(point.device_id, point.device_name)
+      return { ...point, device_name: text, device_line: line }
+    }),
     (error) => {
       pointData = null
       throw error
     },
   ))
 }
-// Outside the tree: the name, or the product without one, behind the person's own text.
-// Devices of the same product are only told apart by that text.
-function deviceText(id, name) {
+// Devices of the same product are only told apart by the person's own text. Outside the
+// tree it is a subtitle below the name, "line" where there is room for one line only, and
+// "text" wherever a device is mentioned in a sentence or list.
+function deviceTexts(id, name) {
   const n = treeDevices.get(id)
-  if (!n) return name
-  const keys = [shown.includes("description") && "description", shown.some((x) => x === "device_name" || x === "product") && "name"]
-  return deviceLabel({ description: n.description, name }, keys.filter(Boolean), name)
+  const own = (shown.includes("description") && n?.description?.trim()) || ""
+  const text = own ? deviceLabel({ description: own, name }, ["description", "name"]) : name
+  const note = text === name ? "" : own
+  // Without a name of its own, the device is called like its product.
+  return { text, note, line: note && !n.device_name ? note : text }
 }
 let state,
   tree,
@@ -1364,7 +1370,7 @@ async function render(background = false, loadOnly = false, heading = false) {
         // Address and product have dedicated columns in the compact list.
         compactLabel: (n, fallback) =>
           deviceLabel(n, shown.filter((key) => key === "description" || key === "device_name"), fallback),
-        deviceText,
+        deviceTexts,
         deviceClass: (id) => treeDevices.get(id)?.device_class,
         deviceClasses(cards) {
           if (generation !== id) return

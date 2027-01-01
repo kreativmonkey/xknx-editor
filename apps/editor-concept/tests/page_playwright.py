@@ -7796,12 +7796,14 @@ def own_device_text(page: Page, fixture: Fixture) -> None:
             device["description"] = texts[device["name"]]
     page.reload()
     head = page.locator(".sameHead b").nth(1)
-    expect(head).to_contain_text("Neben der Tür Klimagateway")
+    expect(head).to_contain_text("1.1.12 · Neben der Tür")
+    expect(head).to_have_attribute("title", re.compile("Neben der Tür Klimagateway"))
     page.locator('[data-tab="links"]').click()
     tile = page.locator("[data-source] .deviceName").first
-    expect(tile).to_contain_text("Neben der Tür Taster Eingang")
+    expect(tile).to_have_text("1.1.12 · Neben der Tür")
     page.get_by_role("button", name="Ganzer Text").click()
     expect(tile).to_have_css("white-space", "normal")
+    expect(tile).to_have_text("1.1.12 · Neben der Tür Taster Eingang")
     page.get_by_role("button", name="Kompakt").click()
     # The choice under Appearance counts here as in the tree, at once.
     page.get_by_role("button", name="Darstellung", exact=True).click()
@@ -7814,9 +7816,20 @@ def own_device_text(page: Page, fixture: Fixture) -> None:
     page.locator('[data-tab="space"]').click()
     node(page, "Wohnzimmer").click()
     page.get_by_role("button", name="Karten", exact=True).click()
-    cards = page.locator(".product .description b")
-    expect(cards.filter(has_text="Neben der Tür")).to_have_count(1)
-    expect(cards.filter(has_text="Hinter dem Sofa")).to_have_count(1)
+    # A subtitle below the name, without pushing the last line out of the card.
+    notes = page.locator(".product .deviceNote:visible")
+    expect(notes).to_have_text(["Neben der Tür", "Hinter dem Sofa"])
+    size = page.viewport_size
+    assert size
+    for width in (size["width"], 400):
+        page.set_viewport_size({"width": width, "height": size["height"]})
+        expect(notes.first).to_be_visible()
+        assert page.locator(".product .description").evaluate_all(
+            "e=>e.every(x=>x.lastElementChild.getBoundingClientRect().bottom"
+            "<=x.getBoundingClientRect().bottom+.5"
+            " && x.getBoundingClientRect().bottom<=x.parentElement.lastElementChild.getBoundingClientRect().top+.5)"
+        )
+    page.set_viewport_size(size)
     page.get_by_role("button", name="Liste", exact=True).click()
 
 
