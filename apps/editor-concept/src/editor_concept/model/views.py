@@ -19,6 +19,7 @@ from xknxeditor.proj.core.space_rules import SPACE_TYPES, holds_devices
 from .building import choices
 from .common import missing, tr
 from .device_types import device_class
+from .history import History
 from .pages import Pages
 from .points import code, group, hint_sizes, side
 from .rooms import FOLD_AFTER, Rooms
@@ -141,6 +142,10 @@ class Addresses:
 
 
 class Views:
+    @cached_property
+    def history(self) -> History:
+        return History(self)
+
     def __init__(
         self, p: ProjectService, revision: int, master: MasterData | None = None
     ) -> None:

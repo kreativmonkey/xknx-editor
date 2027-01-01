@@ -22,6 +22,7 @@ from xknxeditor.prod import MasterData
 GET = "state files tree cards?ids=1 spaces/1 devices/1 devices/1/parameters devices/1/find devices/1/help points group-addresses group-addresses/1 group-ranges search check"
 POST = "spaces devices/1/remove devices/1/copy files project/open project/new devices/1/parameters links/candidates links/addresses links/preview links/preview-removal links/apply details undo redo interface/classic"
 ROOT = Path(__file__).resolve().parents[3]
+GET += " history history/1/0?revision=1"
 GET += " catalog/products catalog/job"
 POST += " devices/placement devices"
 GET += " catalog/online catalog/online/products"
@@ -1847,3 +1848,59 @@ def test_matching_preview_allows_concurrent_reads_and_rejects_stale_results(
         finally:
             release.set()
         assert future.result().status_code == 409
+
+
+def test_history(client, server, monkeypatch):
+    from xknxeditor.app.plugins.project.service_mixins.views import ProjectTrace
+
+    client.post("api/project/new", json={"name": "Test"}).raise_for_status()
+    tree = client.get("api/tree").json()
+    building = tree["spaces"][0]
+    monkeypatch.setattr(
+        server.model.p,
+        "get_project_traces",
+        lambda: [ProjectTrace("2020-04-04", "Sam", "secret", encrypted=True)],
+    )
+    edit = {
+        "revision": tree["revision"],
+        "kind": "space",
+        "id": building["id"],
+        "name": "Two words",
+    }
+    changed = client.post("api/details", json=edit).json()
+    data = client.get("api/history?q=words+two").json()
+    assert data["ets"] and data["total"] == 1
+    step = data["items"][0]
+    assert step["targets"][0]["where"].endswith("Two words")
+    path = f"api/history/{step['id']}/0?revision={data['revision']}"
+    assert client.get(path).json() == {"kind": "space", "id": building["id"]}
+    assert client.get("api/history?offset=1").json()["items"] == []
+    log = client.get("api/history?ets=1&q=sam")
+    assert "secret" not in log.text and log.json()["total"] == 1
+    assert client.get("api/tree").json()["revision"] == changed["revision"]
+    client.post("api/undo", json={"revision": changed["revision"]}).raise_for_status()
+    assert client.get(path).json()["error"]["code"] == "stale"
+    assert client.get("api/history").json()["items"][0]["undone"]
+
+
+def test_history_never_sends_event_data(client, server, monkeypatch):
+    from xknxeditor.proj.core.event_store import HistoryEntry
+
+    client.post("api/project/new", json={"name": "Test"}).raise_for_status()
+    entry = HistoryEntry(
+        1,
+        "SetGroupAddressSecurity",
+        {
+            "group_address_id": 1,
+            "security_key": "private-key",
+            "password": "private-password",
+        },
+        False,
+    )
+    monkeypatch.setattr(
+        server.model.p._svc, "history", lambda *_args, **_kwargs: [entry]
+    )
+    result = client.get("api/history")
+    assert result.json()["total"] == 1
+    assert "private-" not in result.text
+    assert not client.get("api/history?q=private").json()["total"]

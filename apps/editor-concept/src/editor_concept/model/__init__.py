@@ -36,6 +36,7 @@ from xknxeditor.proj.core.space_rules import SpaceRuleError
 from . import adding, building, same
 from .common import busy, missing, page_locale, reason, refused, stale, tr
 from .details import apply_details, described
+from .history import History
 from .links import (
     Plan,
     address_candidates,
@@ -195,6 +196,9 @@ class Model:
             pages=pages,
             **described(v, "device", id, info.description if info else ""),
         )
+
+    def history(self, revision: int | None) -> History:
+        return self._view(revision).history
 
     def _pages(self, id: int) -> tuple[Views, Pages]:
         v = self._view()
