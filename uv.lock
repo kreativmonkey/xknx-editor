@@ -2259,8 +2259,10 @@ dependencies = [
     { name = "websockets" },
     { name = "xknx-editor-app" },
     { name = "xknx-editor-mcp" },
+    { name = "xknxeditor-catalog" },
     { name = "xknxeditor-gui" },
     { name = "xknxeditor-home-assistant" },
+    { name = "xknxeditor-namespaces" },
     { name = "xknxeditor-prod" },
     { name = "xknxeditor-proj" },
 ]
@@ -2273,8 +2275,10 @@ requires-dist = [
     { name = "websockets", specifier = ">=17.3" },
     { name = "xknx-editor-app", editable = "packages/editor-app" },
     { name = "xknx-editor-mcp", editable = "apps/editor-mcp" },
+    { name = "xknxeditor-catalog", editable = "packages/catalog" },
     { name = "xknxeditor-gui", editable = "apps/editor-gui" },
     { name = "xknxeditor-home-assistant", editable = "packages/home-assistant" },
+    { name = "xknxeditor-namespaces", editable = "packages/namespaces" },
     { name = "xknxeditor-prod", editable = "packages/prod" },
     { name = "xknxeditor-proj", editable = "packages/proj" },
 ]

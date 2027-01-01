@@ -145,7 +145,7 @@ async def test_export_reads_only_missing_catalog_members(
     monkeypatch.setattr("editor_mcp.tools.project.export_schema", lambda: schema)
     monkeypatch.setattr(
         "xknxeditor.proj.core.knxproj_export._newest_master",
-        lambda _schema, _cache, candidates: candidates[0],
+        lambda _schema, _cache, candidates, *, fetch: candidates[0],
     )
 
     # Read the unfiltered sources as a reference. Fix the project timestamp and GUID so every
