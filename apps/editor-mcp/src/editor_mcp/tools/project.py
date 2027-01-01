@@ -7169,7 +7169,10 @@ def register(mcp: FastMCP, ctx: McpContext) -> None:
         """Project edit history, newest first. Read a long one in parts with ``offset`` and
         ``limit``: ``total`` counts all steps (from ``since`` on), ``count`` those returned. An edit
         between two parts moves the entries. Returns {items, count, total}; each item has {id, label,
-        reverted, origin, timestamp}. ``origin`` is "mcp" for edits started by an MCP tool,
+        reverted, origin, timestamp, targets}. Each target has kind (device, parameter, space,
+        group_address or com_object), id (device id for parameters), optional ref_id, label,
+        before and after values. Skip removed targets: their ids may have been reused.
+        An empty list means no navigable element. ``origin`` is "mcp" for edits started by an MCP tool,
         including queued operations and automatic recovery edits, or
         "user" for other edits, including older steps without a recorded origin.
         ``timestamp`` is when the step was made (ISO 8601 UTC, e.g. "2026-10-27T09:12:03Z").
@@ -7201,7 +7204,7 @@ def register(mcp: FastMCP, ctx: McpContext) -> None:
         def _read() -> dict[str, Any]:
             steps = [
                 e
-                for e in project.history()
+                for e in project.resolved_history()
                 if start is None or (e.timestamp is not None and e.timestamp >= start)
             ]
             return list_part(
@@ -7214,6 +7217,7 @@ def register(mcp: FastMCP, ctx: McpContext) -> None:
                     "origin": e.origin,
                     "reverted": e.reverted,
                     "timestamp": _stamp(e.timestamp),
+                    "targets": [vars(target) for target in e.targets],
                 },
             )
 

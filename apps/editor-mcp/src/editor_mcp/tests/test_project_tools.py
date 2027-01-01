@@ -612,6 +612,7 @@ async def test_history_keeps_edit_origins(tmp_path: Path) -> None:
         await _data(client, "project_close")
         await _data(client, "project_open", path=path)
         expected = [{**steps[0], "reverted": True}, steps[1]]
+        expected[0]["targets"][0]["removed"] = True
         assert (await _data(client, "project_history"))["items"] == expected
 
 
@@ -656,6 +657,22 @@ async def test_history_steps_name_what_the_editor_shows(tmp_path: Path) -> None:
             value="9",
         )
         parameter, address = (await _data(client, "project_history"))["items"][:2]
+        (target,) = parameter["targets"]
+        assert (target["kind"], target["id"], target["ref_id"], target["after"]) == (
+            "parameter",
+            node_id,
+            seconds["ref_id"],
+            "9",
+        )
+        assert set(target) == {
+            "kind",
+            "id",
+            "ref_id",
+            "before",
+            "after",
+            "removed",
+            "label",
+        }
         assert parameter["label"].endswith(": General > Seconds = '9'")
         assert "_R-" not in parameter["label"]
         assert "1/0/1" in address["label"]

@@ -86,6 +86,8 @@ from xknxeditor.proj.core.medium import (
 )
 from xknxeditor.proj.core.paste import GroupAddressCopy, PasteOptions
 
+from .history_targets import Step, resolve_history
+
 if TYPE_CHECKING:
     from xknxeditor.proj.models import Device as DeviceRow
 
@@ -841,6 +843,16 @@ class UndoPasteMixin(Declared):
 
     @io_guarded(list)
     @revision_cached
+    def resolved_history(self) -> list[Step]:
+        """Read destinations on demand only, separately from the per-frame undo labels."""
+        if (pid := self._pid) is None:
+            return []
+        return resolve_history(
+            self._svc.history(pid),
+            self.group_address_style,
+            lambda id: self._svc.com_object_of_link(pid, id),
+        )
+
     def history(self) -> list[HistoryEntry]:
         # The History panel reads this every frame. Cache it by revision like the other per-frame
         # panel reads (see get_device_info): an uncached 60 Hz SELECT contends with a background
